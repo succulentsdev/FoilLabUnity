@@ -88,11 +88,13 @@ namespace FoilLab
         static readonly string[] Labels = { "Original", "Tropical", "Ocean", "Overcast" };
 
         // On-screen switcher (Game view), since editor shortcuts can swallow hotkeys.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD   // debug switcher: no IMGUI cost in release builds (F8 still cycles)
         void OnGUI()
         {
             var r = new Rect(Screen.width * 0.5f - 200f, Screen.height - 34f, 400f, 28f);
             style = (Style)GUI.Toolbar(r, (int)style, Labels);
         }
+#endif
 
         void LateUpdate()
         {
