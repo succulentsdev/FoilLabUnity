@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cab8f70247aded446abd2dbd949c818d, type: 3}
+  m_Name: SimSettings
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.FoilLabSimSettings
+  boatClass: hobie
+  controls:
+    Tws: 15
+    Twa: 100
+    MainSheet: 78
+    JibSheet: 78
+    JibFurl: 1
+    CrewX: -0.8
+    CrewMode: 2
+    Rake: 4
+    Foil: 0
+    Yaw: 0
+    Helm: 0
+    Rudder: 0
+    AutoEase: 0
+    Gust: 0
+    Shift: 0
+    WindSeed: 1
+    AutoRake: 1
+  startSpeed: 3
+  waves: 1
+  spectrum: 0
+  waveMode: 0
+  waveAmplitude: 1
+  takeoffDemo: 0
