@@ -154,14 +154,14 @@ namespace FoilLab
             var m = new Material(fxShader) { name = "fantasy " + (info.name ?? "fx") + (instanced ? " (instanced)" : "") };
             SetV(m, "uColor", fx.color, 3, 0.53f); SetV(m, "uColor2", fx.color2 ?? fx.color, 3, 0.53f);
             SetV(m, "uEmissive", fx.emissive, 3, 0); SetV(m, "uEmissive2", fx.emissive2 ?? fx.emissive, 3, 0); SetV(m, "uRim", fx.rim, 3, 0);
-            m.SetFloat("uRimPow", fx.rimPow); m.SetFloat("uAlpha", fx.alpha); m.SetFloat("uSpec", fx.spec);
+            m.SetFloat(FantasyMapViewIds.uRimPow, fx.rimPow); m.SetFloat(FantasyMapViewIds.uAlpha, fx.alpha); m.SetFloat(FantasyMapViewIds.uSpec, fx.spec);
             SetV(m, "uParams", fx.params_ ?? new float[] { 1, 1, 0, 1 }, 4, 0); SetV(m, "uParams2", fx.params2 ?? new float[] { 0, 1, 1, 0 }, 4, 0);
             SetV(m, "uDetail", fx.detail ?? new float[] { 0.5f, 0, 0, 0.9167f }, 4, 0); SetV(m, "uSway", fx.sway ?? new float[] { 0, 1, 1 }, 3, 0);
-            m.SetFloat("_Feat", fx.feat);
+            m.SetFloat(FantasyMapViewIds._Feat, fx.feat);
             bool additive = info.blending == 2, blend = info.transparent || fx.alpha < 1 || additive;
-            m.SetFloat("_SrcBlend", blend ? (float)BlendMode.SrcAlpha : 1); m.SetFloat("_DstBlend", blend ? (additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha) : 0);
-            m.SetFloat("_ZWrite", info.depthWrite && !blend ? 1 : 0);
-            m.SetFloat("_Cull", info.side == 2 ? 0 : info.side == 1 ? 1 : 2);   // three: 0 front, 1 back, 2 double
+            m.SetFloat(FantasyMapViewIds._SrcBlend, blend ? (float)BlendMode.SrcAlpha : 1); m.SetFloat(FantasyMapViewIds._DstBlend, blend ? (additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha) : 0);
+            m.SetFloat(FantasyMapViewIds._ZWrite, info.depthWrite && !blend ? 1 : 0);
+            m.SetFloat(FantasyMapViewIds._Cull, info.side == 2 ? 0 : info.side == 1 ? 1 : 2);   // three: 0 front, 1 back, 2 double
             m.renderQueue = blend ? 3000 : 2000;
             if (instanced) m.EnableKeyword("_FL_INSTANCED");
             _mats.Add(m); return m;
@@ -178,13 +178,13 @@ namespace FoilLab
         {
             var cam = viewCamera;
             if (_waterMat == null) return;
-            if (_mirrorAmt <= 0 || cam == null || cam.transform.position.y < 0.02f) { _waterMat.SetFloat("uMirror", 0); return; }
+            if (_mirrorAmt <= 0 || cam == null || cam.transform.position.y < 0.02f) { _waterMat.SetFloat(FantasyMapViewIds.uMirror, 0); return; }
             int w = Mathf.Max(64, cam.pixelWidth / 2), h = Mathf.Max(64, cam.pixelHeight / 2);
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
                 if (_rt != null) _rt.Release();
                 _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "fantasy mirror", wrapMode = TextureWrapMode.Clamp };
-                _waterMat.SetTexture("uReflTex", _rt);
+                _waterMat.SetTexture(FantasyMapViewIds.uReflTex, _rt);
             }
             if (_rc == null)
             {
@@ -198,8 +198,8 @@ namespace FoilLab
             _rc.worldToCameraMatrix = cam.worldToCameraMatrix * Matrix4x4.Scale(new Vector3(1, -1, 1));
             var m = _rc.worldToCameraMatrix; var cn = m.MultiplyVector(Vector3.up).normalized; var cp = m.MultiplyPoint(Vector3.zero);
             _rc.projectionMatrix = _rc.CalculateObliqueMatrix(new Vector4(cn.x, cn.y, cn.z, -Vector3.Dot(cp, cn)));
-            _waterMat.SetMatrix("uReflMatrix", UvBias * _rc.projectionMatrix * _rc.worldToCameraMatrix * F);   // the shader works in the web frame
-            _waterMat.SetFloat("uMirror", _mirrorAmt);
+            _waterMat.SetMatrix(FantasyMapViewIds.uReflMatrix, UvBias * _rc.projectionMatrix * _rc.worldToCameraMatrix * F);   // the shader works in the web frame
+            _waterMat.SetFloat(FantasyMapViewIds.uMirror, _mirrorAmt);
             _waterR.enabled = false; _trail?.SetVisible(false);
             var rq = new RenderPipeline.StandardRequest { destination = _rt };
             if (RenderPipeline.SupportsRenderRequest(_rc, rq)) RenderPipeline.SubmitRenderRequest(_rc, rq); else { _rc.targetTexture = _rt; _rc.Render(); _rc.targetTexture = null; }
@@ -295,7 +295,7 @@ namespace FoilLab
                         m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16), bounds = new Bounds(Vector3.zero, Vector3.one * (Tile * 3f)) };
                     b.m.SetData(M); b.c.SetData(C);
                     if (animI != null && animI.TryGetValue(mi, out var af) && af.Length == _meta.animFrames * n * 12) { b.af = af; b.world = world; b.M = M; }
-                    b.mpb.SetBuffer(IdInstM, b.m); b.mpb.SetBuffer(IdInstC, b.c); b.mpb.SetVector("uFollow", new Vector4(fx, fz, 0, 0));
+                    b.mpb.SetBuffer(IdInstM, b.m); b.mpb.SetBuffer(IdInstC, b.c); b.mpb.SetVector(FantasyMapViewIds.uFollow, new Vector4(fx, fz, 0, 0));
                     _batches.Add(b);
                 }
                 else
@@ -375,7 +375,7 @@ namespace FoilLab
         void UpdateWater(double px, double pz, float dt)
         {
             Vector3 cam = viewCamera != null ? viewCamera.transform.position : Vector3.zero;
-            _waterMat.SetVector("uCenter", new Vector4(cam.x, -cam.z, 0, 0));   // web xz of the camera
+            _waterMat.SetVector(FantasyMapViewIds.uCenter, new Vector4(cam.x, -cam.z, 0, 0));   // web xz of the camera
             Shader.SetGlobalVector("uCenter", new Vector4(cam.x, -cam.z, 0, 0));
             var boat = new Vector3((float)px, 0, (float)pz);
             if (dt > 0) { _boatVel = (boat - _lastBoat) / dt; if (_boatVel.sqrMagnitude > 2500f) _boatVel = Vector3.zero; }
@@ -391,7 +391,7 @@ namespace FoilLab
             if (_hasRing)   // keep the ring-ripple centre on the copy of the tile nearest the boat
             {
                 float T = Tile, cx = _ring.x, cz = _ring.y;
-                _waterMat.SetVector("uRing", new Vector4(cx + T * Mathf.Round(((float)px - cx) / T), cz + T * Mathf.Round(((float)pz - cz) / T), _ring.z, _ring.w));
+                _waterMat.SetVector(FantasyMapViewIds.uRing, new Vector4(cx + T * Mathf.Round(((float)px - cx) / T), cz + T * Mathf.Round(((float)pz - cz) / T), _ring.z, _ring.w));
             }
         }
 
@@ -455,5 +455,23 @@ namespace FoilLab
             if (_toneSaved) { Shader.SetGlobalFloat(IdExposure, _savedExposure); Shader.SetGlobalFloat(IdKind, _savedKind); }
             foreach (var go in _hidden) if (go != null) go.SetActive(true);
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class FantasyMapViewIds
+    {
+        public static readonly int _Cull = Shader.PropertyToID("_Cull");
+        public static readonly int _DstBlend = Shader.PropertyToID("_DstBlend");
+        public static readonly int _Feat = Shader.PropertyToID("_Feat");
+        public static readonly int _SrcBlend = Shader.PropertyToID("_SrcBlend");
+        public static readonly int _ZWrite = Shader.PropertyToID("_ZWrite");
+        public static readonly int uAlpha = Shader.PropertyToID("uAlpha");
+        public static readonly int uCenter = Shader.PropertyToID("uCenter");
+        public static readonly int uFollow = Shader.PropertyToID("uFollow");
+        public static readonly int uMirror = Shader.PropertyToID("uMirror");
+        public static readonly int uReflMatrix = Shader.PropertyToID("uReflMatrix");
+        public static readonly int uReflTex = Shader.PropertyToID("uReflTex");
+        public static readonly int uRimPow = Shader.PropertyToID("uRimPow");
+        public static readonly int uRing = Shader.PropertyToID("uRing");
+        public static readonly int uSpec = Shader.PropertyToID("uSpec");
     }
 }

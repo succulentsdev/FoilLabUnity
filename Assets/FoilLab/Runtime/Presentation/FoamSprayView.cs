@@ -104,9 +104,9 @@ namespace FoilLab
             _trailMesh.bounds = Huge;
 
             var t = TrailMaterial;
-            t.SetFloat("uTime", (float)d.Time);
-            t.SetVectorArray("uWaveA", waveA); t.SetVectorArray("uWaveB", waveB);
-            t.SetVector("uDrift", new Vector4((float)d.FoamDriftX, (float)d.FoamDriftZ, 0, 0));
+            t.SetFloat(FoamSprayViewIds.uTime, (float)d.Time);
+            t.SetVectorArray(FoamSprayViewIds.uWaveA, waveA); t.SetVectorArray(FoamSprayViewIds.uWaveB, waveB);
+            t.SetVector(FoamSprayViewIds.uDrift, new Vector4((float)d.FoamDriftX, (float)d.FoamDriftZ, 0, 0));
 
             var s = Spray;
             if (s.DirtyHi >= 0)
@@ -118,8 +118,8 @@ namespace FoilLab
                 s.DirtyLo = int.MaxValue; s.DirtyHi = -1;
             }
             _sprayR.enabled = s.Visible;
-            SprayMaterial.SetFloat("uTime", (float)d.Time);
-            if (cam != null) SprayMaterial.SetFloat("uScale", cam.pixelHeight * 0.5f);   // drawing-buffer height / 2
+            SprayMaterial.SetFloat(FoamSprayViewIds.uTime, (float)d.Time);
+            if (cam != null) SprayMaterial.SetFloat(FoamSprayViewIds.uScale, cam.pixelHeight * 0.5f);   // drawing-buffer height / 2
         }
 
         public void Dispose()
@@ -128,5 +128,14 @@ namespace FoilLab
             Object.Destroy(_trailMesh); Object.Destroy(_sprayMesh);
             Object.Destroy(TrailMaterial); Object.Destroy(SprayMaterial);
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class FoamSprayViewIds
+    {
+        public static readonly int uDrift = Shader.PropertyToID("uDrift");
+        public static readonly int uScale = Shader.PropertyToID("uScale");
+        public static readonly int uTime = Shader.PropertyToID("uTime");
+        public static readonly int uWaveA = Shader.PropertyToID("uWaveA");
+        public static readonly int uWaveB = Shader.PropertyToID("uWaveB");
     }
 }

@@ -122,9 +122,9 @@ namespace FoilLab
             if (quality != WaterQuality.High) { _atm.EnableKeyword("_FL_ATM_LOW"); _atmBake.EnableKeyword("_FL_ATM_LOW"); }   // atmosphere.js 'low'
             Apply(_atm, EnvLookData.AtmSky);
             Apply(_atmBake, EnvLookData.AtmBake);
-            _atm.SetFloat("FL_ToneMapKind", EnvLookData.AtmToneMapAgX ? 2 : 1);   // three tone-maps the visible dome ...
-            _atm.SetFloat("toneMappingExposure", EnvLookData.AtmExposure);
-            _atmBake.SetFloat("FL_ToneMapKind", 0);                                // ... and bakes raw radiance
+            _atm.SetFloat(EnvironmentViewIds.FL_ToneMapKind, EnvLookData.AtmToneMapAgX ? 2 : 1);   // three tone-maps the visible dome ...
+            _atm.SetFloat(EnvironmentViewIds.toneMappingExposure, EnvLookData.AtmExposure);
+            _atmBake.SetFloat(EnvironmentViewIds.FL_ToneMapKind, 0);                                // ... and bakes raw radiance
             _t0 = Time.time;
 
             var water = new GameObject("Water");
@@ -279,12 +279,12 @@ namespace FoilLab
         // env.js setShoreField / updateShore (terrain shift 0: the field stays in the CdA frame)
         void BindShore()
         {
-            if (_shore == null) { _water.SetFloat("uShoreOn", 0); _water.SetFloat("uShoreFarOn", 0); return; }
-            _water.SetTexture("uShore", _shoreTex);
-            _water.SetVector("uShoreXf", new Vector4((float)ShoreField.CentreX, (float)ShoreField.CentreZ, (float)ShoreField.Size, 255));
-            _water.SetFloat("uShoreOn", 1);
-            _water.SetTexture("uShoreFar", _shoreFarTex);
-            _water.SetFloat("uShoreFarOn", (float)(255 * ShoreField.FarScale));
+            if (_shore == null) { _water.SetFloat(EnvironmentViewIds.uShoreOn, 0); _water.SetFloat(EnvironmentViewIds.uShoreFarOn, 0); return; }
+            _water.SetTexture(EnvironmentViewIds.uShore, _shoreTex);
+            _water.SetVector(EnvironmentViewIds.uShoreXf, new Vector4((float)ShoreField.CentreX, (float)ShoreField.CentreZ, (float)ShoreField.Size, 255));
+            _water.SetFloat(EnvironmentViewIds.uShoreOn, 1);
+            _water.SetTexture(EnvironmentViewIds.uShoreFar, _shoreFarTex);
+            _water.SetFloat(EnvironmentViewIds.uShoreFarOn, (float)(255 * ShoreField.FarScale));
         }
 
         /// <summary>The PNG's bytes in the web's row order (row j along +z = the file's j-th row from the top). Exact:
@@ -351,27 +351,27 @@ namespace FoilLab
                 _contacts[i] = new Vector4(d.Contacts[i * 4], d.Contacts[i * 4 + 1], d.Contacts[i * 4 + 2], d.Contacts[i * 4 + 3]);
 
             var w = _water;
-            w.SetFloat("uTime", (float)d.Time);
-            w.SetVectorArray("uWaveA", _waveA); w.SetVectorArray("uWaveB", _waveB);
+            w.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
+            w.SetVectorArray(EnvironmentViewIds.uWaveA, _waveA); w.SetVectorArray(EnvironmentViewIds.uWaveB, _waveB);
             _fx.Push(d, _waveA, _waveB, viewCamera);
-            w.SetVectorArray("uMicroA", _microA); w.SetVectorArray("uMicroB", _microB);
-            w.SetVectorArray("uContacts", _contacts);
-            w.SetFloat("uWindSpeed", (float)d.WindKt); w.SetFloat("uRippleTime", (float)d.RippleTime);
-            w.SetVector("uWindDir", new Vector4((float)d.WindDirX, (float)d.WindDirZ, 0, 0));
-            w.SetFloat("uCrest", (float)d.Crest); w.SetFloat("uBaseVar", (float)d.BaseVar);
-            w.SetFloat("uNoiseAmp", (float)d.NoiseAmp); w.SetFloat("uNoiseVar", (float)d.NoiseVar);
-            w.SetVector("uDetailAmp", new Vector4((float)d.DetailAmpX, (float)d.DetailAmpY, 0, 0));
-            w.SetFloat("uWhitecap", (float)d.Whitecap);
-            w.SetFloat("uCamUnder", d.CamUnder ? 1 : 0);
-            w.SetVector("uGridOffset", new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
-            w.SetVector("uBoatPos", new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
-            w.SetVector("uBoatFwd", new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
+            w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
+            w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
+            w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);
+            w.SetVector(EnvironmentViewIds.uWindDir, new Vector4((float)d.WindDirX, (float)d.WindDirZ, 0, 0));
+            w.SetFloat(EnvironmentViewIds.uCrest, (float)d.Crest); w.SetFloat(EnvironmentViewIds.uBaseVar, (float)d.BaseVar);
+            w.SetFloat(EnvironmentViewIds.uNoiseAmp, (float)d.NoiseAmp); w.SetFloat(EnvironmentViewIds.uNoiseVar, (float)d.NoiseVar);
+            w.SetVector(EnvironmentViewIds.uDetailAmp, new Vector4((float)d.DetailAmpX, (float)d.DetailAmpY, 0, 0));
+            w.SetFloat(EnvironmentViewIds.uWhitecap, (float)d.Whitecap);
+            w.SetFloat(EnvironmentViewIds.uCamUnder, d.CamUnder ? 1 : 0);
+            w.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
+            w.SetVector(EnvironmentViewIds.uBoatPos, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
+            w.SetVector(EnvironmentViewIds.uBoatFwd, new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
             // the sun's shadow on the near water: by day, on 'high', when the light casts (URP's map stands in for three's)
             bool shadows = day && quality == WaterQuality.High && mainLight != null && mainLight.shadows != LightShadows.None;
-            w.SetVector("uSunShadowP", new Vector4(shadows ? 1 : 0, 0, 0, 0));
+            w.SetVector(EnvironmentViewIds.uSunShadowP, new Vector4(shadows ? 1 : 0, 0, 0, 0));
 
-            _sky.SetFloat("uUnder", d.CamUnder ? 1 : 0);
-            _sky.SetFloat("uTime", (float)d.Time);
+            _sky.SetFloat(EnvironmentViewIds.uUnder, d.CamUnder ? 1 : 0);
+            _sky.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
             _skyT.position = viewCamera.transform.position;
 
             // env.applyAtmMode: atmosphere's dome by day above water, env's own sky otherwise
@@ -385,15 +385,15 @@ namespace FoilLab
                 float t = Time.time - _t0;
                 var dr = EnvLookData.AtmCloudDrift;
                 var off = new Vector4((float)camWeb.x + dr[0] * t, (float)camWeb.z + dr[1] * t, 0, 0);
-                _atm.SetVector("uCloudOffset", off);
-                _atmBake.SetVector("uCloudOffset", off);   // shared uniforms in the web build (the bake itself is not redone per frame)
+                _atm.SetVector(EnvironmentViewIds.uCloudOffset, off);
+                _atmBake.SetVector(EnvironmentViewIds.uCloudOffset, off);   // shared uniforms in the web build (the bake itself is not redone per frame)
                 _atmT.position = viewCamera.transform.position;
             }
 
             // the light comes from env's moon / sun direction (web frame)
             if (mainLight != null)
             {
-                var md = _water.GetVector("uMoonDir");
+                var md = _water.GetVector(EnvironmentViewIds.uMoonDir);
                 var dir = SimToUnity.Direction(new V3(md.x, md.y, md.z)).normalized;
                 if (dir.sqrMagnitude > 1e-6f) mainLight.transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
                 _ground?.SetSun(new Vector3(md.x, md.y, md.z).normalized);   // app.js points TREE_LIGHT.uTreeSun at the sun
@@ -418,5 +418,39 @@ namespace FoilLab
             if (_atm != null) Destroy(_atm);
             if (_atmBake != null) Destroy(_atmBake);
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class EnvironmentViewIds
+    {
+        public static readonly int FL_ToneMapKind = Shader.PropertyToID("FL_ToneMapKind");
+        public static readonly int toneMappingExposure = Shader.PropertyToID("toneMappingExposure");
+        public static readonly int uBaseVar = Shader.PropertyToID("uBaseVar");
+        public static readonly int uBoatFwd = Shader.PropertyToID("uBoatFwd");
+        public static readonly int uBoatPos = Shader.PropertyToID("uBoatPos");
+        public static readonly int uCamUnder = Shader.PropertyToID("uCamUnder");
+        public static readonly int uCloudOffset = Shader.PropertyToID("uCloudOffset");
+        public static readonly int uContacts = Shader.PropertyToID("uContacts");
+        public static readonly int uCrest = Shader.PropertyToID("uCrest");
+        public static readonly int uDetailAmp = Shader.PropertyToID("uDetailAmp");
+        public static readonly int uGridOffset = Shader.PropertyToID("uGridOffset");
+        public static readonly int uMicroA = Shader.PropertyToID("uMicroA");
+        public static readonly int uMicroB = Shader.PropertyToID("uMicroB");
+        public static readonly int uMoonDir = Shader.PropertyToID("uMoonDir");
+        public static readonly int uNoiseAmp = Shader.PropertyToID("uNoiseAmp");
+        public static readonly int uNoiseVar = Shader.PropertyToID("uNoiseVar");
+        public static readonly int uRippleTime = Shader.PropertyToID("uRippleTime");
+        public static readonly int uShore = Shader.PropertyToID("uShore");
+        public static readonly int uShoreFar = Shader.PropertyToID("uShoreFar");
+        public static readonly int uShoreFarOn = Shader.PropertyToID("uShoreFarOn");
+        public static readonly int uShoreOn = Shader.PropertyToID("uShoreOn");
+        public static readonly int uShoreXf = Shader.PropertyToID("uShoreXf");
+        public static readonly int uSunShadowP = Shader.PropertyToID("uSunShadowP");
+        public static readonly int uTime = Shader.PropertyToID("uTime");
+        public static readonly int uUnder = Shader.PropertyToID("uUnder");
+        public static readonly int uWaveA = Shader.PropertyToID("uWaveA");
+        public static readonly int uWaveB = Shader.PropertyToID("uWaveB");
+        public static readonly int uWhitecap = Shader.PropertyToID("uWhitecap");
+        public static readonly int uWindDir = Shader.PropertyToID("uWindDir");
+        public static readonly int uWindSpeed = Shader.PropertyToID("uWindSpeed");
     }
 }

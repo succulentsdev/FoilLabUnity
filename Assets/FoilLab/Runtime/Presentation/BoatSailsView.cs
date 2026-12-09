@@ -56,9 +56,9 @@ namespace FoilLab
         Material Mat(Shader sh, Color linear, float rough, float metal, bool twoSided)
         {
             var m = new Material(sh) { name = "boat sail part" };
-            m.SetVector("_BaseColor", new Vector4(linear.r, linear.g, linear.b, 1));
-            m.SetFloat("_Roughness", rough); m.SetFloat("_Metalness", metal); m.SetFloat("_EnvIntensity", 1);
-            m.SetFloat("_Cull", twoSided ? (float)CullMode.Off : (float)CullMode.Back);
+            m.SetVector(BoatSailsViewIds._BaseColor, new Vector4(linear.r, linear.g, linear.b, 1));
+            m.SetFloat(BoatSailsViewIds._Roughness, rough); m.SetFloat(BoatSailsViewIds._Metalness, metal); m.SetFloat(BoatSailsViewIds._EnvIntensity, 1);
+            m.SetFloat(BoatSailsViewIds._Cull, twoSided ? (float)CullMode.Off : (float)CullMode.Back);
             _mats.Add(m); return m;
         }
 
@@ -96,7 +96,7 @@ namespace FoilLab
             _roll = Dyn("jibRoll", s.RollPos.Length / 3, null, out _rollV, out _rollN);
             var rc = new Color[_rollV.Length]; for (int i = 0; i < rc.Length; i++) rc[i] = new Color(s.RollColor[i * 3], s.RollColor[i * 3 + 1], s.RollColor[i * 3 + 2], 1);
             _roll.colors = rc;
-            var rm = Mat(sh, Hex(0xf2ede6), 0.7f, 0f, false); rm.SetFloat("_VertexColors", 1);   // LOOK.materials.white x the roll's own colours
+            var rm = Mat(sh, Hex(0xf2ede6), 0.7f, 0f, false); rm.SetFloat(BoatSailsViewIds._VertexColors, 1);   // LOOK.materials.white x the roll's own colours
             Part("jibRoll", _roll, rm);
         }
 
@@ -145,13 +145,13 @@ namespace FoilLab
         {
             if (_sailShader == null) _sailShader = Shader.Find("FoilLab/BoatSail");
             var m = new Material(_sailShader) { name = "boat sail " + from.ToString("0.00") };
-            m.SetVector("_BaseColor", new Vector4(linear.r, linear.g, linear.b, 1)); m.SetFloat("_Roughness", 0.8f); m.SetFloat("_EnvIntensity", 1);
+            m.SetVector(BoatSailsViewIds._BaseColor, new Vector4(linear.r, linear.g, linear.b, 1)); m.SetFloat(BoatSailsViewIds._Roughness, 0.8f); m.SetFloat(BoatSailsViewIds._EnvIntensity, 1);
             float panels = Mathf.Max(1, Mathf.Floor((float)((to - from) * H / 0.9) + 0.5f));   // RIG.cloth.panel, Math.round
-            m.SetVector("_SailBand", new Vector4((float)from, (float)to, panels, 1));
-            m.SetVector("_SailGeo", new Vector4((float)H, slope, 0.009f, 0));                  // RIG.cloth.seamHalfW
-            m.SetVector("_SailTape", new Vector4(0.045f, 0.025f, 0.025f, 0));                  // tapeLuff, tapeLeech, tapeFoot
-            m.SetVector("_SailMotion", new Vector4(0.5f, 0.3f, phase, 0));
-            m.SetFloat("_SailTrans", 0.30f); m.SetFloat("_SailLobe", 1.6f); m.SetVector("_SailBack", new Vector4(1.35f, 2.5f, 0, 0));
+            m.SetVector(BoatSailsViewIds._SailBand, new Vector4((float)from, (float)to, panels, 1));
+            m.SetVector(BoatSailsViewIds._SailGeo, new Vector4((float)H, slope, 0.009f, 0));                  // RIG.cloth.seamHalfW
+            m.SetVector(BoatSailsViewIds._SailTape, new Vector4(0.045f, 0.025f, 0.025f, 0));                  // tapeLuff, tapeLeech, tapeFoot
+            m.SetVector(BoatSailsViewIds._SailMotion, new Vector4(0.5f, 0.3f, phase, 0));
+            m.SetFloat(BoatSailsViewIds._SailTrans, 0.30f); m.SetFloat(BoatSailsViewIds._SailLobe, 1.6f); m.SetVector(BoatSailsViewIds._SailBack, new Vector4(1.35f, 2.5f, 0, 0));
             _own.Add(m); return m;
         }
         readonly List<Object> _own = new List<Object>();
@@ -163,9 +163,9 @@ namespace FoilLab
         void DriveCloth()
         {
             var s = _sails; if (s == null || _mainMats == null) return;
-            foreach (var m in _mainMats) { var v = m.GetVector("_SailMotion"); m.SetVector("_SailMotion", new Vector4((float)s.MainPressure, (float)s.MainFlutter, v.z, 0)); }
-            var j = _jibMat.GetVector("_SailMotion"); _jibMat.SetVector("_SailMotion", new Vector4((float)s.JibPressure, (float)s.JibFlutter, j.z, 0));
-            var jb = _jibMat.GetVector("_SailBand"); _jibMat.SetVector("_SailBand", new Vector4(jb.x, jb.y, jb.z, Mathf.Max((float)s.Jib.Furl, 0.05f)));   // chord scale: the furled jib's seams
+            foreach (var m in _mainMats) { var v = m.GetVector(BoatSailsViewIds._SailMotion); m.SetVector(BoatSailsViewIds._SailMotion, new Vector4((float)s.MainPressure, (float)s.MainFlutter, v.z, 0)); }
+            var j = _jibMat.GetVector(BoatSailsViewIds._SailMotion); _jibMat.SetVector(BoatSailsViewIds._SailMotion, new Vector4((float)s.JibPressure, (float)s.JibFlutter, j.z, 0));
+            var jb = _jibMat.GetVector(BoatSailsViewIds._SailBand); _jibMat.SetVector(BoatSailsViewIds._SailBand, new Vector4(jb.x, jb.y, jb.z, Mathf.Max((float)s.Jib.Furl, 0.05f)));   // chord scale: the furled jib's seams
         }
 
         bool _rollTris;
@@ -195,4 +195,21 @@ namespace FoilLab
         }
     }
 
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class BoatSailsViewIds
+    {
+        public static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
+        public static readonly int _Cull = Shader.PropertyToID("_Cull");
+        public static readonly int _EnvIntensity = Shader.PropertyToID("_EnvIntensity");
+        public static readonly int _Metalness = Shader.PropertyToID("_Metalness");
+        public static readonly int _Roughness = Shader.PropertyToID("_Roughness");
+        public static readonly int _SailBack = Shader.PropertyToID("_SailBack");
+        public static readonly int _SailBand = Shader.PropertyToID("_SailBand");
+        public static readonly int _SailGeo = Shader.PropertyToID("_SailGeo");
+        public static readonly int _SailLobe = Shader.PropertyToID("_SailLobe");
+        public static readonly int _SailMotion = Shader.PropertyToID("_SailMotion");
+        public static readonly int _SailTape = Shader.PropertyToID("_SailTape");
+        public static readonly int _SailTrans = Shader.PropertyToID("_SailTrans");
+        public static readonly int _VertexColors = Shader.PropertyToID("_VertexColors");
+    }
 }

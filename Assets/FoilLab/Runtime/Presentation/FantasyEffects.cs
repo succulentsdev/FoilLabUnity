@@ -42,14 +42,14 @@ namespace FoilLab
             _p = p ?? new FantasyParticlesMeta(); _field = field;
             _count = Mathf.Min(PtMax, Mathf.RoundToInt(_p.count * (low ? 0.5f : 1f)));
             _mat = new Material(shader) { name = "fantasy particles" };
-            _mat.SetVector("uColA", FantasyColor.Linear(_p.color)); _mat.SetVector("uColB", FantasyColor.Linear(_p.color2 >= 0 ? _p.color2 : _p.color));
-            _mat.SetFloat("uSize", _p.size); _mat.SetFloat("uBright", _p.brightness);
-            _mat.SetFloat("uShape", Array.IndexOf(new[] { "dot", "spark", "flake", "petal", "streak" }, _p.shape) is int i && i >= 0 ? i : 0);
-            _mat.SetFloat("_Additive", _p.additive ? 1 : 0);
-            _mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); _mat.SetFloat("_DstBlend", _p.additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+            _mat.SetVector(FantasyEffectsIds.uColA, FantasyColor.Linear(_p.color)); _mat.SetVector(FantasyEffectsIds.uColB, FantasyColor.Linear(_p.color2 >= 0 ? _p.color2 : _p.color));
+            _mat.SetFloat(FantasyEffectsIds.uSize, _p.size); _mat.SetFloat(FantasyEffectsIds.uBright, _p.brightness);
+            _mat.SetFloat(FantasyEffectsIds.uShape, Array.IndexOf(new[] { "dot", "spark", "flake", "petal", "streak" }, _p.shape) is int i && i >= 0 ? i : 0);
+            _mat.SetFloat(FantasyEffectsIds._Additive, _p.additive ? 1 : 0);
+            _mat.SetFloat(FantasyEffectsIds._SrcBlend, (float)BlendMode.SrcAlpha); _mat.SetFloat(FantasyEffectsIds._DstBlend, _p.additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
             for (int k = 0; k < PtMax; k++) { _seeds[k] = (float)_rnd.NextDouble(); _data[k].w = (float)_rnd.NextDouble(); _rate[k] = 0.05f + 0.1f * (float)_rnd.NextDouble(); }
             _pt = new ComputeBuffer(PtMax, 16); _seed = new ComputeBuffer(PtMax, 4); _seed.SetData(_seeds);
-            _mat.SetBuffer("_FaPt", _pt); _mat.SetBuffer("_FaSeed", _seed);
+            _mat.SetBuffer(FantasyEffectsIds._FaPt, _pt); _mat.SetBuffer(FantasyEffectsIds._FaSeed, _seed);
         }
 
         float R() => (float)_rnd.NextDouble();
@@ -95,7 +95,7 @@ namespace FoilLab
             }
             _pt.SetData(_data);
             float h = cam != null ? cam.pixelHeight : 800; float fov = cam != null ? cam.fieldOfView : 50;
-            _mat.SetFloat("uPixel", h * 0.5f / Mathf.Tan(fov * Mathf.PI / 360f));
+            _mat.SetFloat(FantasyEffectsIds.uPixel, h * 0.5f / Mathf.Tan(fov * Mathf.PI / 360f));
         }
 
         public void Draw(Vector3 centreUnity, int layer)
@@ -122,9 +122,9 @@ namespace FoilLab
             int mode = Mathf.Max(0, Array.IndexOf(new[] { "foam", "glow", "rainbow", "gold" }, _t.mode));
             bool add = mode != 0;
             _mat = new Material(shader) { name = "fantasy trail" };
-            _mat.SetVector("uColA", FantasyColor.Linear(_t.color)); _mat.SetVector("uColB", FantasyColor.Linear(_t.color2 >= 0 ? _t.color2 : _t.color));
-            _mat.SetFloat("uMode", mode); _mat.SetFloat("uBright", _t.brightness); _mat.SetFloat("_Additive", add ? 1 : 0);
-            _mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); _mat.SetFloat("_DstBlend", add ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+            _mat.SetVector(FantasyEffectsIds.uColA, FantasyColor.Linear(_t.color)); _mat.SetVector(FantasyEffectsIds.uColB, FantasyColor.Linear(_t.color2 >= 0 ? _t.color2 : _t.color));
+            _mat.SetFloat(FantasyEffectsIds.uMode, mode); _mat.SetFloat(FantasyEffectsIds.uBright, _t.brightness); _mat.SetFloat(FantasyEffectsIds._Additive, add ? 1 : 0);
+            _mat.SetFloat(FantasyEffectsIds._SrcBlend, (float)BlendMode.SrcAlpha); _mat.SetFloat(FantasyEffectsIds._DstBlend, add ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
             _mesh = new Mesh { name = "fantasy trail", indexFormat = IndexFormat.UInt16 }; _mesh.MarkDynamic();
             var side = new Vector2[N * 2];
             for (int i = 0; i < N; i++) { side[i * 2] = new Vector2(0, -1); side[i * 2 + 1] = new Vector2(0, 1); }
@@ -172,5 +172,21 @@ namespace FoilLab
 
         public void SetVisible(bool on) { if (_go != null) _go.SetActive(on); }
         public void Dispose() { if (_go != null) UnityEngine.Object.Destroy(_go); if (_mesh != null) UnityEngine.Object.Destroy(_mesh); if (_mat != null) UnityEngine.Object.Destroy(_mat); }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class FantasyEffectsIds
+    {
+        public static readonly int _Additive = Shader.PropertyToID("_Additive");
+        public static readonly int _DstBlend = Shader.PropertyToID("_DstBlend");
+        public static readonly int _FaPt = Shader.PropertyToID("_FaPt");
+        public static readonly int _FaSeed = Shader.PropertyToID("_FaSeed");
+        public static readonly int _SrcBlend = Shader.PropertyToID("_SrcBlend");
+        public static readonly int uBright = Shader.PropertyToID("uBright");
+        public static readonly int uColA = Shader.PropertyToID("uColA");
+        public static readonly int uColB = Shader.PropertyToID("uColB");
+        public static readonly int uMode = Shader.PropertyToID("uMode");
+        public static readonly int uPixel = Shader.PropertyToID("uPixel");
+        public static readonly int uShape = Shader.PropertyToID("uShape");
+        public static readonly int uSize = Shader.PropertyToID("uSize");
     }
 }

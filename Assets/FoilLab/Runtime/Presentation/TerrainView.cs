@@ -218,10 +218,10 @@ namespace FoilLab
             _glowBounds.Expand(10f);
             _glows = new ComputeBuffer(n, 24); _glows.SetData(data); _glowCount = n;
             _glowMat = new Material(shader) { name = "landmarks glows" };
-            _glowMat.SetBuffer("_FlGlows", _glows);
+            _glowMat.SetBuffer(TerrainViewIds._FlGlows, _glows);
             var j = Bake.Materials[e.Material].json;
-            var sz = PatchVal(j, "size"); if (sz != null) _glowMat.SetFloat("_Size", sz[0]);
-            var mp = PatchVal(j, "map"); if (mp != null) _glowMat.SetTexture("_Map", Tex((int)mp[0]));
+            var sz = PatchVal(j, "size"); if (sz != null) _glowMat.SetFloat(TerrainViewIds._Size, sz[0]);
+            var mp = PatchVal(j, "map"); if (mp != null) _glowMat.SetTexture(TerrainViewIds._Map, Tex((int)mp[0]));
             _mats.Add(_glowMat);
         }
 
@@ -263,10 +263,10 @@ namespace FoilLab
             _lightBounds.Expand(100f);
             _lights = new ComputeBuffer(n, 32); _lights.SetData(data); _lightCount = n;
             _lightsMat = new Material(lightsShader) { name = "terrain lights" };
-            _lightsMat.SetBuffer("_FlLights", _lights);
+            _lightsMat.SetBuffer(TerrainViewIds._FlLights, _lights);
             var info = Bake.Materials[e.Material];
             var it = PatchVal(info.json, "uIntensity");
-            _lightsMat.SetFloat("uIntensity", it != null ? it[0] : 1.6f);
+            _lightsMat.SetFloat(TerrainViewIds.uIntensity, it != null ? it[0] : 1.6f);
             _mats.Add(_lightsMat);
         }
 
@@ -333,24 +333,24 @@ namespace FoilLab
             if (arr[index] != null) return arr[index];
             var info = Bake.Materials[index];
             var m = new Material(terrainShader) { name = "terrain " + (info.key ?? info.type) + (instanced ? " (instanced)" : "") };
-            m.SetFloat("_Roughness", info.roughness);
-            m.SetFloat("_Metalness", info.metalness);
-            m.SetFloat("_EnvIntensity", info.envMapIntensity);
-            m.SetFloat("_VertexColors", info.vertexColors ? 1 : 0);
-            m.SetFloat("_Cull", (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
-            if (instanced) { m.EnableKeyword("_FL_INSTANCED"); m.SetFloat("_Instanced", 1); }
-            if (info.flatShading) { m.EnableKeyword("_FL_FLAT"); m.SetFloat("_Flat", 1); }
+            m.SetFloat(TerrainViewIds._Roughness, info.roughness);
+            m.SetFloat(TerrainViewIds._Metalness, info.metalness);
+            m.SetFloat(TerrainViewIds._EnvIntensity, info.envMapIntensity);
+            m.SetFloat(TerrainViewIds._VertexColors, info.vertexColors ? 1 : 0);
+            m.SetFloat(TerrainViewIds._Cull, (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
+            if (instanced) { m.EnableKeyword("_FL_INSTANCED"); m.SetFloat(TerrainViewIds._Instanced, 1); }
+            if (info.flatShading) { m.EnableKeyword("_FL_FLAT"); m.SetFloat(TerrainViewIds._Flat, 1); }
             var j = info.json;
             if (j.Contains("\"treeLight\":true"))
             {
                 m.EnableKeyword("_FL_TREE");   // patchMaterial 'tree' + patchConiferLight
                 foreach (var u in new[] { "uTreeSun", "uTreeRimCol", "uTreeGrad", "uTreeTip" }) { var v = PatchVal(j, u); if (v != null) m.SetVector(u, new Vector4(v[0], v[1], v[2], 0)); }
-                var w = PatchVal(j, "uTreeWrap"); if (w != null) m.SetFloat("uTreeWrap", w[0]);
+                var w = PatchVal(j, "uTreeWrap"); if (w != null) m.SetFloat(TerrainViewIds.uTreeWrap, w[0]);
             }
             else if (PatchVal(j, "sway") is float[] sw)
             {
                 m.EnableKeyword("_FL_KELP");
-                m.SetVector("_Sway", new Vector4(sw[0], sw[1], sw[2], 0));
+                m.SetVector(TerrainViewIds._Sway, new Vector4(sw[0], sw[1], sw[2], 0));
             }
             else if (j.Contains("\"caustics\":"))
             {
@@ -360,7 +360,7 @@ namespace FoilLab
                     var v = PatchVal(j, u); if (v == null) continue;
                     m.SetVector(u, new Vector4(v[0], v[1], v.Length > 2 ? v[2] : 0, v.Length > 3 ? v[3] : 0));
                 }
-                var c = PatchVal(j, "uMossCover"); if (c != null) m.SetFloat("uMossCover", c[0]);
+                var c = PatchVal(j, "uMossCover"); if (c != null) m.SetFloat(TerrainViewIds.uMossCover, c[0]);
             }
             if (Landmarks) LandmarkMat(m, j);
             arr[index] = m; _mats.Add(m);
@@ -370,8 +370,8 @@ namespace FoilLab
         // landmarks: maps with their uv matrices, the contact AO, scene fog, no curvature, unifyMaterial under Firewatch
         void LandmarkMat(Material m, string j)
         {
-            m.SetFloat("_SceneFog", 1); m.SetFloat("_Curve", 0); m.SetFloat("_FwLandmark", 1);
-            m.SetFloat("uLightScale", 1);   // the pines: patchConiferLight only (no FS_LIGHTSCALE, haze or terrain fog)
+            m.SetFloat(TerrainViewIds._SceneFog, 1); m.SetFloat(TerrainViewIds._Curve, 0); m.SetFloat(TerrainViewIds._FwLandmark, 1);
+            m.SetFloat(TerrainViewIds.uLightScale, 1);   // the pines: patchConiferLight only (no FS_LIGHTSCALE, haze or terrain fog)
             void Map(string key, string tex, string r0, string r1)
             {
                 var v = PatchVal(j, key); if (v == null || v.Length < 10) return;
@@ -385,9 +385,9 @@ namespace FoilLab
             var ao = PatchVal(j, "tex");
             if (ao != null && j.Contains("\"contactAO\""))
             {
-                m.SetTexture("_AOTex", Tex((int)ao[0]));
-                var box = PatchVal(j, "box"); if (box != null) m.SetVector("_AOBox", new Vector4(box[0], box[1], box[2], box[3]));
-                var dr = PatchVal(j, "direct"); if (dr != null) m.SetFloat("_AODirect", dr[0]);
+                m.SetTexture(TerrainViewIds._AOTex, Tex((int)ao[0]));
+                var box = PatchVal(j, "box"); if (box != null) m.SetVector(TerrainViewIds._AOBox, new Vector4(box[0], box[1], box[2], box[3]));
+                var dr = PatchVal(j, "direct"); if (dr != null) m.SetFloat(TerrainViewIds._AODirect, dr[0]);
             }
         }
 
@@ -417,14 +417,14 @@ namespace FoilLab
                 foreach (var m in new[] { _plain[i], _inst[i] })
                 {
                     if (m == null) continue;
-                    m.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1));   // linear already: SetColor would linearise again
-                    m.SetFloat("_LightScale", 1f);
+                    m.SetVector(TerrainViewIds._BaseColor, new Vector4(c.r, c.g, c.b, 1));   // linear already: SetColor would linearise again
+                    m.SetFloat(TerrainViewIds._LightScale, 1f);
                     if (Landmarks)
                     {   // applyMode: window / lamp emissive intensity by mode
                         var em = PatchVal(info.json, "emissive");
                         var ei = PatchVal(info.json, day ? "emissiveIntensity" : "emissiveIntensityNight");
                         float k = ei != null ? ei[0] : 0;
-                        m.SetVector("_Emissive", em != null ? new Vector4(em[0] * k, em[1] * k, em[2] * k, 0) : Vector4.zero);
+                        m.SetVector(TerrainViewIds._Emissive, em != null ? new Vector4(em[0] * k, em[1] * k, em[2] * k, 0) : Vector4.zero);
                     }
                     if (!tinted) continue;
                     foreach (var e in table)
@@ -435,10 +435,10 @@ namespace FoilLab
                     if (day)
                     {
                         var fc = EnvLookData.AtmFogColor;
-                        m.SetVector("uFogColor", new Vector4(fc[0], fc[1], fc[2], 0));
-                        m.SetFloat("uFogDensity", EnvLookData.AtmFogDensity);
+                        m.SetVector(TerrainViewIds.uFogColor, new Vector4(fc[0], fc[1], fc[2], 0));
+                        m.SetFloat(TerrainViewIds.uFogDensity, EnvLookData.AtmFogDensity);
                         var fw = environment != null ? environment.Firewatch : null;
-                        if (fw != null && fw.TerrainDayFog(out var fwc, out var fwd)) { m.SetVector("uFogColor", fwc); m.SetFloat("uFogDensity", fwd); }
+                        if (fw != null && fw.TerrainDayFog(out var fwc, out var fwd)) { m.SetVector(TerrainViewIds.uFogColor, fwc); m.SetFloat(TerrainViewIds.uFogDensity, fwd); }
                     }
                 }
             }
@@ -453,15 +453,15 @@ namespace FoilLab
                 day = environment.Day;
                 if (environment.WaterMaterial != null)
                 {
-                    var md = environment.WaterMaterial.GetVector("uMoonDir");   // env's moon / sun direction (web frame)
+                    var md = environment.WaterMaterial.GetVector(TerrainViewIds.uMoonDir);   // env's moon / sun direction (web frame)
                     var sun = new Vector4(md.x, md.y, md.z, 0).normalized;
-                    foreach (var m in _mats) { m.SetVector("uTreeSun", sun); m.SetVector("uFogSunDir", sun); }
+                    foreach (var m in _mats) { m.SetVector(TerrainViewIds.uTreeSun, sun); m.SetVector(TerrainViewIds.uFogSunDir, sun); }
                 }
             }
             if (_appliedDay != day) ApplyMode();
             if (!day && _lightsMat != null)   // applyMode: lightsPoints.visible = night
             {
-                foreach (var e in TerrainLookData.GroundNight) if (e.Name == "uHazeDensity") _lightsMat.SetFloat("uHazeDensity", e.V[0]);   // shares U.uHazeDensity
+                foreach (var e in TerrainLookData.GroundNight) if (e.Name == "uHazeDensity") _lightsMat.SetFloat(TerrainViewIds.uHazeDensity, e.V[0]);   // shares U.uHazeDensity
                 var lp = new RenderParams(_lightsMat) { worldBounds = _lightBounds, layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
                 Graphics.RenderPrimitives(lp, MeshTopology.Triangles, _lightCount * 6);
             }
@@ -502,5 +502,40 @@ namespace FoilLab
             foreach (var m in _mats) Destroy(m);
             foreach (var m in _meshes) Destroy(m);
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class TerrainViewIds
+    {
+        public static readonly int _AOBox = Shader.PropertyToID("_AOBox");
+        public static readonly int _AODirect = Shader.PropertyToID("_AODirect");
+        public static readonly int _AOTex = Shader.PropertyToID("_AOTex");
+        public static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
+        public static readonly int _Cull = Shader.PropertyToID("_Cull");
+        public static readonly int _Curve = Shader.PropertyToID("_Curve");
+        public static readonly int _Emissive = Shader.PropertyToID("_Emissive");
+        public static readonly int _EnvIntensity = Shader.PropertyToID("_EnvIntensity");
+        public static readonly int _FlGlows = Shader.PropertyToID("_FlGlows");
+        public static readonly int _FlLights = Shader.PropertyToID("_FlLights");
+        public static readonly int _Flat = Shader.PropertyToID("_Flat");
+        public static readonly int _FwLandmark = Shader.PropertyToID("_FwLandmark");
+        public static readonly int _Instanced = Shader.PropertyToID("_Instanced");
+        public static readonly int _LightScale = Shader.PropertyToID("_LightScale");
+        public static readonly int _Map = Shader.PropertyToID("_Map");
+        public static readonly int _Metalness = Shader.PropertyToID("_Metalness");
+        public static readonly int _Roughness = Shader.PropertyToID("_Roughness");
+        public static readonly int _SceneFog = Shader.PropertyToID("_SceneFog");
+        public static readonly int _Size = Shader.PropertyToID("_Size");
+        public static readonly int _Sway = Shader.PropertyToID("_Sway");
+        public static readonly int _VertexColors = Shader.PropertyToID("_VertexColors");
+        public static readonly int uFogColor = Shader.PropertyToID("uFogColor");
+        public static readonly int uFogDensity = Shader.PropertyToID("uFogDensity");
+        public static readonly int uFogSunDir = Shader.PropertyToID("uFogSunDir");
+        public static readonly int uHazeDensity = Shader.PropertyToID("uHazeDensity");
+        public static readonly int uIntensity = Shader.PropertyToID("uIntensity");
+        public static readonly int uLightScale = Shader.PropertyToID("uLightScale");
+        public static readonly int uMoonDir = Shader.PropertyToID("uMoonDir");
+        public static readonly int uMossCover = Shader.PropertyToID("uMossCover");
+        public static readonly int uTreeSun = Shader.PropertyToID("uTreeSun");
+        public static readonly int uTreeWrap = Shader.PropertyToID("uTreeWrap");
     }
 }

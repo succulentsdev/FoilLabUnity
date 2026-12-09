@@ -90,12 +90,12 @@ namespace FoilLab
         /// <summary>wakefield.js publish(): what the water samples.</summary>
         public void Publish(Material water)
         {
-            if (!Supported || !Stepper.Published) { water.SetFloat("uWakeOn", 0); return; }
-            water.SetTexture("uWake", _a);
-            water.SetVector("uWakeOrigin", new Vector4((float)Stepper.OriginX, (float)Stepper.OriginZ, 0, 0));
-            water.SetFloat("uWakeSize", (float)Stepper.W);
-            water.SetFloat("uWakeTexel", 1f / Stepper.N);
-            water.SetFloat("uWakeOn", 1);
+            if (!Supported || !Stepper.Published) { water.SetFloat(WakeFieldViewIds.uWakeOn, 0); return; }
+            water.SetTexture(WakeFieldViewIds.uWake, _a);
+            water.SetVector(WakeFieldViewIds.uWakeOrigin, new Vector4((float)Stepper.OriginX, (float)Stepper.OriginZ, 0, 0));
+            water.SetFloat(WakeFieldViewIds.uWakeSize, (float)Stepper.W);
+            water.SetFloat(WakeFieldViewIds.uWakeTexel, 1f / Stepper.N);
+            water.SetFloat(WakeFieldViewIds.uWakeOn, 1);
         }
 
         public void Clear() => Stepper.Clear();
@@ -107,5 +107,14 @@ namespace FoilLab
             if (_b != null) { _b.Release(); Object.Destroy(_b); }
             if (_sim != null) Object.Destroy(_sim);
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class WakeFieldViewIds
+    {
+        public static readonly int uWake = Shader.PropertyToID("uWake");
+        public static readonly int uWakeOn = Shader.PropertyToID("uWakeOn");
+        public static readonly int uWakeOrigin = Shader.PropertyToID("uWakeOrigin");
+        public static readonly int uWakeSize = Shader.PropertyToID("uWakeSize");
+        public static readonly int uWakeTexel = Shader.PropertyToID("uWakeTexel");
     }
 }

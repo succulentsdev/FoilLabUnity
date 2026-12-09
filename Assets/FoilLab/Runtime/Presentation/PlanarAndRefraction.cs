@@ -31,8 +31,8 @@ namespace FoilLab
         public PlanarAndRefraction(Camera main, Material water, bool refraction, bool planar, int noReflectLayer)
         {
             _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer;
-            if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat("uRefrOn", 1); }
-            else { water.DisableKeyword("_FL_REFR"); water.SetFloat("uRefrOn", 0); }
+            if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 1); }
+            else { water.DisableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 0); }
             if (planar)
             {
                 var go = new GameObject("FoilLab Planar Reflection Camera") { hideFlags = HideFlags.HideAndDontSave };
@@ -49,7 +49,7 @@ namespace FoilLab
                 water.EnableKeyword("_FL_PLANAR");
                 RenderPipelineManager.beginCameraRendering += OnBeginCamera;
             }
-            else { water.DisableKeyword("_FL_PLANAR"); water.SetFloat("uPlanarOn", 0); }
+            else { water.DisableKeyword("_FL_PLANAR"); water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); }
         }
 
         /// <summary>Per frame, after the camera moved: the refraction inputs.</summary>
@@ -57,16 +57,16 @@ namespace FoilLab
         {
             if (_main == null) return;
             float scale = UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.renderScale : 1f;
-            _water.SetVector("uBufSize", new Vector4(_main.pixelWidth * scale, _main.pixelHeight * scale, 0, 0));
+            _water.SetVector(PlanarAndRefractionIds.uBufSize, new Vector4(_main.pixelWidth * scale, _main.pixelHeight * scale, 0, 0));
             float n = _main.nearClipPlane, f = _main.farClipPlane;
-            _water.SetVector("uCamNF", SystemInfo.usesReversedZBuffer ? new Vector4(f, n, 0, 0) : new Vector4(n, f, 0, 0));
+            _water.SetVector(PlanarAndRefractionIds.uCamNF, SystemInfo.usesReversedZBuffer ? new Vector4(f, n, 0, 0) : new Vector4(n, f, 0, 0));
         }
 
         void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             if (_rendering || cam != _main || _refl == null) return;
             var eye = cam.transform.position;
-            if (eye.y <= 0.02f) { _water.SetFloat("uPlanarOn", 0); return; }
+            if (eye.y <= 0.02f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
 
             int w = Mathf.Max(1, cam.pixelWidth / 2), h = Mathf.Max(1, cam.pixelHeight / 2);
             if (_rt == null || _rt.width != w || _rt.height != h)
@@ -88,7 +88,7 @@ namespace FoilLab
             _refl.ResetProjectionMatrix();
             var proj = _refl.projectionMatrix;   // GL convention; Unity flips for the target itself, sampling stays consistent
             var view = _refl.worldToCameraMatrix;
-            _water.SetMatrix("uPlanarMat", Bias * proj * view * F);   // web-frame water position -> mirror uv
+            _water.SetMatrix(PlanarAndRefractionIds.uPlanarMat, Bias * proj * view * F);   // web-frame water position -> mirror uv
 
             // oblique near plane = the water plane (y = -0.02, normal up), in the mirror camera's space
             var plane = view.inverse.transpose * new Vector4(0, 1, 0, 0.02f);
@@ -102,8 +102,8 @@ namespace FoilLab
                 if (RenderPipeline.SupportsRenderRequest(_refl, req)) RenderPipeline.SubmitRenderRequest(_refl, req);
             }
             finally { _rendering = false; }
-            _water.SetTexture("uPlanarTex", _rt);
-            _water.SetFloat("uPlanarOn", 1);
+            _water.SetTexture(PlanarAndRefractionIds.uPlanarTex, _rt);
+            _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 1);
         }
 
         public void Dispose()
@@ -112,5 +112,15 @@ namespace FoilLab
             if (_refl != null) Object.Destroy(_refl.gameObject);
             if (_rt != null) _rt.Release();
         }
+    }
+    // cached shader property IDs: string-keyed Material.Set* hashes the name on every call
+    internal static class PlanarAndRefractionIds
+    {
+        public static readonly int uBufSize = Shader.PropertyToID("uBufSize");
+        public static readonly int uCamNF = Shader.PropertyToID("uCamNF");
+        public static readonly int uPlanarMat = Shader.PropertyToID("uPlanarMat");
+        public static readonly int uPlanarOn = Shader.PropertyToID("uPlanarOn");
+        public static readonly int uPlanarTex = Shader.PropertyToID("uPlanarTex");
+        public static readonly int uRefrOn = Shader.PropertyToID("uRefrOn");
     }
 }
