@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d62e08ee1fe336d45bbefbddfa0349ae, type: 3}
+  m_Name: FoilLabShaderRefs
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.FoilLabShaderRefs
+  shaders:
+  - {fileID: 4800000, guid: 1987499d41115cf41a0ef0b7741818d0, type: 3}
+  - {fileID: 4800000, guid: b59b9b19f45fdf04697fd55547ee1620, type: 3}
+  - {fileID: 4800000, guid: 6fc7e6dbe8166e94eba0a578e5c406dc, type: 3}
+  - {fileID: 4800000, guid: 158059a8ff4afde47a084308c7f5bbb5, type: 3}
+  - {fileID: 4800000, guid: 470a4ceb3c57503489235bc4221fb842, type: 3}
+  - {fileID: 4800000, guid: 2fa3b7b539e14d74896177a88c7f4ce2, type: 3}
+  - {fileID: 4800000, guid: 7591af269ce246140afefce238489ff0, type: 3}
+  - {fileID: 4800000, guid: 940a5627cbceafa44a3d87cb2a928dbd, type: 3}
+  - {fileID: 4800000, guid: 5c6ec432017b33044b5313f949de8883, type: 3}
+  - {fileID: 4800000, guid: 4183b28905327114f8063ab2f55d9b5f, type: 3}
+  - {fileID: 4800000, guid: fa6602e9bfc60304db7fac23d8b26f4a, type: 3}
+  - {fileID: 4800000, guid: 7242ee158855f6445bd4c771f8fc0595, type: 3}
+  - {fileID: 4800000, guid: c0e902d53cc3c7347b8921854995c585, type: 3}
+  - {fileID: 4800000, guid: 350b42579ba8d7a41ad6d89ab9d60208, type: 3}
+  - {fileID: 4800000, guid: 0b1a794abb07a254389db1221f98f137, type: 3}
+  - {fileID: 4800000, guid: f50126cf77b5d6249a7b2a884ff98bc2, type: 3}
+  - {fileID: 4800000, guid: dbe3f8dd458c131409956af302c89e06, type: 3}
+  - {fileID: 4800000, guid: 8a1436bb665ee8340b5b6ac697ca3783, type: 3}
+  - {fileID: 4800000, guid: 81b3e737b6803f1419a0d2d4599c52d9, type: 3}
+  - {fileID: 4800000, guid: c49c31febb1a4fb43879f4f7d3f68bae, type: 3}
+  - {fileID: 4800000, guid: e667028b42ac06540888b3738826a0d3, type: 3}
+  - {fileID: 4800000, guid: 0810c760918ab05429cd962d74ce7bef, type: 3}

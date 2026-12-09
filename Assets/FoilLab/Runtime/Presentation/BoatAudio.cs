@@ -22,6 +22,8 @@ namespace FoilLab
         [SerializeField] Vector2 windPitch = new Vector2(0.8f, 1.5f);
         [SerializeField] float foilHumMinKt = 8f, foilHumMaxKt = 35f;
         [SerializeField] float smoothing = 6f;
+        [Tooltip("Per-layer mix: hull, wind, luff, foil")]
+        [SerializeField] Vector4 gains = new Vector4(0.55f, 0.4f, 0.45f, 0.22f);
 
         AudioSource _hull, _wind, _luff, _foil;
         float _vHull, _vWind, _vLuff, _vFoil, _pHull = 1, _pWind = 1, _pFoil = 1;
@@ -29,6 +31,11 @@ namespace FoilLab
         void Awake()
         {
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
+            if (hullRush == null && windWhistle == null && sailLuff == null && foilHum == null)
+            {   // no clips assigned: synthesise them (ProceduralAudio) and play them flat, as the listener rides the camera
+                hullRush = ProceduralAudio.HullRush(); windWhistle = ProceduralAudio.Wind(); sailLuff = ProceduralAudio.SailLuff(); foilHum = ProceduralAudio.FoilHum();
+                spatial = 0f;
+            }
             _hull = MakeLoop(hullRush); _wind = MakeLoop(windWhistle); _luff = MakeLoop(sailLuff); _foil = MakeLoop(foilHum);
         }
 
@@ -36,7 +43,7 @@ namespace FoilLab
         {
             if (clip == null) return null;
             var a = gameObject.AddComponent<AudioSource>();
-            a.clip = clip; a.loop = true; a.volume = 0; a.spatialBlend = spatial; a.outputAudioMixerGroup = mixerGroup; a.Play();
+            a.clip = clip; a.loop = true; a.playOnAwake = false; a.timeSamples = Random.Range(0, clip.samples); a.volume = 0; a.spatialBlend = spatial; a.outputAudioMixerGroup = mixerGroup; a.Play();
             return a;
         }
 
@@ -55,7 +62,7 @@ namespace FoilLab
             _pHull = Mathf.Lerp(hullPitch.x, hullPitch.y, Mathf.InverseLerp(0, 25, kt));
             _pWind = Mathf.Lerp(windPitch.x, windPitch.y, Mathf.InverseLerp(0, 30, aws));
             _pFoil = Mathf.Lerp(0.8f, 1.8f, Mathf.InverseLerp(foilHumMinKt, foilHumMaxKt, kt));
-            Set(_hull, _vHull, _pHull); Set(_wind, _vWind, _pWind); Set(_luff, _vLuff, 1f); Set(_foil, _vFoil, _pFoil);
+            Set(_hull, _vHull * gains.x, _pHull); Set(_wind, _vWind * gains.y, _pWind); Set(_luff, _vLuff * gains.z, 1f); Set(_foil, _vFoil * gains.w, _pFoil);
         }
 
         static void Set(AudioSource a, float vol, float pitch) { if (a == null) return; a.volume = vol; a.pitch = pitch; }

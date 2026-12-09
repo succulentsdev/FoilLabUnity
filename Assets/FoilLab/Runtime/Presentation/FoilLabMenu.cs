@@ -39,7 +39,7 @@ namespace FoilLab
         // menu.js GAMES / LAKE_SUB / GFX; areas.js names; the lakes this port has baked
         static readonly (string id, string name, string sub, string img)[] Games =
         {
-            ("lake", "Lake Sim", "Coeur d'Alene and four more real lakes, in the Firewatch look.", "lake-cda"),
+            ("lake", "Lake Sim", "Coeur d'Alene, Tahoe, SF Bay, Garda and the Columbia Gorge, in the Firewatch look.", "lake-cda"),
             ("fantasy", "Fantasy Voyages", "Ten impossible seas: glowing trenches, sky islands, a caldera.", "fantasy-cover"),
         };
         static readonly (string id, string name, string sub)[] Lakes =
@@ -58,10 +58,10 @@ namespace FoilLab
         };
         static readonly (string id, string name, string sub)[] Gfx =
         {
-            ("high", "Firewatch", "Full look: reflections, bloom, sharp shadows"), ("mobile", "Lite", "Same style, runs smoother on phones"),
+            ("high", "Firewatch", "Full look: reflections, bloom, sharp shadows"), ("mobile", "Lite", "Same style, lighter on older GPUs and laptops"),
         };
 
-        VisualElement _root, _title, _setup, _sheet, _gear;
+        VisualElement _root, _title, _setup, _sheet, _gear, _overlay;
         string _game, _boat, _lake, _gfx, _map;
         readonly List<Action> _refresh = new List<Action>();
 
@@ -81,7 +81,7 @@ namespace FoilLab
             else ShowTitle();
         }
 
-        void OnDisable() { Present = false; if (runner != null) runner.Paused = false; }
+        void OnDisable() { Present = false; if (runner != null) runner.Paused = false; AudioListener.pause = false; }
 
         // ---- state (menu.js startPicks / sail)
         // quality.js detectTier: a narrow window, at most 4 cores, or a touch device
@@ -123,15 +123,26 @@ namespace FoilLab
                 var gg = g; bool ready = g.id == "lake" || BakedMaps.Count > 0;
                 var card = Card(g.img, () => { if (!ready) return; _game = gg.id; if (_game == "fantasy" && _map == null) foreach (var m in Maps) if (BakedMaps.Contains(m.id)) { _map = m.id; break; } ShowSetup(); }, ready);
                 Style(card, s => { s.flexGrow = 1; s.flexBasis = 0; s.marginLeft = 10; s.marginRight = 10; s.SetRadius(22); });
-                var text = CardText(card, g.name, ready ? g.sub : "Coming to the Unity port in Phase 6.", 30, 15);
-                var goLbl = FoilLabPanel.Text(!ready ? "Soon" : g.id == _game && last ? "Last sailed  ›" : "Play  ›", 14, FoilLabPanel.Ink);
+                var text = CardText(card, g.name, ready ? g.sub : "Ten impossible seas. Coming in a free update.", 30, 15);
+                var goLbl = FoilLabPanel.Text(!ready ? "Coming soon" : g.id == _game && last ? "Last sailed  ›" : "Play  ›", 14, FoilLabPanel.Ink);
                 Style(goLbl, s => { s.marginTop = 8; s.alignSelf = Align.FlexStart; s.backgroundColor = new Color(1, 1, 1, 0.14f); s.SetRadius(18); s.SetPadding(8, 16); });
                 text.Add(goLbl);
                 games.Add(card);
             }
-            var foot = FoilLabPanel.Text("Keyboard to steer on desktop. Drag to look around.", 13, FoilLabPanel.Dim); foot.style.marginTop = 18; _title.Add(foot);
+            var foot = FoilLabPanel.Text("Keyboard or gamepad to steer. Drag or right stick to look around.", 13, FoilLabPanel.Dim); foot.style.marginTop = 18; _title.Add(foot);
+            var opts = FoilLabPanel.Row(); opts.style.marginTop = 16; _title.Add(opts);
+
+            foreach (var (label, act) in new (string, Action)[] { ("Settings", OpenSettings), ("Controls", OpenControls), ("Quit", Quit) })
+            {
+                var b = FoilLabPanel.Btn(label, act);
+                Style(b, s => { s.fontSize = 15; s.SetPadding(8, 22); s.marginLeft = 6; s.marginRight = 6; s.SetRadius(18); s.backgroundColor = new Color(1, 1, 1, 0.08f); });
+                opts.Add(b);
+            }
+            var ver = FoilLabPanel.Text("v" + Application.version, 11, FoilLabPanel.Dim);
+            Style(ver, s => { s.position = Position.Absolute; s.right = 14; s.bottom = 10; }); _title.Add(ver);
 
             _setup = MakeScreen(); _setup.style.display = DisplayStyle.None; _root.Add(_setup);
+            FocusFirst(_title);
         }
 
         void ShowSetup()
@@ -158,9 +169,10 @@ namespace FoilLab
             Style(sail, s => { s.fontSize = 17; s.backgroundColor = FoilLabPanel.Accent; s.color = new Color(0.02f, 0.06f, 0.1f); s.SetPadding(10, 28); s.SetRadius(24); });
             sailbar.Add(sail);
             Refresh();
+            sail.schedule.Execute(() => sail.Focus());
         }
 
-        void BackToTitle() { _setup.style.display = DisplayStyle.None; _title.style.display = DisplayStyle.Flex; }
+        void BackToTitle() { _setup.style.display = DisplayStyle.None; _title.style.display = DisplayStyle.Flex; FocusFirst(_title); }
 
         // Boat / Lake / Graphics (menu.js boatCards, whereTiles, gfxOpts). inGame: boat live, lake and graphics reload.
         void BuildPicks(VisualElement parent, bool inGame)
@@ -184,7 +196,7 @@ namespace FoilLab
                 var mm = m; bool ready = BakedMaps.Contains(m.id);
                 var tile = Card("map-" + m.id, () => { if (!ready) return; if (inGame && mm.id != _map) { _map = mm.id; Go(true); } else { _map = mm.id; Refresh(); } }, ready);
                 Style(tile, s => { s.width = inGame ? 128 : 200; s.height = inGame ? 84 : 112; s.marginRight = 8; s.marginBottom = 8; });
-                CardText(tile, m.name, ready ? m.sub : "Not wired", inGame ? 13 : 15, 11);
+                CardText(tile, m.name, ready ? m.sub : "Coming soon", inGame ? 13 : 15, 11);
                 Checked(tile, () => _map == mm.id);
                 lakes.Add(tile);
             }
@@ -193,7 +205,7 @@ namespace FoilLab
                 var ll = l; bool ready = Baked.Contains(l.id);
                 var tile = Card("lake-" + l.id, () => { if (!ready) return; if (inGame && ll.id != _lake) { _lake = ll.id; Go(true); } else { _lake = ll.id; Refresh(); } }, ready);
                 Style(tile, s => { s.width = inGame ? 128 : 200; s.height = inGame ? 84 : 112; s.marginRight = 8; s.marginBottom = 8; });
-                CardText(tile, l.name, ready ? l.sub : "Phase 6", inGame ? 13 : 15, 11);
+                CardText(tile, l.name, ready ? l.sub : "Coming soon", inGame ? 13 : 15, 11);
                 Checked(tile, () => _lake == ll.id);
                 lakes.Add(tile);
             }
@@ -229,9 +241,10 @@ namespace FoilLab
         {
             if (runner != null && runner.Sim != null && FoilLabLaunch.InGame && runner.Sim.Boat.Id != _boat) runner.SetBoatClass(_boat);
             _gear = FoilLabPanel.Btn("⚙  Menu", () => SetOpen(_sheet == null || _sheet.style.display == DisplayStyle.None));
-            _gear.tooltip = "Menu: boat, location, graphics (M)";
+            _gear.tooltip = "Menu and pause (M / Esc)";
             Style(_gear, s => { s.position = Position.Absolute; s.left = 16; s.top = 16; s.backgroundColor = FoilLabPanel.Glass; s.SetRadius(12); s.SetPadding(8, 14); s.fontSize = 14; });
             _root.Add(_gear);
+            if (!FoilLabSettings.SeenControls) { FoilLabSettings.SeenControls = true; PlayerPrefs.Save(); OpenControls(); }   // first sail: how to steer
         }
 
         void SetOpen(bool open)
@@ -252,29 +265,63 @@ namespace FoilLab
                 var bar = FoilLabPanel.Row(); bar.style.justifyContent = Justify.SpaceBetween; bar.style.alignItems = Align.Center; aside.Add(bar);
                 var heads = new VisualElement(); bar.Add(heads);
                 heads.Add(FoilLabPanel.Text("LAKE SIM", 11, FoilLabPanel.Dim));
-                heads.Add(FoilLabPanel.Text("Menu", 22, FoilLabPanel.Ink));
+                heads.Add(FoilLabPanel.Text("Paused", 22, FoilLabPanel.Ink));
                 var close = FoilLabPanel.Btn("✕", () => SetOpen(false)); close.tooltip = "Close the menu"; bar.Add(close);
                 var scroll = new ScrollView(); scroll.style.flexGrow = 1; aside.Add(scroll);
                 BuildPicks(scroll, true);
                 var rows = FoilLabPanel.Section(scroll, " ");
+                rows.Add(Row("▶  Resume", () => SetOpen(false)));
+                rows.Add(Row("↺  Reset boat", () => { if (runner != null) runner.ResetBoat(); SetOpen(false); }));
                 rows.Add(Row("⚙  Fine-tune graphics", () => { SetOpen(false); if (graphics != null) graphics.Open = true; }));
+                rows.Add(Row("☰  Settings", OpenSettings));
+                rows.Add(Row("⌨  Controls", OpenControls));
                 rows.Add(Row("⌂  Back to title", () => Go(false)));
+                rows.Add(Row("✕  Quit to desktop", Quit));
                 _root.Add(_sheet);
                 Refresh();
             }
             else _sheet.style.display = DisplayStyle.None;
             if (open) _sheet.style.display = DisplayStyle.Flex;
+            if (runner != null) runner.Paused = open;   // the menu is the pause screen
+            AudioListener.pause = open;
+            if (open) FocusFirst(_sheet);
         }
 
         void Update()
         {
-            if (FoilLabInput.Pressed(FoilLabInput.K.Esc))
+            bool esc = FoilLabInput.Pressed(FoilLabInput.K.Esc);
+            if (_overlay != null) { if (esc) CloseOverlay(); return; }
+            if (esc)
             {
                 if (_sheet != null && _sheet.style.display == DisplayStyle.Flex) SetOpen(false);
                 else if (_setup != null && _setup.style.display == DisplayStyle.Flex) BackToTitle();
+                else if (_gear != null) SetOpen(true);   // in game, Esc pauses
             }
             else if (_gear != null && FoilLabInput.Pressed(FoilLabInput.K.M)) SetOpen(_sheet == null || _sheet.style.display == DisplayStyle.None);
         }
+
+        // ---- settings / controls overlays, quit
+        void OpenSettings() => ShowOverlay(FoilLabOptionsScreen.Settings(CloseOverlay));
+        void OpenControls() => ShowOverlay(FoilLabOptionsScreen.Controls(CloseOverlay));
+        void ShowOverlay(VisualElement o) { CloseOverlay(); _overlay = o; _root.Add(o); }
+        void CloseOverlay()
+        {
+            if (_overlay == null) return;
+            _root.Remove(_overlay); _overlay = null;
+            if (_sheet != null && _sheet.style.display == DisplayStyle.Flex) FocusFirst(_sheet);
+            else if (_title != null && _title.style.display == DisplayStyle.Flex) FocusFirst(_title);
+        }
+        static void Quit()
+        {
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+        /// <summary>Give keyboard / gamepad navigation a starting point: the first enabled button under e.</summary>
+        static void FocusFirst(VisualElement e) => e.schedule.Execute(() => { var b = e.Query<Button>().Where(x => x.enabledInHierarchy).First(); b?.Focus(); });
 
         // ---- builders
         void SetPanelVisible(bool on) { if (panel != null) { var d = panel.GetComponent<UIDocument>(); if (d != null) d.rootVisualElement.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; } }

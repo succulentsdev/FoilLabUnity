@@ -1,0 +1,8 @@
+{
+  "name": "FoilLab.Steam",
+  "rootNamespace": "FoilLab",
+  "references": [ "FoilLab.Runtime", "FoilLab.Sim", "com.rlabrecque.steamworks.net" ],
+  "includePlatforms": [],
+  "defineConstraints": [ "FOILLAB_STEAM" ],
+  "autoReferenced": false
+}

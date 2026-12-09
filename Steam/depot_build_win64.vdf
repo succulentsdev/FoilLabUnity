@@ -1,0 +1,13 @@
+"DepotBuild"
+{
+	"DepotID" "481"          // TODO: your Windows depot ID
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+	"FileExclusion" "*.pdb"
+	"FileExclusion" "*_DoNotShip*"
+	"FileExclusion" "steam_appid.txt"
+}

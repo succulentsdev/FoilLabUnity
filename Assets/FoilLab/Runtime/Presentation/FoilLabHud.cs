@@ -30,7 +30,7 @@ namespace FoilLab
         void Update()
         {
             RefreshLabel();
-            if (FoilLabInput.Pressed(FoilLabInput.K.M) && helm != null && !FoilLabMenu.Present) helm.Manual = !helm.Manual;   // with the menu, M opens it (menu.js)
+            if (helm != null && (FoilLabInput.Pressed(FoilLabInput.K.P) || (!FoilLabMenu.Present && FoilLabInput.Pressed(FoilLabInput.K.M)))) helm.Manual = !helm.Manual;   // P (pad X) autopilot; with the menu, M opens it (menu.js)
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && helm != null)
             {
@@ -38,7 +38,8 @@ namespace FoilLab
                 if (kb.digit2Key.wasPressedThisFrame) helm.Level = ManualHelm.Assist.Sport;
                 if (kb.digit3Key.wasPressedThisFrame) helm.Level = ManualHelm.Assist.Sim;
             }
-            if (kb != null && kb.hKey.wasPressedThisFrame) visible = !visible;
+            if (kb != null && kb.hKey.wasPressedThisFrame) { FoilLabSettings.ShowHud = !FoilLabSettings.ShowHud; PlayerPrefs.Save(); }
+            visible = FoilLabSettings.ShowHud;
         }
 
         void RefreshLabel()
@@ -70,17 +71,17 @@ namespace FoilLab
                 string lvl = helm.Level == ManualHelm.Assist.Full ? "Full" : helm.Level == ManualHelm.Assist.Sim ? "Sim" : "Sport";
                 string pw = helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · W/S power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · W/S sheets";
                 string steer = c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · Q/E trim" : "A/D steer";
-                helmLine = $"{lvl} · {pw}{(helm.Level == ManualHelm.Assist.Sim ? " · R/V crew · Z/X rake" : " · auto-weight")} · {steer}";
+                helmLine = $"Manual {lvl} · {pw}{(helm.Level == ManualHelm.Assist.Sim ? " · R/V crew · Z/X rake" : " · auto-weight")} · {steer}";
             }
             else
             {
                 var ca = course != null ? course.Course : null;
-                helmLine = ca != null && ca.Enabled ? $"Autopilot · {ca.Phase}{(ca.GybeStage != null ? " (" + ca.GybeStage + ")" : "")} · TWA {Mathf.RoundToInt((float)c.Twa)}° · M for Manual · G gybe"
-                    : $"Autopilot · holding TWA {Mathf.RoundToInt((float)c.Twa)}° · M for Manual";
+                helmLine = ca != null && ca.Enabled ? $"Autopilot · {ca.Phase}{(ca.GybeStage != null ? " (" + ca.GybeStage + ")" : "")} · TWA {Mathf.RoundToInt((float)c.Twa)}° · P to take the helm · G gybe"
+                    : $"Autopilot · holding TWA {Mathf.RoundToInt((float)c.Twa)}° · P to take the helm";
             }
             if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
-                + $"{helmLine}\nCamera: {(rig != null ? rig.Current.ToString() : "-")} (C)   Assists 1 / 2 / 3   H hide";
+                + $"{helmLine}\nCamera: {(rig != null ? rig.Current.ToString() : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu";
         }
     }
 }

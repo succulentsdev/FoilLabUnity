@@ -1,0 +1,12 @@
+"AppBuild"
+{
+	"AppID"   "480"          // TODO: your App ID
+	"Desc"    "Foil Lab 1.0.0"
+	"ContentRoot" "..\Builds\Windows\"
+	"BuildOutput" ".\output\"
+	"SetLive" ""             // e.g. "beta" to push straight to a branch; leave empty and set live in Steamworks
+	"Depots"
+	{
+		"481" "depot_build_win64.vdf"   // TODO: your Windows depot ID
+	}
+}

@@ -6,9 +6,9 @@ namespace FoilLab
 {
     public static class FoilLabInput
     {
-        public enum K { W, A, S, D, Q, E, R, V, Z, X, G, C, M, Esc }
+        public enum K { W, A, S, D, Q, E, R, V, Z, X, G, C, M, Esc, P }
 
-        static Key Map(K k) => k switch { K.W => Key.W, K.A => Key.A, K.S => Key.S, K.D => Key.D, K.Q => Key.Q, K.E => Key.E, K.R => Key.R, K.V => Key.V, K.Z => Key.Z, K.X => Key.X, K.G => Key.G, K.C => Key.C, K.Esc => Key.Escape, _ => Key.M };
+        static Key Map(K k) => k switch { K.W => Key.W, K.A => Key.A, K.S => Key.S, K.D => Key.D, K.Q => Key.Q, K.E => Key.E, K.R => Key.R, K.V => Key.V, K.Z => Key.Z, K.X => Key.X, K.G => Key.G, K.C => Key.C, K.Esc => Key.Escape, K.P => Key.P, _ => Key.M };
         // Abstract actions: each K is bound to a keyboard key and, when a gamepad is connected, to a pad control, side by side.
         // Pad: left stick = steer (A/D) and power (W/S); shoulders = Q/E; d-pad up/down = R/V, left/right = Z/X; north = C; start = M; select = Esc.
         const float Dead = 0.4f;
@@ -33,7 +33,7 @@ namespace FoilLab
             var g = Gamepad.current; if (g == null) return false;
             switch (k)
             {
-                case K.G: return g.buttonSouth.wasPressedThisFrame; case K.C: return g.buttonNorth.wasPressedThisFrame;
+                case K.G: return g.buttonSouth.wasPressedThisFrame; case K.C: return g.buttonNorth.wasPressedThisFrame; case K.P: return g.buttonWest.wasPressedThisFrame;
                 case K.M: return g.startButton.wasPressedThisFrame; case K.Esc: return g.selectButton.wasPressedThisFrame;
             }
             return false;
@@ -41,7 +41,17 @@ namespace FoilLab
         public static bool Held(K k) => (Keyboard.current != null && Keyboard.current[Map(k)].isPressed) || PadHeld(k);
         public static bool Pressed(K k) => (Keyboard.current != null && Keyboard.current[Map(k)].wasPressedThisFrame) || PadPressed(k);
         public static bool Dragging => (Mouse.current != null && Mouse.current.leftButton.isPressed) || (Gamepad.current != null && Gamepad.current.rightStick.ReadValue().sqrMagnitude > 0.09f);
-        public static Vector2 MouseDelta => Mouse.current != null ? Mouse.current.delta.ReadValue() * 0.1f : (Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() * 2f : Vector2.zero);   // ≈ legacy axis units
+        public static Vector2 MouseDelta
+        {
+            get
+            {
+                var pad = Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
+                var d = pad.sqrMagnitude > 0.09f ? pad * 2f : Mouse.current != null ? Mouse.current.delta.ReadValue() * 0.1f : Vector2.zero;   // ≈ legacy axis units
+                d *= FoilLabSettings.LookSensitivity;
+                if (FoilLabSettings.InvertY) d.y = -d.y;
+                return d;
+            }
+        }
         public static float Scroll => Mouse.current != null ? Mouse.current.scroll.ReadValue().y / 120f : 0f;
     }
 }
