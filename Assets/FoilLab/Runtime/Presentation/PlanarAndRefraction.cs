@@ -16,6 +16,8 @@ namespace FoilLab
 {
     public sealed class PlanarAndRefraction : System.IDisposable
     {
+        // the shader fades the mirror over 3 % at the uv border; a mirror 12 % wider than the view keeps the screen edge clear of that fade (no pale band)
+        const float EdgeMargin = 1.12f;
         public const float ReflNear = 0.5f, ReflFar = 60000f;   // LOOK.reflection.near / far
         readonly Camera _main;
         readonly Material _water;
@@ -90,7 +92,7 @@ namespace FoilLab
             var rtarget = new Vector3(target.x, -target.y, target.z);
             var rup = new Vector3(up.x, -up.y, up.z);
             _refl.transform.SetPositionAndRotation(reye, Quaternion.LookRotation(rtarget - reye, rup));
-            _refl.fieldOfView = cam.fieldOfView; _refl.aspect = cam.aspect;
+            _refl.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * EdgeMargin) * Mathf.Rad2Deg; _refl.aspect = cam.aspect;   // uPlanarMat uses this projection, so the mirror just covers more
             _refl.nearClipPlane = ReflNear; _refl.farClipPlane = ReflFar;
             _refl.cullingMask = cam.cullingMask & ~(1 << _noReflectLayer);
             _refl.ResetProjectionMatrix();
