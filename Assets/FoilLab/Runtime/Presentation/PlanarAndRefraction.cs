@@ -24,6 +24,7 @@ namespace FoilLab
         Camera _refl;
         RenderTexture _rt;
         bool _rendering;
+        UniversalAdditionalCameraData _mainData;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
         static readonly Matrix4x4 Bias = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
@@ -33,6 +34,13 @@ namespace FoilLab
             _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer;
             if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 1); }
             else { water.DisableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 0); }
+            // Only refraction reads the opaque / depth copies (the godrays feature requests its own depth input), so a camera
+            // without refraction opts out of the URP asset's always-on Opaque + Depth Texture instead of paying for them.
+            if (main != null && main.TryGetComponent(out _mainData))
+            {
+                var opt = refraction ? CameraOverrideOption.UsePipelineSettings : CameraOverrideOption.Off;
+                _mainData.requiresColorOption = opt; _mainData.requiresDepthOption = opt;
+            }
             if (planar)
             {
                 var go = new GameObject("FoilLab Planar Reflection Camera") { hideFlags = HideFlags.HideAndDontSave };
@@ -109,6 +117,7 @@ namespace FoilLab
         public void Dispose()
         {
             RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            if (_mainData != null) _mainData.requiresColorOption = _mainData.requiresDepthOption = CameraOverrideOption.UsePipelineSettings;
             if (_refl != null) Object.Destroy(_refl.gameObject);
             if (_rt != null) _rt.Release();
         }
