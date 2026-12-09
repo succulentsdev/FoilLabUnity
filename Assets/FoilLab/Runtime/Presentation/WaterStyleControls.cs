@@ -123,6 +123,7 @@ namespace FoilLab
                     m.SetFloat("_RefractStrength", refractStrength); m.SetFloat("_ReflStrength", reflStrength);
                     m.SetFloat("_DetailStrength", detailStrength); m.SetFloat("_DetailScale", detailScale); m.SetFloat("_DetailFadeDist", detailFadeDist);
                     m.SetFloat("_FoamSoftness", foamSoftness); m.SetFloat("_FoamDepth", foamDepth); m.SetFloat("_Brightness", brightness);
+                    m.SetFloat("_FresnelF0", 0.02f); m.SetFloat("_FresnelPower", 5f); m.SetFloat("_SSSPower", 4f);   // shader defaults; a MapEnvironmentProfile overrides them after this runs
                     m.SetFloat("_ToneMap", 1f); m.SetVector("_AbsorbRGB", new Vector4(1.6f, 0.32f, 0.2f, 0f));
                     m.SetColor("_SSSColor", new Color(0.02f, 0.62f, 0.45f)); m.SetColor("_FoamColor", new Color(0.93f, 0.96f, 0.97f));
                 }

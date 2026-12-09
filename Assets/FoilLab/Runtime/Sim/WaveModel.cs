@@ -165,6 +165,7 @@ namespace FoilLab.Sim
         sealed class W
         {
             public double lam, k, om, off, ph, dx, dz, a, ha, pf;
+            public double lam0, k0, om0;   // shipped wavelength / wavenumber / frequency (SetLengthScale rescales from these)
             public bool isFixed, empty;
             public int js = -1;     // JONSWAP_SEA index
             public int g4 = -1;     // WAVES index
@@ -208,6 +209,7 @@ namespace FoilLab.Sim
                     _w[i] = new W { lam = lam, k = k, om = Math.Sqrt(G * k), off = COMP[i][1] * D2R, ph = COMP[i][2], dx = 1, dz = 0, pf = _g4 ? PhysResponse(lam) : 1 };
                 }
             }
+            foreach (var w in _w) { w.lam0 = w.lam; w.k0 = w.k; w.om0 = w.om; }
             _depthFn = depthAt;
             _mode = mode;
             _mix = mode == WaveMode.Chop ? 1 : 0;
@@ -284,6 +286,31 @@ namespace FoilLab.Sim
 
         public void SetMode(WaveMode mode) { _mode = mode; }
         public void SetAmpScale(double m) { _amp = Clamp(double.IsNaN(m) ? 0 : m, 0, 4); }
+        public double AmpScale => _amp ?? 1;
+        public double LengthScale => _lenScale;
+        double _lenScale = 1;
+
+        /// <summary>Scales every wavelength (1 = shipped). Deep-water dispersion keeps ω = sqrt(g·k). The boat's sampling and the shader
+        /// uniforms (FillUniforms) read the same lam / k / ω, so they stay in step. 1 restores the shipped values exactly.</summary>
+        public void SetLengthScale(double s)
+        {
+            s = Clamp(double.IsNaN(s) ? 1 : s, 0.4, 3);
+            if (s == _lenScale) return;
+            _lenScale = s;
+            foreach (var w in _w)
+            {
+                if (w.empty) continue;
+                if (s == 1) { w.lam = w.lam0; w.k = w.k0; w.om = w.om0; }
+                else { w.lam = w.lam0 * s; w.k = 2 * Math.PI / w.lam; w.om = Math.Sqrt(G * w.k); }
+            }
+            if (_g4)
+            {
+                if (_physL > 0) ApplyPhysFilter();
+                else foreach (var w in _w) if (!w.empty) w.pf = PhysResponse(w.lam);
+            }
+            Rebuild();
+        }
+
         public void SetDepthFn(Func<double, double, double> fn) { _depthFn = fn; }
 
         /// <summary>Gerstner displacement of the undisplaced point (px, pz).</summary>

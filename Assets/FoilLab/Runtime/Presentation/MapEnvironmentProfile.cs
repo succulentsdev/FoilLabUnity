@@ -1,0 +1,78 @@
+// MapEnvironmentProfile.cs — per-map water optics, sea state, atmosphere and post, as data.
+// MapEnvironmentController applies the profile whose mapIds contains the active lake id (FoilLabLaunch.Lake).
+// Fantasy maps have no profile on purpose: they keep their baked palettes.
+using System;
+using FoilLab.Sim;
+using UnityEngine;
+
+namespace FoilLab
+{
+    public enum MapArchetype { AlpineLake, CoastalBay, OpenOcean, WarmInlandSea, RiverGorge, Stylized }
+
+    [CreateAssetMenu(menuName = "Foil Lab/Map Environment Profile", fileName = "MapProfile")]
+    public sealed class MapEnvironmentProfile : ScriptableObject
+    {
+        [Tooltip("FoilLabLaunch.Lake ids this profile serves (cda, tahoe, sfbay, garda, hoodriver).")]
+        public string[] mapIds = Array.Empty<string>();
+        public MapArchetype archetype;
+
+        [Header("Water optics (FoilLab/WaterRealistic; absent properties are skipped)")]
+        public Color shallowTint = new Color(0.12f, 0.62f, 0.58f);
+        public Color deepTint = new Color(0.008f, 0.07f, 0.115f);
+        [Range(0.5f, 40f), Tooltip("Metres to 1/e extinction scale. Bigger = clearer.")] public float clarity = 7f;
+        [Tooltip("Per-metre absorption of R,G,B at clarity 1 (Beer-Lambert). Turbid water absorbs green and blue sooner.")]
+        public Vector3 absorbRGB = new Vector3(1.6f, 0.32f, 0.2f);
+        public Color sssColor = new Color(0.02f, 0.62f, 0.45f);
+        [Range(0f, 4f)] public float sssIntensity = 1.2f;
+        [Range(0f, 4f)] public float glintIntensity = 1f;
+        [Range(0f, 1f)] public float glintSharpness = 0.8f;
+        [Range(0f, 3f)] public float foamAmount = 1f;
+        public Color foamColor = new Color(0.93f, 0.96f, 0.97f);
+
+        [Tooltip("Select the FoilLab/Water realistic pass (Beer-Lambert, Schlick, SSS, ripples, foam). Off keeps the original pass.")]
+        public bool useRealisticWater = true;
+        [Range(0f, 0.25f)] public float refractStrength = 0.07f;
+        [Range(0f, 1.5f)] public float reflStrength = 1f;
+        [Range(0.01f, 0.08f), Tooltip("Schlick F0 at normal incidence (water ~0.02).")] public float fresnelF0 = 0.02f;
+        [Range(2f, 8f), Tooltip("Schlick exponent (5 = standard).")] public float fresnelPower = 5f;
+        [Range(1f, 12f), Tooltip("Backlit SSS lobe tightness: higher = only straight into the sun.")] public float sssPower = 4f;
+        [Range(0f, 2f)] public float detailStrength = 0.7f;
+        [Range(40f, 2000f), Tooltip("Capillary ripples fade out by this distance (m), so the horizon never shimmers.")] public float detailFadeDist = 380f;
+        [Range(0f, 1f), Tooltip("Jacobian whitecap threshold: lower = whitecaps appear sooner.")] public float foamThreshold = 0.38f;
+        [Range(0.05f, 2f), Tooltip("Depth band (m) of hull / shore intersection foam.")] public float foamDepth = 0.45f;
+
+        [Header("Sea state (CPU physics and GPU vertex read the same WaveModel)")]
+        [Range(0f, 4f), Tooltip("WaveModel amplitude scale. Lakes low and short, ocean high.")] public float waveAmplitude = 1f;
+        [Range(0.4f, 3f), Tooltip("Wavelength multiplier on every wave component. <1 short lake chop, >1 long swell.")] public float wavelengthScale = 1f;
+        public WaveMode waveMode = WaveMode.Chop;
+
+        [Header("Atmosphere (relative to the look EnvironmentView produces)")]
+        public bool overrideFog = true;
+        [Range(0.1f, 4f), Tooltip("Multiplier on the fog density the environment sets. <1 crisp alpine air, >1 marine layer.")] public float fogDensityScale = 1f;
+        public Color fogTint = Color.white;
+        [Range(0f, 1f), Tooltip("How far the fog colour is pulled toward fogTint.")] public float fogTintAmount;
+
+        [Header("Sun (off by default: the sky shader is driven by the existing sun, so moving it needs the sky to follow)")]
+        public bool overrideSun;
+        [Range(2f, 85f)] public float sunElevationDeg = 40f;
+        [Range(0f, 360f)] public float sunAzimuthDeg = 200f;
+        [Range(1500f, 12000f)] public float sunColorTemperatureK = 5800f;
+        [Range(0f, 4f)] public float sunIntensity = 1.2f;
+
+        [Header("Shadows")]
+        [Range(0f, 0.2f)] public float shadowBias = 0.03f;
+        [Range(0f, 3f)] public float shadowNormalBias = 0.6f;
+
+        [Header("Post (URP Volume Bloom)")]
+        public bool overrideBloom = true;
+        [Range(1f, 3f), Tooltip("Above 1.0 so only sun glints on wave facets bloom.")] public float bloomThreshold = 1.2f;
+        [Range(0f, 2f)] public float bloomIntensity = 0.4f;
+
+        public bool Serves(string id)
+        {
+            if (mapIds == null || string.IsNullOrEmpty(id)) return false;
+            foreach (var m in mapIds) if (m == id) return true;
+            return false;
+        }
+    }
+}

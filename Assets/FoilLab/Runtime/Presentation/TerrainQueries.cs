@@ -14,12 +14,14 @@ namespace FoilLab
         public sealed class Level
         {
             public string Name; public double Half, Px, WaterY; public int W, H;
-            public float[] Hgt, E, D, L; public byte[] Water;
+            public float[] Hgt, E, D, L, Wf; public byte[] Water;
         }
 
         public readonly Level[] Levels;   // finest first (near, mid, far)
         readonly ShoreField _shore;
         readonly float[] _beach;          // shore field G / 255 (terrain.js sfBeach)
+        readonly float[] _sdf;            // signed shore distance: the baked field (CdA) or terrain.js buildShoreField's EDT (lakes)
+        readonly double _cx, _cz;         // that field's centre (world m): CdA (700, -100), lakes (0, 0)
 
         /// <summary>terrain.js LEVELS: geo half sizes 1600 / 8000 / 40000 m; drawn water plane -2.1 / -2.1 / -5.6 m.</summary>
         public TerrainQueries(byte[] nearRgba, int nearW, byte[] midRgba, int midW, byte[] farRgba, int farW, ShoreField shore)
@@ -30,8 +32,10 @@ namespace FoilLab
                 Decode(farRgba, farW, "far", 40000, -5.6),
             };
             _shore = shore;
-            if (shore != null)
+            if (shore == null) { _cx = 0; _cz = 0; _sdf = BuildLakeSdf(); }   // terrain.js SHORE_FIELD off CdA: cx = cz = 0
+            else
             {
+                _cx = ShoreField.CentreX; _cz = ShoreField.CentreZ; _sdf = shore.Sdf;
                 _beach = new float[ShoreField.Res * ShoreField.Res];
                 for (int i = 0; i < _beach.Length; i++) _beach[i] = (float)(shore.Rgba[i * 4 + 1] / 255.0);
             }
@@ -41,13 +45,13 @@ namespace FoilLab
         {
             if (src == null || w <= 0 || src.Length % (w * 4) != 0) throw new ArgumentException("DEM " + name + ": need RGBA rows");
             int h = src.Length / (w * 4), n = w * h;
-            var g = new Level { Name = name, W = w, H = h, WaterY = waterY, Hgt = new float[n], E = new float[n], Water = new byte[n] };
+            var g = new Level { Name = name, W = w, H = h, WaterY = waterY, Hgt = new float[n], E = new float[n], Wf = new float[n], Water = new byte[n] };
             var land = new byte[n];
             for (int i = 0; i < n; i++)
             {
                 double v = src[i * 4] * 256 + src[i * 4 + 1], hh = (v / 10 - 200) * S;
                 bool water = src[i * 4 + 2] > 127;
-                g.Water[i] = (byte)(water ? 1 : 0); land[i] = (byte)(water ? 0 : 1);
+                g.Water[i] = (byte)(water ? 1 : 0); g.Wf[i] = water ? 1f : 0f; land[i] = (byte)(water ? 0 : 1);
                 g.Hgt[i] = (float)(water ? Math.Min(hh, 0) : Math.Max(hh, 0));
                 g.E[i] = (float)(water ? waterY : Math.Max(hh, 0.25));
             }
@@ -112,16 +116,66 @@ namespace FoilLab
         /// chamfer distances; 1e4 beyond the far level.</summary>
         public double DistanceToShore(double x, double z)
         {
-            if (_shore != null)
-            {
-                double texel = ShoreField.Size / ShoreField.Res;
-                double fx = (x - ShoreField.CentreX) / texel + ShoreField.Res / 2 - 0.5, fz = (z - ShoreField.CentreZ) / texel + ShoreField.Res / 2 - 0.5;
-                if (fx >= 0 && fz >= 0 && fx < ShoreField.Res - 1 && fz < ShoreField.Res - 1)
-                    return Field(_shore.Sdf, fx, fz);
-            }
+            double texel = ShoreField.Size / ShoreField.Res;
+            double fx = (x - _cx) / texel + ShoreField.Res / 2 - 0.5, fz = (z - _cz) / texel + ShoreField.Res / 2 - 0.5;
+            if (fx >= 0 && fz >= 0 && fx < ShoreField.Res - 1 && fz < ShoreField.Res - 1)
+                return Field(_sdf, fx, fz);
             if (LevelAt(x, z) == null) return 1e4;
             var g = Lvl(x, z);
             return IsWater(x, z) ? Bilin(g, g.L, x, z) : -Bilin(g, g.D, x, z);
+        }
+
+        /// <summary>terrain.js buildShoreField: exact EDT of the DEM water mask (bilinear Wf >= 0.5) at 4 m texels, 4096 m square about the
+        /// origin. Lakes have no baked field, so the web computes this at load; CdA's baked one is the same thing.</summary>
+        float[] BuildLakeSdf()
+        {
+            const int N = ShoreField.Res; int n = N * N; double texel = ShoreField.Size / N, x0 = -ShoreField.Size / 2, z0 = -ShoreField.Size / 2;
+            var wet = new bool[n]; var toLand = new double[n]; var toWater = new double[n];
+            for (int j = 0; j < N; j++)
+                for (int i = 0; i < N; i++)
+                {
+                    double x = x0 + (i + 0.5) * texel, z = z0 + (j + 0.5) * texel; var g = LevelAt(x, z);
+                    bool w = g != null && Bilin(g, g.Wf, x, z) >= 0.5; int k = j * N + i;
+                    wet[k] = w; toLand[k] = w ? 1e12 : 0; toWater[k] = w ? 0 : 1e12;
+                }
+            Edt2d(toLand, N, N); Edt2d(toWater, N, N);
+            var sdf = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                double d = wet[i] ? (Math.Sqrt(toLand[i]) - 0.5) * texel : -(Math.Sqrt(toWater[i]) - 0.5) * texel;
+                sdf[i] = (float)Math.Min(d, 1e5);
+            }
+            return sdf;
+        }
+
+        /// <summary>terrain.js edt2d: Felzenszwalb-Huttenlocher squared Euclidean distance transform, in place on a w×h grid.</summary>
+        static void Edt2d(double[] grid, int w, int h)
+        {
+            int m = Math.Max(w, h); var f = new double[m]; var d = new double[m]; var v = new int[m]; var zz = new double[m + 1];
+            for (int x = 0; x < w; x++)
+            {
+                for (int y = 0; y < h; y++) f[y] = grid[y * w + x];
+                Edt1d(f, h, d, v, zz);
+                for (int y = 0; y < h; y++) grid[y * w + x] = d[y];
+            }
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++) f[x] = grid[y * w + x];
+                Edt1d(f, w, d, v, zz);
+                for (int x = 0; x < w; x++) grid[y * w + x] = d[x];
+            }
+        }
+        static void Edt1d(double[] f, int n, double[] d, int[] v, double[] zz)
+        {
+            int k = 0; v[0] = 0; zz[0] = -1e20; zz[1] = 1e20;
+            for (int q = 1; q < n; q++)
+            {
+                double s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+                while (s <= zz[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+                k++; v[k] = q; zz[k] = s; zz[k + 1] = 1e20;
+            }
+            k = 0;
+            for (int q = 0; q < n; q++) { while (zz[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
         }
 
         /// <summary>Beach mask 0..1 (shore field G, bilinear); 0 outside the field.</summary>

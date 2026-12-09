@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4dfa8329f5d052443abe494efc96e2f2, type: 3}
+  m_Name: Alpine_Tahoe
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.MapEnvironmentProfile
+  mapIds:
+  - tahoe
+  archetype: 0
+  shallowTint: {r: 0.1, g: 0.7, b: 0.62, a: 1}
+  deepTint: {r: 0.005, g: 0.09, b: 0.16, a: 1}
+  clarity: 22
+  absorbRGB: {x: 1.5, y: 0.25, z: 0.15}
+  sssColor: {r: 0.02, g: 0.7, b: 0.5, a: 1}
+  sssIntensity: 1.4
+  glintIntensity: 1
+  glintSharpness: 0.85
+  foamAmount: 0.7
+  foamColor: {r: 0.93, g: 0.96, b: 0.97, a: 1}
+  waveAmplitude: 0.5
+  wavelengthScale: 0.6
+  useRealisticWater: 1
+  refractStrength: 0.09
+  reflStrength: 1
+  fresnelF0: 0.02
+  fresnelPower: 5
+  sssPower: 4
+  detailStrength: 0.6
+  detailFadeDist: 600
+  foamThreshold: 0.45
+  foamDepth: 0.35
+  waveMode: 1
+  overrideFog: 1
+  fogDensityScale: 0.6
+  fogTint: {r: 1, g: 1, b: 1, a: 1}
+  fogTintAmount: 0
+  overrideSun: 0
+  sunElevationDeg: 40
+  sunAzimuthDeg: 200
+  sunColorTemperatureK: 5800
+  sunIntensity: 1.2
+  shadowBias: 0.03
+  shadowNormalBias: 0.6
+  overrideBloom: 1
+  bloomThreshold: 1.3
+  bloomIntensity: 0.4

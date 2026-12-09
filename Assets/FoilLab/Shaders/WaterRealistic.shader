@@ -29,6 +29,11 @@ Shader "FoilLab/WaterRealistic"
         [Header(Subsurface scattering)]
         _SSSColor ("SSS colour", Color) = (0.02, 0.62, 0.45, 1)
         _SSSIntensity ("SSS intensity", Range(0, 4)) = 1.2
+        _SSSPower ("SSS lobe tightness", Range(1, 12)) = 4
+
+        [Header(Fresnel)]
+        _FresnelF0 ("Schlick F0", Range(0.01, 0.08)) = 0.02
+        _FresnelPower ("Schlick exponent", Range(2, 8)) = 5
 
         [Header(Micro detail)]
         _DetailStrength ("Detail normal strength", Range(0, 2)) = 0.7
@@ -81,6 +86,7 @@ Shader "FoilLab/WaterRealistic"
             // ---- artist properties ------------------------------------------------------------------------------
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
+            float _SSSPower, _FresnelF0, _FresnelPower;
             float _DetailStrength, _DetailScale, _DetailFadeDist;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
 
@@ -325,13 +331,13 @@ Shader "FoilLab/WaterRealistic"
                 float crestH = saturate(i.shoreAndFog.z / max(uCrest, 0.05) * 0.5 + 0.5);
                 float steep = saturate(1.0 - jac);
                 float3 Hs = normalize(L + N * 0.35);
-                float sss = pow(saturate(dot(V, -Hs)), 4.0) * (0.25 + 0.75 * crestH) * (0.4 + 1.6 * steep);
+                float sss = pow(saturate(dot(V, -Hs)), _SSSPower) * (0.25 + 0.75 * crestH) * (0.4 + 1.6 * steep);
                 sss *= smoothstep(-0.02, 0.12, L.y) * (1.0 - smoothstep(120.0, 900.0, dist));
                 inscatter += _SSSColor.rgb * sunCol * sss * _SSSIntensity;
 
                 // ---- Fresnel reflection -----
                 float rough = clamp(sqrt(0.0009 + footprint * footprint * 0.5 + (1.0 - detailFade) * 0.02), 0.03, 0.55);
-                float F = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
+                float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower);
                 F *= lerp(1.0, 0.65, saturate(rough * 1.5));
                 float3 R = reflect(-V, N);
                 R.y = abs(R.y);
@@ -363,7 +369,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 H = normalize(L + V);
                 float NdotL = saturate(dot(N, L));
                 float spec = DGgx(saturate(dot(N, H)), a2) * 0.25 / max(pow(saturate(dot(L, H)), 2.0), 0.1)
-                           * (0.02 + 0.98 * pow(1.0 - saturate(dot(V, H)), 5.0)) * NdotL;
+                           * (_FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - saturate(dot(V, H)), _FresnelPower)) * NdotL;
                 spec = min(spec, 60.0) * smoothstep(-0.02, 0.08, L.y);
                 float3 glint = sunCol * spec * _GlintIntensity;
 

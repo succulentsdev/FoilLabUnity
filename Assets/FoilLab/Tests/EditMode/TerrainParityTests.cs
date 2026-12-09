@@ -39,7 +39,7 @@ namespace FoilLab.Tests
         {
             Check(Path.Combine("boat", $"class-{id}.bytes"), $"ClassBake-{id}.txt", id);
             var b = TerrainBake.Read(File.ReadAllBytes(Baked(Path.Combine("boat", $"class-{id}.bytes"))), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-            var root = JsonUtility.FromJson<ClassRoot>(b.Root);
+            var root = Newtonsoft.Json.JsonConvert.DeserializeObject<ClassRoot>(b.Root);
             Assert.Greater(root.nodes.Length, 1, "node tree");
             Assert.AreEqual(-1, root.nodes[0].parent);
             for (int i = 1; i < root.nodes.Length; i++) { Assert.That(root.nodes[i].parent, Is.InRange(0, i - 1), "parents come first"); Assert.AreEqual(16, root.nodes[i].rest.Length); }

@@ -47,7 +47,7 @@ namespace FoilLab
         void Awake()
         {
             Time.fixedDeltaTime = 1f / FoilSim.Hz;
-            Time.maximumDeltaTime = 0.1f;
+            Time.maximumDeltaTime = 0.05f;   // caps catch-up at 6 steps/frame; mirrors ProjectSettings/TimeManager.asset
             if (settings == null) settings = ScriptableObject.CreateInstance<FoilLabSimSettings>();
             Build();
         }
@@ -100,11 +100,23 @@ namespace FoilLab
             SimOutput o;
             using (MkStep.Auto()) o = Sim.Step(H);
             restore?.Invoke();
+            if (!IsFinite(o))
+            {
+                Debug.LogError($"FoilLab: non-finite sim state at t={o.T}; resetting the boat.");
+                ResetBoat();
+                return;
+            }
             Demo?.Tick(o, H);
             _prevPos = _currPos; _prevRot = _currRot;
             SimToUnity.BoatPose(o, out _currPos, out _currRot);
             Mirror(o);
             Stepped?.Invoke(o);
+        }
+
+        static bool IsFinite(SimOutput o)
+        {
+            double s = o.Px + o.Pz + o.U + o.W + o.Pitch + o.Roll + o.Heading + o.Ride + o.SpeedKt + o.Aws + o.Awa;
+            return !double.IsNaN(s) && !double.IsInfinity(s);   // any NaN/Inf term poisons the sum
         }
 
         /// <summary>Boat pose between the last two fixed steps, for smooth rendering at any frame rate.</summary>

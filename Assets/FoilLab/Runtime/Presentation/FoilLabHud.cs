@@ -24,7 +24,6 @@ namespace FoilLab
         void Update()
         {
             if (FoilLabInput.Pressed(FoilLabInput.K.M) && helm != null && !FoilLabMenu.Present) helm.Manual = !helm.Manual;   // with the menu, M opens it (menu.js)
-#if FOILLAB_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && helm != null)
             {
@@ -33,15 +32,6 @@ namespace FoilLab
                 if (kb.digit3Key.wasPressedThisFrame) helm.Level = ManualHelm.Assist.Sim;
             }
             if (kb != null && kb.hKey.wasPressedThisFrame) visible = !visible;
-#else
-            if (helm != null)
-            {
-                if (Input.GetKeyDown(KeyCode.Alpha1)) helm.Level = ManualHelm.Assist.Full;
-                if (Input.GetKeyDown(KeyCode.Alpha2)) helm.Level = ManualHelm.Assist.Sport;
-                if (Input.GetKeyDown(KeyCode.Alpha3)) helm.Level = ManualHelm.Assist.Sim;
-            }
-            if (Input.GetKeyDown(KeyCode.H)) visible = !visible;
-#endif
         }
 
         void OnGUI()

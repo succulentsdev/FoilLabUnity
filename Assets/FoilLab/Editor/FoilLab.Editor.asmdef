@@ -1,7 +1,7 @@
 {
   "name": "FoilLab.Editor",
   "rootNamespace": "FoilLab",
-  "references": [ "FoilLab.Runtime" ],
+  "references": [ "FoilLab.Runtime", "FoilLab.Sim" ],
   "includePlatforms": [ "Editor" ],
   "autoReferenced": false
 }
