@@ -1,6 +1,7 @@
 // FoilLabFillLists.cs — FoilLab > Fill Lake and Map Lists (phase 7d-2e): fills the Inspector lists that take the baked data by hand, from Data/Baked:
 //   Terrain Views + Environment View Lakes   (id, terrain-high-<id>, areas/<id>-near|mid|far.png, terrain-ground-<id>, landmarks/harbor-<id>)
-//   Fantasy Map View                 Maps    (id, fantasy-<id>.bytes / .json / -wind.json / -anim.bytes if there)
+//   Fantasy Map View                 Maps    (id, fantasy-<id>.bytes / .json / -wind.json / -anim.bytes / -look.json if there)
+//   The Dreaming River ("dreaming-river", FantasyVoyage.Id) has no files of its own: it plays all ten Maps in FantasyVoyage.Order, so the menu offers it once every one of them is filled.
 // Entries whose files are missing are left out. Undo-able; run again after a re-bake.
 using System.Collections.Generic;
 using UnityEditor;
@@ -55,12 +56,14 @@ namespace FoilLab
             var mrows = new List<Dictionary<string, TextAsset>>(); var mids = new List<string>();
             foreach (var id in Maps)
             {
-                var r = new Dictionary<string, TextAsset> { ["bake"] = Ta($"fantasy/fantasy-{id}.bytes"), ["meta"] = Ta($"fantasy/fantasy-{id}.json"), ["wind"] = Ta($"fantasy/fantasy-{id}-wind.json"), ["anim"] = Ta($"fantasy/fantasy-{id}-anim.bytes") };
+                var r = new Dictionary<string, TextAsset> { ["bake"] = Ta($"fantasy/fantasy-{id}.bytes"), ["meta"] = Ta($"fantasy/fantasy-{id}.json"), ["wind"] = Ta($"fantasy/fantasy-{id}-wind.json"), ["anim"] = Ta($"fantasy/fantasy-{id}-anim.bytes"), ["look"] = Ta($"fantasy/fantasy-{id}-look.json") };   // look: the Ultra / Stylized uniforms (extract_fantasy_look.mjs)
                 if (r["bake"] == null || r["meta"] == null) continue;
                 mrows.Add(r); mids.Add(id);
             }
             var fv = Object.FindFirstObjectByType<FantasyMapView>(FindObjectsInactive.Include);
             if (fv != null) { Fill(fv, "maps", mrows, mids); n++; }
+            int inRiver = 0; foreach (var id in FantasyVoyage.Order) if (mids.Contains(id)) inRiver++;
+            Debug.Log($"FoilLab: The Dreaming River ({FantasyVoyage.Id}) {(inRiver == FantasyVoyage.Order.Length ? "is ready: all ten worlds are filled" : $"needs all ten worlds, {inRiver} are filled")}.");
             Debug.Log($"FoilLab: filled {rows.Count} lakes and {mrows.Count} maps on {n} component(s) in the open scene (save the scene).");
         }
     }

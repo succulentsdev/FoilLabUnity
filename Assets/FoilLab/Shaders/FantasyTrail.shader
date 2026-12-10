@@ -26,6 +26,8 @@ Shader "FoilLab/FantasyTrail"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ FA_ULTRA
+            #pragma multi_compile _ FA_STYLIZED
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
@@ -34,6 +36,7 @@ Shader "FoilLab/FantasyTrail"
                 float3 uColA, uColB; float uMode, uBright, _Additive;
             CBUFFER_END
             float uTime; float3 uSunDir; float3 uFogCol, uFogSun; float uFogDen, uFogHeight;
+            float4 uHFog, uFogRange; float3 uFogNear, uFogMid, uFogFar, uFogHor;   // Ultra height mist / Stylized fog ramp (FantasyMapView sets them as globals)
             #define FA_F(i) (_Additive > 0.5)   // only ADDITIVE (bit 26) is tested in this stage
             static float vAge, vSide, vHalf, vDist; static float3 vW;
             #include "Generated/FantasyTrailFS.hlsl"

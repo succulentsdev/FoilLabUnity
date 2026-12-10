@@ -21,6 +21,8 @@ Shader "FoilLab/FantasyFx"
         uAlpha ("Alpha", Float) = 1
         uSpec ("Spec", Float) = 0.15
         uSway ("Sway", Vector) = (0, 1, 1, 0)
+        uUltraD ("Ultra surface detail", Vector) = (0.9, 0.025, 0.78, 0.92)
+        uUltraR ("Ultra roughness / wet / sss / snow", Vector) = (0, 1.5, 0, 0)
         _Feat ("Feature mask", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst", Float) = 0
@@ -42,18 +44,34 @@ Shader "FoilLab/FantasyFx"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
+            // the Ultra look and the Stylized look (which rides on Ultra's shading, as materials.js): global keywords, FantasyMapView toggles them
+            #pragma multi_compile _ FA_ULTRA
+            #pragma multi_compile _ FA_STYLIZED
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float3 uColor, uColor2, uEmissive, uEmissive2, uRim;
-                float4 uParams, uParams2, uDetail, uSway, uFollow;   // uFollow.xy: the batch rides with the boat by this share of its x / z (FantasyMapView, update())
+                float4 uParams, uParams2, uDetail, uSway, uFollow, uUltraD, uUltraR;   // uFollow.xy: the batch rides with the boat by this share of its x / z (FantasyMapView, update())
                 float uRimPow, uAlpha, uSpec, _Feat;
             CBUFFER_END
             // shared per map (FantasyMapView sets them as globals)
             float uTime; float3 uSunDir, uSunCol, uAmbSky, uAmbGround, uWind, uBoat; float2 uWrapC; float uWrapT;
             float3 uFogCol, uFogSun; float uFogDen, uFogHeight;
+            // Ultra / Stylized shared uniforms (core.js createSharedUniforms) and the Dreaming River's (voyage: seam off, parting per world, tile offset)
+            float4 uHFog, uCaus, uUltra, uFogRange, uStyl, uSeam, uPsy; float3 uZenith, uHorizon, uFogNear, uFogMid, uFogFar, uFogHor, uShadowTint, uPsyO; float uWaterY;
+            float3 uRivA, uRivK, uRivP; float2 uRivO; float uTileZ, uTileY;
+            #if defined(FA_ULTRA)
+                #define FA_U true
+            #else
+                #define FA_U false
+            #endif
+            #if defined(FA_STYLIZED)
+                #define FA_S true
+            #else
+                #define FA_S false
+            #endif
             #define FA_F(i) ((((uint)(_Feat + 0.5)) >> (i)) & 1u)
 
             #if defined(_FL_INSTANCED)
@@ -95,8 +113,17 @@ Shader "FoilLab/FantasyFx"
                     w += float3(sw.x, 0.08 * dot(sw, sw), sw.y) * h * h;
                 }
                 #if defined(_FL_INSTANCED)
-                    float2 fol = uFollow.xy * uBoat.xz; w.xz += fol;
-                    if (uWrapT > 0.0) { float3 oU = M._m03_m13_m23; float2 oXZ = float2(oU.x, -oU.z) + fol; w.xz -= uWrapT * floor((oXZ - uWrapC) / uWrapT + 0.5); }
+                    float2 fol = uFollow.xy * (uBoat.xz - float2(0, uTileZ)); w.xz += fol;   // (tile coordinates: the voyage shifts a world by uTileZ)
+                    if (uWrapT > 0.0)
+                    {
+                        float3 oU = M._m03_m13_m23; float2 oXZ = float2(oU.x, -oU.z) + fol; float2 sh = uWrapT * floor((oXZ - uWrapC) / uWrapT + 0.5); w.xz -= sh; oXZ -= sh;
+                        if (uRivO.y > 0.0)   // Dreaming River: part the river, props whose root lands in the channel slide out to its banks (order kept)
+                        {
+                            float d = oXZ.y - dot(uRivA, sin(uRivK * oXZ.x + uRivP)), ad = abs(d);
+                            w.z += sign(d) * (ad < 2.0 * uRivO.y ? uRivO.y - 0.5 * ad : 0.0);
+                        }
+                    }
+                    w.z += uTileZ; w.y += uTileY;
                 #endif
                 o.positionCS = mul(UNITY_MATRIX_VP, float4(w.x, w.y, -w.z, 1));
                 o.w = w; o.n = n; o.l = pl; o.uv = IN.uv; o.ic = ic; o.seed = seed;

@@ -18,12 +18,14 @@ Shader "FoilLab/FantasyWater"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ FA_ULTRA
+            #pragma multi_compile _ FA_STYLIZED
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             // uTime declared by Generated/FantasyWaterFS.hlsl — do not re-declare here
-            static float3 vW; static float vR; static float4 vRefl;
+            static float3 vW; static float vR; static float4 vRefl; static float vSlope;   // vSlope: the river's steep-water foam (rapids / falls); the world rides the water here, so none
             float2 uCenter; float uDispFade; float4x4 uReflMatrix;
             #include "Generated/FantasyWaterFS.hlsl"
 
@@ -51,7 +53,7 @@ Shader "FoilLab/FantasyWater"
 
             float4 Frag(Varyings IN) : SV_Target
             {
-                vW = IN.w; vR = IN.r; vRefl = mul(uReflMatrix, float4(IN.w, 1.0));
+                _glFragCoord = IN.positionCS; vSlope = 0; vW = IN.w; vR = IN.r; vRefl = mul(uReflMatrix, float4(IN.w, 1.0));
                 _glFragColor = float4(0, 0, 0, 1);
                 fa_water_main();
                 float4 c = _glFragColor;

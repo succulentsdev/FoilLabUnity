@@ -13,9 +13,9 @@ using UnityEngine.Rendering;
 
 namespace FoilLab
 {
-    public sealed class FantasyMapView : MonoBehaviour
+    public sealed partial class FantasyMapView : MonoBehaviour
     {
-        [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; [Tooltip("Data/Baked/fantasy/fantasy-<id>-anim.bytes (optional)")] public TextAsset anim; [Tooltip("Data/Baked/fantasy/fantasy-<id>-wind.json")] public TextAsset wind; }
+        [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; [Tooltip("Data/Baked/fantasy/fantasy-<id>-anim.bytes (optional)")] public TextAsset anim; [Tooltip("Data/Baked/fantasy/fantasy-<id>-wind.json")] public TextAsset wind; [Tooltip("Data/Baked/fantasy/fantasy-<id>-look.json: the Ultra / Stylized looks' uniforms (optional)")] public TextAsset look; }
         [SerializeField] MapAssets[] maps;
         [Tooltip("FoilLab/FantasyFx, FantasySky, FantasyWater, FantasyParticles and FantasyTrail (found by name if empty)")] [SerializeField] Shader fxShader, skyShader, waterShader, particleShader, trailShader;
         [SerializeField] SimRunner runner;
@@ -26,6 +26,8 @@ namespace FoilLab
         [Serializable] sealed class UEntry { public string n; public float[] v; }
         [Serializable] sealed class XZ { public float x, z; }
         [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1, waveHeight = 1, animDt = 2; public int animFrames; public XZ spawn; public UEntry[] u, w; public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
+        [Serializable] sealed class LookBlock { public UEntry[] u, w; public float exposure = 1; }
+        [Serializable] sealed class LookFile { public string id; public LookBlock ultra, stylized; }
         [Serializable] sealed class FxExtra
         {
             public int feat; public float[] color, color2, emissive, emissive2, rim, params_, params2, detail, sway;
@@ -54,6 +56,8 @@ namespace FoilLab
         readonly double[] _ax = new double[14], _az = new double[14], _ak = new double[14], _aom = new double[14], _ba = new double[14], _bha = new double[14], _bph = new double[14], _blam = new double[14];
         Vector4 _ring; bool _hasRing; Vector3 _lastBoat; Vector3 _boatVel;
         float _savedExposure, _savedKind; bool _toneSaved;
+        float _zo, _ty;   // the loaded world's offset in z (Dreaming River reach) and in y (the world rides up and down round the raft)
+        LookFile _lookFile; LookBlock _look;
         float _time;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
@@ -62,13 +66,21 @@ namespace FoilLab
         static readonly int IdWind = Shader.PropertyToID("uWind"), IdExposure = Shader.PropertyToID("toneMappingExposure"), IdKind = Shader.PropertyToID("FL_ToneMapKind");
 
         /// <summary>True when `maps` carries the baked tile and metadata for this id (the menu lists only those).</summary>
-        public bool HasMap(string id) { if (maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return true; return false; }
+        public bool HasMap(string id) { if (id == FantasyVoyage.Id) return HasVoyage(); if (maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return true; return false; }
+
+        static readonly Func<float, float, float, FantasyWind> StraightWind = (x, z, t) => new FantasyWind { Speed = 1, Direction = -Mathf.PI / 2 };
+        MapAssets FindAssets(string id) { if (!string.IsNullOrEmpty(id) && maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return m; return null; }
+        /// <summary>The Look the player picked (menu.js): Ultra (also what Stylized rides on) and Stylized, never on the Lite tier.</summary>
+        public static bool WantStylized => FoilLabLaunch.Look == "stylized" && FoilLabLaunch.Gfx != "mobile";
+        public static bool WantUltra => FoilLabLaunch.Gfx == "ultra" || WantStylized;
+        static readonly string[] LookKeywords = { "FA_ULTRA", "FA_STYLIZED" };
+        void SetLookKeywords() { if (WantUltra) Shader.EnableKeyword("FA_ULTRA"); else Shader.DisableKeyword("FA_ULTRA"); if (WantStylized) Shader.EnableKeyword("FA_STYLIZED"); else Shader.DisableKeyword("FA_STYLIZED"); }
 
         void Awake()
         {
             var id = !string.IsNullOrEmpty(FoilLabLaunch.Map) ? FoilLabLaunch.Map : mapId;
-            MapAssets a = null;
-            if (!string.IsNullOrEmpty(id) && maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) a = m;
+            bool voyage = id == FantasyVoyage.Id;
+            var a = voyage ? (HasVoyage() ? FindAssets(FantasyVoyage.IdOf(0)) : null) : FindAssets(id);
             if (a == null) { enabled = false; return; }
             if (viewCamera == null) viewCamera = Camera.main;
             if (fxShader == null) fxShader = Shader.Find("FoilLab/FantasyFx");
@@ -77,15 +89,27 @@ namespace FoilLab
             if (particleShader == null) particleShader = Shader.Find("FoilLab/FantasyParticles");
             if (trailShader == null) trailShader = Shader.Find("FoilLab/FantasyTrail");
             if (fxShader == null || skyShader == null || waterShader == null || particleShader == null || trailShader == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasyFx / Sky / Water / Particles / Trail not found"); enabled = false; return; }
-            Id = a.id; _maps_anim = a.anim;
-            if (runner != null) runner.WindBegin = WindBegin;
-            _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
-            Tile = _meta.tile; if (_meta.spawn != null) Spawn = new Vector2(_meta.spawn.x, _meta.spawn.z);
-            { var wf = FantasyWinds.ForView(a.id, a.wind != null ? a.wind.text : null, Tile); if (wf != null) WindField = wf; }
-            _bake = TerrainBake.Read(a.bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            SetLookKeywords();
+            if (runner != null) runner.WindBegin = voyage ? (Func<FoilLab.Sim.FoilSim, float, Action>)VoyageWindBegin : WindBegin;
             // the lake world gives way to the map (runtime.js hideLakeWorld)
             foreach (var go in new[] { FindFirstObjectByType<EnvironmentView>()?.gameObject, FindFirstObjectByType<TerrainView>()?.gameObject })
                 if (go != null && go != gameObject && go.activeSelf) { go.SetActive(false); _hidden.Add(go); }
+            if (voyage) { StartVoyage(); return; }
+            LoadMap(a, 0);
+        }
+
+        /// <summary>One map's world on this view: its baked tile, sky, water, particles and trail, shifted zo m in z (a Dreaming River reach). Frees the one before.</summary>
+        void LoadMap(MapAssets a, double zo)
+        {
+            UnloadMap();
+            Id = a.id; _maps_anim = a.anim; _zo = (float)zo; _wInit = false;
+            _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
+            _lookFile = a.look != null ? JsonUtility.FromJson<LookFile>(a.look.text) : null;
+            _look = _lookFile == null ? null : WantStylized ? _lookFile.stylized : WantUltra ? _lookFile.ultra : null;
+            Tile = _meta.tile; Spawn = _meta.spawn != null ? new Vector2(_meta.spawn.x, _meta.spawn.z) : Vector2.zero;
+            WindField = StraightWind;
+            { var wf = FantasyWinds.ForView(a.id, a.wind != null ? a.wind.text : null, Tile); if (wf != null) WindField = wf; }
+            _bake = TerrainBake.Read(a.bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
             ApplyAtmosphere();
             Build();
             BuildSky();
@@ -94,9 +118,29 @@ namespace FoilLab
             _trail = new FantasyTrail(trailShader, _meta.trail, transform, gameObject.layer);
         }
 
+        void UnloadMap()
+        {
+            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
+            _batches.Clear();
+            foreach (var m in _movers) if (m.t != null) Destroy(m.t.gameObject);
+            _movers.Clear();
+            foreach (var m in _mats) Destroy(m);
+            _mats.Clear();
+            foreach (var m in _meshes) Destroy(m);
+            _meshes.Clear();
+            if (_sky != null) Destroy(_sky); _sky = null;
+            if (_skyMat != null) Destroy(_skyMat); _skyMat = null;
+            _particles?.Dispose(); _particles = null; _trail?.Dispose(); _trail = null;
+            if (_water != null) Destroy(_water); _water = null; _waterR = null;
+            if (_waterMat != null) Destroy(_waterMat); _waterMat = null;
+            if (_waterMesh != null) Destroy(_waterMesh); _waterMesh = null;
+            _bake = null; _hasRing = false; _mirrorAmt = 0;
+        }
+
         // runtime.js field(): tile coordinates, sanitised
         FantasyWind Field(float x, float z)
         {
+            z -= _zo;   // (a Dreaming River world is shifted in z)
             float T = Tile, a = x - T * Mathf.Round(x / T), b = z - T * Mathf.Round(z / T);
             var f = WindField(a, b, _time);
             return new FantasyWind { Speed = float.IsFinite(f.Speed) ? Mathf.Max(0, f.Speed) : 1, Direction = float.IsFinite(f.Direction) ? f.Direction : -Mathf.PI / 2,
@@ -128,6 +172,17 @@ namespace FoilLab
             return () => { if (ctl.Tws == _wEffTws) ctl.Tws = baseTws; if (ctl.Twa == _wEffTwa) ctl.Twa = baseTwa; };
         }
 
+        float _fogDen; Vector4 _fogRange;
+        static void SetGlobals(UEntry[] list)
+        {
+            foreach (var e in list)
+            {
+                if (e.v == null) continue;
+                if (e.v.Length == 1) Shader.SetGlobalFloat(e.n, e.v[0]);
+                else if (e.v.Length == 3) Shader.SetGlobalVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], 0));
+                else if (e.v.Length == 4) Shader.SetGlobalVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]));
+            }
+        }
         void ApplyAtmosphere()
         {
             if (_meta.u != null)
@@ -138,10 +193,12 @@ namespace FoilLab
                     else if (e.v.Length == 3) Shader.SetGlobalVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], 0));
                     else if (e.v.Length == 4) Shader.SetGlobalVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]));
                 }
+            if (_look != null && _look.u != null) SetGlobals(_look.u);   // Ultra / Stylized: height mist, caustics, HDR boost, fog ramp, shadow tint ...
+            _fogDen = Shader.GetGlobalFloat("uFogDen"); _fogRange = Shader.GetGlobalVector("uFogRange");
             Shader.SetGlobalFloat(IdWrapT, Tile);
             Shader.SetGlobalVector(IdWind, new Vector4(0, 0, -1, 0));   // createSharedUniforms' default until windField is ported
-            _savedExposure = Shader.GetGlobalFloat(IdExposure); _savedKind = Shader.GetGlobalFloat(IdKind); _toneSaved = true;
-            Shader.SetGlobalFloat(IdExposure, _meta.exposure); Shader.SetGlobalFloat(IdKind, 1);   // runtime.js: ACESFilmic at the map's exposure
+            if (!_toneSaved) { _savedExposure = Shader.GetGlobalFloat(IdExposure); _savedKind = Shader.GetGlobalFloat(IdKind); _toneSaved = true; }
+            Shader.SetGlobalFloat(IdExposure, _look != null ? _look.exposure : _meta.exposure); Shader.SetGlobalFloat(IdKind, 1);   // runtime.js: ACESFilmic at the map's exposure
         }
 
         static float[] V(float[] a, int n, float d) { var r = new float[n]; for (int i = 0; i < n; i++) r[i] = a != null && i < a.Length ? a[i] : d; return r; }
@@ -158,6 +215,7 @@ namespace FoilLab
             SetV(m, "uParams", fx.params_ ?? new float[] { 1, 1, 0, 1 }, 4, 0); SetV(m, "uParams2", fx.params2 ?? new float[] { 0, 1, 1, 0 }, 4, 0);
             SetV(m, "uDetail", fx.detail ?? new float[] { 0.5f, 0, 0, 0.9167f }, 4, 0); SetV(m, "uSway", fx.sway ?? new float[] { 0, 1, 1 }, 3, 0);
             m.SetFloat(FantasyMapViewIds._Feat, fx.feat);
+            if ((fx.feat & (1 << 5)) != 0) m.SetVector("uUltraR", new Vector4(0, 1.5f, 1, 1));   // materials.js: ICE takes fake SSS and snow caps by default
             bool additive = info.blending == 2, blend = info.transparent || fx.alpha < 1 || additive;
             m.SetFloat(FantasyMapViewIds._SrcBlend, blend ? (float)BlendMode.SrcAlpha : 1); m.SetFloat(FantasyMapViewIds._DstBlend, blend ? (additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha) : 0);
             m.SetFloat(FantasyMapViewIds._ZWrite, info.depthWrite && !blend ? 1 : 0);
@@ -191,8 +249,8 @@ namespace FoilLab
                 var go = new GameObject("FantasyMirrorCam"); go.transform.SetParent(transform, false);
                 _rc = go.AddComponent<Camera>(); _rc.enabled = false;
                 RenderPipelineManager.beginCameraRendering += MirrorBegin; RenderPipelineManager.endCameraRendering += MirrorEnd;
-                _waterR = _water.GetComponent<MeshRenderer>();
             }
+            if (_waterR == null) _waterR = _water.GetComponent<MeshRenderer>();
             _rc.CopyFrom(cam); _rc.enabled = false; _rc.targetTexture = null;
             var p = cam.transform.position; _rc.transform.position = new Vector3(p.x, -p.y, p.z);
             _rc.worldToCameraMatrix = cam.worldToCameraMatrix * Matrix4x4.Scale(new Vector3(1, -1, 1));
@@ -365,6 +423,14 @@ namespace FoilLab
                     else if (e.v.Length == 4) { _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3])); if (e.n == "uRing") { _ring = new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]); _hasRing = true; } }
                     if (e.n == "uDispFade") Shader.SetGlobalFloat(e.n, e.v[0]);
                 }
+            if (_look != null && _look.w != null)
+                foreach (var e in _look.w)
+                {
+                    if (e.v == null) continue;
+                    if (e.v.Length == 3) _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], 0)); else if (e.v.Length == 4) _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]));
+                }
+            if (WantUltra) _waterMat.SetVector("uDepthP", new Vector4(0, 0.3f, 3000, 0));   // the depth pre-pass (contact foam) is not ported: off
+            if (_rt != null) _waterMat.SetTexture(FantasyMapViewIds.uReflTex, _rt);
             _water = new GameObject("FantasyWater") { layer = gameObject.layer };
             _water.transform.SetParent(transform, false);
             _water.AddComponent<MeshFilter>().sharedMesh = _waterMesh;
@@ -391,18 +457,20 @@ namespace FoilLab
             if (_hasRing)   // keep the ring-ripple centre on the copy of the tile nearest the boat
             {
                 float T = Tile, cx = _ring.x, cz = _ring.y;
-                _waterMat.SetVector(FantasyMapViewIds.uRing, new Vector4(cx + T * Mathf.Round(((float)px - cx) / T), cz + T * Mathf.Round(((float)pz - cz) / T), _ring.z, _ring.w));
+                _waterMat.SetVector(FantasyMapViewIds.uRing, new Vector4(cx + T * Mathf.Round(((float)px - cx) / T), _zo + cz + T * Mathf.Round(((float)pz - _zo - cz) / T), _ring.z, _ring.w));
             }
         }
 
         void LateUpdate()
         {
+            VoyageTick();   // the Dreaming River: swaps the world at a reach boundary, lifts it, thickens the mist
             if (_bake == null) return;
             _time += Time.deltaTime;
             double px = 0, pz = 0;
             if (runner != null && runner.Sim != null) { px = runner.Sim.St.Px; pz = runner.Sim.St.Pz; }   // web frame
             Shader.SetGlobalFloat(IdTime, _time); Shader.SetGlobalFloat(IdSkyTime, _time);
-            Shader.SetGlobalVector(IdWrapC, new Vector4((float)px, (float)pz, 0, 0));
+            float pzT = (float)pz - _zo;   // tile coordinates: the loaded world sits _zo m off in z, _ty m off in y
+            Shader.SetGlobalVector(IdWrapC, new Vector4((float)px, pzT, 0, 0)); Shader.SetGlobalFloat("uTileZ", _zo); Shader.SetGlobalFloat("uTileY", _ty); Shader.SetGlobalFloat("uWaterY", _ty);
             UpdateWater(px, pz, Time.deltaTime);
             if (viewCamera != null)
             {
@@ -421,9 +489,9 @@ namespace FoilLab
                     var p = Vector3.Lerp(m.ap[i0], m.ap[i1], a); m.hx = p.x; m.y = p.y; m.hz = p.z;
                     m.t.rotation = Quaternion.Slerp(m.aq[i0], m.aq[i1], a); m.t.localScale = Vector3.Lerp(m.asc[i0], m.asc[i1], a);
                 }
-                if (m.fx != 0 || m.fz != 0) { m.t.position = new Vector3(m.hx + m.fx * (float)px, m.y, -(m.hz + m.fz * (float)pz)); continue; }   // update(): rides with the boat
-                float dx = -T * Mathf.Round((m.hx - (float)px) / T), dz = -T * Mathf.Round((m.hz - (float)pz) / T);
-                m.t.position = new Vector3(m.hx + dx, m.y, -(m.hz + dz));
+                if (m.fx != 0 || m.fz != 0) { m.t.position = new Vector3(m.hx + m.fx * (float)px, m.y + _ty, -(m.hz + m.fz * pzT + _zo)); continue; }   // update(): rides with the boat
+                float dx = -T * Mathf.Round((m.hx - (float)px) / T), dz = -T * Mathf.Round((m.hz - pzT) / T);
+                m.t.position = new Vector3(m.hx + dx, m.y + _ty, -(m.hz + dz + _zo));
             }
             foreach (var b in _batches)
             {
@@ -445,13 +513,9 @@ namespace FoilLab
             if (runner != null && runner.WindBegin != null) runner.WindBegin = null;
             RenderPipelineManager.beginCameraRendering -= MirrorBegin; RenderPipelineManager.endCameraRendering -= MirrorEnd;
             if (_rt != null) _rt.Release();
-            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
-            foreach (var m in _mats) Destroy(m);
-            foreach (var m in _meshes) Destroy(m);
-            if (_skyMat != null) Destroy(_skyMat);
-            _particles?.Dispose(); _trail?.Dispose();
-            if (_waterMat != null) Destroy(_waterMat);
-            if (_waterMesh != null) Destroy(_waterMesh);
+            UnloadMap();
+            VoyageCleanup();
+            foreach (var k in LookKeywords) Shader.DisableKeyword(k);
             if (_toneSaved) { Shader.SetGlobalFloat(IdExposure, _savedExposure); Shader.SetGlobalFloat(IdKind, _savedKind); }
             foreach (var go in _hidden) if (go != null) go.SetActive(true);
         }
