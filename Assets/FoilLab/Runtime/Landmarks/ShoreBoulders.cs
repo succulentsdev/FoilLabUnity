@@ -161,7 +161,7 @@ namespace FoilLab
             TerrainQueries q = null;
             foreach (var tv in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (tv.Queries != null) { q = tv.Queries; break; }
             var shader = Shader.Find("FoilLab/Terrain");
-            if (q == null || shader == null) { Destroy(gameObject); return; }
+            if (q == null || shader == null) { Debug.LogWarning("LakeShoreProps(" + FoilLabLaunch.Lake + "): no landmarks, " + (q == null ? "no TerrainView has Queries (DEMs not loaded)" : "FoilLab/Terrain shader missing from the build")); Destroy(gameObject); return; }
             var c = Lakes[FoilLabLaunch.Lake];
             var mat = Mat(shader, "lake shore props");
             var rocks = ShoreScatter.Scatter(q, c.X0, c.X1, c.Z0, c.Z1, seed: 20251209, max: 900);
@@ -185,6 +185,7 @@ namespace FoilLab
                 }
                 else Debug.LogWarning("LakeShoreProps: bridge centre is not on water at " + centre);
             }
+            Debug.Log("LakeShoreProps(" + FoilLabLaunch.Lake + "): " + transform.childCount + " prop meshes built");
         }
     }
 }

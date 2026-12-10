@@ -79,12 +79,19 @@ namespace FoilLab
         {
             var sh = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");
             var cache = new Dictionary<Material, Material>();
+            Material fallback = null;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var src = r.sharedMaterials; var dst = new Material[src.Length];
                 for (int i = 0; i < src.Length; i++)
                 {
-                    var s = src[i]; if (s == null) continue;
+                    var s = src[i];
+                    if (s == null)
+                    {
+                        if (fallback == null) { fallback = new Material(sh) { name = "glb-fallback" }; _mats.Add(fallback); }
+                        dst[i] = fallback;
+                        continue;
+                    }
                     if (!cache.TryGetValue(s, out var m))
                     {
                         m = new Material(sh) { name = s.name };

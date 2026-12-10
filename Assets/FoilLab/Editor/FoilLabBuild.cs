@@ -3,6 +3,7 @@
 // Output: Builds/Windows/FoilLab.exe (the folder SteamPipe's depot_build_win64.vdf uploads). -steam adds FOILLAB_STEAM,
 // which compiles Runtime/Steam (needs the Steamworks.NET package).
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -46,15 +47,23 @@ namespace FoilLab
             Debug.Log($"FoilLabBuild: release player settings applied ({Product} {Version}).");
         }
 
-        /// <summary>Point Resources/FoilLabShaderRefs at every shader under Assets/FoilLab, so Shader.Find works in the player.</summary>
+        /// <summary>Point Resources/FoilLabShaderRefs at every shader under Assets/FoilLab (and glTFast runtime shaders), so Shader.Find works in the player.</summary>
         [MenuItem("FoilLab/Release/Refresh shader references")]
         public static void RefreshShaderRefs()
         {
             const string path = "Assets/FoilLab/Resources/FoilLabShaderRefs.asset";
             var refs = AssetDatabase.LoadAssetAtPath<FoilLabShaderRefs>(path);
             if (refs == null) { refs = ScriptableObject.CreateInstance<FoilLabShaderRefs>(); AssetDatabase.CreateAsset(refs, path); }
-            refs.shaders = AssetDatabase.FindAssets("t:Shader", new[] { "Assets/FoilLab" })
-                .Select(g => AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(g))).Where(x => x != null).ToArray();
+            var roots = new List<string> { "Assets/FoilLab" };
+            if (AssetDatabase.IsValidFolder("Packages/com.unity.cloud.gltfast/Runtime/Shader"))
+                roots.Add("Packages/com.unity.cloud.gltfast/Runtime/Shader");
+            refs.shaders = AssetDatabase.FindAssets("t:Shader", roots.ToArray())
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => !p.Contains("/HDRP/") && !p.Contains("/Export/"))
+                .Select(AssetDatabase.LoadAssetAtPath<Shader>)
+                .Where(x => x != null)
+                .Distinct()
+                .ToArray();
             EditorUtility.SetDirty(refs);
             Debug.Log($"FoilLabBuild: {refs.shaders.Length} shaders referenced for the player.");
         }
