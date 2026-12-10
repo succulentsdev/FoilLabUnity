@@ -59,5 +59,27 @@ namespace FoilLab.Tests
             // an S-bend can double back past a rock placed (as the web places it) on the outside of the bend; a wrong rotation or bend sign would put whole arches in the river
             Assert.LessOrEqual(close, checkedV / 100, first);
         }
+
+        [Test]
+        public void WaterworksExistWhereTheSeasStepAndAreFinite()
+        {
+            int built = 0;
+            for (int s = 0; s < 10; s++)
+            {
+                var ww = FantasyWaterworks.Build(s);
+                if (ww == null) { Assert.AreEqual(FantasyVoyage.Level(s), FantasyVoyage.Level(s - 1), "a level step has waterworks, reach " + s); continue; }
+                built++;
+                Assert.IsNotNull(ww.curtain, "curtain " + s); Assert.IsNotNull(ww.spray, "spray " + s);
+                foreach (var m in new[] { ww.sheets, ww.curtain, ww.spray })
+                {
+                    if (m == null) continue;
+                    foreach (var v in m.vertices) Assert.IsFalse(float.IsNaN(v.x + v.y + v.z) || float.IsInfinity(v.x + v.y + v.z), m.name);
+                    Assert.AreEqual(0, (int)m.GetIndexCount(0) % 3, m.name);
+                }
+                Assert.AreEqual(0, ww.spray.vertexCount % 4, "a quad per spray point");
+            }
+            Assert.Greater(built, 3, "several reaches have a step");
+            Assert.IsNotNull(FantasyWaterworks.BillowPlane(9, 1.6f), "cloud sea billow");
+        }
     }
 }

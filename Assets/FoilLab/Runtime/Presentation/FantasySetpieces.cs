@@ -1,7 +1,7 @@
 // FantasySetpieces.cs — src/maps/fantasy/setpieces.js for Unity: what the Dreaming River's raft weaves through, per reach. Obstacles close on the outside of each bend, arches
 // spanning the river, one colossal landmark the path bends toward, and the portal that frames the way in. Built in absolute coordinates along the reach's own path (FantasyVoyage
 // RiverZ / PathY, so it bends differently every loop), merged into four meshes by material (rock, glow, portal rock, portal glow); FantasyMapViewSetpieces.cs places them and moves them
-// with the raft. Same layout recipe and seeds as the web. Not yet: the cloud sea's scrolling billow planes and waterworks.cs (the sheets, walls and spray at a level change).
+// with the raft. Same layout recipe and seeds as the web. The waterworks and the cloud sea's billow planes are FantasyWaterworks.cs.
 using System;
 using System.Collections.Generic;
 using UnityEngine;

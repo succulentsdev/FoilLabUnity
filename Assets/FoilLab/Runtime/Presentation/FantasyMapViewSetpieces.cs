@@ -12,6 +12,7 @@ namespace FoilLab
         readonly Dictionary<int, SpSet> _sp = new Dictionary<int, SpSet>();
         readonly List<Material> _spOwned = new List<Material>();   // not _mats: that list is freed at every world swap
         readonly Dictionary<string, Material[]> _spMats = new Dictionary<string, Material[]>();
+        Shader _sheetSh, _spraySh, _billowSh;
         const double SpLead = 220, SpTail = 60;   // build the next reach this far before its boundary; keep the last one this far past it
 
         Material SpMat(FantasySetpieces.Style s, bool glow, bool portal, string id)
@@ -42,6 +43,50 @@ namespace FoilLab
             _spOwned.Add(m); return m;
         }
 
+
+        // the water's own colours for the reach's biome (the web: the world's waterUniforms shallow / foam, else 0x9fd8e8 / 0xf4fbff)
+        void SpWaterColors(string id, out Vector4 tint, out Vector4 foam)
+        {
+            var a = Lin(0x9fd8e8); var b = Lin(0xf4fbff); tint = new Vector4(a.r, a.g, a.b, 1); foam = new Vector4(b.r, b.g, b.b, 1);
+            var ma = FindAssets(id); if (ma == null) return;
+            string json = ma.meta != null ? ma.meta.text : FoilLabBakedStream.TryGetText(ma.metaPath);
+            if (string.IsNullOrEmpty(json)) return;
+            Meta m; try { m = JsonUtility.FromJson<Meta>(json); } catch { return; }
+            if (m?.w == null) return;
+            foreach (var e in m.w) if (e != null && e.v != null && e.v.Length >= 3) { if (e.n == "uShallow") tint = new Vector4(e.v[0], e.v[1], e.v[2], 1); else if (e.n == "uFoam") foam = new Vector4(e.v[0], e.v[1], e.v[2], 1); }
+        }
+
+        GameObject SpDraw(GameObject parent, Mesh mesh, Material mat, int layer)
+        {
+            var c = new GameObject(mesh.name) { layer = layer }; c.transform.SetParent(parent.transform, false);
+            c.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = c.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.allowOcclusionWhenDynamic = false;
+            return c;
+        }
+
+        void SpWaterworks(int k, string id, GameObject go, List<Mesh> extra)
+        {
+            if (_sheetSh == null) _sheetSh = Shader.Find("FoilLab/FantasySheet");
+            if (_spraySh == null) _spraySh = Shader.Find("FoilLab/FantasySpray");
+            if (_billowSh == null) _billowSh = Shader.Find("FoilLab/FantasyBillow");
+            if (_sheetSh == null || _spraySh == null || _billowSh == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasySheet / Spray / Billow not found"); return; }
+            SpWaterColors(id, out var tint, out var foam);
+            var ww = FantasyWaterworks.Build(k);
+            if (ww != null)
+            {
+                if (ww.sheets != null) { var m = new Material(_sheetSh) { name = "voyage.sheet" }; m.SetVector("uTint", tint); m.SetVector("uFoam", foam); m.SetFloat("uFlow", ww.sheetFlow); _spOwned.Add(m); SpDraw(go, ww.sheets, m, gameObject.layer); extra.Add(ww.sheets); }
+                if (ww.curtain != null) { var m = new Material(_sheetSh) { name = "voyage.curtain" }; m.SetVector("uTint", tint); m.SetVector("uFoam", foam); m.SetFloat("uFlow", 1.3f); _spOwned.Add(m); SpDraw(go, ww.curtain, m, gameObject.layer); extra.Add(ww.curtain); }
+                if (ww.spray != null) { var m = new Material(_spraySh) { name = "voyage.spray" }; m.SetVector("uFoam", foam); m.SetFloat("_Px", 260f); _spOwned.Add(m); SpDraw(go, ww.spray, m, gameObject.layer); extra.Add(ww.spray); }
+            }
+            if (id == "cloud-sea")
+                foreach (var b in FantasyWaterworks.Billows)
+                {
+                    var m = new Material(_billowSh) { name = "sp.billow" }; var fc = new Vector4(foam.x, foam.y, foam.z, 1);
+                    m.SetVector("uCol", fc); m.SetFloat("uSc", b.sc); m.SetFloat("uSp", b.sp); m.SetFloat("uAl", b.al); _spOwned.Add(m);
+                    var mesh = FantasyWaterworks.BillowPlane(k, b.dy); SpDraw(go, mesh, m, gameObject.layer); extra.Add(mesh);
+                }
+        }
+
         void SpEnsure(int k)
         {
             if (_sp.ContainsKey(k)) return;
@@ -58,7 +103,8 @@ namespace FoilLab
                 c.AddComponent<MeshFilter>().sharedMesh = meshes[i];
                 var r = c.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[i]; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             }
-            _sp[k] = new SpSet { go = go, meshes = meshes };
+            var extra = new List<Mesh>(); SpWaterworks(k, id, go, extra); extra.AddRange(meshes);
+            _sp[k] = new SpSet { go = go, meshes = extra.ToArray() };
         }
 
         void SpTick()

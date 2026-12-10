@@ -50,5 +50,40 @@ namespace FoilLab.EditorTools
             }
             EditorApplication.Exit(0);
         }
+
+        /// <summary>The waterworks and the cloud sea's billows with the real fantasy shaders (FOILLAB_SP_REACHES = the reaches whose boundary feature to draw), fog and light as a plain day.</summary>
+        public static void RunWaterworks()
+        {
+            var dir = Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIR") ?? "Shots"; Directory.CreateDirectory(dir);
+            var reaches = Array.ConvertAll((Environment.GetEnvironmentVariable("FOILLAB_SP_REACHES") ?? "2,7,9").Split(','), int.Parse);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Shader.SetGlobalFloat("uTime", 6f); Shader.SetGlobalVector("uSunDir", new Vector4(0.4f, 0.8f, 0.3f, 0)); Shader.SetGlobalVector("uFogCol", new Vector4(0.6f, 0.75f, 0.9f, 0)); Shader.SetGlobalVector("uFogSun", new Vector4(0.3f, 0.25f, 0.15f, 0));
+            Shader.SetGlobalFloat("uFogDen", 0.0009f); Shader.SetGlobalFloat("uFogHeight", 0f); Shader.SetGlobalFloat("toneMappingExposure", 1f);
+            var cam = new GameObject("cam").AddComponent<Camera>(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.7f, 0.85f); cam.farClipPlane = 5000; cam.fieldOfView = 70;
+            var sheetSh = Shader.Find("FoilLab/FantasySheet"); var spraySh = Shader.Find("FoilLab/FantasySpray"); var billowSh = Shader.Find("FoilLab/FantasyBillow");
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            foreach (int k in reaches)
+            {
+                var root = new GameObject("ww"); var ww = FantasyWaterworks.Build(k);
+                void Draw(Mesh m, Material mat) { if (m == null) return; var go = new GameObject(m.name); go.transform.SetParent(root.transform); go.AddComponent<MeshFilter>().sharedMesh = m; go.AddComponent<MeshRenderer>().sharedMaterial = mat; }
+                Material Sh(float flow) { var m = new Material(sheetSh); m.SetVector("uTint", new Vector4(0.35f, 0.7f, 0.8f, 1)); m.SetVector("uFoam", new Vector4(0.9f, 0.95f, 1, 1)); m.SetFloat("uFlow", flow); return m; }
+                if (ww != null) { Draw(ww.sheets, Sh(ww.sheetFlow)); Draw(ww.curtain, Sh(1.3f)); var sm = new Material(spraySh); sm.SetVector("uFoam", new Vector4(0.95f, 0.98f, 1, 1)); sm.SetFloat("_Px", 260); Draw(ww.spray, sm); }
+                if (FantasyVoyage.IdOf(k) == "cloud-sea") foreach (var b in FantasyWaterworks.Billows) { var m = new Material(billowSh); m.SetVector("uCol", new Vector4(1f, 0.95f, 0.9f, 1f)); m.SetFloat("uSc", b.sc); m.SetFloat("uSp", b.sp); m.SetFloat("uAl", b.al); Draw(FantasyWaterworks.BillowPlane(k, b.dy), m); }
+                double xs = k * FantasyVoyage.Reach; var f = FantasyVoyage.FeatureOf(k);
+                var water = GameObject.CreatePrimitive(PrimitiveType.Plane); water.transform.SetParent(root.transform); var wm = new Material(lit); wm.SetColor("_BaseColor", new Color(0.1f, 0.3f, 0.4f)); water.GetComponent<MeshRenderer>().sharedMaterial = wm;
+                water.transform.position = new Vector3((float)xs, (float)FantasyVoyage.Level(k - 1), (float)-FantasyVoyage.RiverZ(xs)); water.transform.localScale = new Vector3(100, 1, 100);
+                int n = 0;
+                foreach (var (back, h) in new[] { (80.0, 14.0), (160.0, 40.0) })
+                {
+                    double x = xs - back; double y = FantasyVoyage.PathY(x) + h;
+                    cam.transform.position = new Vector3((float)x, (float)y, (float)-FantasyVoyage.RiverZ(x)); cam.transform.LookAt(new Vector3((float)(xs + 30), (float)((FantasyVoyage.Level(k) + FantasyVoyage.Level(k - 1)) / 2), (float)-FantasyVoyage.RiverZ(xs + 30)));
+                    var rt = RenderTexture.GetTemporary(1280, 720, 24); cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; RenderTexture.active = rt;
+                    var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); tex.Apply(); RenderTexture.active = null; RenderTexture.ReleaseTemporary(rt);
+                    File.WriteAllBytes(Path.Combine(dir, $"ww_{k}_{f.name.Replace(' ', '-')}_{n++}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                }
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+            EditorApplication.Exit(0);
+        }
     }
 }
