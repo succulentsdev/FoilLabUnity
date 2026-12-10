@@ -163,7 +163,7 @@ namespace SailingSim.UI.Bridge
                 v.name = l.id; v.id = l.id; v.displayName = l.name; v.location = l.loc; v.difficulty = l.d; v.windProfile = l.w;
                 v.windKnots = l.kt; v.windDirectionDeg = 100f; v.waveHeightM = l.wave; v.timeOfDay = 14f;
                 v.waterColor = l.water; v.skyColor = l.sky;
-                v.available = l.id == "cda" || (tv != null && tv.HasLake(l.id));   // only lakes with baked ground in this port can be sailed
+                v.available = l.id == "cda" || TerrainView.AnyHasLake(l.id);   // only lakes with baked ground in this port can be sailed
                 venues.Add(v);
             }
             _venues = venues.ToArray();

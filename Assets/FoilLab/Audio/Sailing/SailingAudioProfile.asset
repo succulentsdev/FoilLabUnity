@@ -1,0 +1,145 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d19c9ec757877bd46824bf33b4326c98, type: 3}
+  m_Name: SailingAudioProfile
+  m_EditorClassIdentifier: 
+  synthesizeMissing: 0
+  hullCruise:
+    maxVolume: 0
+    volume:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0.0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.22
+        value: 0
+        inSlope: 0.0
+        outSlope: 3.571
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.5
+        value: 1
+        inSlope: 3.571
+        outSlope: -1.0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.8
+        value: 0.7
+        inSlope: -1.0
+        outSlope: -1.5
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0.4
+        inSlope: -1.5
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  hullPlaning:
+    maxVolume: 0
+  hullIdle:
+    clip: {fileID: 8300000, guid: fa3358a72cffae74f9e5ce3aa088cb92, type: 3}
+    pitch:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1.0
+        inSlope: 0
+        outSlope: 0.5
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.24
+        value: 1.12
+        inSlope: 0.5
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    volume:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0.0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.168
+        value: 1
+        inSlope: 0.0
+        outSlope: -13.889
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.24
+        value: 0
+        inSlope: -13.889
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  sailLuff:
+    clip: {fileID: 8300000, guid: 3d85a10bec9051247aa39b9303b3a29a, type: 3}
+  shoreline:
+    clip: {fileID: 8300000, guid: cd1d4a7d5573d284c9bb833fb33085c4, type: 3}
+  rainLight:
+    clip: {fileID: 8300000, guid: 052b8d919a9de4c4d9a641018d8313b0, type: 3}
+  rainHeavy:
+    clip: {fileID: 8300000, guid: 35e9ae0cd9586674f8d2c1a367dbdc91, type: 3}
+  sailBillow:
+    clips:
+    - {fileID: 8300000, guid: 56e548f9c94f2c84db2b29685bd9f813, type: 3}
+    pitch: {x: 0.85, y: 1.0}
+  sailSnap:
+    clips:
+    - {fileID: 8300000, guid: 56e548f9c94f2c84db2b29685bd9f813, type: 3}
+    pitch: {x: 1.15, y: 1.35}

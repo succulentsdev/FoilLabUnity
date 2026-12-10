@@ -29,7 +29,7 @@ namespace FoilLab
         void Start()
         {
             _course = FindFirstObjectByType<CourseView>();
-            if (FindFirstObjectByType<BoatAudio>() == null)
+            if (FindFirstObjectByType<BoatAudio>() == null && FindFirstObjectByType<FoilLab.SailingAudio.SailingAudioController>() == null)
             {
                 var listener = FindFirstObjectByType<AudioListener>();
                 var host = listener != null ? listener.gameObject : Camera.main != null ? Camera.main.gameObject : gameObject;

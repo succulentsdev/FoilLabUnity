@@ -1,0 +1,51 @@
+// BoatAudioData.cs — the only contract between your boat physics and the sailing audio system.
+// Implement IBoatAudioTelemetry on (or next to) your boat controller and fill one BoatAudioData per call.
+// Everything is a plain struct: no allocation, no references to the physics code.
+using UnityEngine;
+
+namespace FoilLab.SailingAudio
+{
+    /// <summary>One frame of physics state, in SI units / degrees. Unset fields default to 0 (= calm, in the water, sail full).</summary>
+    public struct BoatAudioData
+    {
+        /// <summary>Speed through the water along the hull axis, m/s (negative = astern).</summary>
+        public float ForwardSpeed;
+        /// <summary>Sideways slip (leeway), m/s. Sign is ignored.</summary>
+        public float LateralSpeed;
+        /// <summary>Apparent wind speed at the rig, m/s (true wind + boat motion).</summary>
+        public float ApparentWindSpeed;
+        /// <summary>Apparent wind angle, degrees. 0 = from the bow, +90 = from starboard, -90 = from port, ±180 = from astern.</summary>
+        public float ApparentWindAngle;
+        /// <summary>Significant wave height around the boat, m. Optional if SeaState is set.</summary>
+        public float WaveHeight;
+        /// <summary>Overall sea state 0..1 (0 = flat, 1 = storm). Optional if WaveHeight is set; the larger of the two wins.</summary>
+        public float SeaState;
+        /// <summary>Roll angle, degrees. Sign ignored for tuning, but kept for debugging.</summary>
+        public float HeelAngle;
+        /// <summary>Hull vertical velocity relative to the water surface, m/s (+ up). Drives slam / splash one-shots.</summary>
+        public float VerticalVelocity;
+        /// <summary>0 = sail drawing and tensioned, 1 = fully luffing / flogging.</summary>
+        public float SailLuff;
+        /// <summary>Rudder or tiller input / angle, -1..1.</summary>
+        public float RudderInput;
+        /// <summary>Sheet trim rate, -1..1. +1 = hauling in fast (winch), -1 = easing fast (rope running out), 0 = static.</summary>
+        public float SheetTrimRate;
+        /// <summary>0 = hull in the water, 1 = fully clear of it (foiling / launched off a wave). Mutes hull noise.</summary>
+        public float Airborne;
+        /// <summary>Distance in metres from the helm / camera POV to the nearest hull point that is in the water. 0 = unknown (profile defaults apply).</summary>
+        public float HullDistance;
+        /// <summary>0 = open water, 1 = right next to the shore. Fades in the shoreline ambience. Optional.</summary>
+        public float ShoreProximity;
+        /// <summary>Rain / weather intensity 0..1. Optional.</summary>
+        public float Rain;
+        /// <summary>True while capsized; silences sail one-shots.</summary>
+        public bool Capsized;
+    }
+
+    /// <summary>Implement on a MonoBehaviour next to your boat controller, then drag it into SailingAudioController.</summary>
+    public interface IBoatAudioTelemetry
+    {
+        /// <summary>Fill <paramref name="data"/> for this frame. Return false when the boat is not ready (audio idles).</summary>
+        bool TryGetAudioData(out BoatAudioData data);
+    }
+}

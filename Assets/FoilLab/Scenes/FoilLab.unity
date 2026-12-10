@@ -1530,10 +1530,85 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1900000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1900000002}
+  - component: {fileID: 1900000003}
+  - component: {fileID: 1900000004}
+  m_Layer: 0
+  m_Name: SailingAudio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1900000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1900000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c2d74ebc77b9b0479c60178695d86e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.SailingAudio.SimBoatAudioTelemetry
+  runner: {fileID: 2099246046}
+  invertAwa: 0
+  rudderFullDeg: 12
+  trimFullDegPerSec: 25
+  waveHeightAtFullWind: 1.5
+  shoreProximity: 0
+  rain: 0
+--- !u!114 &1900000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1900000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9f180ce6d344d341a4d3074b2af76bf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.SailingAudio.SailingAudioController
+  profile: {fileID: 11400000, guid: c55481c7a88444b297c5ed2045c7f761, type: 2}
+  telemetrySource: {fileID: 1900000003}
+  boat: {fileID: 719133112}
+  listener: {fileID: 0}
+  pool: {fileID: 0}
+  ambienceGroup: {fileID: 24300002, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
+  hullGroup: {fileID: 24300003, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
+  windGroup: {fileID: 24300004, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
+  sailsGroup: {fileID: 24300005, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
+  sfxGroup: {fileID: 24300006, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
+  - {fileID: 1900000002}
   - {fileID: 1571516675}
   - {fileID: 1596900748}
   - {fileID: 2099246047}

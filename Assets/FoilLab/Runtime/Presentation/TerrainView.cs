@@ -55,6 +55,8 @@ namespace FoilLab
         public TerrainQueries Queries { get; private set; }
         /// <summary>True when this lake's baked data is wired (the menu's Lake picker lists only those).</summary>
         public bool HasLake(string id) => LakeAssets.Find(lakes, id) != null;
+        /// <summary>True if any TerrainView in the scene has baked data for the lake (the scene holds two: the terrain one with lakes[] and the landmarks one without).</summary>
+        public static bool AnyHasLake(string id) { foreach (var t in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (t.HasLake(id)) return true; return false; }
         public TerrainBake Bake { get; private set; }
 
         sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }

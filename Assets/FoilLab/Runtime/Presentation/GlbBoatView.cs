@@ -84,12 +84,17 @@ namespace FoilLab
                     if (!cache.TryGetValue(s, out var m))
                     {
                         m = new Material(sh) { name = s.name };
-                        var c = s.HasProperty("_BaseColor") ? s.GetColor("_BaseColor") : s.HasProperty("_Color") ? s.GetColor("_Color") : Color.white;
+                        // glTFast's shader-graph materials use glTF names (baseColorFactor/baseColorTexture/...), the built-in ones _BaseColor/_Color etc.
+                        var c = s.HasProperty("baseColorFactor") ? s.GetColor("baseColorFactor") : s.HasProperty("_BaseColor") ? s.GetColor("_BaseColor") : s.HasProperty("_Color") ? s.GetColor("_Color") : Color.white;
                         m.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1));
-                        var tex = s.HasProperty("_BaseMap") ? s.GetTexture("_BaseMap") : s.mainTexture;
-                        if (tex != null) m.SetTexture("_BaseMap", tex);
-                        m.SetFloat("_Metalness", s.HasProperty("_Metallic") ? s.GetFloat("_Metallic") : 0f);
-                        m.SetFloat("_Roughness", s.HasProperty("_Smoothness") ? 1f - s.GetFloat("_Smoothness") : 0.5f);
+                        var tex = s.HasProperty("baseColorTexture") ? s.GetTexture("baseColorTexture") : s.HasProperty("_BaseMap") ? s.GetTexture("_BaseMap") : s.mainTexture;
+                        if (tex != null)
+                        {
+                            m.SetTexture("_BaseMap", tex);
+                            if (s.HasProperty("baseColorTexture_ST")) { var st = s.GetVector("baseColorTexture_ST"); m.SetVector("_BaseMap_ST", st); }   // KHR_texture_transform: (scale xy, offset zw)
+                        }
+                        m.SetFloat("_Metalness", s.HasProperty("metallicFactor") ? s.GetFloat("metallicFactor") : s.HasProperty("_Metallic") ? s.GetFloat("_Metallic") : 0f);
+                        m.SetFloat("_Roughness", s.HasProperty("roughnessFactor") ? s.GetFloat("roughnessFactor") : s.HasProperty("_Smoothness") ? 1f - s.GetFloat("_Smoothness") : 0.5f);
                         m.SetFloat("_EnvIntensity", 1);
                         _mats.Add(m); cache[s] = m;
                     }
