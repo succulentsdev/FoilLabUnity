@@ -1,5 +1,5 @@
 ## Handoff — 2026-12-08
-- **Scene wiring done:** BoatSailsView.runner → Sim, ManualHelm.Manual → true, Menu sortingOrder → 10; pushed on `unity-compile-fixes` (foil-lab-src).
+- **Scene wiring done:** BoatSailsView.runner → Sim, ManualHelm.Manual → true, Menu sortingOrder → 10; now in this repo (FoilLabUnity). The old foil-lab-src copy is stale: see ../CLAUDE.md.
 - **Clouds (1):** `FwClouds.BuildCluster(0, false)` returns `h.Length=0`, expected 28080 — logic bug in `FwClouds.cs`.
 - **ClassBake (9):** `ClassTrack.ms` is `float[][]`; `JsonUtility` can't deserialize jagged arrays → null → NullRef at `TerrainParityTests.cs:49`. All bytes/golden files exist.
 - **FantasyBake (10):** `fantasy-{id}.json` sidecars exist but are missing `"atmosphere"` key — schema changed or omitted on generation (`TerrainParityTests.cs:86`).
