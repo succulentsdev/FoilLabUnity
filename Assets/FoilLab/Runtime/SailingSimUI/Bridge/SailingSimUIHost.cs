@@ -174,7 +174,7 @@ namespace SailingSim.UI.Bridge
         // ------------------------------------------------------------------ old UI Toolkit panels
         void Update()
         {
-            if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f2Key.wasPressedThisFrame) { _dev = !_dev; _hideAt = 0; }
+            if (UIInput.WasPressed(UIKey.F2)) { _dev = !_dev; _hideAt = 0; }
             if (Time.unscaledTime >= _hideAt) { _hideAt = Time.unscaledTime + 0.4f; HideOldUi(); }
         }
 

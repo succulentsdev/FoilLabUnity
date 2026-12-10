@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 
 namespace SailingSim.UI
 {
-    public enum UIKey { Escape, H, F1, Left, Right }
+    public enum UIKey { Escape, H, F1, F2, Left, Right }
 
     public static class UIInput
     {
@@ -21,6 +21,7 @@ namespace SailingSim.UI
                 case UIKey.Escape: return kb.escapeKey.wasPressedThisFrame;
                 case UIKey.H: return kb.hKey.wasPressedThisFrame;
                 case UIKey.F1: return kb.f1Key.wasPressedThisFrame;
+                case UIKey.F2: return kb.f2Key.wasPressedThisFrame;
                 case UIKey.Left: return kb.leftArrowKey.wasPressedThisFrame;
                 case UIKey.Right: return kb.rightArrowKey.wasPressedThisFrame;
             }
@@ -38,6 +39,7 @@ namespace SailingSim.UI
                 case UIKey.Escape: return Input.GetKeyDown(KeyCode.Escape);
                 case UIKey.H: return Input.GetKeyDown(KeyCode.H);
                 case UIKey.F1: return Input.GetKeyDown(KeyCode.F1);
+                case UIKey.F2: return Input.GetKeyDown(KeyCode.F2);
                 case UIKey.Left: return Input.GetKeyDown(KeyCode.LeftArrow);
                 case UIKey.Right: return Input.GetKeyDown(KeyCode.RightArrow);
             }
