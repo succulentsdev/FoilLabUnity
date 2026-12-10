@@ -48,8 +48,12 @@ namespace FoilLab
         bool _pendingInteractTrap, _pendingCrouchPress, _pendingCross, _heldCrouch;
         float _heldForeAft, _heldLateral;
 
-        bool _promptVisibleThisFrame, _promptTrapezed;
+        bool _promptVisibleThisFrame, _promptTrapezed, _promptIsJib;
         Vector3 _promptWorldPosU;
+
+        // Jib furl/stow: [E] near the jib toggles the target; the sim's JibFurl ramps to it (drives sail area, so power, heel and balance)
+        const float JibInteractRadius = 2.4f, JibFurlRate = 0.6f;   // m (crew to jib CE, plan view); furl units per second
+        float _jibFurlTarget = 1f;
 
         // Cached OnGUI prompt resources (allocated once on demand, freed in OnDestroy)
         Texture2D _pillTex, _keyTex, _borderTex;
@@ -129,8 +133,22 @@ namespace FoilLab
             if (_borderTex != null) Destroy(_borderTex);
         }
 
+        /// <summary>True when the crew is within reach of the jib (and not busy with the trapeze wire) on a boat that carries one.</summary>
+        bool JibPromptAvailable()
+        {
+            if (runner == null || runner.Sim == null || !_initializedForBoat) return false;
+            var rig = runner.Sim.Boat.Rig;
+            if (rig.JibArea <= 0) return false;
+            if (_model.WirePromptVisible || _model.IsCrossing || _model.Stance == CatamaranCrewStance.Trapeze) return false;
+            var o = runner.Sim.Out;
+            double dx = o.CrewX - rig.JibCE.x, dz = o.CrewZ;
+            return dx * dx + dz * dz < JibInteractRadius * JibInteractRadius;
+        }
+
         void OnBoatRebuilt()
         {
+            if (runner != null && runner.Settings != null && runner.Settings.controls != null)
+                _jibFurlTarget = runner.Settings.controls.JibFurl > 0.5 ? 1f : 0f;
             _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
             _heldForeAft = _heldLateral = 0f;
             _promptVisibleThisFrame = false;
@@ -186,7 +204,9 @@ namespace FoilLab
             _heldForeAft = fa;
             _heldLateral = lat;
             _heldCrouch = crouchHeld;
-            if (interactE && (manualCrewActive || _model.WirePromptVisible)) _pendingInteractTrap = true;
+            bool jibToggle = interactE && JibPromptAvailable();
+            if (jibToggle) _jibFurlTarget = _jibFurlTarget > 0.5f ? 0f : 1f;
+            else if (interactE && (manualCrewActive || _model.WirePromptVisible)) _pendingInteractTrap = true;
             if (crouchPressed) _pendingCrouchPress = true;
             if (cross) _pendingCross = true;
 
@@ -201,6 +221,12 @@ namespace FoilLab
             var sim = runner.Sim;
             var o = sim.Out;
             double dt = Time.fixedDeltaTime;
+
+            if (runner.Settings != null && runner.Settings.controls != null && sim.Boat.Rig.JibArea > 0)
+            {
+                var ctl = runner.Settings.controls;
+                ctl.JibFurl = Mathf.MoveTowards((float)ctl.JibFurl, _jibFurlTarget, JibFurlRate * (float)dt);
+            }
 
             if (!manualCrewActive)
             {
@@ -265,6 +291,15 @@ namespace FoilLab
                 }
                 _promptWorldPosU = boatPos + boatRot * SimToUnity.Point(anchorWeb.x, anchorWeb.y, anchorWeb.z);
                 _promptTrapezed = _model.Stance == CatamaranCrewStance.Trapeze;
+                _promptIsJib = false;
+                _promptVisibleThisFrame = true;
+            }
+            else if (showWirePrompt && LiveGameplayActive && JibPromptAvailable())
+            {
+                var ce = runner.Sim.Boat.Rig.JibCE;
+                _promptWorldPosU = boatPos + boatRot * SimToUnity.Point(ce.x, ce.y, 0);
+                _promptTrapezed = false;
+                _promptIsJib = true;
                 _promptVisibleThisFrame = true;
             }
 
@@ -346,7 +381,7 @@ namespace FoilLab
 
             EnsureGuiResources();
 
-            float w = _promptTrapezed ? 172f : 126f;
+            float w = _promptTrapezed ? 172f : _promptIsJib ? 140f : 126f;
             float h = _promptTrapezed ? 44f : 28f;
             float x = Mathf.Clamp(sp.x - w * 0.5f, 12f, Screen.width - w - 12f);
             float y = Mathf.Clamp(Screen.height - sp.y - h - 10f, 12f, Screen.height - h - 12f);
@@ -355,7 +390,7 @@ namespace FoilLab
             GUI.DrawTexture(new Rect(x, y, w, h), _pillTex);
             GUI.DrawTexture(new Rect(x + 5f, y + 4f, 20f, 20f), _keyTex);
             GUI.Label(new Rect(x + 5f, y + 4f, 20f, 20f), "E", _keyStyle);
-            GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), _promptTrapezed ? "Unhook wire" : "Trapeze", _labelStyle);
+            GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), _promptIsJib ? (_jibFurlTarget > 0.5f ? "Furl jib" : "Unfurl jib") : _promptTrapezed ? "Unhook wire" : "Trapeze", _labelStyle);
             if (_promptTrapezed)
                 GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "A/D rail · W/S wire · Ctrl in", _subStyle);
         }
