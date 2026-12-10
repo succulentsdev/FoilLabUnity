@@ -42,6 +42,8 @@ namespace FoilLab
     {
         [Tooltip("Data/Baked/terrain/terrain-high.bytes (unity/tools/extract_terrain.mjs)")] [SerializeField] TextAsset bake;
         [SerializeField] Shader terrainShader;
+        /// <summary>The serialized FoilLab/Terrain shader: always in a player build, unlike Shader.Find (used by the lake landmark props).</summary>
+        public Shader TerrainShader => terrainShader;
         [Tooltip("FoilLab/TerrainLights (night shore lights)")] [SerializeField] Shader lightsShader;
         [Tooltip("Landmarks bake only: FoilLab/LandmarkGlows (found by name if empty)")] [SerializeField] Shader glowsShader;
         [SerializeField] bool day = true;

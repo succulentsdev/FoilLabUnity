@@ -160,7 +160,9 @@ namespace FoilLab
             SetTerrainLook(FoilLabLaunch.Lake);
             TerrainQueries q = null;
             foreach (var tv in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (tv.Queries != null) { q = tv.Queries; break; }
-            var shader = Shader.Find("FoilLab/Terrain");
+            Shader shader = null;
+            foreach (var tv in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (tv.TerrainShader != null) { shader = tv.TerrainShader; break; }   // serialized ref survives player stripping
+            if (shader == null) shader = Shader.Find("FoilLab/Terrain");
             if (q == null || shader == null) { Debug.LogWarning("LakeShoreProps(" + FoilLabLaunch.Lake + "): no landmarks, " + (q == null ? "no TerrainView has Queries (DEMs not loaded)" : "FoilLab/Terrain shader missing from the build")); Destroy(gameObject); return; }
             var c = Lakes[FoilLabLaunch.Lake];
             var mat = Mat(shader, "lake shore props");
