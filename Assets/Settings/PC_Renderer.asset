@@ -1,5 +1,19 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-7156640077273105026
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 283ccc1af5037c24a9becbba3f268c88, type: 3}
+  m_Name: FantasyTrip
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.FantasyTripFeature
+  m_Active: 1
+  shader: {fileID: 0}
 --- !u!114 &-4635851160408819606
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -62,6 +76,7 @@ MonoBehaviour:
   - {fileID: 7833122117494664109}
   - {fileID: -1099344751255599137}
   - {fileID: -4635851160408819606}
+  - {fileID: -7156640077273105026}
   m_RendererFeatureMap: ad6b866f10d7b46cdf47b8f7c557bef06af83f70ee25aabf
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}

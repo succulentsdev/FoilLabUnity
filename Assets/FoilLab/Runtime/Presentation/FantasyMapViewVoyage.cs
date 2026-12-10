@@ -3,8 +3,8 @@
 // (carry), the Hobie sim only mirrors its position (it is pinned to the path before and after every step, so the trail, particles and wind read the river);
 // the helm has nothing to steer (steer). You ride the raft in first person: drag to look, WASD / arrows to walk the deck (cameraFP).
 // Differences from the web: ONE world is alive at a time and is swapped inside the mist of the reach boundary (the web keeps two crossfading, with a glowing
-// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); set pieces, waterworks, cloud-sea billows and gorges are in (FantasySetpieces, FantasyWaterworks, FantasyGorge, FantasyMapViewSetpieces) but no
-// psychedelic trip pass. The channel parting of instanced props (uRiv*) and the per-reach z offset are the web's.
+// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); set pieces, waterworks, cloud-sea billows and gorges are in (FantasySetpieces, FantasyWaterworks, FantasyGorge, FantasyMapViewSetpieces) and the
+// psychedelic trip pass (FantasyTripFeature) are in. The channel parting of instanced props (uRiv*) and the per-reach z offset are the web's.
 using System;
 using FoilLab.Sim;
 using UnityEngine;
@@ -48,7 +48,7 @@ namespace FoilLab
 
         void VoyageCleanup()
         {
-            SpCleanup();
+            SpCleanup(); FantasyTrip.Active = false;
             foreach (var r in _hiddenBoat) if (r != null) r.enabled = true;
             _hiddenBoat.Clear();
             if (_raft != null) Destroy(_raft);
@@ -94,6 +94,11 @@ namespace FoilLab
             SpTick();
             _ty = (float)(FantasyVoyage.Level(_reach) - FantasyVoyage.PathY(_rx));   // liftFrame: the world rides up and down round the raft
             var c = FantasyVoyage.CrossingAt(_rx); float mist = (float)c.mist;
+            {   // the trip pass (trip.js): strength 0.12 mid-reach .. 1 on a seam; shadows lean to the biome's zenith, highlights to its sun (luminance-normalised, halfway to white, 0.6..1.5)
+                Color Norm(Vector4 v) { float l = 0.2126f * v.x + 0.7152f * v.y + 0.0722f * v.z; if (l <= 0f) l = 1f; var q = new Color(v.x / l, v.y / l, v.z / l); q = Color.Lerp(q, Color.white, 0.5f); return new Color(Mathf.Clamp(q.r, 0.6f, 1.5f), Mathf.Clamp(q.g, 0.6f, 1.5f), Mathf.Clamp(q.b, 0.6f, 1.5f)); }
+                FantasyTrip.Active = true; FantasyTrip.ViewCamera = Camera.main; FantasyTrip.Amount = (float)c.trip; FantasyTrip.Time = Time.time;
+                FantasyTrip.ShadowTint = Norm(Shader.GetGlobalVector("uZenith")); FantasyTrip.HighTint = Norm(Shader.GetGlobalVector("uSunCol"));
+            }
             if (_bake != null)
             {   // the mist that hides the swap: the world's fog thickens over the transition scene
                 Shader.SetGlobalFloat("uFogDen", _fogDen * (1 + 28f * mist));
