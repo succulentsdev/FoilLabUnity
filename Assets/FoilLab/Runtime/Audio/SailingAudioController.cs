@@ -67,7 +67,7 @@ namespace FoilLab.SailingAudio
         }
 
         IBoatAudioTelemetry _tel;
-        Voice _water, _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
+        Voice _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
         readonly float[] _next = new float[(int)Shot.Count];
 
         // state
@@ -87,7 +87,6 @@ namespace FoilLab.SailingAudio
             if (pool == null) { pool = GetComponentInChildren<AudioOneShotPool>(); if (pool == null) pool = new GameObject("AudioOneShotPool").AddComponent<AudioOneShotPool>(); }
 
             var p = profile;
-            _water = new Voice(p.waterStatic, transform, hullGroup);
             _idle = new Voice(p.hullIdle, transform, hullGroup);
             _cruise = new Voice(p.hullCruise, transform, hullGroup, Fill(p.hullCruise, SailingNoiseClips.Wake));
             _plane = new Voice(p.hullPlaning, transform, hullGroup, Fill(p.hullPlaning, SailingNoiseClips.Planing));
@@ -139,18 +138,8 @@ namespace FoilLab.SailingAudio
             float dGain = Mathf.Max(0f, p.hullDistanceGain.Evaluate(_hullDist)), dCut = Mathf.Clamp01(p.hullDistanceLowpass.Evaluate(_hullDist));
             wet *= dGain;
             float hPitch = p.heelPitch.Evaluate(heel01), hCut = Mathf.Clamp01(p.heelLowpass.Evaluate(heel01)) * dCut;
-            // Still water 0..waterStaticMaxKt; recorded slap takes over there and runs to waterSlapMaxKt.
-            float fk = Mathf.Max(0.1f, p.waterFadeKt);
-            float staticMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterStaticMaxKt, p.waterStaticMaxKt + fk, kt));
-            float slapMul = Mathf.Lerp(p.waterSlapUnderStatic, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, p.waterStaticMaxKt + fk, kt)))
-                          * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt)));
-            if (_water.Src.clip == null) slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt));   // no static clip yet: slap plays 0..max as before
-            // Recorded beside the hull: scale by helm distance relative to the recording distance (never louder than recorded).
-            float refGain = Mathf.Max(0.01f, p.hullDistanceGain.Evaluate(p.waterStaticRecordDistance));
-            float refCut = Mathf.Max(0.01f, Mathf.Clamp01(p.hullDistanceLowpass.Evaluate(p.waterStaticRecordDistance)));
-            float stGain = Mathf.Min(1f, dGain / refGain), stCut = Mathf.Clamp01(dCut / refCut);
-            float airMul = Mathf.Lerp(1f, p.airborneHullKeep, Mathf.Clamp01(d.Airborne));
-            _water.Tick(0f, airMul * stGain * staticMul, hPitch, Mathf.Clamp01(Mathf.Clamp01(p.heelLowpass.Evaluate(heel01)) * stCut), master, dt);
+            // Water lapping: full 0..waterSlapMaxKt, fading out over waterFadeKt after that.
+            float slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + Mathf.Max(0.1f, p.waterFadeKt), kt));
             _idle.Tick(0f, wet * slapMul, hPitch, hCut, master, dt);
             _cruise.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
             _plane.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
