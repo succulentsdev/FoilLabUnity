@@ -67,13 +67,13 @@ namespace FoilLab.SailingAudio
         }
 
         IBoatAudioTelemetry _tel;
-        Voice _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
+        Voice _pull, _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
         readonly float[] _next = new float[(int)Shot.Count];
 
         // state
         float _pan, _panV, _minVy, _prevRudder, _awsSlow, _creakT, _crestT, _winchT, _easeT, _prevTrim;
         int _awaSide; float _flipTime = -99f; bool _flipPending, _flipJibe, _sawLuff;
-        float _hullDist, _hullDistV, _pulleyT; bool _hauling;
+        float _hullDist, _hullDistV; bool _hauling;
         bool _primed, _rigFound; Transform _root;
 
         public void SetTelemetry(IBoatAudioTelemetry t) => _tel = t;
@@ -95,6 +95,7 @@ namespace FoilLab.SailingAudio
             _wMid = new Voice(p.windMid, transform, windGroup, Fill(p.windMid, SailingNoiseClips.WindMid));
             _wHigh = new Voice(p.windHigh, transform, windGroup, Fill(p.windHigh, SailingNoiseClips.WindHigh));
             _luff = new Voice(p.sailLuff, transform, sailsGroup);
+            _pull = new Voice(p.sheetPulleyLoop, transform, sailsGroup);
             _shore = new Voice(p.shoreline, transform, ambienceGroup);
             _rainL = new Voice(p.rainLight, transform, ambienceGroup);
             _rainH = new Voice(p.rainHeavy, transform, ambienceGroup);
@@ -162,6 +163,12 @@ namespace FoilLab.SailingAudio
 
             // ── Sail luff ──
             _luff.Tick(luff01, Mathf.Clamp01(p.luffWindGate.Evaluate(aws01)), 1f, 1f, master, dt);
+
+            // Pulley: a seamless rope/ratchet loop that follows the haul. Restart it from the top each time it has faded out.
+            bool pulling = d.SheetingIn && d.SmallCat && !d.Capsized;
+            if (pulling && !_hauling && _pull.Src.volume < 0.01f && _pull.Src.clip != null) _pull.Src.timeSamples = 0;
+            _hauling = pulling;
+            _pull.Tick(pulling ? 1f : 0f, 1f, 1f, 1f, profile.masterVolume, dt);
 
             // ── One-shots ──
             if (!live) return;
@@ -274,13 +281,6 @@ namespace FoilLab.SailingAudio
             {
                 _easeT = p.easeInterval;
                 Fire(p.sheetEase, at, -trim, sailsGroup);
-            }
-            // Pulley: once per sheeting-in action (rising edge), then at least pulleyCooldown s before it can play again.
-            if (!d.SheetingIn) _hauling = false;
-            else if (!_hauling)
-            {
-                _hauling = true;
-                if (d.SmallCat && !d.Capsized && now >= _pulleyT) { _pulleyT = now + p.pulleyCooldown; Fire(p.sheetPulley, at, 1f, sailsGroup); }
             }
             if (_prevTrim > dz && trim <= dz) Fire(p.sheetTighten, at, _prevTrim, sailsGroup);
 
