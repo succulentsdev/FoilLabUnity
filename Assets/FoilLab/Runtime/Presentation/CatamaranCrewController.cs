@@ -25,6 +25,8 @@ namespace FoilLab
         [SerializeField] bool autoCrossOnTack = true;
         [SerializeField] bool showVisualHelperOnClassCats = true;
         [SerializeField] bool showWirePrompt = true;
+        [Tooltip("Solo sailor: the camera is the sailor, so the stand-in figure stays invisible (wires and rings still draw).")]
+        [SerializeField] bool showCrewFigure = false;
 
         [Header("Configurable Controls")]
         [SerializeField] Key foreKey = Key.W;
@@ -38,7 +40,7 @@ namespace FoilLab
 
         readonly CatamaranCrewModel _model = new CatamaranCrewModel();
         Transform _visRoot, _bodyTr, _legsTr, _headTr, _ringTrStbd, _ringTrPort;
-        MeshRenderer _bodyMr, _headMr, _ringMrStbd, _ringMrPort;
+        MeshRenderer _bodyMr, _headMr, _legsMr, _ringMrStbd, _ringMrPort;
         LineRenderer _wireLrStbd, _wireLrPort;
         Material _suitMat, _vestMat, _wireMat, _wireHighlightMat, _ringMat, _ringHighlightMat;
         bool _initializedForBoat;
@@ -299,9 +301,10 @@ namespace FoilLab
             _legsTr.localScale = new Vector3(0.14f + 0.02f * crouch, Mathf.Max(0.14f, (lean.magnitude - 0.12f * crouch) * 0.42f), 0.14f + 0.02f * crouch);
 
             _headTr.localPosition = _bodyTr.localPosition + upDir * (0.34f - 0.08f * crouch);
-            bool fpvHide = cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv;
-            if (_bodyMr != null) _bodyMr.enabled = !fpvHide;
-            if (_headMr != null) _headMr.enabled = !fpvHide;
+            bool figureOn = showCrewFigure && !(cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv);
+            if (_bodyMr != null) _bodyMr.enabled = figureOn;
+            if (_headMr != null) _headMr.enabled = figureOn;
+            if (_legsMr != null) _legsMr.enabled = figureOn;
 
             Vector3 houndsU = SimToUnity.Point(_model.HoundsLocal);
             Vector3 stbdRingU = SimToUnity.Point(_model.WireRingLocal(boat, +1));
@@ -419,7 +422,8 @@ namespace FoilLab
             legs.name = "CrewLegs";
             legs.transform.SetParent(_visRoot, false);
             legs.transform.localScale = new Vector3(0.16f, 0.24f, 0.16f);
-            legs.GetComponent<MeshRenderer>().sharedMaterial = _suitMat;
+            _legsMr = legs.GetComponent<MeshRenderer>();
+            _legsMr.sharedMaterial = _suitMat;
             _legsTr = legs.transform;
 
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);

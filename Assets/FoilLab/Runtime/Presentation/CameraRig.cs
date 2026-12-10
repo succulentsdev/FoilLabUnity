@@ -89,6 +89,8 @@ namespace FoilLab
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
         // Helm glance without auto-return (clamped to anatomical head range)
         double _headYaw, _headPitch;
+        float _trapLook;                                     // 0 = free head, 1 = trapeze neck limits
+        const float TrapLookBlendSeconds = 0.6f, TrapNeckYawDeg = 75f, TrapNeckMinPitchDeg = -35f, TrapNeckMaxPitchDeg = 30f;
         bool _fpvHiddenActive;
         bool _cursorLockedByRig;
         // Horizon leveling & wave-slam micro-shake
@@ -540,6 +542,16 @@ namespace FoilLab
             SetHelmCursorLock(liveLook && lockCursorInHelm);
             bool justLocked = !wasLocked && _cursorLockedByRig;
 
+            // Trapeze: the neck range blends from full free-look to a forward-facing window (small cats, solo sailor).
+            bool smallCat = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+            bool trapezed = smallCat && (runner.Sim.DirectCrew.Active ? o.CrewStance == 2 : o.CrewMode == CrewMode.Trapeze);
+            float tgtBlend = trapezed ? 1f : 0f;
+            _trapLook = Mathf.MoveTowards(_trapLook, tgtBlend, (float)dt / TrapLookBlendSeconds);
+            float tb = _trapLook * _trapLook * (3f - 2f * _trapLook);   // smoothstep
+            float maxYaw = Mathf.Lerp(helmMaxYawDeg, TrapNeckYawDeg, tb);
+            float minPitch = Mathf.Lerp(helmMinPitchDeg, TrapNeckMinPitchDeg, tb);
+            float maxPitch = Mathf.Lerp(helmMaxPitchDeg, TrapNeckMaxPitchDeg, tb);
+
             if ((liveLook && !justLocked) || (!helmFollowMouse && FoilLabInput.Dragging))
             {
                 var md = FoilLabInput.MouseDelta;
@@ -549,10 +561,13 @@ namespace FoilLab
                     md.x,
                     md.y,
                     helmLookSensitivity,
-                    helmMaxYawDeg,
-                    helmMinPitchDeg,
-                    helmMaxPitchDeg);
+                    maxYaw,
+                    minPitch,
+                    maxPitch);
             }
+            // Ease an already-turned head back inside the shrinking neck window while hooking on.
+            _headYaw = Clamp(_headYaw, -maxYaw, maxYaw);
+            _headPitch = Clamp(_headPitch, minPitch, maxPitch);
 
             var boatDef = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
             var hr = CameraModel.ComputeHelmEye(prof, boatDef, o, _sideS);

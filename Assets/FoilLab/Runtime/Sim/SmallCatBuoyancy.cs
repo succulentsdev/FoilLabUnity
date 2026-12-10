@@ -60,8 +60,8 @@ namespace FoilLab.Sim
         {
             ClassId = "hobie16",
             DryBoatMass = 145.0,
-            DefaultCrewMass = 145.0,
-            DesignMass = 290.0,
+            DefaultCrewMass = 80.0,
+            DesignMass = 225.0,
             BaseTotalMass = 213.0,
             BaseIpitch = 550.0,
             BaseIroll = 285.0,
@@ -90,8 +90,8 @@ namespace FoilLab.Sim
         {
             ClassId = "nacra17",
             DryBoatMass = 141.0,
-            DefaultCrewMass = 135.0,
-            DesignMass = 276.0,
+            DefaultCrewMass = 80.0,
+            DesignMass = 221.0,
             BaseTotalMass = 271.0,
             BaseIpitch = 760.0,
             BaseIroll = 446.0,
