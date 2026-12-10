@@ -369,6 +369,12 @@ MonoBehaviour:
   - {fileID: 4900000, guid: 76708380972812342af86a30dd543642, type: 3}
   - {fileID: 4900000, guid: eba7b40d247f8ba40b17812d0353f1eb, type: 3}
   - {fileID: 4900000, guid: e674aee68cbd8e3469f3c25f33c21f08, type: 3}
+  - {fileID: 4900000, guid: fba438588f0e4ef688d30f3b3a9c6995, type: 3}
+  - {fileID: 4900000, guid: 81029b4fd0f54037a18e69c15fff310c, type: 3}
+  - {fileID: 4900000, guid: c87dd0c541144402963ce34d22faf947, type: 3}
+  - {fileID: 4900000, guid: 6cb3e7cfeb814131a14a8aa942d3c265, type: 3}
+  - {fileID: 4900000, guid: 02cad2d438e74071a1e650b425fed25e, type: 3}
+  - {fileID: 4900000, guid: cb416b900b804d0bb6f4c33f2d4a321b, type: 3}
   runner: {fileID: 2099246046}
   boatShader: {fileID: 4800000, guid: b59b9b19f45fdf04697fd55547ee1620, type: 3}
 --- !u!114 &719133107
