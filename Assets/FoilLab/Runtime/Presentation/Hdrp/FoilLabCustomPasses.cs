@@ -45,11 +45,14 @@ namespace FoilLab
         /// <summary>A game camera the effects apply to: not the scene view, previews or the planar-reflection / environment cameras (which render into textures).</summary>
         internal static bool IsViewCamera(Camera c) => c != null && c.cameraType == CameraType.Game && c.targetTexture == null;
 
-        internal static RTHandle Fixed(RTHandle rt, int w, int h, GraphicsFormat fmt, FilterMode filter, string name)
+        /// <summary>xr: HDRP's TEXTURE2D_X layout (a texture array) for textures read with the _X macros; false for plain 2D
+        /// textures that the FoilLab shaders declare as TEXTURE2D (binding an array there reads zeros on D3D12 / Vulkan).</summary>
+        internal static RTHandle Fixed(RTHandle rt, int w, int h, GraphicsFormat fmt, FilterMode filter, string name, bool xr = true)
         {
-            if (rt != null && rt.rt != null && rt.rt.width == w && rt.rt.height == h && rt.rt.graphicsFormat == fmt) return rt;
+            var dim = xr ? TextureXR.dimension : TextureDimension.Tex2D;
+            if (rt != null && rt.rt != null && rt.rt.width == w && rt.rt.height == h && rt.rt.graphicsFormat == fmt && rt.rt.dimension == dim) return rt;
             rt?.Release();
-            return RTHandles.Alloc(w, h, slices: TextureXR.slices, dimension: TextureXR.dimension, colorFormat: fmt, filterMode: filter, wrapMode: TextureWrapMode.Clamp, name: name);
+            return RTHandles.Alloc(w, h, slices: xr ? TextureXR.slices : 1, dimension: dim, colorFormat: fmt, filterMode: filter, wrapMode: TextureWrapMode.Clamp, name: name);
         }
 
         internal static Material Mat(string shader) { var s = Shader.Find(shader); return s != null ? CoreUtils.CreateEngineMaterial(s) : null; }
@@ -67,8 +70,8 @@ namespace FoilLab
         {
             if (_copyDepth == null || ctx.hdCamera.camera.cameraType == CameraType.Preview) return;
             int w = ctx.hdCamera.actualWidth, h = ctx.hdCamera.actualHeight;
-            _color = FoilLabCustomPasses.Fixed(_color, w, h, GraphicsFormat.B10G11R11_UFloatPack32, FilterMode.Bilinear, "FoilLab Scene Color");
-            _depth = FoilLabCustomPasses.Fixed(_depth, w, h, GraphicsFormat.R32_SFloat, FilterMode.Point, "FoilLab Scene Depth");
+            _color = FoilLabCustomPasses.Fixed(_color, w, h, GraphicsFormat.B10G11R11_UFloatPack32, FilterMode.Bilinear, "FoilLab Scene Color", xr: false);
+            _depth = FoilLabCustomPasses.Fixed(_depth, w, h, GraphicsFormat.R32_SFloat, FilterMode.Point, "FoilLab Scene Depth", xr: false);
             Blitter.BlitCameraTexture(ctx.cmd, ctx.cameraColorBuffer, _color);
             ctx.cmd.SetGlobalTexture(SrcId, ctx.cameraDepthBuffer);
             CoreUtils.SetRenderTarget(ctx.cmd, _depth, ClearFlag.None);
