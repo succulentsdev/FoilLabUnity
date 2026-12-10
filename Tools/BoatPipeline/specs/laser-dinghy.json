@@ -1,0 +1,39 @@
+{
+  "slug": "laser-dinghy",
+  "name": "Laser Dinghy",
+  "aliases": ["laser", "laser dinghy", "ilca", "ilca 7", "ilca7"],
+  "classId": "ilca",
+  "replace": ["hull_ilca", "cockpit_ilca"],
+  "type": "monohull",
+  "loa": 4.19,
+  "beam": 1.39,
+  "hullDepth": 0.4,
+  "mastHeight": 6.45,
+  "draft": 0.92,
+  "waterlineOffsetY": 0.12,
+  "hasFoils": false,
+  "foilType": "centerboard",
+  "rudderCount": 1,
+  "sailType": "soft_main",
+  "hasJib": false,
+  "pivots": {
+    "Pivot_Mast": [0.75, 0.28, 0.0],
+    "Pivot_Rudder": [-2.1201, 0.22, 0.0],
+    "Pivot_Centerboard": [0.3017, 0.0, 0.0]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 10.0,
+    "draft_pct": 8.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.02
+  },
+  "designNotes": {
+    "bow": "Fine raked entry with high forefoot.",
+    "sheerAndDeck": "Sheer rising gently forward, crowned foredeck, flat aft deck, recessed cockpit well aft of mast.",
+    "chineAndBustle": "Wide flat run aft into ~1.0 m transom, max beam just aft of midships, rounded chine.",
+    "appendages": "Retractable centerboard blade + transom-hung rudder.",
+    "rig": "6.45 m unstayed sleeved two-piece mast + boom."
+  }
+}

@@ -101,7 +101,7 @@ namespace FoilLab.Tests
         public void GlbBoatManifestParses()
         {
             var m = JsonUtility.FromJson<GlbManifest>(File.ReadAllText(Baked(Path.Combine("boat", "glb-boats.json"))));
-            Assert.AreEqual(9, m.boats.Length);
+            Assert.AreEqual(15, m.boats.Length);
             foreach (var b in m.boats) { Assert.IsNotEmpty(b.slug); Assert.IsNotEmpty(b.classId); StringAssert.EndsWith("model.glb", b.model); Assert.GreaterOrEqual(b.waterlineY, 0f); }
             Assert.AreEqual(1.3f, System.Array.Find(m.boats, b => b.classId == "jclass").waterlineY, 1e-6f, "BOAT_CLASSES jclass hull.glbWaterlineY");
         }

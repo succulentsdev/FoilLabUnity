@@ -1,0 +1,42 @@
+{
+  "slug": "ac50",
+  "name": "AC50",
+  "aliases": ["ac50", "ac 50", "america's cup 50"],
+  "classId": "ac50",
+  "replace": ["hull_ac50", "beam_ac50", "pod_ac50", "net_ac50"],
+  "type": "foiling_catamaran",
+  "loa": 15.0,
+  "beam": 8.47,
+  "hullDepth": 1.38,
+  "hullBeam": 0.8,
+  "mastHeight": 23.6,
+  "draft": 2.75,
+  "waterlineOffsetY": 0.35,
+  "hasFoils": true,
+  "foilType": "J-foil",
+  "rudderCount": 2,
+  "sailType": "rigid_wingsail",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [1.005, 1.25, 0.0],
+    "Pivot_Rudder_Port": [-7.605, -0.05, -3.803],
+    "Pivot_Rudder_Stbd": [-7.605, -0.05, 3.803],
+    "Pivot_Foil_Port": [0.795, 0.25, -3.5489],
+    "Pivot_Foil_Stbd": [0.795, 0.25, 3.5489]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.03
+  },
+  "designNotes": {
+    "bow": "Reverse-raked wave-piercing twin bows whose keel reaches furthest forward, knife stem, crowned foredeck.",
+    "sheerAndDeck": "Smoothly crowned hulls with slight tumblehome, long deep narrow crew trench per hull with smooth coaming, arched wing crossbeams flaring into hull collars, central spine pod with V keel.",
+    "appendages": "Two J/L-shaped daggerboard foils through hull decks and twin transom-mounted T-rudders with elevators.",
+    "rig": "23.6 m rigid slotted wing mast/sail + jib on central bowsprit.",
+    "livery": "Carbon crossbeams/trampolines and gloss team hull graphics."
+  }
+}

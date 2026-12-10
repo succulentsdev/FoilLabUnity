@@ -1,0 +1,39 @@
+{
+  "slug": "j-class",
+  "name": "J-Class",
+  "aliases": ["j-class", "j class", "jclass", "rainbow", "shamrock"],
+  "classId": "jclass",
+  "replace": [],
+  "type": "monohull",
+  "loa": 41.22,
+  "lwl": 27.4,
+  "beam": 6.4,
+  "hullDepth": 7.2,
+  "mastHeight": 49.5,
+  "draft": 4.62,
+  "waterlineOffsetY": 4.62,
+  "hasFoils": false,
+  "foilType": "keel",
+  "rudderCount": 1,
+  "sailType": "soft_main",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [2.4, 1.63, 0.0],
+    "Pivot_Boom": [2.4, 2.95, 0.0],
+    "Pivot_Rudder": [-9.8, -0.55, 0.0]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.05
+  },
+  "designNotes": {
+    "bow": "Long graceful classic spoon overhang bow.",
+    "sheerAndDeck": "Sweeping traditional sheerline, teak flush deck with low classic deckhouse and aft helm cockpit, long counter stern overhang. Full-keel integral hull vertical span is 7.20 m (4.62 m draft + 2.58 m freeboard).",
+    "appendages": "Deep long traditional wineglass-section keel with cutaway forefoot and keel-hung rudder.",
+    "rig": "49.5 m towering mast with double spreaders and classic Bermuda rig."
+  }
+}

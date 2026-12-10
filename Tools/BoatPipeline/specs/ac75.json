@@ -1,0 +1,42 @@
+{
+  "slug": "ac75",
+  "name": "AC75",
+  "aliases": ["ac75", "ac 75", "america's cup 75"],
+  "classId": "ac75",
+  "replace": ["hull_ac75", "hull_bustle", "stripe_ac75", "pad_ac75"],
+  "type": "foiling_monohull",
+  "loa": 20.7,
+  "beam": 5.0,
+  "hullDepth": 1.8,
+  "mastHeight": 28.5,
+  "draft": 4.05,
+  "waterlineOffsetY": 0.55,
+  "foilSpan": 4.0,
+  "hasFoils": true,
+  "foilType": "T-foil",
+  "rudderCount": 1,
+  "sailType": "twin_skin",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [1.8009, 1.25, 0.0],
+    "Pivot_Rudder": [-10.5984, -0.15, 0.0],
+    "Pivot_Foil_Port": [0.4968, 0.7, -2.2],
+    "Pivot_Foil_Stbd": [0.4968, 0.7, 2.2]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.03
+  },
+  "designNotes": {
+    "bow": "Fine reverse-sloping/plumb wave-piercing bow tapering sharply into a narrow bustle forefoot.",
+    "sheerAndDeck": "Low slightly concave foredeck up to mast, rising smoothly aft with four recessed twin-side crew/cyclor pods and central aero spine.",
+    "chineAndBustle": "Seamless aero-fuselage cross-section with high rounded outer chines and prominent full-length centreline bustle rising smoothly into the stern.",
+    "appendages": "Arched canting foil arms exiting high side pockets outboard with knee bend, torpedo bulb, and high-aspect gull-dihedral T-wings; centreline T-rudder.",
+    "rig": "28.5 m rotating D-section wing mast with twin-skin mainsail + jib, 2.1 m bowsprit.",
+    "livery": "Metallic silver topsides or team livery with clear-carbon deck and crew pits."
+  }
+}

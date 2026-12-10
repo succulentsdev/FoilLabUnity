@@ -1,0 +1,41 @@
+{
+  "slug": "ac40",
+  "name": "AC40",
+  "aliases": ["ac40", "ac 40", "america's cup 40", "ac40 one-design"],
+  "classId": "ac40",
+  "replace": ["hull_ac40", "hull_bustle", "stripe_ac40", "pad_ac40"],
+  "type": "foiling_monohull",
+  "loa": 11.8,
+  "beam": 3.38,
+  "hullDepth": 1.56,
+  "mastHeight": 17.92,
+  "draft": 3.5,
+  "waterlineOffsetY": 0.0,
+  "hasFoils": true,
+  "foilType": "T-foil",
+  "rudderCount": 1,
+  "sailType": "twin_skin",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [0.4, 1.22, 0.0],
+    "Pivot_Foil_Port": [-0.05, 0.56, -1.172],
+    "Pivot_Foil_Stbd": [-0.05, 0.56, 1.172],
+    "Pivot_Rudder": [-6.02, 0.692, 0.0]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.03
+  },
+  "designNotes": {
+    "bow": "Tall, sharp, nearly plumb V-bow with slight reverse/vertical stem and fine entry.",
+    "sheerAndDeck": "Sheer curves smoothly down aft to a low aft deck; flush foredeck with twin rounded crew pod recesses either side of a smooth central spine.",
+    "chineAndBustle": "High hard chine with pronounced undercut flanks sweeping into a sharp full-length centreline bustle from knife forefoot to a thin overhanging ducktail shelf.",
+    "appendages": "Curved canting foil arms exiting high near deck edge with slender torpedo bulbs and swept high-aspect T-wings; slim raked T-rudder through aft shelf with tripod/A-frame fairing.",
+    "rig": "17.92 m D-section rotating carbon wing mast, slim bowsprit, twin-skin soft mainsail + self-tacking jib.",
+    "livery": "White hull & bustle with triangle halftone fade to gloss black aft topsides, cyan/team accents, or carbon clearcoat deck."
+  }
+}

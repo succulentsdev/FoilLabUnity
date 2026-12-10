@@ -1,0 +1,43 @@
+{
+  "slug": "gitana-17",
+  "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+  "aliases": ["gitana 17", "gitana17", "edmond de rothschild", "ultim"],
+  "classId": "gitana17",
+  "replace": ["hull_gitana17"],
+  "type": "foiling_trimaran",
+  "loa": 32.0,
+  "beam": 22.8,
+  "hullDepth": 3.2,
+  "mastHeight": 35.0,
+  "draft": 4.65,
+  "waterlineOffsetY": 0.78,
+  "hasFoils": true,
+  "foilType": "L-foil",
+  "rudderCount": 3,
+  "sailType": "wing_mast_main",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [4.2, 2.7388, 0.0],
+    "Pivot_Boom": [4.1128, 4.7369, 0.0],
+    "Pivot_Centerboard": [1.6, 2.533, 0.0],
+    "Pivot_Foil_Port": [2.9, 2.743, -10.1],
+    "Pivot_Foil_Stbd": [2.9, 2.743, 10.1],
+    "Pivot_Rudder": [-15.2, 0.0834, 0.0],
+    "Pivot_Rudder_Port": [-14.5, 0.2417, -10.35],
+    "Pivot_Rudder_Stbd": [-14.5, 0.2417, 10.35]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.05
+  },
+  "designNotes": {
+    "bow": "Reverse-raked wave-piercing central hull and outward twin amas with sharp forefoot.",
+    "sheerAndDeck": "Enclosed aerodynamic cockpit cuddy aft of mast, massive curved carbon crossbeams with mesh wing nets.",
+    "appendages": "Large asymmetric/curved L-foils through outer amas, deep central daggerboard with T-elevator, triple T-rudders.",
+    "rig": "35.0 m rotating carbon wing mast with spreaders and central bowsprit."
+  }
+}

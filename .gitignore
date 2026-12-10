@@ -23,3 +23,5 @@
 sysinfo.txt
 .claude/
 Steam/output/
+Tools/BoatPipeline/workspace/
+Tools/BoatPipeline/**/__pycache__/

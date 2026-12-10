@@ -1,0 +1,42 @@
+{
+  "slug": "imoca",
+  "name": "IMOCA 60 (foiling)",
+  "aliases": ["imoca", "imoca 60", "imoca60", "vendee globe"],
+  "classId": "imoca",
+  "replace": [],
+  "type": "foiling_monohull",
+  "loa": 18.28,
+  "beam": 5.7,
+  "hullDepth": 2.62,
+  "mastHeight": 27.3,
+  "draft": 4.5,
+  "waterlineOffsetY": 0.4,
+  "hasFoils": true,
+  "foilType": "curved_side_foils",
+  "rudderCount": 2,
+  "sailType": "soft_main",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [-0.75, 1.9925, 0.0],
+    "Pivot_Boom": [-0.806, 2.7906, 0.0],
+    "Pivot_Keel": [-1.6, -0.0479, 0.0],
+    "Pivot_Foil_Port": [-0.1, 0.7126, -2.774],
+    "Pivot_Foil_Stbd": [-0.1, 0.7126, 2.774],
+    "Pivot_Rudder_Port": [-9.3, 0.55, -1.55],
+    "Pivot_Rudder_Stbd": [-9.3, 0.55, 1.55]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.04
+  },
+  "designNotes": {
+    "bow": "Scow-influenced full-volume bow with rounded forefoot and high freeboard spray rail.",
+    "sheerAndDeck": "Wide flared topsides with hard chine, enclosed aerodynamic coachroof/cockpit cuddy aft of mast.",
+    "appendages": "Swept large C/L side hydrofoils, deep canting keel fin + bulb, twin transom-hung spade rudders.",
+    "rig": "27.3 m rotating wing mast with deck spreaders / outriggers and long fixed bowsprit."
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "slug": "f50",
+  "name": "SailGP F50",
+  "aliases": ["f50", "sailgp f50", "sailgp"],
+  "classId": "f50",
+  "replace": ["hull_f50", "beam_f50", "net_f50"],
+  "type": "foiling_catamaran",
+  "loa": 15.0,
+  "beam": 8.8,
+  "hullDepth": 1.38,
+  "hullBeam": 0.92,
+  "mastHeight": 24.0,
+  "draft": 2.64,
+  "waterlineOffsetY": 0.0,
+  "hasFoils": true,
+  "foilType": "T-foil",
+  "rudderCount": 2,
+  "sailType": "wing",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [0.55, 1.72, 0.0],
+    "Pivot_Rudder_Port": [-7.7, 0.0, -3.94],
+    "Pivot_Rudder_Stbd": [-7.7, 0.0, 3.94],
+    "Pivot_Foil_Port": [1.55, 1.1466, -3.84],
+    "Pivot_Foil_Stbd": [1.55, 1.1466, 3.84]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.03
+  },
+  "designNotes": {
+    "bow": "Wave-piercing plumb/reverse twin catamaran bows.",
+    "sheerAndDeck": "Twin sleek carbon hulls with recessed cockpits, heavy aero crossbeams, central spine pod, and mesh trampolines.",
+    "appendages": "Two L/T-shaped main daggerboard hydrofoils and twin transom T-rudders.",
+    "rig": "Modular slotted rigid wingsail (18 m / 24 m / 29 m) + jib."
+  }
+}

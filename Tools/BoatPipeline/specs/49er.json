@@ -1,0 +1,38 @@
+{
+  "slug": "49er",
+  "name": "49er",
+  "aliases": ["49er", "49er skiff", "49erfx", "49er fx"],
+  "classId": "49er",
+  "replace": [],
+  "type": "monohull",
+  "loa": 4.99,
+  "beam": 1.93,
+  "hullDepth": 0.47,
+  "mastHeight": 8.1,
+  "draft": 1.5,
+  "waterlineOffsetY": 0.14,
+  "hasFoils": false,
+  "foilType": "centerboard",
+  "rudderCount": 1,
+  "sailType": "soft_main",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [0.5988, 0.33, 0.0],
+    "Pivot_Rudder": [-2.495, 0.16, 0.0],
+    "Pivot_Centerboard": [0.3493, 0.0, 0.0]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 10.0,
+    "draft_pct": 8.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.025
+  },
+  "designNotes": {
+    "bow": "Fine narrow skiff bow with retractable bowsprit.",
+    "sheerAndDeck": "Twin outboard tubular trapeze racks/wings extending beam to 2.9 m overall with hull beam 1.93 m, open self-draining transom.",
+    "appendages": "High-aspect centerboard and transom rudder.",
+    "rig": "8.1 m carbon mast, square-top mainsail, jib, asymmetric spinnaker."
+  }
+}

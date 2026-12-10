@@ -1,0 +1,41 @@
+{
+  "slug": "ac72",
+  "name": "AC72",
+  "aliases": ["ac72", "ac 72", "america's cup 72"],
+  "classId": "ac72",
+  "replace": ["hull_ac72", "beam_ac72", "net_ac72", "pod_ac72"],
+  "type": "foiling_catamaran",
+  "loa": 22.0,
+  "beam": 14.0,
+  "hullDepth": 2.06,
+  "hullBeam": 1.4,
+  "mastHeight": 40.0,
+  "draft": 4.4,
+  "waterlineOffsetY": 0.42,
+  "hasFoils": true,
+  "foilType": "L-foil",
+  "rudderCount": 2,
+  "sailType": "rigid_wingsail",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [0.7, 2.16, 0.0],
+    "Pivot_Rudder_Port": [-11.3, 0.0, -6.3],
+    "Pivot_Rudder_Stbd": [-11.3, 0.0, 6.3],
+    "Pivot_Foil_Port": [-0.75, 1.378, -6.02],
+    "Pivot_Foil_Stbd": [-0.75, 1.378, 6.02]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.04
+  },
+  "designNotes": {
+    "bow": "Reverse-raked wave-piercing twin bows.",
+    "sheerAndDeck": "Twin sleek catamaran hulls, twin massive carbon crossbeams, central spine pod, long bowsprit, and trampoline netting.",
+    "appendages": "Two deep curved L-shaped main daggerboard foils and twin transom T-foil rudders.",
+    "rig": "40 m monumental multi-element rigid slotted wingsail + jib."
+  }
+}

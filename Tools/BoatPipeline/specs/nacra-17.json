@@ -1,0 +1,42 @@
+{
+  "slug": "nacra-17",
+  "name": "Nacra 17",
+  "aliases": ["nacra 17", "nacra17", "nacra-17"],
+  "classId": "nacra17",
+  "replace": [],
+  "type": "foiling_catamaran",
+  "loa": 5.25,
+  "beam": 2.59,
+  "hullDepth": 0.53,
+  "hullBeam": 0.36,
+  "mastHeight": 9.1,
+  "draft": 0.92,
+  "waterlineOffsetY": 0.12,
+  "hasFoils": true,
+  "foilType": "curved-board",
+  "rudderCount": 2,
+  "sailType": "soft_main",
+  "hasJib": true,
+  "pivots": {
+    "Pivot_Mast": [0.03, 0.4832, 0.0],
+    "Pivot_Boom": [0.0147, 0.7026, 0.0],
+    "Pivot_Rudder_Port": [-2.685, 0.2, -1.115],
+    "Pivot_Rudder_Stbd": [-2.685, 0.2, 1.115],
+    "Daggerboard_Port": [-0.62, 0.412, -1.132],
+    "Daggerboard_Stbd": [-0.62, 0.412, 1.132]
+  },
+  "tolerances": {
+    "loa_pct": 3.0,
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 6.0,
+    "mast_pct": 5.0,
+    "symmetry_rms_m": 0.02
+  },
+  "designNotes": {
+    "bow": "Wave-piercing plumb/slight-reverse catamaran bows.",
+    "sheerAndDeck": "Twin sleek asymmetric/curved hulls joined by two aluminum crossbeams and taut mesh trampoline.",
+    "appendages": "Curved C/Z-daggerboards with rounded leading edge facing forward (+X), transom-hung T-foil rudders.",
+    "rig": "9.1 m carbon mast, square-top mainsail, jib, carbon bowsprit."
+  }
+}

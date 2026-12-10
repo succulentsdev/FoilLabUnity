@@ -34,6 +34,14 @@
       0,
       0
      ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.7,
+      0.78,
+      0
+     ]
     }
    ]
   },
@@ -97,6 +105,46 @@
    ],
    "waterlineY": 0.35,
    "pivots": [
+    {
+     "name": "Daggerboard_Port",
+     "p": [
+      0.795,
+      0.25,
+      -3.5489
+     ]
+    },
+    {
+     "name": "Daggerboard_Stbd",
+     "p": [
+      0.795,
+      0.25,
+      3.5489
+     ]
+    },
+    {
+     "name": "Mast_Flap_1",
+     "p": [
+      1.005,
+      1.25,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_2",
+     "p": [
+      1.005,
+      1.25,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_3",
+     "p": [
+      1.005,
+      1.25,
+      0
+     ]
+    },
     {
      "name": "Pivot_Mast",
      "p": [
@@ -170,6 +218,14 @@
       0,
       0
      ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.55,
+      0.86,
+      0
+     ]
     }
    ]
   },
@@ -189,7 +245,7 @@
      "name": "Pivot_Mast",
      "p": [
       0.49,
-      0.6545,
+      0.5683,
       0
      ]
     },
@@ -197,7 +253,7 @@
      "name": "Pivot_Boom",
      "p": [
       0.4551,
-      1.1533,
+      1.0671,
       0
      ]
     },
@@ -205,7 +261,7 @@
      "name": "Pivot_Rudder_Port",
      "p": [
       -2.59,
-      0.29,
+      0.255,
       -1.005
      ]
     },
@@ -213,7 +269,7 @@
      "name": "Pivot_Rudder_Stbd",
      "p": [
       -2.59,
-      0.29,
+      0.255,
       1.005
      ]
     }
@@ -265,15 +321,15 @@
      "name": "Pivot_Mast",
      "p": [
       0.3,
-      0.469,
+      0.4688,
       0
      ]
     },
     {
      "name": "Pivot_Boom",
      "p": [
-      0.271,
-      1.018,
+      0.2712,
+      1.0181,
       0
      ]
     },
@@ -289,7 +345,7 @@
      "name": "Pivot_Centerboard",
      "p": [
       -0.25,
-      -0.129,
+      -0.1288,
       0
      ]
     }
@@ -362,43 +418,11 @@
    "waterlineY": 0.4,
    "pivots": [
     {
-     "name": "Pivot_Mast",
-     "p": [
-      -0.75,
-      1.9925,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      -0.806,
-      2.7906,
-      0
-     ]
-    },
-    {
      "name": "Pivot_Keel",
      "p": [
       -1.6,
       -0.0479,
       0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      -0.1,
-      0.7126,
-      -2.774
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      -0.1,
-      0.7126,
-      2.774
      ]
     },
     {
@@ -415,6 +439,455 @@
       -9.3,
       0.55,
       1.55
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.1,
+      0.7126,
+      -2.7737
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.1,
+      0.7126,
+      2.7737
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      -0.75,
+      1.9925,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      -0.8058,
+      2.7906,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac72",
+   "name": "AC72",
+   "classId": "ac72",
+   "model": "models/boats/ac72/model.glb",
+   "replace": [
+    "hull_ac72",
+    "beam_ac72",
+    "net_ac72",
+    "pod_ac72"
+   ],
+   "waterlineY": 0.42,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.7,
+      2.16,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_1",
+     "p": [
+      -4.01,
+      2.0956,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_2",
+     "p": [
+      -3.6118,
+      11.5905,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_3",
+     "p": [
+      -3.2151,
+      21.0476,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_4",
+     "p": [
+      -2.8185,
+      30.5047,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.75,
+      1.378,
+      -6.02
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.75,
+      1.378,
+      6.02
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -11.3,
+      0,
+      -6.3
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -11.3,
+      0,
+      6.3
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac40",
+   "name": "AC40",
+   "classId": "ac40",
+   "model": "models/boats/ac40/model.glb",
+   "replace": [
+    "hull_ac40",
+    "hull_bustle",
+    "stripe_ac40",
+    "pad_ac40"
+   ],
+   "waterlineY": 0,
+   "pivots": [
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -6.02,
+      0.487,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.05,
+      0.4426,
+      -0.7297
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.05,
+      0.4426,
+      0.7297
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.4,
+      1.1438,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "persico-69f",
+   "name": "Persico 69F",
+   "classId": "persico69f",
+   "model": "models/boats/persico-69f/model.glb",
+   "replace": [
+    "hull_persico69f",
+    "rack_persico69f"
+   ],
+   "waterlineY": 0.15,
+   "pivots": [
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      -0.22,
+      -0.1496,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -3.48,
+      0.39,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.07,
+      0.02,
+      -0.93
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.07,
+      0.02,
+      0.93
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.27,
+      0.406,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.1243,
+      1.4506,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "gitana-17",
+   "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+   "classId": "gitana17",
+   "model": "models/boats/gitana-17/model.glb",
+   "replace": [
+    "hull_gitana17"
+   ],
+   "waterlineY": 0.78,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      4.2,
+      2.7388,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      4.1128,
+      4.7369,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      1.6,
+      2.533,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      2.9,
+      2.743,
+      -10.1
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      2.9,
+      2.743,
+      10.1
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -15.2,
+      0.0834,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -14.5,
+      0.2417,
+      -10.35
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -14.5,
+      0.2417,
+      10.35
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "f50",
+   "name": "SailGP F50",
+   "classId": "f50",
+   "model": "models/boats/f50/model.glb",
+   "replace": [
+    "hull_f50",
+    "beam_f50",
+    "net_f50"
+   ],
+   "waterlineY": 0,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.55,
+      1.72,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_1",
+     "p": [
+      -1.623,
+      1.7242,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_2",
+     "p": [
+      -1.526,
+      9.6266,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_3",
+     "p": [
+      -1.3484,
+      17.4964,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      1.55,
+      1.1466,
+      -3.84
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      1.55,
+      1.1466,
+      3.84
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -7.7,
+      0,
+      -3.94
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -7.7,
+      0,
+      3.94
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "corsair-f27",
+   "name": "Corsair F27",
+   "classId": "corsairF27",
+   "model": "models/boats/corsair-f27/model.glb",
+   "replace": [
+    "hull_corsairF27"
+   ],
+   "waterlineY": 0.36,
+   "pivots": [
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      1.508,
+      1.835,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      1.12,
+      1.417,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Fold_Port",
+     "p": [
+      2,
+      0.97,
+      -2.085
+     ]
+    },
+    {
+     "name": "Pivot_Fold_Stbd",
+     "p": [
+      2,
+      0.97,
+      2.085
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      1.62,
+      1.378,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -4.15,
+      0.83,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Kickup",
+     "p": [
+      -4.17,
+      0.53,
+      0
      ]
     }
    ]
