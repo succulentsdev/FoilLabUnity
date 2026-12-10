@@ -59,12 +59,13 @@ namespace FoilLab
                 holder.SetActive(false);
                 if (!await Loader(path, holder.transform)) { Debug.LogWarning("GlbBoatView: could not load " + path); Destroy(holder); _failed.Add(e.slug); return; }
                 if (this == null) return;
-                classView.HideMeshes(e.replace);   // before the glb joins the model
+                classView.HideMeshes(e.replace);   // before the glb joins the model (a bare root has none to hide)
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
                 SwapMaterials(holder);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
+                if (holder.activeSelf) classView.GlbLoaded();
             }
             catch (Exception ex) { Debug.LogWarning("GlbBoatView: " + e.slug + ": " + ex.Message); _failed.Add(e.slug); }
             finally { _loading.Remove(e.slug); }

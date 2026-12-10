@@ -56,7 +56,7 @@ namespace FoilLab
             if (_label == null)
             {
                 _label = new Label { enableRichText = true, pickingMode = PickingMode.Ignore };
-                var st = _label.style; st.position = Position.Absolute; st.left = 16; st.top = 12; st.fontSize = 16; st.color = Color.white;
+                var st = _label.style; st.position = Position.Absolute; st.left = 16; st.top = 60;   // below the menu button st.fontSize = 16; st.color = Color.white;
             }
             if (_label.panel == null) root.Add(_label);   // re-attach after the document rebuilt its tree
             bool show = visible && _o != null && runner != null && runner.Settings != null;

@@ -59,6 +59,7 @@ namespace FoilLab
             var titles = new VisualElement(); head.Add(titles);
             titles.Add(Text("Hobie 14 Turbo", 11, Dim, "eyebrow"));
             titles.Add(Text("Foil Lab", 20, Ink));
+            _refresh.Add(() => { if (titles[0] is Label tl && runner != null && runner.Sim != null) tl.text = runner.Sim.Boat.Name; });   // follows boat picks from the menu too
             var collapse = Btn("–", () => _body.style.display = _body.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
             head.Add(collapse);
 

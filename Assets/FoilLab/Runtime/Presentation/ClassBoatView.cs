@@ -31,6 +31,7 @@ namespace FoilLab
         {
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
+            public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
         }
 
         readonly Dictionary<string, Model> _models = new Dictionary<string, Model>();
@@ -38,10 +39,20 @@ namespace FoilLab
         Transform _root; Model _active; string _activeId;
 
         /// <summary>True while a class boat's own model is shown (BoatDebugView hides its stand-in then).</summary>
-        public bool ReplacesDebug => _active != null;
+        public bool ReplacesDebug => _active != null && (!_active.Bare || _active.HasGlb);
+        /// <summary>The shown model is a glb alone (no bake): it brings hull and rig, the stand-in keeps the sails and foils.</summary>
+        public bool GlbOnly => _active != null && _active.Bare && _active.HasGlb;
 
         /// <summary>The shown class model's root (null when none): GlbBoatView hangs the glb hull on it.</summary>
         public Transform ActiveRoot => _active?.Root;
+
+        /// <summary>GlbBoatView: a glb now hangs on the active root; the stand-in drops the parts it replaces.</summary>
+        public void GlbLoaded()
+        {
+            if (_active == null) return;
+            _active.HasGlb = true;
+            var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
+        }
 
         /// <summary>Hide the model's meshes with these names (none given: the ones named hull*), as attachClassHulls does for a glb hull.</summary>
         public void HideMeshes(string[] names)
@@ -122,6 +133,13 @@ namespace FoilLab
             string id = runner != null && runner.Sim != null ? runner.Sim.Boat.Id : null;
             foreach (var kv in _models) kv.Value.Root.gameObject.SetActive(false);
             _active = id != null && _models.TryGetValue(id, out var m) ? m : null; _activeId = id;
+            if (_active == null && id != null && id != "hobie")
+            {   // no bake for this class: an empty posed root, so its glb (if the manifest has one) has somewhere to hang
+                if (_root == null) { _root = new GameObject("ClassBoat").transform; _root.SetParent(transform, false); }
+                var bare = new Model { Bare = true, Tau = 0.3f, Nodes = new Transform[0], Rest = new Trs[0] };
+                bare.Root = new GameObject(id).transform; bare.Root.SetParent(_root, false);
+                _models[id] = _active = bare;
+            }
             if (_active != null) { _active.Root.gameObject.SetActive(true); _active.Init = false; }
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
         }
