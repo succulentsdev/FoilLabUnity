@@ -2,8 +2,8 @@
 // FoilLab/FantasyFx, the sky dome (FoilLab/FantasySky) and the map's shared sky / light / fog uniforms (core.js applyAtmosphere, resolved by the bake) set as
 // shader globals. The tile wraps round the boat every `tile` m as runtime.js does: instanced props in the vertex shader (uWrapC / uWrapT), the other meshes by
 // moving them here. The map is picked by FoilLabLaunch.Map (else `mapId`); with neither the component is off.
-// Not yet: the water, particles and trail shaders, each map's update() animation, windField (uWind stays at its default), the menu's map picker, and the
-// hand-off of the sim's terrain queries (this view switches the lake's Environment View / Terrain View off).
+// Water (FantasyWater), particles, trail, windField, per-map -anim.bytes instance animation and the menu's map picker are in (see FantasyEffects, FantasyWinds,
+// FoilLabMenu). Not yet: the hand-off of the sim's terrain queries (this view switches the lake's Environment View / Terrain View off).
 using System;
 using System.Collections.Generic;
 using System.IO;
