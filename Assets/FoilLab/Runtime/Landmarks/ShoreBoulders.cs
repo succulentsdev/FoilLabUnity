@@ -182,7 +182,8 @@ namespace FoilLab
                 if (BridgeMesh.Banks(q, centre, axis) is var b && b.HasValue)
                 {
                     // the spawn lane crosses the span where the origin projects onto it, if the bridge passes within 150 m of the origin
-                    float along = Vector2.Dot(-centre, axis), perp = Mathf.Abs(Vector2.Dot(-centre, new Vector2(-axis.y, axis.x)));
+                    var from = (GeoFrame.StartFor(FoilLabLaunch.Lake) ?? Vector2.zero) - centre;
+                    float along = Vector2.Dot(from, axis), perp = Mathf.Abs(Vector2.Dot(from, new Vector2(-axis.y, axis.x)));
                     Add("bridge", BridgeMesh.Build(q, centre, axis, b.Value.t0, b.Value.t1, BridgeMesh.BridgeOfTheGods, perp < 150 ? along : (float?)null), mat);
                 }
                 else Debug.LogWarning("LakeShoreProps: bridge centre is not on water at " + centre);

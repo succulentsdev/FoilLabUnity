@@ -70,7 +70,8 @@ namespace FoilLab
             Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves);
             _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
             s.controls.SmallCatRealistic = s.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
-            Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed, Model = s.physicsModel });
+            var start = GeoFrame.StartFor(FoilLabLaunch.Lake);
+            Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed, Model = s.physicsModel, Px = start?.x, Pz = start?.y });
             _appliedControls = s.controls.Clone();
             if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
             Demo = null;

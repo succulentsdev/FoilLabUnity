@@ -29,6 +29,9 @@ namespace FoilLab
             return null;
         }
 
+        /// <summary>Web-frame spawn point for a lake, or null for the origin. Hood River: under the Bridge of the Gods (keep in sync with LakeShoreProps).</summary>
+        public static Vector2? StartFor(string lake) => lake == "hoodriver" ? new Vector2(-700, -250) : (Vector2?)null;
+
         /// <summary>World metres in the web frame for a lat / lon (already x 0.7).</summary>
         public Vector2 ToWeb(double lat, double lon)
         {
