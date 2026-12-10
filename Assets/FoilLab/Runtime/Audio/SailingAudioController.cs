@@ -73,7 +73,7 @@ namespace FoilLab.SailingAudio
         // state
         float _pan, _panV, _minVy, _prevRudder, _awsSlow, _creakT, _crestT, _winchT, _easeT, _prevTrim;
         int _awaSide; float _flipTime = -99f; bool _flipPending, _flipJibe, _sawLuff;
-        float _hullDist, _hullDistV, _pulleyT;
+        float _hullDist, _hullDistV, _pulleyT; bool _hauling;
         bool _primed, _rigFound; Transform _root;
 
         public void SetTelemetry(IBoatAudioTelemetry t) => _tel = t;
@@ -281,11 +281,12 @@ namespace FoilLab.SailingAudio
                 _easeT = p.easeInterval;
                 Fire(p.sheetEase, at, -trim, sailsGroup);
             }
-            _pulleyT -= dt;
-            if (trim > dz && d.SmallCat && !d.Capsized && _pulleyT <= 0f)
+            // Pulley: once per sheeting-in action (rising edge), then at least pulleyCooldown s before it can play again.
+            if (trim <= dz) _hauling = false;
+            else if (!_hauling && trim >= p.pulleyStartTrim)
             {
-                _pulleyT = Mathf.Lerp(p.pulleyInterval.y, p.pulleyInterval.x, trim);
-                Fire(p.sheetPulley, at, trim, sailsGroup);
+                _hauling = true;
+                if (d.SmallCat && !d.Capsized && now >= _pulleyT) { _pulleyT = now + p.pulleyCooldown; Fire(p.sheetPulley, at, 1f, sailsGroup); }
             }
             if (_prevTrim > dz && trim <= dz) Fire(p.sheetTighten, at, _prevTrim, sailsGroup);
 

@@ -185,7 +185,10 @@ namespace FoilLab.SailingAudio
         public OneShotSet sheetEase = new OneShotSet();
         [Tooltip("Pulley/rope sound while sheeting in on small catamarans (retriggered while hauling).")]
         public OneShotSet sheetPulley = new OneShotSet();
-        public Vector2 pulleyInterval = new Vector2(0.25f, 0.6f);   // x = fast haul, y = slow haul
+        [Tooltip("Plays once per sheeting-in action, when trim rate first exceeds this (0..1).")]
+        [Range(0f, 1f)] public float pulleyStartTrim = 0.2f;
+        [Tooltip("Minimum seconds between pulley sounds.")]
+        public float pulleyCooldown = 3f;
         public OneShotSet sheetTighten = new OneShotSet();
         public OneShotSet tillerMove = new OneShotSet();
         public float controlDeadzone = 0.05f;
