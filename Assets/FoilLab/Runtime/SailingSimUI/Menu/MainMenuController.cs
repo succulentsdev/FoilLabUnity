@@ -93,6 +93,12 @@ namespace SailingSim.UI
 
         void Start()
         {
+            try { Init(); } catch (Exception e) { Debug.LogException(e); }
+            PlayIntro();
+        }
+
+        void Init()
+        {
             if (SailingSession.Boat != null) _boatIndex = Mathf.Max(0, Array.IndexOf(boats, SailingSession.Boat));
             if (SailingSession.Venue != null) _venueIndex = Mathf.Max(0, Array.IndexOf(venues, SailingSession.Venue));
             _cond = SailingSession.Venue != null ? SailingSession.Conditions : (venues.Length > 0 && venues[0] != null ? venues[_venueIndex].DefaultConditions : SailingConditions.Default);
@@ -101,7 +107,6 @@ namespace SailingSim.UI
             SelectBoat(_boatIndex, 1, true);
             if (_show != null && !_show.SupportsTimeOfDay) _sTime.root.gameObject.SetActive(false);
             SetTab(Tab.Boat, true);
-            PlayIntro();
         }
 
         void Update()

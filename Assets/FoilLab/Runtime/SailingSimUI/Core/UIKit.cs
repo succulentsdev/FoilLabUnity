@@ -40,11 +40,36 @@ namespace SailingSim.UI
         /// <summary>Optional brand font. Null = TMP default (Liberation Sans). Set from the controllers' Font field.</summary>
         public static TMP_FontAsset Font;
 
+        static TMP_FontAsset _runtimeFont;
+        /// <summary>The font every label uses: the assigned brand font, else TMP's default, else a font built at runtime from
+        /// the OS (Segoe UI / Arial) - so the UI works even when "TMP Essential Resources" were never imported.</summary>
+        public static TMP_FontAsset ResolvedFont
+        {
+            get
+            {
+                if (Font != null) return Font;
+                if (_runtimeFont != null) return _runtimeFont;
+                string[] families = { "Segoe UI", "Inter", "Helvetica Neue", "Arial", "Roboto", "DejaVu Sans" };
+                foreach (var f in families)
+                {
+                    try { _runtimeFont = TMP_FontAsset.CreateFontAsset(f, "Regular"); } catch { _runtimeFont = null; }
+                    if (_runtimeFont != null) break;
+                }
+                if (_runtimeFont == null)
+                {
+                    var legacy = Resources.GetBuiltinResource<UnityEngine.Font>("LegacyRuntime.ttf");
+                    if (legacy != null) _runtimeFont = TMP_FontAsset.CreateFontAsset(legacy);
+                }
+                if (_runtimeFont != null) { _runtimeFont.name = "SailingSim Runtime Font"; _runtimeFont.hideFlags = HideFlags.HideAndDontSave; }
+                return _runtimeFont;
+            }
+        }
+
         // ------------------------------------------------------------------ procedural sprites
         static readonly Dictionary<int, Sprite> _sprites = new Dictionary<int, Sprite>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { _sprites.Clear(); Font = null; }
+        static void ResetStatics() { _sprites.Clear(); Font = null; _runtimeFont = null; }
 
         static Sprite Make(int key, int w, int h, Func<int, int, float> alphaAt, Vector4 border, bool bilinear = true)
         {
@@ -215,7 +240,7 @@ namespace SailingSim.UI
         {
             var rt = Rect(name, parent);
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            if (Font != null) t.font = Font;
+            var rf = ResolvedFont; if (rf != null) t.font = rf;
             t.text = text; t.fontSize = size; t.color = color; t.fontStyle = style; t.alignment = align; t.characterSpacing = spacing;
             t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow;
             return t;

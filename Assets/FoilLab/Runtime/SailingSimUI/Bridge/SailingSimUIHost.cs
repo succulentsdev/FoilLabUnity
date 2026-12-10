@@ -181,6 +181,8 @@ namespace SailingSim.UI.Bridge
         /// <summary>The old Toolkit documents (panel, HUD readout, telemetry, menu leftovers) are hidden; F2 brings back the dev ones.</summary>
         void HideOldUi()
         {
+            foreach (var w in FindObjectsByType<WaterStyleControls>(FindObjectsSortMode.None)) w.enabled = _dev;   // IMGUI look-preset bar
+            foreach (var d in FindObjectsByType<BoatDebugHud>(FindObjectsSortMode.None)) d.enabled = _dev;
             var oldMenu = FindFirstObjectByType<FoilLabMenu>(FindObjectsInactive.Include);
             var menuDoc = oldMenu != null ? oldMenu.GetComponent<UIDocument>() : null;
             foreach (var d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
