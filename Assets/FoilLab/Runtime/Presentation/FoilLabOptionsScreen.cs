@@ -88,6 +88,7 @@ namespace FoilLab
             var cam = FoilLabPanel.Section(body, "Camera & HUD");
             SliderLine(cam, "Look sensitivity", 0.2f, 3f, () => FoilLabSettings.LookSensitivity, v => FoilLabSettings.LookSensitivity = v, v => v.ToString("0.0") + "×");
             Toggle(cam, "Invert look Y", () => FoilLabSettings.InvertY, v => FoilLabSettings.InvertY = v);
+            Toggle(cam, "Wave-slam camera shake", () => FoilLabSettings.CameraShake, v => FoilLabSettings.CameraShake = v);
             Toggle(cam, "Show HUD readout", () => FoilLabSettings.ShowHud, v => FoilLabSettings.ShowHud = v);
             return m;
         }

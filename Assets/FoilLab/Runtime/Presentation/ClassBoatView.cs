@@ -32,10 +32,12 @@ namespace FoilLab
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
+            public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
         }
 
         readonly Dictionary<string, Model> _models = new Dictionary<string, Model>();
         readonly List<Mesh> _meshes = new List<Mesh>(); readonly List<Material> _mats = new List<Material>();
+        readonly List<MeshRenderer> _fpHidden = new List<MeshRenderer>();
         Transform _root; Model _active; string _activeId;
 
         /// <summary>True while a class boat's own model is shown (BoatDebugView hides its stand-in then).</summary>
@@ -119,6 +121,7 @@ namespace FoilLab
                     mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = BoatBakeView.Mat(shader, B.Materials[e.Material], _mats));
                     mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
+                    m.BakedRenderers.Add(mr);
                 }
                 for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
                 m.Root.gameObject.SetActive(false);
@@ -128,8 +131,36 @@ namespace FoilLab
 
         static void Put(Transform t, in Trs x) { t.localPosition = x.p; t.localRotation = x.q; t.localScale = x.s; }
 
+        void RestoreFirstPersonOcclusion()
+        {
+            for (int i = 0; i < _fpHidden.Count; i++)
+                if (_fpHidden[i] != null) _fpHidden[i].enabled = true;
+            _fpHidden.Clear();
+        }
+
+        /// <summary>Hides small non-GLB baked meshes right around the helm camera eye so crew head/cap never blocks FPV.</summary>
+        public void SetFirstPersonOcclusion(bool active, Vector3 eyeWorldU)
+        {
+            RestoreFirstPersonOcclusion();
+            if (!active || _active == null || _active.Bare || _active.Root == null) return;
+            const float maxDistSq = 0.55f * 0.55f;
+            var renderers = _active.BakedRenderers;
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                var mr = renderers[i];
+                if (mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy) continue;
+                var b = mr.bounds;
+                if (b.size.magnitude < 1.2f && (b.center - eyeWorldU).sqrMagnitude < maxDistSq)
+                {
+                    mr.enabled = false;
+                    _fpHidden.Add(mr);
+                }
+            }
+        }
+
         void Refresh()
         {
+            RestoreFirstPersonOcclusion();
             string id = runner != null && runner.Sim != null ? runner.Sim.Boat.Id : null;
             foreach (var kv in _models) kv.Value.Root.gameObject.SetActive(false);
             _active = id != null && _models.TryGetValue(id, out var m) ? m : null; _activeId = id;

@@ -89,6 +89,26 @@ namespace FoilLab
             return m;
         }
 
+        bool _firstPerson;
+        readonly bool[] _wantedVisible = new bool[HobieCrew.PartCount];
+
+        static bool IsFirstPersonHiddenPart(int part) =>
+            part == HobieCrew.Torso || part == HobieCrew.Vest || part == HobieCrew.Pelvis ||
+            part == HobieCrew.Neck || part == HobieCrew.Head || part == HobieCrew.Cap ||
+            part == HobieCrew.Brim || part == HobieCrew.Shades;
+
+        public void SetFirstPerson(bool on)
+        {
+            if (_firstPerson == on) return;
+            _firstPerson = on;
+            for (int i = 0; i < HobieCrew.PartCount; i++)
+            {
+                if (!IsFirstPersonHiddenPart(i) || _t[i] == null) continue;
+                bool vis = _wantedVisible[i] && !on;
+                if (_t[i].gameObject.activeSelf != vis) _t[i].gameObject.SetActive(vis);
+            }
+        }
+
         public void SetActive(bool on) { foreach (var tr in _t) if (tr != null) tr.gameObject.SetActive(on); }
 
         public void Apply(HobieCrew c)
@@ -97,8 +117,10 @@ namespace FoilLab
             for (int i = 0; i < HobieCrew.PartCount; i++)
             {
                 var p = c.Parts[i]; var tr = _t[i];
-                if (tr.gameObject.activeSelf != p.Visible) tr.gameObject.SetActive(p.Visible);
-                if (!p.Visible) continue;
+                _wantedVisible[i] = p.Visible;
+                bool vis = p.Visible && !(_firstPerson && IsFirstPersonHiddenPart(i));
+                if (tr.gameObject.activeSelf != vis) tr.gameObject.SetActive(vis);
+                if (!vis) continue;
                 tr.localPosition = new Vector3((float)(c.GroupX + p.Px), (float)(c.GroupY + p.Py), -(float)(c.GroupZ + s * p.Pz));
                 tr.localRotation = s < 0 ? new Quaternion((float)p.Qx, (float)p.Qy, (float)p.Qz, (float)p.Qw) : new Quaternion(-(float)p.Qx, -(float)p.Qy, (float)p.Qz, (float)p.Qw);
                 var b = _base[i];
