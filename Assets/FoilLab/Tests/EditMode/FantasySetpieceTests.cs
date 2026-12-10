@@ -81,5 +81,29 @@ namespace FoilLab.Tests
             Assert.Greater(built, 3, "several reaches have a step");
             Assert.IsNotNull(FantasyWaterworks.BillowPlane(9, 1.6f), "cloud sea billow");
         }
+
+        [Test]
+        public void GorgesStandBackFromTheRiverAndOnlyThreeBiomesHaveOne()
+        {
+            int gorges = 0, close = 0, total = 0; string first = null;
+            for (int k = 0; k < 10; k++)
+            {
+                var g = FantasyGorge.Build(k);
+                if (g == null) { Assert.IsFalse(FantasyGorge.Envelopes.ContainsKey(FantasyVoyage.IdOf(k))); continue; }
+                gorges++; Assert.IsNotNull(g.walls);
+                double x0 = k * FantasyVoyage.Reach - 40, x1 = (k + 1) * FantasyVoyage.Reach + 40; int n = (int)((x1 - x0) / 2); var cx = new double[n]; var cz = new double[n];
+                for (int i = 0; i < n; i++) { cx[i] = x0 + i * 2; cz[i] = FantasyVoyage.RiverZ(cx[i]); }
+                foreach (var v in g.walls.vertices)
+                {
+                    Assert.IsFalse(float.IsNaN(v.x + v.y + v.z) || float.IsInfinity(v.x + v.y + v.z));
+                    double best = double.MaxValue; for (int i = 0; i < n; i++) { double d = (cx[i] - v.x) * (cx[i] - v.x) + (cz[i] + v.z) * (cz[i] + v.z); if (d < best) best = d; }
+                    if (Math.Sqrt(best) <= 60) { close++; first ??= $"{g.walls.name} vertex ({v.x:F0}, {v.y:F0}, {-v.z:F0}) is {Math.Sqrt(best):F0} m from the river"; }   // an S-bend can double back past a wall, as the web's do
+                    total++;
+                }
+                if (FantasyGorge.Envelopes[FantasyVoyage.IdOf(k)].trees) Assert.IsNotNull(g.trees, "the hero gorge has a forest");
+            }
+            Assert.AreEqual(3, gorges);
+            Assert.LessOrEqual(close, total / 8, first);   // the tight meanders of the ice labyrinth fold the inner wall back toward the river (as the web's do); a wrong side or sign would put half the wall there
+        }
     }
 }

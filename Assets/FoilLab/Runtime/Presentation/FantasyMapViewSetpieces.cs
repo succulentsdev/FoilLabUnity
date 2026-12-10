@@ -12,7 +12,9 @@ namespace FoilLab
         readonly Dictionary<int, SpSet> _sp = new Dictionary<int, SpSet>();
         readonly List<Material> _spOwned = new List<Material>();   // not _mats: that list is freed at every world swap
         readonly Dictionary<string, Material[]> _spMats = new Dictionary<string, Material[]>();
-        Shader _sheetSh, _spraySh, _billowSh;
+        Shader _sheetSh, _spraySh, _billowSh, _gorgeSh, _fallSh;
+        readonly Dictionary<string, Material> _gorgeMats = new Dictionary<string, Material>();   // per wall style (several can be in view)
+        Material _gorgeTrees, _gorgeFall;
         const double SpLead = 220, SpTail = 60;   // build the next reach this far before its boundary; keep the last one this far past it
 
         Material SpMat(FantasySetpieces.Style s, bool glow, bool portal, string id)
@@ -87,6 +89,53 @@ namespace FoilLab
                 }
         }
 
+
+        // gorge.js STY: rock, rock 2, moss, vein colour, vein amount per wall style
+        static readonly Dictionary<string, (int r1, int r2, int moss, int vein, float va)> GorgeStyles = new Dictionary<string, (int, int, int, int, float)>
+        { ["hero"] = (0x3a3634, 0x1c1a1c, 0x3f6a2c, 0x000000, 0f), ["abyss"] = (0x15161c, 0x07080b, 0x1b2a2a, 0x37e6ff, 1.2f), ["ice"] = (0xb9d4e6, 0x6f93ad, 0xf2f8ff, 0x9fd8ff, 0.15f) };
+        static Vector4 V4(Color c) => new Vector4(c.r, c.g, c.b, 1);
+
+        void SpGorge(int k, GameObject go, List<Mesh> extra)
+        {
+            var g = FantasyGorge.Build(k); if (g == null) return;
+            if (_gorgeSh == null) _gorgeSh = Shader.Find("FoilLab/FantasyGorge");
+            if (_fallSh == null) _fallSh = Shader.Find("FoilLab/FantasyFall");
+            if (_gorgeSh == null || _fallSh == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasyGorge / Fall not found"); return; }
+            if (!_gorgeMats.TryGetValue(g.style, out var wm))
+            {
+                var st = GorgeStyles[g.style]; wm = new Material(_gorgeSh) { name = "gorge.wall." + g.style };
+                wm.SetVector("uRock", V4(Lin(st.r1))); wm.SetVector("uRock2", V4(Lin(st.r2))); wm.SetVector("uMoss", V4(Lin(st.moss))); wm.SetVector("uVein", V4(Lin(st.vein))); wm.SetFloat("uVeinAmt", st.va);
+                _gorgeMats[g.style] = wm; _spOwned.Add(wm);
+            }
+            SpDraw(go, g.walls, wm, gameObject.layer); extra.Add(g.walls);
+            if (g.trees != null)
+            {
+                if (_gorgeTrees == null) { _gorgeTrees = new Material(fxShader) { name = "gorge.trees" }; _gorgeTrees.SetFloat(FantasyMapViewIds._Cull, 2); _gorgeTrees.SetFloat(FantasyMapViewIds._SrcBlend, 1); _gorgeTrees.SetFloat(FantasyMapViewIds._DstBlend, 0); _gorgeTrees.SetFloat(FantasyMapViewIds._ZWrite, 1); _gorgeTrees.SetFloat(FantasyMapViewIds._Feat, 0); _spOwned.Add(_gorgeTrees); }
+                SpDraw(go, g.trees, _gorgeTrees, gameObject.layer); extra.Add(g.trees);
+            }
+            if (g.falls != null)
+            {
+                if (_gorgeFall == null) { _gorgeFall = new Material(_fallSh) { name = "gorge.falls" }; _gorgeFall.SetVector("uTint", V4(Lin(0xeaf4ff))); _spOwned.Add(_gorgeFall); }
+                SpDraw(go, g.falls, _gorgeFall, gameObject.layer); extra.Add(g.falls);
+            }
+        }
+
+        // per frame: ride with the world's height (the pattern stays on the rock); the hero gorge takes the current world's palette (gorge.js update)
+        void SpGorgeTick(float lift)
+        {
+            foreach (var m in _gorgeMats.Values) m.SetFloat("uLift", lift);
+            Color G(string n) { var v = Shader.GetGlobalVector(n); return new Color(v.x, v.y, v.z); }
+            if (_gorgeMats.TryGetValue("hero", out var hero))
+            {
+                Color ground = G("uAmbGround"), sky = G("uAmbSky"), hz = G("uHorizon"), zen = G("uZenith"), fog = G("uFogCol");
+                hero.SetVector("uRock", V4(Color.Lerp(ground * 1.6f, hz, 0.22f)));
+                hero.SetVector("uRock2", V4(Color.Lerp(ground * 0.7f, zen, 0.25f)));
+                hero.SetVector("uMoss", V4(Color.Lerp(Lin(0x3a6a2a), sky, 0.35f) * 0.9f));
+                if (_gorgeTrees != null) { var t = Color.Lerp(Lin(0x1c3a20), sky, 0.25f); _gorgeTrees.SetVector("uColor", V4(t)); _gorgeTrees.SetVector("uColor2", V4(t)); }
+                if (_gorgeFall != null) _gorgeFall.SetVector("uTint", V4(Color.Lerp(Lin(0xeaf4ff), fog, 0.3f)));
+            }
+        }
+
         void SpEnsure(int k)
         {
             if (_sp.ContainsKey(k)) return;
@@ -103,7 +152,7 @@ namespace FoilLab
                 c.AddComponent<MeshFilter>().sharedMesh = meshes[i];
                 var r = c.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[i]; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             }
-            var extra = new List<Mesh>(); SpWaterworks(k, id, go, extra); extra.AddRange(meshes);
+            var extra = new List<Mesh>(); SpWaterworks(k, id, go, extra); SpGorge(k, go, extra); extra.AddRange(meshes);
             _sp[k] = new SpSet { go = go, meshes = extra.ToArray() };
         }
 
@@ -117,6 +166,7 @@ namespace FoilLab
             foreach (int d in drop) SpFree(d);
             float y = (float)-FantasyVoyage.PathY(x);   // liftFrame: the group rides up and down round the raft
             foreach (var kv in _sp) kv.Value.go.transform.position = new Vector3(0, y, 0);
+            SpGorgeTick(y);
         }
 
         void SpFree(int k)
@@ -130,7 +180,7 @@ namespace FoilLab
         void SpCleanup()
         {
             foreach (int k in new List<int>(_sp.Keys)) SpFree(k);
-            _spMats.Clear(); foreach (var m in _spOwned) if (m != null) Destroy(m); _spOwned.Clear();
+            _spMats.Clear(); _gorgeMats.Clear(); _gorgeTrees = null; _gorgeFall = null; foreach (var m in _spOwned) if (m != null) Destroy(m); _spOwned.Clear();
         }
     }
 }

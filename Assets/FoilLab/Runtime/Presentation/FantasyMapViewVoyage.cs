@@ -3,7 +3,7 @@
 // (carry), the Hobie sim only mirrors its position (it is pinned to the path before and after every step, so the trail, particles and wind read the river);
 // the helm has nothing to steer (steer). You ride the raft in first person: drag to look, WASD / arrows to walk the deck (cameraFP).
 // Differences from the web: ONE world is alive at a time and is swapped inside the mist of the reach boundary (the web keeps two crossfading, with a glowing
-// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); set pieces, waterworks and cloud-sea billows are in (FantasySetpieces, FantasyWaterworks, FantasyMapViewSetpieces) but no gorge /
+// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); set pieces, waterworks, cloud-sea billows and gorges are in (FantasySetpieces, FantasyWaterworks, FantasyGorge, FantasyMapViewSetpieces) but no
 // psychedelic trip pass. The channel parting of instanced props (uRiv*) and the per-reach z offset are the web's.
 using System;
 using FoilLab.Sim;
