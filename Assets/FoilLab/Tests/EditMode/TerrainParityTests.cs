@@ -4,6 +4,7 @@
 // Regenerate both after a terrain.js change:  node --import ./unity/tools/stub/register-terrain.mjs unity/tools/extract_terrain.mjs [high|low]
 using System;
 using System.Globalization;
+using System.Linq;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -146,7 +147,9 @@ namespace FoilLab.Tests
                     mats++;
                     continue;
                 }
-                var t = line.Split(' ');
+                // "<name> <kind> | ..." — the name may itself contain spaces ("Harbour Bridge.hangers")
+                int bar = line.IndexOf(" | ", System.StringComparison.Ordinal), sp = line.LastIndexOf(' ', bar - 1);
+                var t = new[] { line.Substring(0, sp), line.Substring(sp + 1, bar - sp - 1) }.Concat(line.Substring(bar + 1).Split(' ')).ToArray();
                 var m = b.Meshes[k++];
                 Assert.AreEqual(t[0], m.Name);
                 Assert.AreEqual(int.Parse(t[1]), (int)m.Kind, m.Name);

@@ -137,7 +137,7 @@ namespace FoilLab.Tests
             var leg = new FoilSim("hobie16", new SimControls { Tws = 0.01, CrewMode = CrewMode.Tramp }, null, new ResetOptions { Model = PhysicsModel.Legacy });
             RunSteps(leg, 12.0);
 
-            var realRest = MakeSmallCat("hobie16", crewMassKg: 145.0);
+            var realRest = MakeSmallCat("hobie16", crewMassKg: 80.0);
             RunSteps(realRest, 12.0);
 
             Assert.Greater(-realRest.Out.Ride, 0.30, "Realistic loaded Hobie 16 sits significantly deeper than 0.30 m");
@@ -147,7 +147,7 @@ namespace FoilLab.Tests
             var reachCtl = new SimControls
             {
                 Tws = 13.0, Twa = 105.0, MainSheet = 75.0, JibSheet = 75.0,
-                CrewMode = CrewMode.Trapeze, CrewX = -0.8, SmallCatRealistic = true, CrewMassOverride = 145.0,
+                CrewMode = CrewMode.Trapeze, CrewX = -0.8, SmallCatRealistic = true, CrewMassOverride = 80.0,
             };
             var sailSim = new FoilSim("hobie16", reachCtl, null, new ResetOptions { Controls = ControlPatch.From(reachCtl), U0 = 4.0, Model = PhysicsModel.Realism });
             var cm = new CatamaranCrewModel();
