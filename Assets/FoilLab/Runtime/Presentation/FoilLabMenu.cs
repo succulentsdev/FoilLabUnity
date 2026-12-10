@@ -46,7 +46,7 @@ namespace FoilLab
         static readonly (string id, string name, string sub)[] Lakes =
         {
             ("cda", "Lake Coeur d'Alene", "Idaho, home water"), ("tahoe", "Lake Tahoe", "Tahoe City"), ("sfbay", "SF Bay", "Berkeley Circle"),
-            ("garda", "Lake Garda", "Riva / Torbole"), ("hoodriver", "Columbia Gorge", "Hood River"),
+            ("garda", "Lake Garda", "Riva / Torbole"), ("hoodriver", "Columbia Gorge", "Cascade Locks"),
             ("ocean", "Open Ocean", "Pacific swell"), ("sydney", "Sydney Harbour", "Opera House & Bridge"), ("goldengate", "San Francisco Bay", "Golden Gate"),
             ("r2ak", "Race to Alaska", "Port Townsend → Ketchikan"),
         };

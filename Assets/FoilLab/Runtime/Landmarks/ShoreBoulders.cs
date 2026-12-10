@@ -84,7 +84,7 @@ namespace FoilLab
         static readonly Dictionary<string, Cfg> Lakes = new Dictionary<string, Cfg>
         {
             ["cda"]   = new Cfg { X0 = 1200, X1 = 1800, Z0 = 30, Z1 = 560 },                                  // Tubbs Hill peninsula
-            ["hoodriver"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = 200, Z1 = 760, BridgeAt = new Vector2(-1520, 1160) },   // Bridge of the Gods at the river neck (about 260 m wide here) + south bank
+            ["hoodriver"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = 200, Z1 = 760, BridgeAt = new Vector2(-700, -250) },   // Bridge of the Gods: N-S crossing about 0.8 km down-river (west) of the start, inside the near DEM so it is in view from the spawn; + south bank
             ["garda"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 2.4f },                  // limestone shore rocks + villages, castle, cypress
             ["sfbay"] = new Cfg { },                                                                          // landmarks only (near level is all water)
             ["tahoe"] = new Cfg { X0 = -1100, X1 = -100, Z0 = -1100, Z1 = 300, PierZ = new[] { -250f, -60f, 120f } }, // west shore

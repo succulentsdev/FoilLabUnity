@@ -55,7 +55,7 @@ namespace SailingSim.UI.Bridge
             ("tahoe", "Lake Tahoe", "Tahoe City", VenueDifficulty.Medium, WindProfile.Fresh, 16, 0.6f, new Color(0.03f, 0.25f, 0.45f), new Color(0.50f, 0.72f, 0.95f)),
             ("sfbay", "SF Bay", "Berkeley Circle", VenueDifficulty.Hard, WindProfile.Fresh, 20, 0.9f, new Color(0.05f, 0.24f, 0.34f), new Color(0.55f, 0.68f, 0.84f)),
             ("garda", "Lake Garda", "Riva / Torbole", VenueDifficulty.Easy, WindProfile.Moderate, 12, 0.3f, new Color(0.05f, 0.35f, 0.45f), new Color(0.60f, 0.80f, 0.94f)),
-            ("hoodriver", "Columbia Gorge", "Hood River", VenueDifficulty.Hard, WindProfile.Gusty, 22, 0.7f, new Color(0.05f, 0.27f, 0.33f), new Color(0.58f, 0.72f, 0.85f)),
+            ("hoodriver", "Columbia Gorge", "Cascade Locks", VenueDifficulty.Hard, WindProfile.Gusty, 22, 0.7f, new Color(0.05f, 0.27f, 0.33f), new Color(0.58f, 0.72f, 0.85f)),
             ("ocean", "Open Ocean", "Pacific swell", VenueDifficulty.Hard, WindProfile.Fresh, 18, 1.8f, new Color(0.02f, 0.18f, 0.32f), new Color(0.50f, 0.66f, 0.84f)),
             ("sydney", "Sydney Harbour", "Opera House & Bridge", VenueDifficulty.Medium, WindProfile.Shifty, 14, 0.4f, new Color(0.04f, 0.30f, 0.40f), new Color(0.60f, 0.78f, 0.95f)),
             ("goldengate", "Golden Gate", "San Francisco Bay", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),

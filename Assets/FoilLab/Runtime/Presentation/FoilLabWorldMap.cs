@@ -23,7 +23,7 @@ namespace FoilLab
         {
             new FoilLabLocation { Id = "cda", Name = "Lake Coeur d'Alene", Sub = "Home water: NIC, City Park and the Resort", Place = "Idaho, USA", Kind = "Lake", Region = "North America", Lat = 47.67, Lon = -116.78, View = "west" },
             new FoilLabLocation { Id = "tahoe", Name = "Lake Tahoe", Sub = "Tahoe City, high and clear", Place = "California / Nevada, USA", Kind = "Alpine lake", Region = "North America", Lat = 39.17, Lon = -120.14, View = "west" },
-            new FoilLabLocation { Id = "hoodriver", Name = "Columbia Gorge", Sub = "Hood River, wind funnel", Place = "Oregon, USA", Kind = "River gorge", Region = "North America", Lat = 45.71, Lon = -121.51, View = "west" },
+            new FoilLabLocation { Id = "hoodriver", Name = "Columbia Gorge", Sub = "Cascade Locks, Bridge of the Gods", Place = "Oregon, USA", Kind = "River gorge", Region = "North America", Lat = 45.676, Lon = -121.896, View = "west" },
             new FoilLabLocation { Id = "sfbay", Name = "SF Bay", Sub = "Berkeley Circle", Place = "California, USA", Kind = "Bay", Region = "North America", Lat = 37.87, Lon = -122.31, View = "west" },
             new FoilLabLocation { Id = "goldengate", Name = "San Francisco Bay", Sub = "Under the Golden Gate", Place = "California, USA", Kind = "Harbour", Region = "North America", Lat = 37.81, Lon = -122.50, View = "west" },
             new FoilLabLocation { Id = "r2ak", Name = "Race to Alaska", Sub = "Port Townsend to Ketchikan", Place = "Salish Sea to Alaska", Kind = "Race", Region = "North America", Lat = 48.12, Lon = -122.76, View = "west",
