@@ -25,3 +25,6 @@ sysinfo.txt
 Steam/output/
 Tools/BoatPipeline/workspace/
 Tools/BoatPipeline/**/__pycache__/
+Tools/VenueBake/cache/
+Tools/VenueBake/preview/
+Tools/VenueBake/**/__pycache__/

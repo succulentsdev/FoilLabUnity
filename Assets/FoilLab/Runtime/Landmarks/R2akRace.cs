@@ -3,6 +3,7 @@
 // gate (re)starts the clock, the other gates count only in order; best time in PlayerPrefs as the web's localStorage); R2akRace draws
 // the pylons, banners and the beam over the next gate, shows the HUD line and toasts, and starts the boat 120 m short of the start.
 // Frames: gates in the web frame (world m, x 0.7 already applied); Unity world is z = -z. The Unity port has no terrain slide (shift 0).
+// The venue harbours (VenueCatalog) reuse it for their buoy routes: same gates and timing, F6 cycles the routes, best per route.
 // Visual + timing only: no physics.
 using System;
 using System.Collections.Generic;
@@ -30,15 +31,30 @@ namespace FoilLab
         public readonly List<double> Splits = new List<double>();
         bool _inStart;
 
-        public R2akCourse(double worldScale = TerrainQueries.S)
+        /// <summary>HUD / toast prefix ("R2AK", or a venue route's name).</summary>
+        public readonly string Title = "R2AK";
+
+        public R2akCourse(double worldScale = TerrainQueries.S) : this(Scaled(worldScale), "R2AK") { }
+
+        static Gate[] Scaled(double worldScale)
         {
-            G = new Gate[Gates.Length];
-            for (int i = 0; i < G.Length; i++) G[i] = new Gate { X = Gates[i].x * worldScale, Z = Gates[i].z * worldScale, Name = Gates[i].name, Kind = Gates[i].kind };
+            var g = new Gate[Gates.Length];
+            for (int i = 0; i < g.Length; i++) g[i] = new Gate { X = Gates[i].x * worldScale, Z = Gates[i].z * worldScale, Name = Gates[i].name, Kind = Gates[i].kind };
+            return g;
+        }
+
+        /// <summary>Any gate course (web frame, world m): the venue routes (VenueCatalog.Gates).</summary>
+        public R2akCourse(Gate[] gates, string title)
+        {
+            if (gates == null || gates.Length < 2) throw new ArgumentException("a course needs a start and a finish");
+            Title = title; G = (Gate[])gates.Clone();
             for (int i = 0; i < G.Length; i++)   // across = perpendicular to the mean of the legs in and out
             {
                 Dir(G[Math.Max(i - 1, 0)], G[Math.Max(i, 1)], out double ax, out double az);
                 Dir(G[Math.Min(i, G.Length - 2)], G[Math.Min(i + 1, G.Length - 1)], out double bx, out double bz);
-                double fx = ax + bx, fz = az + bz, l = Math.Sqrt(fx * fx + fz * fz); if (l == 0) l = 1; fx /= l; fz /= l;
+                double fx = ax + bx, fz = az + bz, l = Math.Sqrt(fx * fx + fz * fz);
+                if (l < 1e-6) { fx = ax; fz = az; l = 1; }   // a windward-leeward rounding: the legs in and out cancel, square to the leg in
+                fx /= l; fz /= l;
                 G[i].AcrossX = -fz; G[i].AcrossZ = fx;
             }
         }
@@ -57,7 +73,7 @@ namespace FoilLab
             pb = false;
             bool atStart = Pass(G[0], x, z), gun = atStart && !_inStart;
             _inStart = atStart;
-            if (gun) { T0 = t; Done = double.NaN; Splits.Clear(); Next = 1; return $"R2AK — go! {G.Length - 1} gates to {G[G.Length - 1].Name}."; }
+            if (gun) { T0 = t; Done = double.NaN; Splits.Clear(); Next = 1; return $"{Title} — go! {G.Length - 1} gates to {G[G.Length - 1].Name}."; }
             if (Next <= 0 || Next >= G.Length || !Pass(G[Next], x, z)) return null;
             var g = G[Next]; double el = t - T0;
             Splits.Add(el);
@@ -66,6 +82,7 @@ namespace FoilLab
                 Done = el; pb = !(Best <= el);
                 if (pb) Best = el;
                 Next = G.Length;
+                if (Title != "R2AK") return pb ? $"{g.Name}! {Fmt(el)} — new best." : $"{g.Name} in {Fmt(el)}. Best {Fmt(Best)}.";
                 return pb ? $"{g.Name}! {Fmt(el)} — the $10,000 is yours (new best)." : $"{g.Name} in {Fmt(el)} — steak knives. Best {Fmt(Best)}.";
             }
             Next++;
@@ -74,16 +91,18 @@ namespace FoilLab
 
         public string Hud(double x, double z, double t)
         {
-            if (Next == 0) return $"R2AK · sail through the start at {G[0].Name}" + (double.IsNaN(Best) ? "" : $" · best {Fmt(Best)}");
-            if (Next >= G.Length) return $"R2AK · finished {Fmt(Done)} · back through the start to race again";
+            if (Next == 0) return $"{Title} · sail through the start at {G[0].Name}" + (double.IsNaN(Best) ? "" : $" · best {Fmt(Best)}");
+            if (Next >= G.Length) return $"{Title} · finished {Fmt(Done)} · back through the start to race again";
             var g = G[Next]; double d = Math.Sqrt((x - g.X) * (x - g.X) + (z - g.Z) * (z - g.Z)) / 1000;
-            return $"R2AK · {Next}/{G.Length - 1} {g.Name} · {d:0.00} km · {Fmt(t - T0)}";
+            return $"{Title} · {Next}/{G.Length - 1} {g.Name} · {d:0.00} km · {Fmt(t - T0)}";
         }
     }
 
+    /// <summary>Also the venue races (VenueCatalog routes): the same gates, HUD and timing on a harbour's buoy course. F6 cycles the venue's routes.</summary>
     public sealed class R2akRace : MonoBehaviour
     {
-        const string BestKey = "foillab.r2ak.best";
+        string BestKey => _venue == null ? "foillab.r2ak.best" : $"foillab.{_venue.Id}.route{_route}.best";
+        VenueDef _venue; int _route;
         static readonly Color Orange = new Color(1f, 0.416f, 0.071f), Done = new Color(0.49f, 0.54f, 0.58f);
         SimRunner _runner; FoilLabPanel _panel;
         R2akCourse _c; double _clock; string _hud = "";
@@ -95,16 +114,36 @@ namespace FoilLab
 
         static void OnLoaded(Scene s, LoadSceneMode m)
         {
-            if (FoilLabLaunch.Lake != "r2ak" || FoilLabLaunch.Game == "fantasy") return;
+            if (FoilLabLaunch.Game == "fantasy" || (FoilLabLaunch.Lake != "r2ak" && VenueCatalog.Find(FoilLabLaunch.Lake) == null)) return;
             var runner = FindFirstObjectByType<SimRunner>();
             if (runner == null || FindFirstObjectByType<R2akRace>() != null) return;
-            var go = new GameObject("r2ak"); SceneManager.MoveGameObjectToScene(go, s);
-            go.AddComponent<R2akRace>()._runner = runner;
+            var go = new GameObject(FoilLabLaunch.Lake == "r2ak" ? "r2ak" : "venue race"); SceneManager.MoveGameObjectToScene(go, s);
+            var race = go.AddComponent<R2akRace>(); race._runner = runner; race._venue = VenueCatalog.Find(FoilLabLaunch.Lake);
+            if (race._venue != null) race._route = Mathf.Clamp(PlayerPrefs.GetInt($"foillab.{race._venue.Id}.route", 0), 0, race._venue.Routes.Length - 1);
+        }
+
+        R2akCourse MakeCourse()
+        {
+            if (_venue == null) return new R2akCourse();
+            var r = _venue.Routes[_route];
+            return new R2akCourse(VenueCatalog.Gates(_venue, r), r.Name);
+        }
+
+        void Update()
+        {
+            if (_venue == null || _venue.Routes.Length < 2 || UnityEngine.InputSystem.Keyboard.current == null || !UnityEngine.InputSystem.Keyboard.current.f6Key.wasPressedThisFrame) return;
+            _route = (_route + 1) % _venue.Routes.Length;
+            PlayerPrefs.SetInt($"foillab.{_venue.Id}.route", _route); PlayerPrefs.Save();
+            for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
+            _poles.Clear(); _beams.Clear(); _shownNext = -1; _clock = 0;
+            if (_runner != null) _runner.Stepped -= OnStep;
+            Start();
+            if (_panel != null) _panel.Toast($"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
         }
 
         void Start()
         {
-            _c = new R2akCourse();
+            _c = MakeCourse();
             float best = PlayerPrefs.GetFloat(BestKey, float.NaN); if (!float.IsNaN(best)) _c.Best = best;
             _panel = FindFirstObjectByType<FoilLabPanel>();
             BuildGates();
@@ -133,6 +172,7 @@ namespace FoilLab
 
         void BuildGates()
         {
+            foreach (var m in new[] { _poleMat, _hotMat, _doneMat, _beamMat }) if (m != null) Destroy(m);
             _poleMat = Lit(Orange, Color.black); _hotMat = Lit(Orange, new Color(1f, 0.353f, 0f) * 1.4f); _doneMat = Lit(Done, Color.black);
             var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
             _beamMat = new Material(unlit) { color = new Color(1f, 0.63f, 0.25f, 0.22f) };
@@ -189,7 +229,7 @@ namespace FoilLab
             var msg = _c.Update(o.Px, o.Pz, _clock, out bool pb);
             if (pb) { PlayerPrefs.SetFloat(BestKey, (float)_c.Best); PlayerPrefs.Save(); }
             if (msg != null && _panel != null) _panel.Toast(msg);
-            _hud = _c.Hud(o.Px, o.Pz, _clock);
+            _hud = _c.Hud(o.Px, o.Pz, _clock) + (_venue != null && _venue.Routes.Length > 1 ? " · F6 next route" : "");
             ShowNext();
         }
 

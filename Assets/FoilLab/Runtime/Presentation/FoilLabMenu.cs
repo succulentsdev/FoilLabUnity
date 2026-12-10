@@ -49,6 +49,8 @@ namespace FoilLab
             ("garda", "Lake Garda", "Riva / Torbole"), ("hoodriver", "Columbia Gorge", "Cascade Locks"),
             ("ocean", "Open Ocean", "Pacific swell"), ("sydney", "Sydney Harbour", "Opera House & Bridge"), ("goldengate", "San Francisco Bay", "Golden Gate"),
             ("r2ak", "Race to Alaska", "Port Townsend → Ketchikan"),
+            ("sandiego", "San Diego Bay", "Coronado Bridge & Point Loma"), ("auckland", "Waitematā Harbour", "Auckland, Rangitoto Channel"),
+            ("newport", "Newport Harbor", "East Passage, Rhode Island"), ("solent", "The Solent", "Cowes, Isle of Wight"), ("kiel", "Kiel Fjord", "Kieler Woche"),
         };
         static readonly HashSet<string> Baked = new HashSet<string> { "cda" }, BakedMaps = new HashSet<string>();
         // index.js FANTASY_MAPS (id, name, category)

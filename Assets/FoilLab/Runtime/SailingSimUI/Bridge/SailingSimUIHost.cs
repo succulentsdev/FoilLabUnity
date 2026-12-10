@@ -60,6 +60,11 @@ namespace SailingSim.UI.Bridge
             ("sydney", "Sydney Harbour", "Opera House & Bridge", VenueDifficulty.Medium, WindProfile.Shifty, 14, 0.4f, new Color(0.04f, 0.30f, 0.40f), new Color(0.60f, 0.78f, 0.95f)),
             ("goldengate", "Golden Gate", "San Francisco Bay", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),
             ("r2ak", "Race to Alaska", "Port Townsend to Ketchikan", VenueDifficulty.Hard, WindProfile.Shifty, 14, 0.8f, new Color(0.04f, 0.22f, 0.28f), new Color(0.58f, 0.68f, 0.78f)),
+            ("sandiego", "San Diego Bay", "Coronado Bridge & Point Loma", VenueDifficulty.Easy, WindProfile.Moderate, 13, 0.4f, new Color(0.03f, 0.27f, 0.36f), new Color(0.62f, 0.78f, 0.94f)),
+            ("auckland", "Waitematā Harbour", "Rangitoto Channel", VenueDifficulty.Hard, WindProfile.Fresh, 18, 0.7f, new Color(0.04f, 0.26f, 0.30f), new Color(0.56f, 0.72f, 0.90f)),
+            ("newport", "Newport Harbor", "East Passage", VenueDifficulty.Medium, WindProfile.Moderate, 15, 0.6f, new Color(0.04f, 0.22f, 0.30f), new Color(0.60f, 0.72f, 0.86f)),
+            ("solent", "The Solent", "Cowes", VenueDifficulty.Medium, WindProfile.Shifty, 16, 0.7f, new Color(0.06f, 0.24f, 0.28f), new Color(0.62f, 0.70f, 0.80f)),
+            ("kiel", "Kiel Fjord", "Kieler Woche", VenueDifficulty.Medium, WindProfile.Gusty, 16, 0.5f, new Color(0.04f, 0.20f, 0.30f), new Color(0.60f, 0.70f, 0.82f)),
         };
 
         // FoilLabMenu.Maps (Fantasy Voyages): id, name, subtitle, water tint, sky tint

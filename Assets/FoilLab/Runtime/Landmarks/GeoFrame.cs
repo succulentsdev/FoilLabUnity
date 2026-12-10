@@ -26,11 +26,17 @@ namespace FoilLab
                 case "goldengate": return new GeoFrame(37.8280, -122.4480, 252);
                 case "r2ak": return new GeoFrame(50.1367, -125.3533, 0);
             }
-            return null;
+            var v = VenueCatalog.Find(lake);   // the harbour venues (Tools/VenueBake): San Diego, Auckland, Newport, Solent, Kiel
+            return v != null ? v.Frame : (GeoFrame?)null;
         }
 
-        /// <summary>Web-frame spawn point for a lake, or null for the origin. Hood River: under the Bridge of the Gods (keep in sync with LakeShoreProps).</summary>
-        public static Vector2? StartFor(string lake) => lake == "hoodriver" ? new Vector2(-700, -250) : (Vector2?)null;
+        /// <summary>Web-frame spawn point for a lake, or null for the origin. Hood River: under the Bridge of the Gods (keep in sync with LakeShoreProps); the harbour venues: VenueCatalog spawn.</summary>
+        public static Vector2? StartFor(string lake)
+        {
+            if (lake == "hoodriver") return new Vector2(-700, -250);
+            var v = VenueCatalog.Find(lake);
+            return v != null ? v.Frame.ToWeb(v.SpawnLat, v.SpawnLon) : (Vector2?)null;
+        }
 
         /// <summary>World metres in the web frame for a lat / lon (already x 0.7).</summary>
         public Vector2 ToWeb(double lat, double lon)

@@ -88,6 +88,12 @@ namespace FoilLab
             ["garda"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 2.4f },                  // limestone shore rocks + villages, castle, cypress
             ["sfbay"] = new Cfg { },                                                                          // landmarks only (near level is all water)
             ["tahoe"] = new Cfg { X0 = -1100, X1 = -100, Z0 = -1100, Z1 = 300, PierZ = new[] { -250f, -60f, 120f } }, // west shore
+            // VenueCatalog harbours: landmarks, bridges, marinas and the OSM skyline come from VenueProps; boulders where the real shore is rock
+            ["sandiego"] = new Cfg { },
+            ["auckland"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 0.7f },   // basalt: North Head, Devonport
+            ["newport"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 1.3f },    // granite ledges: Fort Adams, Jamestown
+            ["solent"] = new Cfg { },
+            ["kiel"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 1.1f },       // glacial erratics along the Förde
         };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -176,6 +182,7 @@ namespace FoilLab
             }
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
+            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue) VenueProps.Build(venue, q, (n, m, lod) => Add(n, m, mat, lod));
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
                 var centre = c.BridgeAt.Value; var axis = g.North;   // the real bridge runs N-S
