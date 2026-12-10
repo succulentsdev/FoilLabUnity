@@ -30,7 +30,7 @@ VENUES = {k: v for k, v in json.loads((HERE / "venues.json").read_text()).items(
 GRIDS = [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 383, 2), ("terrain.far", 40000, 323, 2)]
 # per-venue land palette (linear): scrub, dry, rock
 PALETTE = {
-    "sandiego": ((0.13, 0.12, 0.055), (0.20, 0.16, 0.085), (0.16, 0.13, 0.09)),   # chaparral, sandstone bluffs
+    "sandiego": ((0.09, 0.10, 0.05), (0.16, 0.14, 0.08), (0.16, 0.13, 0.09)),     # sage-green chaparral, sandstone bluffs
     "auckland": ((0.07, 0.11, 0.035), (0.10, 0.12, 0.045), (0.06, 0.055, 0.05)),  # green pasture, dark basalt
     "newport": ((0.07, 0.10, 0.04), (0.10, 0.11, 0.05), (0.11, 0.10, 0.09)),      # New England woods, granite
     "solent": ((0.08, 0.11, 0.04), (0.11, 0.12, 0.05), (0.15, 0.13, 0.09)),       # downs and chalk
@@ -53,6 +53,25 @@ def latlon_to_geo(a, lat, lon):
     return east * np.sin(B) + north * np.cos(B), east * np.sin(B + np.pi / 2) + north * np.cos(B + np.pi / 2)
 
 
+_CENTRES = {}
+
+
+def building_centres(vid):
+    """Footprint centres (web world m) from the skyline bake, Resources/Skylines/<vid>.bytes (FLSK v1)."""
+    if vid not in _CENTRES:
+        f = HERE.parents[1] / "Assets" / "FoilLab" / "Resources" / "Skylines" / f"{vid}.bytes"
+        xs, zs = [], []
+        if f.exists():
+            b = f.read_bytes(); assert b[:4] == b"FLSK"
+            count = struct.unpack_from("<i", b, 8)[0]; o = 12
+            for _ in range(count):
+                k = struct.unpack_from("<H", b, o)[0]; o += 13
+                pts = np.frombuffer(b, "<f4", 2 * k, o).reshape(k, 2); o += 8 * k
+                xs.append(pts[:, 0].mean()); zs.append(pts[:, 1].mean())
+        _CENTRES[vid] = (np.array(xs), np.array(zs))
+    return _CENTRES[vid]
+
+
 def grid(vid, name, half, n, inner):
     level = name.split(".")[1]
     hgt, water = decode(vid, level)
@@ -72,13 +91,19 @@ def grid(vid, name, half, n, inner):
     land = scrub[None, None] + (dry - scrub)[None, None] * np.clip(0.5 + 0.35 * mott, 0, 1)[..., None]
     land = land + (rock - land) * np.clip((slope - 0.12) / 0.2, 0, 1)[..., None]
     urban = np.zeros(Y.shape)
-    for s_, w_, n_, e_ in a.get("zones", []):
+    for s_, w_, n_, e_, *_ in a.get("zones", []):
         x0, z0 = latlon_to_geo(a, s_, w_); x1, z1 = latlon_to_geo(a, n_, e_)
         xa, xb, za, zb = sorted((x0 * S, x1 * S)) + sorted((z0 * S, z1 * S))
         urban = np.maximum(urban, ((X >= xa) & (X <= xb) & (Z >= za) & (Z <= zb)).astype(float))
-    urban = ndi.gaussian_filter(urban, 1.0)
+    urban = ndi.gaussian_filter(urban, 1.0) * 0.5                    # zone boxes: a light wash; the building density below does the rest
+    bx, bz = building_centres(vid)
+    if len(bx):                                                       # built-up ground: grey where the OSM footprints are dense
+        dens, _, _ = np.histogram2d(bz, bx, bins=n, range=[[-half * S - step / 2, half * S + step / 2]] * 2)
+        dens = ndi.gaussian_filter(dens, max(1.0, 40.0 / step)) * (np.pi * max(1.0, 40.0 / step) ** 2)
+        urban = np.maximum(urban, np.clip(dens / 3.0, 0, 1))
     land = land + (URBAN - land) * urban[..., None] * 0.85
-    beach = np.clip(1 - Y / 1.6, 0, 1) * (1 - urban) * (slope < 0.25)
+    shore = ndi.distance_transform_edt(~W) * step                     # world m to the nearest water
+    beach = np.clip(1 - Y / 2.5, 0, 1) * np.clip(1 - shore / 30.0, 0, 1) * (1 - urban) * (slope < 0.25)
     land = land + (SAND - land) * beach[..., None]
     t = np.clip(-Y / 12.0, 0, 1)[..., None]
     bed = BED_SHALLOW + (BED_DEEP - BED_SHALLOW) * t

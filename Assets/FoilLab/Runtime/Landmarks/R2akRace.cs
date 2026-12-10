@@ -106,7 +106,7 @@ namespace FoilLab
         static readonly Color Orange = new Color(1f, 0.416f, 0.071f), Done = new Color(0.49f, 0.54f, 0.58f);
         SimRunner _runner; FoilLabPanel _panel;
         R2akCourse _c; double _clock; string _hud = "";
-        readonly List<Renderer[]> _poles = new List<Renderer[]>(); readonly List<GameObject> _beams = new List<GameObject>();
+        readonly List<Renderer[]> _poles = new List<Renderer[]>(); readonly List<GameObject> _beams = new List<GameObject>(); readonly List<Transform> _banners = new List<Transform>();
         Material _poleMat, _hotMat, _doneMat, _beamMat; int _shownNext = -1; GUIStyle _style;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -129,13 +129,23 @@ namespace FoilLab
             return new R2akCourse(VenueCatalog.Gates(_venue, r), r.Name);
         }
 
+        void LateUpdate()   // banners turn to the camera (yaw only), so they never read mirrored from the far side of a gate
+        {
+            var cam = Camera.main; if (cam == null) return;
+            foreach (var b in _banners)
+            {
+                if (b == null) continue; var d = b.position - cam.transform.position; d.y = 0;
+                if (d.sqrMagnitude > 1e-4f) b.rotation = Quaternion.LookRotation(d, Vector3.up);
+            }
+        }
+
         void Update()
         {
             if (_venue == null || _venue.Routes.Length < 2 || UnityEngine.InputSystem.Keyboard.current == null || !UnityEngine.InputSystem.Keyboard.current.f6Key.wasPressedThisFrame) return;
             _route = (_route + 1) % _venue.Routes.Length;
             PlayerPrefs.SetInt($"foillab.{_venue.Id}.route", _route); PlayerPrefs.Save();
             for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
-            _poles.Clear(); _beams.Clear(); _shownNext = -1; _clock = 0;
+            _poles.Clear(); _beams.Clear(); _banners.Clear(); _shownNext = -1; _clock = 0;
             if (_runner != null) _runner.Stepped -= OnStep;
             Start();
             if (_panel != null) _panel.Toast($"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
@@ -200,7 +210,7 @@ namespace FoilLab
                 _poles.Add(rs.ToArray());
                 var label = new GameObject("banner"); label.transform.SetParent(root.transform, false);   // r2ak.js banner(): "STAGE 1 · VICTORIA"
                 label.transform.localPosition = new Vector3(0, (float)R2akCourse.Pole - 1.6f, 0);
-                var tm = label.AddComponent<TextMesh>();
+                var tm = label.AddComponent<TextMesh>(); _banners.Add(label.transform);
                 string sub = g.Kind == "start" ? "START" : g.Kind == "stage" ? "STAGE 1" : g.Kind == "finish" ? "FINISH" : g.Kind == "waypoint" ? "WAYPOINT" : "GATE " + i;
                 tm.text = $"{sub} · {g.Name.ToUpperInvariant()}"; tm.anchor = TextAnchor.MiddleCenter; tm.characterSize = 0.35f; tm.fontSize = 64; tm.color = Color.white;
                 var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(beam.GetComponent<Collider>());

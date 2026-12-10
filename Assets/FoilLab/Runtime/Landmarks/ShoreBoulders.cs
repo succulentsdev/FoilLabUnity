@@ -96,11 +96,14 @@ namespace FoilLab
             ["kiel"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 1.1f },       // glacial erratics along the Förde
         };
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot()
+        // Every scene load, not just the first: picking a lake in the menu reloads the scene with the new FoilLabLaunch.Lake.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Hook() { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Boot; UnityEngine.SceneManagement.SceneManager.sceneLoaded += Boot; }
+
+        static void Boot(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
         {
-            if (!Lakes.ContainsKey(FoilLabLaunch.Lake)) return;
-            new GameObject("Lake shore props").AddComponent<LakeShoreProps>();
+            if (FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
+            var go = new GameObject("Lake shore props"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, s); go.AddComponent<LakeShoreProps>();
         }
 
         static Material Mat(Shader shader, string name)
