@@ -287,7 +287,7 @@ namespace SailingSim.UI
             return c;
         }
 
-        public static CanvasGroup Group(RectTransform rt) => rt.GetComponent<CanvasGroup>() ?? rt.gameObject.AddComponent<CanvasGroup>();
+        public static CanvasGroup Group(RectTransform rt) { var g = rt.GetComponent<CanvasGroup>(); return g != null ? g : rt.gameObject.AddComponent<CanvasGroup>(); }
 
         // ------------------------------------------------------------------ buttons
         public static UIButtonFx Button(Transform parent, string name, string text, BtnStyle style, Vector2 size, UnityAction onClick,
