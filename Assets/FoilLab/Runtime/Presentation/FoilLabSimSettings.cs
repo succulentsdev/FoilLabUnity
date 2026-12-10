@@ -13,6 +13,9 @@ namespace FoilLab
         [Tooltip("Start controls (physics.js DEFAULTS). Edited at runtime with 'Live controls' on, they drive the sim directly.")]
         public SimControls controls = new SimControls { AutoRake = true };
 
+        [Tooltip("Legacy: the web build's model (golden parity). Realism: component inertia, geometric added mass, 6-DOF integrator. Switchable in Play Mode.")]
+        public PhysicsModel physicsModel = PhysicsModel.Legacy;
+
         [Tooltip("Surge speed at reset, m/s")]
         public float startSpeed = 3f;
 

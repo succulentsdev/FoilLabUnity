@@ -24,7 +24,7 @@ namespace FoilLab.Sim
                 case "49er": p = FortyNiner(); break;
                 case "skiff18": p = Skiff18(); break;
                 case "jclass": p = JClass(); break;
-                default: p = new BoatParams(); break;
+                default: p = new BoatParams(); p.Realism.RigLeadX = 0.15; break;   // Hobie 14: CE a little ahead of Legacy's (CeAftX 0.25 aft)
             }
             // scaling rule: heave damping per buoyancy point from the point stiffness and the mass it carries (ζ ≈ 0.5)
             double? zeta = p.Hydro.BuoyZeta;
@@ -57,6 +57,10 @@ namespace FoilLab.Sim
                 X = 0.49, Main = new[] { ZY(P(0.83, 0.20), P(0.83, -0.22)) }, Chords = new[] { new[] { 1.3 } }, Kinds = new[] { new[] { S } },
                 RudderX = -2.59, RudderZ = 1.005, RudderYTop = 0.25, RudderTipY = -0.45, RudderChord = 0.22, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.13, FMast = 0.09, FSail = 0.07, FAppend = 0.09, HeaveCv = 0.7, SwayCh = 0, HalfBeam = 0.27, RestDraft = 0.25,
+                // 0.25 m hull draft; the banana rocker sits mostly above the waterline (LWL ≈ 4.6 m of 5.04), full-ended waterplane, flared
+                // topsides that add volume as the bow buries. With the parabolic default she had a third of a real H16's pitch stiffness and pitchpoled in 15 kt
+                RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0: the lateral-plane struts already stand in for the hulls
             return p;
         }
 
@@ -79,6 +83,7 @@ namespace FoilLab.Sim
                 Centre = true, X = 0.10, Main = new[] { ZY(P(0, 0.05), P(0, -0.82)) }, Chords = new[] { new[] { 0.26 } }, Kinds = new[] { new[] { S } },
                 RudderX = -2.15, RudderZ = 0, RudderYTop = 0.15, RudderTipY = -0.68, RudderChord = 0.22, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.72, FPlatform = 0, FMast = 0.12, FSail = 0.06, FAppend = 0.10, HeaveCv = 1.0, PlaneWetPow = 1.8, ResidK = 0.75, HalfBeam = 0.62, RestDraft = 0.088, SectionQ = 0.35, ChineK = 0.35, Flare = 0.15, TransomK = 0.85 };
             return p;
         }
 
@@ -106,6 +111,7 @@ namespace FoilLab.Sim
                 Chords = new[] { new[] { 0.6, 0.6, 0.6 }, new[] { 0.5, 0.5 } }, Kinds = new[] { new[] { S, S, S }, new[] { W, W } },
                 RudderX = -10.0, RudderZ = 0, RudderYTop = 0.4, RudderTipY = -2.8, RudderChord = 0.45, ElevSpan = 2.1, ElevChord = 0.28,
             });
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.14, FMast = 0.10, FSail = 0.06, FAppend = 0.08, HeaveCv = 0.9, HalfBeam = 2.3, RestDraft = 0.438, SectionQ = 0.4, ChineK = 0.4, Flare = 0.1, TransomK = 0.7 };   // arms: Cant.ArmMass
             return p;
         }
 
@@ -131,6 +137,7 @@ namespace FoilLab.Sim
                 Chords = new[] { new[] { 0.42, 0.42 }, new[] { 0.42, 0.42 } }, Kinds = new[] { new[] { S, S }, new[] { W, W } },
                 RudderX = -7.2, RudderZ = 3.9, RudderYTop = 0.3, RudderTipY = -2.2, RudderChord = 0.3, ElevSpan = 1.2, ElevChord = 0.22,
             });
+            p.Realism = new RealismParams { FHull = 0.50, FPlatform = 0.16, FMast = 0.14, FSail = 0.06, FAppend = 0.14, HeaveCv = 0.7, SailClK = 1.0, HalfBeam = 0.90, RestDraft = 0.274 };   // mast + sail = the wing
             return p;
         }
 
@@ -151,6 +158,7 @@ namespace FoilLab.Sim
                 Chords = new[] { new[] { 0.15, 0.21, 0.21, 0.21, 0.21, 0.21, 0.21 } }, Kinds = new[] { new[] { S, W, W, W, W, W, W } },
                 RudderX = -2.685, RudderZ = 1.115, RudderYTop = 0.32, RudderTipY = -0.85, RudderChord = 0.18, ElevSpan = 0.80, ElevChord = 0.10,
             });
+            p.Realism = new RealismParams { FHull = 0.52, FPlatform = 0.14, FMast = 0.08, FSail = 0.06, FAppend = 0.20, HeaveCv = 0.7, RigLeadX = 0.3, HalfBeam = 0.27, RestDraft = 0.135 };
             return p;
         }
 
@@ -181,6 +189,7 @@ namespace FoilLab.Sim
                 Kinds = new[] { new[] { W, W, W, W, W, W, W }, new[] { S } },
                 RudderX = -9.3, RudderZ = 1.55, RudderYTop = 0.95, RudderTipY = -1.6, RudderChord = 0.45, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.12, FMast = 0.10, FSail = 0.05, FAppend = 0.11, HeaveCv = 1.0, DynLift = 1, FormK = 0.0, ResidK = 0.7, PlaneWetPow = 0.8, HalfBeam = 2.7, RestDraft = 0.45, SectionQ = 0.3, ChineK = 0.3, Flare = 0.1, TransomK = 0.9 };   // bulb + fin ride as the "crew"
             return p;
         }
 
@@ -203,6 +212,7 @@ namespace FoilLab.Sim
                 Centre = true, X = 0.35, Main = new[] { ZY(P(0, 0.05), P(0, -1.36)) }, Chords = new[] { new[] { 0.30 } }, Kinds = new[] { new[] { S } },
                 RudderX = -2.5, RudderZ = 0, RudderYTop = 0.15, RudderTipY = -0.95, RudderChord = 0.22, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.58, FPlatform = 0.12, FMast = 0.10, FSail = 0.08, FAppend = 0.12, PlatformWidth = 2.9, HeaveCv = 1.0, ResidK = 0.6, HalfBeam = 0.80, RestDraft = 0.148, SectionQ = 0.35, ChineK = 0.35, Flare = 0.15, TransomK = 0.85 };
             return p;
         }
 
@@ -225,6 +235,7 @@ namespace FoilLab.Sim
                 Centre = true, X = -0.25, Main = new[] { ZY(P(0, 0.05), P(0, -1.40)) }, Chords = new[] { new[] { 0.32 } }, Kinds = new[] { new[] { S } },
                 RudderX = -3.4, RudderZ = 0, RudderYTop = 0.2, RudderTipY = -1.0, RudderChord = 0.24, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.50, FPlatform = 0.15, FMast = 0.10, FSail = 0.10, FAppend = 0.15, PlatformWidth = 4.2, HeaveCv = 1.0, ResidK = 0.6, HalfBeam = 0.85, RestDraft = 0.149, SectionQ = 0.35, ChineK = 0.35, Flare = 0.15, TransomK = 0.85 };
             return p;
         }
 
@@ -246,6 +257,7 @@ namespace FoilLab.Sim
                 Centre = true, X = 0.5, Main = new[] { ZY(P(0, 0.0), P(0, -3.2)) }, Chords = new[] { new[] { 9.0 } }, Kinds = new[] { new[] { S } },
                 RudderX = -8.2, RudderZ = 0, RudderYTop = 0.75, RudderTipY = -3.3, RudderChord = 1.6, ElevSpan = 0, ElevChord = 0,
             });
+            p.Realism = new RealismParams { FHull = 0.28, FPlatform = 0.09, FMast = 0.02, FSail = 0.015, FAppend = 0.03, FBallast = 0.565, BallastDepthK = 0.8, HullMassLengthK = 1.4, HeaveCv = 0.8, RigLeadX = 1.5, SwayCh = 0.6, ResidK = 0.6, HalfBeam = 3.0, RestDraft = 1.28, SectionQ = 0.6, ChineK = 0.7, Flare = 0.1, TransomK = 0.3 };   // ~95 t lead
             return p;
         }
     }

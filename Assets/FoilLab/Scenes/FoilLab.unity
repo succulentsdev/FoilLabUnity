@@ -1230,7 +1230,31 @@ MonoBehaviour:
   terrainShader: {fileID: 4800000, guid: 8a1436bb665ee8340b5b6ac697ca3783, type: 3}
   orthoNear: {fileID: 4900000, guid: 1bbbe7c3801507a478b5759995f6a8c4, type: 3}
   orthoMid: {fileID: 4900000, guid: 073a7099c4aac4b48ba1843b0eff452d, type: 3}
-  lakes: []
+  lakes:
+  - id: tahoe
+    bake: {fileID: 4900000, guid: 304526827d37a2c4b87768a33732747d, type: 3}
+    demNear: {fileID: 4900000, guid: 884fb915b9839ba47b94bcdafd6c5134, type: 3}
+    demMid: {fileID: 4900000, guid: 0cf2a68ee76d13f429d3b6515d2e50cc, type: 3}
+    demFar: {fileID: 4900000, guid: e92052d7607f51043b0ff68067d43d84, type: 3}
+    ground: {fileID: 4900000, guid: 585c57ea0794b43448f4bf8a1df4e8e9, type: 3}
+  - id: sfbay
+    bake: {fileID: 4900000, guid: ead1aa37da721f2428587640e216e249, type: 3}
+    demNear: {fileID: 4900000, guid: c25f1f6f3d909e84090f57a2e045e7a3, type: 3}
+    demMid: {fileID: 4900000, guid: 77a08b8d4945a274f97e037398de1e9a, type: 3}
+    demFar: {fileID: 4900000, guid: 6c3cb3882df9ba14c945fd2bb588dcf7, type: 3}
+    ground: {fileID: 4900000, guid: b4fc4b6df737090459c01d897c917d1d, type: 3}
+  - id: garda
+    bake: {fileID: 4900000, guid: d428987eae04e304780456a19b4ebbfc, type: 3}
+    demNear: {fileID: 4900000, guid: 347b864d1a63a9f4b9521f47091995a0, type: 3}
+    demMid: {fileID: 4900000, guid: aae2f7284b35da447ace9b8f8b130284, type: 3}
+    demFar: {fileID: 4900000, guid: 19189cdeda63a3943817d2139b524c8c, type: 3}
+    ground: {fileID: 4900000, guid: cd2d5bbe9df5b624b86256daffa23dd0, type: 3}
+  - id: hoodriver
+    bake: {fileID: 4900000, guid: 8b5c484443972d942a83bd5ebc65e6fc, type: 3}
+    demNear: {fileID: 4900000, guid: ab45c8d940054714c9cabea6d2daf1d9, type: 3}
+    demMid: {fileID: 4900000, guid: 143ae952c81e89f40a1e2c88640a268c, type: 3}
+    demFar: {fileID: 4900000, guid: 197a3d27634687c4588769620e935050, type: 3}
+    ground: {fileID: 4900000, guid: 44b4f11979abfca4faab7131555e7a5e, type: 3}
   refraction: 1
   planarReflection: 1
   noReflectLayer: 4
@@ -1348,7 +1372,31 @@ MonoBehaviour:
   demFar: {fileID: 4900000, guid: fedfcf86f3a5982498a0a69eaf858d19, type: 3}
   shoreFieldPng: {fileID: 4900000, guid: f5c0c56b00c157243863098a18c86fc2, type: 3}
   shoreSdf: {fileID: 4900000, guid: 1821a906b635906429e215fa6d266311, type: 3}
-  lakes: []
+  lakes:
+  - id: tahoe
+    bake: {fileID: 4900000, guid: 304526827d37a2c4b87768a33732747d, type: 3}
+    demNear: {fileID: 4900000, guid: 884fb915b9839ba47b94bcdafd6c5134, type: 3}
+    demMid: {fileID: 4900000, guid: 0cf2a68ee76d13f429d3b6515d2e50cc, type: 3}
+    demFar: {fileID: 4900000, guid: e92052d7607f51043b0ff68067d43d84, type: 3}
+    ground: {fileID: 4900000, guid: 585c57ea0794b43448f4bf8a1df4e8e9, type: 3}
+  - id: sfbay
+    bake: {fileID: 4900000, guid: ead1aa37da721f2428587640e216e249, type: 3}
+    demNear: {fileID: 4900000, guid: c25f1f6f3d909e84090f57a2e045e7a3, type: 3}
+    demMid: {fileID: 4900000, guid: 77a08b8d4945a274f97e037398de1e9a, type: 3}
+    demFar: {fileID: 4900000, guid: 6c3cb3882df9ba14c945fd2bb588dcf7, type: 3}
+    ground: {fileID: 4900000, guid: b4fc4b6df737090459c01d897c917d1d, type: 3}
+  - id: garda
+    bake: {fileID: 4900000, guid: d428987eae04e304780456a19b4ebbfc, type: 3}
+    demNear: {fileID: 4900000, guid: 347b864d1a63a9f4b9521f47091995a0, type: 3}
+    demMid: {fileID: 4900000, guid: aae2f7284b35da447ace9b8f8b130284, type: 3}
+    demFar: {fileID: 4900000, guid: 19189cdeda63a3943817d2139b524c8c, type: 3}
+    ground: {fileID: 4900000, guid: cd2d5bbe9df5b624b86256daffa23dd0, type: 3}
+  - id: hoodriver
+    bake: {fileID: 4900000, guid: 8b5c484443972d942a83bd5ebc65e6fc, type: 3}
+    demNear: {fileID: 4900000, guid: ab45c8d940054714c9cabea6d2daf1d9, type: 3}
+    demMid: {fileID: 4900000, guid: 143ae952c81e89f40a1e2c88640a268c, type: 3}
+    demFar: {fileID: 4900000, guid: 197a3d27634687c4588769620e935050, type: 3}
+    ground: {fileID: 4900000, guid: 44b4f11979abfca4faab7131555e7a5e, type: 3}
 --- !u!4 &2113076871
 Transform:
   m_ObjectHideFlags: 0

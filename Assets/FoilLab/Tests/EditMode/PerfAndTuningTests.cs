@@ -58,5 +58,20 @@ namespace FoilLab.Tests
             Assert.AreEqual(a.Out.Px, b.Out.Px); Assert.AreEqual(a.Out.Ride, b.Out.Ride); Assert.AreEqual(a.Out.Roll, b.Out.Roll);
             UnityEngine.Object.DestroyImmediate(preset);
         }
+        [Test]
+        public void EveryClassHasANeutralTuningAsset()
+        {
+            var neutral = ScriptableObject.CreateInstance<BoatTuningPreset>(); neutral.Revision = 0;
+            string want = JsonUtility.ToJson(neutral);
+            foreach (var id in BoatClasses.Ids)
+            {
+                var p = Resources.Load<BoatTuningPreset>("BoatTuning/" + id);
+                Assert.IsNotNull(p, $"Resources/BoatTuning/{id}.asset");
+                var copy = UnityEngine.Object.Instantiate(p); copy.Revision = 0;
+                Assert.AreEqual(want, JsonUtility.ToJson(copy), $"{id}: shipped tuning is neutral (the class data in BoatClasses is the physics)");
+                UnityEngine.Object.DestroyImmediate(copy);
+            }
+            UnityEngine.Object.DestroyImmediate(neutral);
+        }
     }
 }

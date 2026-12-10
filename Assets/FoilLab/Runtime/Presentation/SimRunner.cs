@@ -18,9 +18,13 @@ namespace FoilLab
         [Tooltip("Apply edits to the settings' controls while playing (Inspector tuning)")]
         [SerializeField] bool liveControls = true;
         [SerializeField] bool paused;
-        [Tooltip("Optional live-tuning asset (multipliers on the class baseline). Edit it in Play Mode; changes persist.")]
+        [Tooltip("Optional live-tuning asset (multipliers on the class baseline). Edit it in Play Mode; changes persist. " +
+                 "Empty: the class's own Resources/BoatTuning/{id} asset is used.")]
         [SerializeField] BoatTuningPreset tuning;
+        BoatTuningPreset _tuning;
         int _tuningRev = -1;
+        /// <summary>The tuning in effect: the assigned asset, else the active class's Resources/BoatTuning/{id}, else none.</summary>
+        public BoatTuningPreset Tuning => _tuning;
 
         [Header("Telemetry (read only)")]
         [SerializeField] float speedKt;
@@ -64,9 +68,10 @@ namespace FoilLab
             }
             else Waves = null;
             Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves);
-            Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed });
+            Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed, Model = s.physicsModel });
             _appliedControls = s.controls.Clone();
-            if (tuning != null) { tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = tuning.Revision; }
+            _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
+            if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; }
             Demo = null;
             if (s.takeoffDemo) { Demo = new TakeoffDemo(Sim); Demo.Start(); }
             SimToUnity.BoatPose(Sim.Out, out _currPos, out _currRot);
@@ -94,7 +99,8 @@ namespace FoilLab
                 Sim.SetControls(patch);
                 _appliedControls = settings.controls.Clone();
             }
-            if (tuning != null && tuning.Revision != _tuningRev) { tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = tuning.Revision; }
+            if (Sim.Model != settings.physicsModel) Sim.Model = settings.physicsModel;   // live switch; Realism's added mass ramps in over ~0.05 s
+            if (_tuning != null && _tuning.Revision != _tuningRev) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; }
             using (MkWaves.Auto()) Waves?.Update(H, Sim.Ctl.Tws * SimMath.KT, -Math.PI / 2);
             var restore = WindBegin?.Invoke(Sim, (float)H);   // a fantasy map bends the wind for this step (FantasyMapView.WindBegin); undone after
             SimOutput o;
@@ -135,7 +141,6 @@ namespace FoilLab
             windKt = (float)o.WindKt; flight = (float)o.Flight; liftPct = (float)o.LiftPct; capsized = o.Capsized;
         }
 
-        [ContextMenu("Reset boat")]
         /// <summary>ui.js "Takeoff demo → Play": demo.js on the current boat (its controls mirrored into the settings, as
         /// the web mirrors them into the UI). Its camera / stage / toast callbacks are for the caller to hook.</summary>
         public TakeoffDemo PlayDemo()
@@ -149,6 +154,7 @@ namespace FoilLab
         }
         public void StopDemo() { Demo?.Stop(); }
 
+        [ContextMenu("Reset boat")]
         public void ResetBoat() => Build(Sim != null ? Sim.Boat.Id : null);
     }
 }

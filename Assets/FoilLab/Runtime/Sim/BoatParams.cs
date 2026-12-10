@@ -128,6 +128,64 @@ namespace FoilLab.Sim
         public static readonly RakeFlyParams Default = new RakeFlyParams();
     }
 
+    /// <summary>
+    /// PhysicsModel.Realism data (Legacy ignores it). Mass split: fractions of the boat's own mass (Mass.Boat less any cant
+    /// arms) placed on the class geometry when the sim resets; the parts are then moved as a block so their centroid is exactly
+    /// Crew.CgBoatX / CgBoatY, so trim and flotation are unchanged and only the spread (the inertia) is new.
+    /// </summary>
+    [Serializable]
+    public sealed class RealismParams
+    {
+        public double FHull = 0.60, FPlatform = 0.14, FMast = 0.09, FSail = 0.07, FAppend = 0.10, FBallast = 0;
+        public double BallastDepthK = 0.8;    // ballast centroid as a fraction of the main appendage's tip depth
+        public double HullMassLengthK = 1.0;  // hull-shell length / Hull.Length (overhangs: J-Class 1.4)
+        public double? PlatformWidth = null;  // beams / racks / deck span, m (null: cats 2·CentreZ, monohulls 0.7·beam)
+        // added mass
+        public double HeaveCv = 0.7;          // hull heave added mass / displaced mass, fully immersed sections
+        public double SwayCh = 0.9;           // 3-D correction on the strip-theory sway added mass ρπT²/2 per metre
+        public double SurgeK = 0.04;          // hull surge added mass / displaced mass
+        public double MunkK = 0.3;            // share of the ideal-fluid Munk moment: the forward-biased hull grip (HullClrFwd) already
+                                              // carries most of it; above ~0.5 the IMOCA helmsman can no longer hold 45° after a tack
+        public double AddedTau = 0.05;        // s, low-pass on added mass as immersion changes
+        // hull sections (Phase 3): 7 stations per hull; half-breadth at height h above the keel = b·min(h/hc, 1)^q·(1 + flare·…)
+        public int Stations = 7;
+        public double PlaneWetPow = 1.5;      // planing lift ∝ (wetted girth share)^this: lift falls fast as she rises
+        public double PlaneBreak = 0.85;
+        // Phase 4: sails
+        public double CrewInDeg = 5;          // windward heel at which the crew start coming in (fully in 15° later)
+        public double ShearAlpha = 0.11;
+        public double RotWindK = 1;           // share of the rig's own rotation (ω × r) felt in its apparent wind (1 = physical)      // wind shear exponent, V(h) = TWS·(h/10 m)^α (open sea ≈ 0.11, lake ≈ 0.14)
+        public double RigLeadX = 0;           // designed lead: sail CEs moved forward (m) so CE sits ahead of the CLR as the class is drawn (replaces CeAftX)
+        public double SailClK = 1.3;          // sail lift vs the Legacy polar: Legacy's ClMax 1.3 saw wind at the rig, Realism the 10 m wind (VPP mains/jibs reach 1.4–1.7)
+        public double TwistMatch = 0.8;       // share of the steady apparent-wind twist (shear) the trimmers take out with sail twist
+        public double TwistMaxDeg = 12;       // most twist a rig can set between bands
+        public double LiftLagChords = 1;      // sail lift builds over this many mean chords of apparent-wind travel
+        public double StallHystDeg = 2;       // a stalled band reattaches only this far below the stall angle
+        public double StallClK = 0.8;         // lift of a still-separated band, share of ClMax
+        public double FlatK = 0.25;           // soft-rig flattening / head twist per band past the heel target (full at +15°)
+        public double DynLift = 0;            // share of Legacy's dynamic hull lift (BuoyFrK) a fast planing hull gets; slender hulls squat instead
+        public double DynLiftFwd = 0.3;       // dynamic hull lift (Hydro.BuoyFrK) weighted forward: 1 + this·u along the hull (u = +1 at the bow)      // share of the residuary hump a planing hull sheds once fully on the plane
+        public double? HalfBeam = null;       // max hull half-breadth, m (null: cats 0.06·L per hull, monohulls 0.45·beam)
+        public double RestDraft = 0.203;      // origin depth at rest, m: the section beam is scaled so she floats exactly here
+        public double SectionQ = 0.7;         // 1 = V, 0.5 = round, 0.3 = flat (planing)
+        public double ChineK = 1.0;           // chine height / section depth
+        public double Flare = 0.0;            // topside flare above the chine
+        public double TransomK = 0.5;
+        public double BreadthPow = 2;         // waterplane plan shape: half-breadth ∝ 1 − |u|^BreadthPow (2 parabolic; higher = fuller ends)
+        public double RockerK = 1;            // keel rocker under water, as a share of the class's (Legacy) rocker         // stern half-breadth at the transom / max (bow always fines to the stem)
+        public double HeaveZeta = 0.5;        // heave radiation damping ratio per station
+        public double SurfK = 1.0;            // Froude–Krylov share of the along-hull wave slope (surfing)
+        // resistance (Phase 3)
+        public double FormK = 0.15;           // ITTC-57 form factor k: friction = (1 + k)·C_f·½ρV²S
+        public double ResidK = 1.0;           // scale on the residuary (wave-making) wall
+        public double DeckCd = 1.0;           // drag of water over a buried bow deck
+        public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)
+        // live tuning (BoatTuningPreset)
+        public double InertiaK = 1.0, AddedMassK = 1.0;
+        public double AddedSurgeK = 1, AddedHeaveK = 1, AddedSwayK = 1, AddedRollK = 1, AddedPitchK = 1, AddedYawK = 1;   // per-axis tuning on top of AddedMassK (sway–roll coupling: √(sway·roll))
+        public RealismParams Clone() => (RealismParams)MemberwiseClone();
+    }
+
     [Serializable]
     public sealed class BoatParams
     {
@@ -138,6 +196,7 @@ namespace FoilLab.Sim
         public CrewParams Crew = new CrewParams();
         public RudderParams Rudder = new RudderParams();
         public HydroParams Hydro = new HydroParams();
+        public RealismParams Realism = new RealismParams();
         /// <summary>Class appendages (null: the Hobie and its J/Z/T/N foil choice).</summary>
         public ClassFoil Foil = null;
     }

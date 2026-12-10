@@ -7,6 +7,8 @@ namespace FoilLab.Sim
     public enum YawMode { Dynamic, Classic }          // 'dynamic': yaw from forces and rudder | 'classic': heading slews to the TWA target
     public enum HelmMode { Twa, Rudder }              // 'twa': built-in helmsman | 'rudder': Controls.Rudder is the tiller
     public enum AutoEase { On, Late, Off }            // true | 'late' (Sim assist: last resort only) | false
+    /// <summary>Legacy: the web build's model, bit-for-bit (golden parity). Realism: component inertia, geometric added mass, 6-DOF integrator.</summary>
+    public enum PhysicsModel { Legacy, Realism }
 
     /// <summary>physics.js DEFAULTS + the optional keys the app sets (autoRake, jibHold, hullLatK).</summary>
     [Serializable]
@@ -73,6 +75,7 @@ namespace FoilLab.Sim
         public ControlPatch Controls;
         public double? U0, Px, Pz;
         public int? TackSide;
+        public PhysicsModel? Model;           // null: keep the sim's current model
     }
 
     public enum VentKind { None, Flat, Pierce }
@@ -102,6 +105,8 @@ namespace FoilLab.Sim
         public WindField Wind; public double WindSeed = double.NaN; public double WindN, TwsNow, ShiftNow;
         public double RudX, RudK;
         public VentState[] Vent = { new VentState(), new VentState() }, VentRud = { new VentState(), new VentState() };
+        // Realism: filtered hydrodynamic added mass (kg, kg·m²) and the stiffness estimate the substep count reads
+        public double MaSurge, MaHeave, MaSway, MaRoll, MaYaw, MaPitch, MaSwayRoll, OmegaMax, LiftVertPrev;
     }
 
     public struct Contact { public V3 Local; public double Depth; }
@@ -124,6 +129,16 @@ namespace FoilLab.Sim
         public bool Capsized;
         public FoilType Foil; public string BoatClass;
         public double Flap, CantUp, Fr, Rake; public bool AutoRake;
+        // Realism diagnostics (zero in Legacy): rigid-body inertia about the CG, filtered added mass, integrator health
+        public PhysicsModel Model;
+        public double Ixx, Iyaw, Ipitch;
+        public double AddedSurge, AddedHeave, AddedSway, AddedRoll, AddedYaw, AddedPitch, AddedSwayRoll;
+        public int Substeps, ClampHits;
+        public double Mroll, ResidDrag, FrictionDrag, WetArea;   // roll moment about the CG (N·m), hull resistance parts (N), wetted surface (m²)
+        public int Regime;                                       // 0 displacement, 1 semi-planing, 2 planing, 3 foiling
+        public double CeX, ClrX, Gz;                            // sail CE / lateral-resistance centre, m forward of the CG; hull righting arm (m, + rights her)
+        public bool RudderStall;
+        public double CeHeight;                                  // force-weighted sail centre of effort above the water (m)
     }
 
     /// <summary>A force segment of a foil at runtime (physics.js buildSegs entries): template + side, normal and cant pose.</summary>
@@ -131,6 +146,7 @@ namespace FoilLab.Sim
     {
         public V3 A, B, N, Span, A0, B0, N0;
         public double Chord, LenFull, RollSgn;
+        public double MaFull;   // Realism: added mass of the whole segment immersed, normal to its plane (kg)
         public FoilKind Kind;
         public bool IsWing, Flat, Rudder, Elevator, Flap;
         public int Side;   // 0 port, 1 starboard

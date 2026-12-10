@@ -12,7 +12,7 @@ using static FoilLab.Sim.SimMath;
 
 namespace FoilLab.Sim
 {
-    public sealed class FoilSim
+    public sealed partial class FoilSim
     {
         public const int Hz = 120;   // constants.SIM.hz
 
@@ -21,6 +21,9 @@ namespace FoilLab.Sim
         public readonly SimState St = new SimState();
         public readonly SimOutput Out = new SimOutput();
         public IWaveField Waves { get; private set; }
+        /// <summary>Legacy (default): the web build's model, bit-identical. Realism: see FoilSim.Realism.cs. Takes effect at once.</summary>
+        public PhysicsModel Model { get; set; }
+        bool _rz;   // Model == Realism for the step in progress
 
         readonly List<FoilSegment> _segsMain = new List<FoilSegment>(32), _segsRud = new List<FoilSegment>(8);
         public IReadOnlyList<FoilSegment> MainSegments => _segsMain;
@@ -118,6 +121,7 @@ namespace FoilLab.Sim
                     s.A0 = s.A; s.B0 = s.B; s.N0 = s.N;
                     s.RollSgn = 0;
                 }
+            ComputeSegmentAddedMass();
             // helmsman scaling: yaw moment per rad of rudder per (m/s)² (about 60 % of each blade immersed)
             double cgx = Boat.Crew.CgBoatX, sumX = 0, sumK = 0; int nr = 0;
             foreach (var s in _segsRud) if (!s.Elevator) { sumX += Math.Abs(s.A.x - cgx); nr++; }
@@ -179,6 +183,11 @@ namespace FoilLab.Sim
             var cr = Boat.Crew;
             double lever = cr.Lever(Ctl.CrewMode) * (cr.AutoHike != null ? St.Hike : 1);
             int side = St.TackSide;   // +1: starboard is windward
+            if (_rz)
+            {   // heeling to windward, the crew come in off the wire / rail (reached through CrewTau, so they can be late)
+                double ww = St.Ph * side * R2D, wk = Boat.Realism.CrewInDeg;
+                lever *= Clamp(1 - (ww - wk) / 15, 0.15, 1);
+            }
             double x = Lerp(cr.XMin, cr.XMax, (Ctl.CrewX + 1) / 2);
             // trapeze uses the hiking CG height on purpose (the lever is what changes)
             double y = (Ctl.CrewMode == CrewMode.Trapeze ? 0.75 : Ctl.CrewMode == CrewMode.Hike ? 0.75 : 0.85) + (Boat.Hull.TramY - 0.45);
@@ -235,6 +244,7 @@ namespace FoilLab.Sim
         public void Reset(ResetOptions opts = null)
         {
             opts = opts ?? new ResetOptions();
+            if (opts.Model.HasValue) Model = opts.Model.Value;
             opts.Controls?.ApplyTo(Ctl);
             BuildSegs();
             var st = St;
@@ -268,6 +278,10 @@ namespace FoilLab.Sim
             _zs = HullZs();
             int nPts = Boat.Hull.SpringPointsX.Length * _zs.Length;
             if (_contacts.Length != nPts) _contacts = new Contact[nPts];
+            BuildMassModel();
+            BuildHull();
+            ResetAero();
+            st.MaSurge = st.MaHeave = st.MaSway = st.MaRoll = st.MaYaw = st.MaPitch = st.MaSwayRoll = 0; st.OmegaMax = 0; st.LiftVertPrev = 0;
             Step(0);
         }
 
@@ -291,6 +305,12 @@ namespace FoilLab.Sim
         // ---------------------------------------------------------------- one fixed step
         public SimOutput Step(double dt)
         {
+            if (Model == PhysicsModel.Legacy) { _rz = false; return StepCore(dt); }
+            return StepRealism(dt);
+        }
+
+        SimOutput StepCore(double dt)
+        {
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var mass = Boat.Mass;
             double m = mass.Total;
             UpdateCant(dt);
@@ -304,7 +324,7 @@ namespace FoilLab.Sim
             }
             // crew moves smoothly (≈0.6 s), keeping the origin fixed while the CG shifts
             var cTarget = CrewGeom();
-            double kc = dt > 0 ? 1 - Math.Exp(-dt / 0.25) : 1;
+            double kc = dt > 0 ? 1 - Math.Exp(-dt / (_rz ? Boat.Realism.CrewTau : 0.25)) : 1;
             double c0 = Math.Cos(st.Th), s0 = Math.Sin(st.Th), c1 = Math.Cos(st.Ph), s1 = Math.Sin(st.Ph);
             double originY = st.Yc - V3.Rot(st.CgB, c0, s0, c1, s1).y;
             st.Crew = new CrewPos { x = Lerp(st.Crew.x, cTarget.x, kc), y = Lerp(st.Crew.y, cTarget.y, kc), z = Lerp(st.Crew.z, cTarget.z, kc), lever = cTarget.lever };
@@ -320,7 +340,7 @@ namespace FoilLab.Sim
                 if (Ctl.Helm == HelmMode.Rudder) dCmd = Clamp(Ctl.Rudder * D2R, -dMax, dMax);
                 else
                 {
-                    double Iy = mass.YawInertia;
+                    double Iy = _rz && _iyy > 0 ? _iyy + St.MaYaw : mass.YawInertia;   // Realism: the helmsman feels the real yaw inertia
                     if (OrElse(st.ShiftNow, 0) != 0) st.PsiTarget = PsiForTwa(Ctl.Twa);   // track the shifting wind
                     double rDes = Clamp(H.HelmKpsi * WrapPi(st.PsiTarget - st.Psi), -H.YawRateMax, H.YawRateMax);
                     double uh = Math.Max(Math.Abs(st.U), 2);
@@ -357,13 +377,16 @@ namespace FoilLab.Sim
             _M = V3.Zero;
 
             // ---- hull buoyancy + hull drag ----
+            if (_rz) BeginAccumulate();
+            var contacts = _rz ? _contactsR : _contacts;
             double buoy = 0, wetArea = 0;
             double Fr = Math.Abs(st.U) / Math.Sqrt(G * hull.Length);
             var zs = _zs; int nX = hull.SpringPointsX.Length, nZ = zs.Length;
             double kSt = hull.WaterplaneStiffness / nX;
             double fyMin = -0.7 * m * G / (nX * nZ), rd = H.RefDraft;
             int nWet = 0, ci = 0;
-            for (int iz = 0; iz < nZ; iz++)
+            if (_rz) HullRealism(dyn, ref ci, out buoy, out wetArea, out nWet);
+            else for (int iz = 0; iz < nZ; iz++)
             {
                 double zw = ZWeight(iz, nZ);
                 double kPt = kSt * zw, dmp = H.BuoyDamp;
@@ -396,7 +419,7 @@ namespace FoilLab.Sim
             // wave-making: scales with the weight the hulls still carry
             double hq = (Fr - H.WaveHumpFr) / H.WaveHumpW;
             double cw = H.WaveBase * Clamp(Fr / 0.3, 0, 1) + H.WaveHump * Math.Exp(-(hq * hq));
-            double waveDrag = buoy * cw * Sign(st.U);
+            double waveDrag = _rz ? ResidualDrag(buoy, Fr) : buoy * cw * Sign(st.U);
             ApplyAt(new V3(_cgPos.x, originY, 0), new V3(-waveDrag, 0, 0));
             // planing lift (ILCA, skiffs, IMOCA)
             double planeLift = 0;
@@ -405,7 +428,7 @@ namespace FoilLab.Sim
             {
                 double ramp = Clamp((Fr - PL.FrStart) / (PL.FrFull - PL.FrStart), 0, 1);
                 double cl = PL.Cl0 + PL.ClPitch * Clamp(st.Th, 0, PL.PitchMax);
-                double wetK = Clamp(wetArea / (H.HullWetAreaPt * nX * nZ), 0, 1);
+                double wetK = _rz ? Math.Pow(Clamp(wetArea / _wetRest, 0, 1), Boat.Realism.PlaneWetPow) : Clamp(wetArea / (H.HullWetAreaPt * nX * nZ), 0, 1);
                 planeLift = Math.Min(0.5 * RHO_WATER * st.U * st.U * PL.LiftK * cl * ramp * wetK, 0.9 * m * G);
                 double dPlane = planeLift * Math.Max(Math.Tan(st.Th), 0.035);
                 ApplyAt(ToLevel(new V3(PL.XCP, 0, 0)), new V3(-dPlane, planeLift, 0));
@@ -486,7 +509,7 @@ namespace FoilLab.Sim
             // ---- crest re-entry (a hull touching down again, or a ventilated main foil biting again) ----
             if (sync && dt > 0)
             {
-                bool wet = false; for (int i = 0; i < ci; i++) if (_contacts[i].Depth > 0) { wet = true; break; }
+                bool wet = false; for (int i = 0; i < ci; i++) if (contacts[i].Depth > 0) { wet = true; break; }
                 bool vent = st.Vent[0].On || st.Vent[1].On;
                 if ((wet && !st.WasWet && st.Vy < 0) || (!vent && st.WasVent)) st.ReT = H.ReentryTime;
                 st.WasWet = wet; st.WasVent = vent;
@@ -543,8 +566,18 @@ namespace FoilLab.Sim
             _drive = 0; _sideF = 0;
             double twistK = 1 - H.TwistCE * Clamp(st.Ease / (40 * D2R), 0, 1);
             double wingDp = Boat.Rig.Trim == SailTrim.Awa ? Clamp(1 - st.Ease / ((Boat.Rig.DepowerDeg ?? 35) * D2R), 0.1, 1) : 1;
-            SailForce(dMain, Boat.Rig.MainArea, Boat.Rig.MainCE, _lee, dyn, twistK, wingDp, heelCos, SP);
-            if (furl > 0.02) SailForce(dJib, Boat.Rig.JibArea * furl, Boat.Rig.JibCE, dyn ? -st.JibTack : _lee, dyn, twistK, wingDp, heelCos, SP);
+            if (_rz)
+            {
+                BeginAero(tws, twaS, heelLee, awaAbs);
+                SailForceRealism(0, dt, dMain, Boat.Rig.MainArea, Boat.Rig.MainCE, Boat.Rig.MastTopY, _lee, twistK, wingDp, SP);
+                if (furl > 0.02) SailForceRealism(1, dt, dJib, Boat.Rig.JibArea * furl, Boat.Rig.JibCE, Boat.Rig.HoundsY, dyn ? -st.JibTack : _lee, twistK, wingDp, SP);
+                EndAero();
+            }
+            else
+            {
+                SailForce(dMain, Boat.Rig.MainArea, Boat.Rig.MainCE, _lee, dyn, twistK, wingDp, heelCos, SP);
+                if (furl > 0.02) SailForce(dJib, Boat.Rig.JibArea * furl, Boat.Rig.JibCE, dyn ? -st.JibTack : _lee, dyn, twistK, wingDp, heelCos, SP);
+            }
             // windage of platform / crew along the apparent wind
             {
                 double Fw = qa * H.PlatformCdA;
@@ -555,7 +588,8 @@ namespace FoilLab.Sim
             double crewLever = Math.Abs(st.Crew.z);
             double Iroll = mass.Iroll + mass.Crew * crewLever * crewLever * 0.8;
             double Ipitch = mass.Ipitch;
-            if (dt > 0 && !st.Capsized)
+            if (_rz) { if (Math.Abs(st.Ph) > 45 * D2R) RigImmersion(); if (dt > 0) IntegrateRealism(dt, dyn, m, wetArea); }
+            else if (dt > 0 && !st.Capsized)
             {
                 // Kirchhoff form with per-axis added masses: mx·u̇ = Fx − mz·r·w, mz·ẇ = Fz + mx·r·u (Munk yaw moment left out)
                 double mx = m * 1.05, mz = m * 1.6;
@@ -575,18 +609,7 @@ namespace FoilLab.Sim
                 {
                     st.R += (_M.y / mass.YawInertia) * dt;
                     st.Psi = WrapPi(st.Psi + st.R * dt);
-                    // the crew and boards follow the wind: once it is clearly (5°) on the other side they cross over
-                    double wdir = st.Psi + Math.PI / 2 + OrElse(st.ShiftNow, 0);
-                    double sw = Math.Sin(wdir);
-                    if (st.TackSide * sw < -0.087) { st.TackSide = -st.TackSide; st.TackT = 0; }
-                    // the jib is held aback until the bow is jibHoldDeg past the wind (upwind)
-                    if (Math.Abs(WrapPi(wdir)) > Math.PI / 2 || st.JibTack * sw < -Math.Sin((Ctl.JibHold ?? H.JibHoldDeg) * D2R)) st.JibTack = st.TackSide;
-                    if (Ctl.Helm == HelmMode.Rudder)
-                    {
-                        st.TackCmd = st.TackSide;
-                        st.PsiTarget = st.Psi;
-                        Ctl.Twa = Math.Abs(WrapPi(wdir)) * R2D;   // the TWA she is actually sailing (UI, auto-trim)
-                    }
+                    CrossOver();
                 }
                 else
                 {
@@ -604,7 +627,7 @@ namespace FoilLab.Sim
             // ---- diagnostics ----
             double oY = st.Yc - V3.Rot(st.CgB, Math.Cos(st.Th), Math.Sin(st.Th), Math.Cos(st.Ph), Math.Sin(st.Ph)).y;
             double minHullDepth = double.NegativeInfinity;
-            for (int i = 0; i < ci; i++) minHullDepth = Math.Max(minHullDepth, _contacts[i].Depth);
+            for (int i = 0; i < ci; i++) minHullDepth = Math.Max(minHullDepth, contacts[i].Depth);
             var o = Out;
             o.T = st.T; o.Ride = oY; o.U = st.U; o.W = st.W; o.Pitch = st.Th; o.Roll = st.Ph; o.Heading = st.Psi; o.Px = st.Px; o.Pz = st.Pz;
             o.SpeedKt = st.U / KT; o.LeewayDeg = Math.Atan2(-st.W * st.TackSide, Math.Max(st.U, 0.1)) * R2D;
@@ -619,7 +642,7 @@ namespace FoilLab.Sim
             o.JibFurl = furl;
             o.Ventilating[0] = st.Vent[0].On; o.Ventilating[1] = st.Vent[1].On;
             o.VentRudder[0] = st.VentRud[0].On; o.VentRudder[1] = st.VentRud[1].On;
-            o.Contacts = _contacts;
+            o.Contacts = contacts;
             o.Flight = Clamp(-minHullDepth / (0.02 * hull.Length), 0, 1); o.HullDepthMax = minHullDepth;
             o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewSide = st.TackSide; o.CrewMode = Ctl.CrewMode; o.CrewLever = st.Crew.lever;
             o.WindKt = st.TwsNow / KT; o.WindShiftDeg = st.ShiftNow * R2D; o.Puff = st.WindN;
@@ -627,8 +650,27 @@ namespace FoilLab.Sim
             o.VentK[0] = st.Vent[0].K; o.VentK[1] = st.Vent[1].K;
             o.Capsized = st.Capsized; o.Foil = Ctl.Foil; o.BoatClass = Boat.Id; o.Flap = st.Flap; o.CantUp = OrElse(st.CantUp, 0); o.Fr = Fr; o.Rake = st.RakeUsed;
             o.AutoRake = Ctl.AutoRake && Ctl.Foil != FoilType.T && Ctl.Foil != FoilType.N;
+            o.Model = Model; o.Mroll = _M.x;
+            if (_rz) FillRealismOut(o, dt, wetArea); else ClearRealismOut(o);
             _outValid = true;
             return o;
+        }
+
+        /// <summary>The crew and boards follow the wind: once it is clearly (5°) on the other side they cross over.</summary>
+        void CrossOver()
+        {
+            var st = St; var H = Boat.Hydro;
+            double wdir = st.Psi + Math.PI / 2 + OrElse(st.ShiftNow, 0);
+            double sw = Math.Sin(wdir);
+            if (st.TackSide * sw < -0.087) { st.TackSide = -st.TackSide; st.TackT = 0; }
+            // the jib is held aback until the bow is jibHoldDeg past the wind (upwind)
+            if (Math.Abs(WrapPi(wdir)) > Math.PI / 2 || st.JibTack * sw < -Math.Sin((Ctl.JibHold ?? H.JibHoldDeg) * D2R)) st.JibTack = st.TackSide;
+            if (Ctl.Helm == HelmMode.Rudder)
+            {
+                st.TackCmd = st.TackSide;
+                st.PsiTarget = st.Psi;
+                Ctl.Twa = Math.Abs(WrapPi(wdir)) * R2D;   // the TWA she is actually sailing (UI, auto-trim)
+            }
         }
 
         static double SheetToAngle(double s) => (4 + (1 - s / 100) * 76) * D2R;
@@ -683,6 +725,7 @@ namespace FoilLab.Sim
             var midL = ToLevel(mid);
             double area = (pb - pa).Length * s.Chord;
             if (area < 1e-5) return;
+            if (_rz) AccSegment(s, (pb - pa).Length, midL);
             var vB = V3.RotT(RelVel(midL), _cth, _sth, _cph, _sph);   // boat-frame velocity of the section through the water
             double ux = vB.x;
             if (ux < 0.2)
@@ -735,10 +778,12 @@ namespace FoilLab.Sim
                 fac *= 1 - (1 - H.VentLiftFactor) * v.K;
             }
             CL *= fac;
+            if (_rz) CL *= Cavitation(CL, depthMid, ux * ux + wn * wn);
             double q = 0.5 * RHO_WATER * (ux * ux + wn * wn);
             double CD = H.Cd0 + H.KInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);
             if (s.Rudder && !s.Elevator && Math.Abs(alpha) > stall)
             {
+                _rudStall = true;
                 double sA = Math.Sin(Math.Abs(alpha)), sS = Math.Sin(stall);
                 CD += H.RudderStallCd * (sA * sA - sS * sS);
             }
@@ -751,6 +796,7 @@ namespace FoilLab.Sim
             if (s.IsWing) { _liftVert += fL.y; if (s.Rudder) _liftRudder += fL.y; else _liftMain += fL.y; }
             if (!s.Rudder) { _liftSide[s.Side] += fL.y; _wetSide[s.Side] += area; }
             _foilDrag += -fL.x;
+            if (_rz) { double fz = fL.z; _clrM += fz * (midL.x - _cgPos.x); _clrF += fz; }
         }
 
         // shallowest point of the flat wing on this side, below the local surface

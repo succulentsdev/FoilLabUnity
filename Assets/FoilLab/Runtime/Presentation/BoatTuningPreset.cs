@@ -1,6 +1,7 @@
 // BoatTuningPreset.cs — live-tunable boat physics as a ScriptableObject. Edits made in Play Mode persist (unlike scene objects).
 // Values are multipliers / offsets on the selected class's baseline (BoatClasses.Create), so one preset survives class changes
 // and the all-defaults preset leaves the sim bit-identical (golden parity). SimRunner re-applies it whenever Revision changes.
+// One asset per class lives in Resources/BoatTuning/{id}.asset and is picked up automatically; the logic is TuningMultipliers.
 using FoilLab.Sim;
 using UnityEngine;
 
@@ -34,7 +35,23 @@ namespace FoilLab
 
         [Header("Hydro")]
         [Range(0.25f, 3f)] public float heaveDamping = 1f;
-        [Range(0.25f, 3f)] public float waterplaneStiffness = 1f;
+        [Tooltip("Legacy point springs only; the Realism waterplane comes from the hull sections")] [Range(0.25f, 3f)] public float waterplaneStiffness = 1f;
+
+        [Header("Realism model (PhysicsModel.Realism only)")]
+        [Tooltip("Multiplier on the inertia built from the class's mass split")] [Range(0.5f, 2f)] public float inertia = 1f;
+        [Tooltip("Multiplier on all hydrodynamic added mass (hull strips + foil segments)")] [Range(0f, 2f)] public float addedMass = 1f;
+        [Tooltip("Per-axis added mass on top of the above")] [Range(0f, 2f)] public float addedSurge = 1f, addedHeave = 1f, addedSway = 1f, addedRoll = 1f, addedPitch = 1f, addedYaw = 1f;
+        [Tooltip("Wave-making (residuary) resistance, C_R")] [Range(0.25f, 3f)] public float residuary = 1f;
+        [Tooltip("Friction form factor (1 + k)")] [Range(0.5f, 2f)] public float formFactor = 1f;
+        [Tooltip("Surfing push down a wave face")] [Range(0f, 2f)] public float surf = 1f;
+        [Tooltip("How fast planing lift falls as the hull rises (exponent multiplier)")] [Range(0.5f, 2f)] public float planeWet = 1f;
+        [Tooltip("Sail lift over the Legacy polar")] [Range(0.5f, 1.5f)] public float sailLift = 1f;
+        [Tooltip("Gust lift lag, in chords of travel")] [Range(0f, 4f)] public float liftLag = 1f;
+        [Tooltip("Wind-shear exponent α (V ∝ h^α)")] [Range(0f, 2f)] public float shear = 1f;
+        [Tooltip("Stall hysteresis width")] [Range(0f, 3f)] public float stallHysteresis = 1f;
+        [Tooltip("Soft-rig flattening / head twist past the heel target")] [Range(0f, 3f)] public float flatten = 1f;
+        [Tooltip("Rig lead: sail CEs moved forward, m (helm balance)")] public float rigLeadOffset;
+        [Tooltip("Crew reaction time (moving, hiking, coming in)")] [Range(0.25f, 4f)] public float crewReaction = 1f;
 
         [Header("Sea (steepness)")]
         [Range(0f, 4f)] public float waveAmplitude = 1f;
@@ -42,34 +59,21 @@ namespace FoilLab
         [HideInInspector] public int Revision;
         void OnValidate() { Revision++; }
 
-        /// <summary>Write the preset onto the live boat. Baseline is rebuilt from the class so applying twice never compounds.</summary>
-        public void ApplyTo(BoatParams boat, WaveModel waves)
+        /// <summary>The preset as plain Sim multipliers (FoilLab.Sim.TuningMultipliers, testable without Unity).</summary>
+        public TuningMultipliers ToMultipliers() => new TuningMultipliers
         {
-            var b = BoatClasses.Create(boat.Id);
-            boat.Crew.CgBoatX = b.Crew.CgBoatX + cgOffsetX;
-            boat.Crew.CgBoatY = b.Crew.CgBoatY + cgOffsetY;
-            boat.Mass.Total = b.Mass.Total * totalMass;
+            CgOffsetX = cgOffsetX, CgOffsetY = cgOffsetY, TotalMass = totalMass,
+            SailClMax = sailClMax, SailDrag = sailDrag, SailInducedK = sailInducedK, MainCeOffsetX = mainCeOffset.x, MainCeOffsetY = mainCeOffset.y, HeelCrewLever = heelCrewLever,
+            HelmGain = helmGain, HelmDamping = helmDamping,
+            RideKp = rideKp, RideKd = rideKd, RideKi = rideKi, RideTargetOffset = rideTargetOffset,
+            HeaveDamping = heaveDamping, WaterplaneStiffness = waterplaneStiffness,
+            Inertia = inertia, AddedMass = addedMass, AddedSurge = addedSurge, AddedHeave = addedHeave, AddedSway = addedSway, AddedRoll = addedRoll, AddedPitch = addedPitch, AddedYaw = addedYaw,
+            Residuary = residuary, FormFactor = formFactor, Surf = surf, PlaneWet = planeWet,
+            SailLift = sailLift, LiftLag = liftLag, Shear = shear, StallHyst = stallHysteresis, Flatten = flatten, RigLeadOffset = rigLeadOffset,
+            CrewReaction = crewReaction, WaveAmplitude = waveAmplitude,
+        };
 
-            var p = b.Rig.Polar ?? SailPolar.Soft();
-            boat.Rig.Polar = new SailPolar { ClMax = p.ClMax * sailClMax, AlphaPeak = p.AlphaPeak, Cd0 = p.Cd0 * sailDrag, KInduced = p.KInduced * sailInducedK, LuffAlpha = p.LuffAlpha };
-            boat.Rig.MainCE = new V3(b.Rig.MainCE.x + mainCeOffset.x, b.Rig.MainCE.y + mainCeOffset.y, b.Rig.MainCE.z);
-            boat.Crew.LeverTramp = b.Crew.LeverTramp * heelCrewLever;
-            boat.Crew.LeverHike = b.Crew.LeverHike * heelCrewLever;
-            boat.Crew.LeverTrapeze = b.Crew.LeverTrapeze * heelCrewLever;
-
-            var h = boat.Hydro; var bh = b.Hydro;
-            h.HelmKpsi = bh.HelmKpsi * helmGain; h.HelmFF = bh.HelmFF * helmGain; h.HelmKd = bh.HelmKd * helmDamping;
-            h.BuoyDamp = bh.BuoyDamp * heaveDamping;
-            if (bh.BuoyZeta.HasValue) h.BuoyZeta = bh.BuoyZeta.Value * heaveDamping;
-            boat.Hull.WaterplaneStiffness = b.Hull.WaterplaneStiffness * waterplaneStiffness;
-
-            if (b.Foil?.RideCtl != null)
-            {
-                boat.Foil = b.Foil.ShallowCopy();
-                var r = boat.Foil.RideCtl = b.Foil.RideCtl.Clone();
-                r.Kp *= rideKp; r.Kd *= rideKd; r.Ki *= rideKi; r.Target += rideTargetOffset;
-            }
-            waves?.SetAmpScale(waveAmplitude);
-        }
+        /// <summary>Write the preset onto the live boat. Baseline is rebuilt from the class so applying twice never compounds.</summary>
+        public void ApplyTo(BoatParams boat, WaveModel waves) => ToMultipliers().ApplyTo(boat, waves);
     }
 }

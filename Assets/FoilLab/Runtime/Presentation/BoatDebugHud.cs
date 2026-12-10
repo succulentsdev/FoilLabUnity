@@ -1,5 +1,7 @@
 // BoatDebugHud.cs — optional toggleable validation overlay (F3). Shows the active map profile, speed, leeway, apparent wind,
 // lift / drag figures, and draws CoM / sail CoE markers plus drive and side-force rays in the Game view (Debug.Draw).
+// Under PhysicsModel.Realism it adds the regime, righting arm, CE–CLR balance, rudder stall, added-mass ratios and integrator
+// health. The text is rebuilt at 5 Hz with allocation-free number formatting, so the HUD does not churn the GC.
 // Self-installs; hidden until toggled.
 using System.Text;
 using FoilLab.Sim;
@@ -17,8 +19,11 @@ namespace FoilLab
         [SerializeField] MapEnvironmentController env;
         [SerializeField] float arrowScale = 0.002f;   // metres per newton
 
-        readonly StringBuilder _sb = new StringBuilder(512);
+        readonly StringBuilder _sb = new StringBuilder(1024);
         GUIStyle _style;
+        string _text = "";
+        float _nextText;
+        static readonly string[] RegimeName = { "displacement", "semi-planing", "planing", "foiling" };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -44,6 +49,8 @@ namespace FoilLab
             var com = pos + rot * SimToUnity.Point(runner.Sim.St.CgB);
             var coe = pos + rot * SimToUnity.Point(b.Rig.MainCE);
             Mark(com, Color.yellow); Mark(coe, Color.cyan);
+            if (o.Model == PhysicsModel.Realism && o.ClrX != 0)
+                Mark(pos + rot * SimToUnity.Point(new V3(runner.Sim.St.CgB.x + o.ClrX, 0, 0)), Color.blue);                // CLR at the waterline
             Debug.DrawRay(coe, rot * new Vector3((float)o.Drive, 0, 0) * arrowScale, Color.green);                       // drive (along boat x)
             Debug.DrawRay(coe, rot * new Vector3(0, 0, -(float)o.SideF) * arrowScale, Color.red);                        // side force
             Debug.DrawRay(com, Vector3.up * (float)o.LiftVert * arrowScale, Color.white);                                // foil lift
@@ -55,18 +62,61 @@ namespace FoilLab
         void OnGUI()
         {
             if (!visible || runner == null || runner.Sim == null) return;
-            var o = runner.Sim.Out;
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false };
-            _sb.Clear()
-               .Append("Map profile: ").Append(env != null && env.Active != null ? env.Active.name + " (" + env.Active.archetype + ")" : "none").Append('\n')
-               .Append("Speed ").Append(o.SpeedKt.ToString("0.0")).Append(" kt   leeway ").Append(o.LeewayDeg.ToString("0.0")).Append("°\n")
-               .Append("Apparent wind ").Append((o.Aws / SimMath.KT).ToString("0.0")).Append(" kt @ ").Append((o.Awa * SimMath.R2D).ToString("0")).Append("°  (true ").Append(o.WindKt.ToString("0.0")).Append(" kt)\n")
-               .Append("Drive ").Append(o.Drive.ToString("0")).Append(" N  side ").Append(o.SideF.ToString("0")).Append(" N\n")
-               .Append("Foil lift ").Append(o.LiftVert.ToString("0")).Append(" N  foil drag ").Append(o.FoilDrag.ToString("0")).Append(" N  wave drag ").Append(o.WaveDrag.ToString("0")).Append(" N\n")
-               .Append("Ride ").Append((o.Ride * 100).ToString("0")).Append(" cm   flight ").Append(o.Flight.ToString("0.00")).Append('\n')
-               .Append("Yellow = CoM   Cyan = sail CoE   F3 toggles");
-            GUI.Box(new Rect(12, 12, 460, 150), GUIContent.none);
-            GUI.Label(new Rect(20, 16, 450, 146), _sb.ToString(), _style);
+            if (Time.unscaledTime >= _nextText) { _nextText = Time.unscaledTime + 0.2f; _text = Build(runner.Sim); }
+            bool rz = runner.Sim.Out.Model == PhysicsModel.Realism;
+            float h = rz ? 262 : 150;
+            GUI.Box(new Rect(12, 12, 480, h), GUIContent.none);
+            GUI.Label(new Rect(20, 16, 470, h - 4), _text, _style);
+        }
+
+        string Build(FoilSim sim)
+        {
+            var o = sim.Out; var b = sim.Boat; var sb = _sb.Clear();
+            sb.Append("Map profile: ");
+            if (env != null && env.Active != null) sb.Append(env.Active.name).Append(" (").Append(env.Active.archetype.ToString()).Append(')'); else sb.Append("none");
+            sb.Append("   model ").Append(o.Model == PhysicsModel.Realism ? "Realism" : "Legacy").Append('
+');
+            sb.Append("Speed "); F(o.SpeedKt, 1); sb.Append(" kt   leeway "); F(o.LeewayDeg, 1); sb.Append("°   heel "); F(-o.Roll * o.CrewSide * SimMath.R2D, 1); sb.Append("°
+");
+            sb.Append("Apparent wind "); F(o.Aws / SimMath.KT, 1); sb.Append(" kt @ "); F(o.Awa * SimMath.R2D, 0); sb.Append("°  (true "); F(o.WindKt, 1); sb.Append(" kt)
+");
+            sb.Append("Drive "); F(o.Drive, 0); sb.Append(" N  side "); F(o.SideF, 0); sb.Append(" N
+");
+            sb.Append("Foil lift "); F(o.LiftVert, 0); sb.Append(" N  foil drag "); F(o.FoilDrag, 0); sb.Append(" N  wave drag "); F(o.WaveDrag, 0); sb.Append(" N
+");
+            sb.Append("Ride "); F(o.Ride * 100, 0); sb.Append(" cm   flight "); F(o.Flight, 2); sb.Append('
+');
+            if (o.Model == PhysicsModel.Realism)
+            {
+                sb.Append("Regime ").Append(RegimeName[Mathf.Clamp(o.Regime, 0, 3)]).Append("   Fr "); F(o.Fr, 2); sb.Append("   GZ "); F(o.Gz, 2); sb.Append(" m
+");
+                double off = o.CeX - o.ClrX, lwl = b.Hull.Length;
+                sb.Append("CE–CLR "); F(off, 2); sb.Append(" m ("); F(100 * off / lwl, 1); sb.Append("% LWL)   CE height "); F(o.CeHeight, 1); sb.Append(" m
+");
+                sb.Append("Rudder "); F(o.RudderDeg, 1); sb.Append('°'); if (o.RudderStall) sb.Append("  STALL"); sb.Append('
+');
+                double m = b.Mass.Total;
+                sb.Append("Added mass / m: sway "); F(o.AddedSway / m, 2); sb.Append("  heave "); F(o.AddedHeave / m, 2); sb.Append('
+');
+                sb.Append("Hull drag: resid "); F(o.ResidDrag, 0); sb.Append(" N  friction "); F(o.FrictionDrag, 0); sb.Append(" N  wet "); F(o.WetArea, 1); sb.Append(" m²
+");
+                sb.Append("Substeps ").Append(o.Substeps).Append("   clamp hits ").Append(o.ClampHits); if (o.Capsized) sb.Append("   CAPSIZED"); sb.Append('
+');
+            }
+            sb.Append("Yellow = CoM   Cyan = sail CoE").Append(o.Model == PhysicsModel.Realism ? "   Blue = CLR" : "").Append("   F3 toggles");
+            return sb.ToString();
+        }
+
+        /// <summary>Append a fixed-point number without the boxing / string churn of double.ToString.</summary>
+        void F(double v, int dp)
+        {
+            if (double.IsNaN(v) || double.IsInfinity(v)) { _sb.Append('?'); return; }
+            long scale = dp == 0 ? 1 : dp == 1 ? 10 : 100;
+            long n = (long)System.Math.Round(System.Math.Abs(v) * scale);
+            if (v < 0 && n != 0) _sb.Append('-');
+            _sb.Append(n / scale);
+            if (dp > 0) { _sb.Append('.'); long f = n % scale; if (dp == 2 && f < 10) _sb.Append('0'); _sb.Append(f); }
         }
     }
 }

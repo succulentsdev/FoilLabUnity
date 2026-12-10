@@ -1,0 +1,357 @@
+// FoilSim.Hull.cs — PhysicsModel.Realism hull (Phase 3 of PHYSICS_REFACTOR_PLAN.md): station-section hydrostatics and hull
+// resistance. Each hull is cut into Stations slices; each slice's section (keel rocker, sheer, V/U/flat shape, flare, bow and
+// transom taper) is clipped at Reset against a waterline at every heel 0–180° and every immersion, giving immersed area,
+// centroid, wetted girth and waterline breadth. Per step one wave sample per station gives the slice's immersion; buoyancy
+// acts at the true centroid (so form stability, the GZ peak and the angle of vanishing stability come from the shape and the
+// CG), along the local wave slope (surfing), with reserve buoyancy up to the deck and deck-wash drag beyond it. Friction is
+// ITTC-57 on the wetted surface; wave-making is a residuary wall in Froude number scaled by slenderness. The section beam is
+// scaled so each class floats exactly at its RestDraft. Tables are built once; the step allocates nothing.
+using System;
+using static FoilLab.Sim.SimMath;
+
+namespace FoilLab.Sim
+{
+    public sealed partial class FoilSim
+    {
+        const int NPhi = 37, NDraft = 25, NVert = 11;   // heel 0–180° in 5° steps; immersion samples; heights per section side
+        const double NuWater = 1.1e-6;                  // m²/s, kinematic viscosity (fresh, ~15 °C)
+
+        int _nSt, _nHulls;
+        double[] _stX = Array.Empty<double>(), _stU = Array.Empty<double>(), _stY0 = Array.Empty<double>(), _stDs = Array.Empty<double>(), _stB = Array.Empty<double>(), _stKeel = Array.Empty<double>();
+        double[] _tA = Array.Empty<double>(), _tCy = Array.Empty<double>(), _tCz = Array.Empty<double>(), _tG = Array.Empty<double>();
+        double[] _tPmin = Array.Empty<double>(), _tPmax = Array.Empty<double>();
+        double[] _eta = Array.Empty<double>(), _kxL = Array.Empty<double>(), _kd = Array.Empty<double>();
+        Contact[] _contactsR = Array.Empty<Contact>();
+        double _wetRest = 1, _gMax, _latDmp, _hullScale, _canoeDepth, _stShift;
+        double _residDrag, _fricDrag;
+        // clipping scratch (Reset only)
+        readonly double[] _vy = new double[2 * NVert + 2], _vz = new double[2 * NVert + 2], _oy = new double[4 * NVert + 8], _oz = new double[4 * NVert + 8];
+        int _nv;
+
+        // ---------------------------------------------------------------- set-up
+        void BuildHull()
+        {
+            var h = Boat.Hull; var R = Boat.Realism;
+            _nSt = Math.Max(3, R.Stations);
+            _nHulls = h.SpringPointsZ == null ? 2 : 1;
+            int n = _nSt;
+            if (_stX.Length != n)
+            {
+                _stX = new double[n]; _stU = new double[n]; _stY0 = new double[n]; _stDs = new double[n]; _stB = new double[n]; _stKeel = new double[n];
+                _eta = new double[n]; _kxL = new double[n]; _kd = new double[n];
+                _tA = new double[n * NPhi * NDraft]; _tCy = new double[_tA.Length]; _tCz = new double[_tA.Length]; _tG = new double[_tA.Length];
+                _tPmin = new double[n * NPhi]; _tPmax = new double[n * NPhi];
+            }
+            if (_contactsR.Length != n * _nHulls) _contactsR = new Contact[n * _nHulls];
+            double halfBeam = R.HalfBeam ?? (_nHulls == 2 ? 0.06 * h.Length : 0.45 * h.BeamOverall);
+            _hullScale = halfBeam;
+            double need = Boat.Mass.Total / RHO_WATER;
+            // canoe-body depth below the keel line (deepest midships) so that, at the real beam, she floats at RestDraft
+            double lo = -0.8 * R.RestDraft, hi = Math.Max(0.5, 4 * R.RestDraft);
+            SetStations(lo);
+            if (UprightVolume() > need) { SetStations(lo); _hullScale *= need / UprightVolume(); _canoeDepth = lo; }   // already too full: narrow her
+            else
+            {
+                SetStations(hi);
+                if (UprightVolume() < need) { _hullScale *= need / UprightVolume(); _canoeDepth = hi; }        // cannot get deep enough: widen
+                else
+                {
+                    for (int it = 0; it < 40; it++) { double mid = (lo + hi) / 2; SetStations(mid); if (UprightVolume() < need) lo = mid; else hi = mid; }
+                    _canoeDepth = (lo + hi) / 2;
+                }
+            }
+            SetStations(_canoeDepth);
+            // slide the hull fore/aft so the centre of buoyancy sits under the CG at rest (she floats at her drawn trim)
+            _stShift = 0;
+            for (int it = 0; it < 3; it++)
+            {
+                double lcb = UprightLcb();
+                _stShift = Clamp(_stShift + (St.CgB.x - lcb), -0.12 * h.Length, 0.12 * h.Length);
+                SetStations(_canoeDepth);
+            }
+            BuildTables();
+            RestVolume(out double girth);
+            _wetRest = Math.Max(1e-3, girth);
+            double volHull = need / _nHulls, sr = h.Length / Math.Pow(volHull, 1.0 / 3);
+            // residuary hump height: fuller (low L/∇^⅓) and beamier (high B/L, Michell's B²) hulls make bigger waves
+            double bwlMax = 0;
+            for (int i = 0; i < _nSt; i++) { Lookup(i, 0, R.RestDraft - _stY0[i], out _, out _, out _, out _, out double bw, out _); bwlMax = Math.Max(bwlMax, bw); }
+            _gMax = 0.25 * Math.Pow(5 / sr, 1.5) * Clamp(bwlMax / h.Length / 0.25, 0.05, 2);
+            int nLegacy = h.SpringPointsX.Length * (h.SpringPointsZ != null ? h.SpringPointsZ.Length : 2);
+            _latDmp = Boat.Hydro.BuoyDamp * nLegacy / (double)(n * _nHulls);
+        }
+
+        void SetStations(double canoe)
+        {
+            var h = Boat.Hull; var R = Boat.Realism; int n = _nSt;
+            for (int i = 0; i < n; i++)
+            {
+                double u = -1 + (2.0 * i + 1) / n;
+                _stU[i] = u; _stX[i] = u * h.HalfLength + _stShift;
+                _stKeel[i] = KeelY(_stX[i]) * R.RockerK;
+                _stY0[i] = _stKeel[i] - canoe * (1 - u * u);
+                _stDs[i] = Math.Max(0.1 * h.Depth, h.Depth * (1 + 0.25 * u * u) - _stY0[i]);
+                double uk = Math.Pow(Math.Abs(u), R.BreadthPow);
+                _stB[i] = u > 0 ? 1 - uk : 1 - (1 - R.TransomK) * uk;   // unit half-breadth profile
+            }
+        }
+
+        /// <summary>Upright displaced volume at RestDraft straight from the section polygons (no tables).</summary>
+        double UprightVolume()
+        {
+            double dx = Boat.Hull.Length / _nSt, v = 0;
+            for (int i = 0; i < _nSt; i++)
+            {
+                BuildPolygon(i);
+                Clip(1, 0, Boat.Realism.RestDraft - _stY0[i], out double a, out _, out _, out _);
+                v += a * dx;
+            }
+            return v * _nHulls;
+        }
+
+        double UprightLcb()
+        {
+            double v = 0, mx = 0;
+            for (int i = 0; i < _nSt; i++)
+            {
+                BuildPolygon(i);
+                Clip(1, 0, Boat.Realism.RestDraft - _stY0[i], out double a, out _, out _, out _);
+                v += a; mx += a * _stX[i];
+            }
+            return v > 0 ? mx / v : 0;
+        }
+
+        void BuildPolygon(int i)
+        {
+            _nv = 0;
+            double ds = _stDs[i];
+            for (int k = 0; k < NVert; k++) { double hk = ds * Math.Pow(k / (NVert - 1.0), 1.5); _vy[_nv] = hk; _vz[_nv] = HalfBreadth(i, hk); _nv++; }
+            for (int k = NVert - 1; k >= 1; k--) { double hk = ds * Math.Pow(k / (NVert - 1.0), 1.5); _vy[_nv] = hk; _vz[_nv] = -HalfBreadth(i, hk); _nv++; }
+        }
+
+        /// <summary>Upright displaced volume (all hulls) at RestDraft; girth: the wetted surface there.</summary>
+        double RestVolume(out double wet)
+        {
+            double dx = Boat.Hull.Length / _nSt, v = 0; wet = 0;
+            for (int i = 0; i < _nSt; i++)
+            {
+                Lookup(i, 0, Boat.Realism.RestDraft - _stY0[i], out double a, out _, out _, out double g, out _, out _);
+                v += a * dx; wet += g * dx;
+            }
+            wet *= _nHulls;
+            return v * _nHulls;
+        }
+
+        /// <summary>Half-breadth of station i at height hgt above its keel.</summary>
+        double HalfBreadth(int i, double hgt)
+        {
+            var R = Boat.Realism; double ds = _stDs[i], hc = Math.Max(1e-3, R.ChineK * ds);
+            double t = Math.Min(hgt / hc, 1);
+            double q = R.SectionQ > 0 ? Math.Pow(Math.Max(t, 0), R.SectionQ) : 1;
+            return _hullScale * _stB[i] * q * (1 + R.Flare * Math.Max(0, hgt - hc) / ds);
+        }
+
+        void BuildTables()
+        {
+            for (int i = 0; i < _nSt; i++)
+            {
+                // section polygon (y up from the keel, z starboard): starboard side up, port side down, closed across the deck
+                BuildPolygon(i);
+                for (int p = 0; p < NPhi; p++)
+                {
+                    double phi = Math.PI * p / (NPhi - 1), ny = Math.Cos(phi), nz = -Math.Sin(phi);
+                    double pmin = double.PositiveInfinity, pmax = double.NegativeInfinity;
+                    for (int k = 0; k < _nv; k++) { double pr = ny * _vy[k] + nz * _vz[k]; pmin = Math.Min(pmin, pr); pmax = Math.Max(pmax, pr); }
+                    int row = i * NPhi + p;
+                    _tPmin[row] = pmin; _tPmax[row] = pmax;
+                    for (int s = 0; s < NDraft; s++)
+                    {
+                        double d = pmin + (pmax - pmin) * s / (NDraft - 1);
+                        Clip(ny, nz, d, out double a, out double cy, out double cz, out double g);
+                        int idx = row * NDraft + s;
+                        if (a < 1e-12)
+                        {   // nothing immersed: park the centroid on the deepest vertex so interpolation stays sane
+                            int kd = 0; double best = double.PositiveInfinity;
+                            for (int k = 0; k < _nv; k++) { double pr = ny * _vy[k] + nz * _vz[k]; if (pr < best) { best = pr; kd = k; } }
+                            a = 0; cy = _vy[kd]; cz = _vz[kd]; g = 0;
+                        }
+                        _tA[idx] = a; _tCy[idx] = cy; _tCz[idx] = cz; _tG[idx] = g;
+                    }
+                }
+            }
+        }
+
+        /// <summary>The part of the section below the line n·p = d: area, centroid and wetted girth (hull boundary only).</summary>
+        void Clip(double ny, double nz, double d, out double area, out double cy, out double cz, out double girth)
+        {
+            int no = 0; girth = 0;
+            for (int k = 0; k < _nv; k++)
+            {
+                int k1 = (k + 1) % _nv;
+                double ay = _vy[k], az = _vz[k], by = _vy[k1], bz = _vz[k1];
+                double sa = ny * ay + nz * az - d, sb = ny * by + nz * bz - d;
+                bool ia = sa <= 0, ib = sb <= 0;
+                if (ia && ib) { _oy[no] = by; _oz[no] = bz; no++; girth += Hypot(by - ay, bz - az); }
+                else if (ia != ib)
+                {
+                    double t = sa / (sa - sb), iy = ay + (by - ay) * t, iz = az + (bz - az) * t;
+                    if (ia) { _oy[no] = iy; _oz[no] = iz; no++; girth += Hypot(iy - ay, iz - az); }
+                    else { _oy[no] = iy; _oz[no] = iz; no++; _oy[no] = by; _oz[no] = bz; no++; girth += Hypot(by - iy, bz - iz); }
+                }
+            }
+            double a2 = 0, sy = 0, sz = 0;
+            for (int k = 0; k < no; k++)
+            {
+                int k1 = (k + 1) % no;
+                double cr = _oy[k] * _oz[k1] - _oy[k1] * _oz[k];
+                a2 += cr; sy += (_oy[k] + _oy[k1]) * cr; sz += (_oz[k] + _oz[k1]) * cr;
+            }
+            area = Math.Abs(a2) / 2;
+            if (Math.Abs(a2) > 1e-14) { cy = sy / (3 * a2); cz = sz / (3 * a2); } else { cy = 0; cz = 0; }
+        }
+
+        // ---------------------------------------------------------------- lookup
+        void Row(int row, double d, out double a, out double cy, out double cz, out double g, out double slope)
+        {
+            double pmin = _tPmin[row], pmax = _tPmax[row], span = Math.Max(1e-9, pmax - pmin);
+            int b = row * NDraft;
+            if (d <= pmin) { a = 0; cy = _tCy[b]; cz = _tCz[b]; g = 0; slope = 0; return; }
+            if (d >= pmax) { int e = b + NDraft - 1; a = _tA[e]; cy = _tCy[e]; cz = _tCz[e]; g = _tG[e]; slope = 0; return; }
+            double f = (d - pmin) / span * (NDraft - 1);
+            int s0 = Math.Min((int)f, NDraft - 2); double t = f - s0; int i0 = b + s0, i1 = i0 + 1;
+            a = _tA[i0] + (_tA[i1] - _tA[i0]) * t;
+            cy = _tCy[i0] + (_tCy[i1] - _tCy[i0]) * t;
+            cz = _tCz[i0] + (_tCz[i1] - _tCz[i0]) * t;
+            g = _tG[i0] + (_tG[i1] - _tG[i0]) * t;
+            slope = (_tA[i1] - _tA[i0]) / (span / (NDraft - 1));   // dA/dd = waterline breadth
+        }
+
+        /// <summary>Section i at heel phi (any angle) immersed d above its keel along the up-normal.</summary>
+        void Lookup(int i, double phi, double d, out double a, out double cy, out double cz, out double g, out double bwl, out double pmax)
+        {
+            double ph = WrapPi(phi); bool neg = ph < 0; if (neg) ph = -ph;
+            double fp = ph / Math.PI * (NPhi - 1);
+            int p0 = Math.Min((int)fp, NPhi - 2); double tp = fp - p0;
+            int r0 = i * NPhi + p0;
+            Row(r0, d, out double a0, out double y0, out double z0, out double g0, out double s0);
+            Row(r0 + 1, d, out double a1, out double y1, out double z1, out double g1, out double s1);
+            a = a0 + (a1 - a0) * tp; cy = y0 + (y1 - y0) * tp; cz = z0 + (z1 - z0) * tp; g = g0 + (g1 - g0) * tp; bwl = s0 + (s1 - s0) * tp;
+            pmax = _tPmax[r0] + (_tPmax[r0 + 1] - _tPmax[r0]) * tp;
+            if (neg) cz = -cz;
+        }
+
+        double PminAt(int i, double phi)
+        {
+            double ph = Math.Abs(WrapPi(phi)), fp = ph / Math.PI * (NPhi - 1);
+            int p0 = Math.Min((int)fp, NPhi - 2); double tp = fp - p0; int r0 = i * NPhi + p0;
+            return _tPmin[r0] + (_tPmin[r0 + 1] - _tPmin[r0]) * tp;
+        }
+
+        // ---------------------------------------------------------------- per step
+        /// <summary>Hull buoyancy, damping, lateral grip, friction and deck-wash for every station; fills the station contacts.</summary>
+        void HullRealism(bool dyn, ref int ci, out double buoy, out double wetArea, out int nWet)
+        {
+            var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var R = Boat.Realism;
+            double m = Boat.Mass.Total;
+            buoy = 0; wetArea = 0; nWet = 0; _fricDrag = 0; _gzM = 0; _clrM = 0; _clrF = 0; _rudStall = false;
+            int n = _nSt; double dx = hull.Length / n, cth = Math.Max(0.3, _cth), cph = Math.Cos(st.Ph);
+            double re = Math.Max(1e5, Math.Abs(st.U) * hull.Length / NuWater), lg = Math.Log10(re) - 2;
+            double cf = 0.075 / (lg * lg) * (1 + R.FormK);
+            double grip = dyn ? Clamp(Hypot(st.U, st.W) / H.HullGripRefU, H.HullGripMin, 1.5) : 1;
+            double latK = dyn ? (Ctl.HullLatK ?? H.HullLatK) : 1;
+            double mShare = (m + st.MaHeave) / (n * _nHulls);
+            double frLift = Clamp(Math.Abs(st.U) / Math.Sqrt(G * hull.Length) - 0.35, 0, 1.2);
+            for (int hIdx = 0; hIdx < _nHulls; hIdx++)
+            {
+                double z0 = _nHulls == 2 ? (hIdx == 0 ? -hull.CentreZ : hull.CentreZ) : 0;
+                for (int i = 0; i < n; i++)
+                {
+                    var pB = new V3(_stX[i], _stY0[i], z0);
+                    var pL = ToLevel(pB);
+                    double eta = Surf(pL);
+                    _eta[i] = eta; _kxL[i] = pL.x; _kd[i] = (eta - pL.y) / cth;
+                    // the deepest point of the heeled section, not the centreline keel (a flat bottom heels onto its bilge)
+                    _contactsR[ci++] = new Contact { Local = pB, Depth = (_kd[i] - PminAt(i, st.Ph)) * cth };
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    Lookup(i, st.Ph, _kd[i], out double a, out double cy, out double cz, out double g, out double bwl, out double pmax);
+                    if (a <= 1e-9) continue;
+                    nWet++;
+                    var cL = ToLevel(new V3(_stX[i], _stY0[i] + cy, z0 + cz));
+                    double fb = RHO_WATER * G * a * dx;
+                    // dynamic lift on a fast hull (Legacy's BuoyFrK): the pressure peak sits forward of the CG at moderate speed, so she rises and trims bow-up
+                    double fd = fb * R.DynLift * H.BuoyFrK * frLift * Math.Max(0, 1 + R.DynLiftFwd * _stU[i]);
+                    int i0 = i > 0 ? i - 1 : i, i1 = i < n - 1 ? i + 1 : i;
+                    double ddx = _kxL[i1] - _kxL[i0];
+                    double slope = Math.Abs(ddx) > 1e-6 ? (_eta[i1] - _eta[i0]) / ddx : 0;
+                    var v = RelVel(cL);
+                    double kI = RHO_WATER * G * Math.Max(bwl, 0) * dx;
+                    double cI = 2 * R.HeaveZeta * Math.Sqrt(kI * mShare);
+                    double T = Clamp(_kd[i] * Math.Abs(cph), 0, _stDs[i]);
+                    double gw = dyn ? latK * Math.Max(0.1, 1 + H.HullClrFwd * _stU[i]) * grip : 1;
+                    double tGrip = Math.Max(0, (_kd[i] + _stY0[i] - _stKeel[i]) * Math.Abs(cph));   // lateral plane: hull plus its class keel line
+                    double cLat = _latDmp * 2.5 * gw * Math.Min(1, tGrip / H.RefDraft);
+                    double fy = Math.Max(fb + fd - cI * v.y, -0.7 * m * G / (n * _nHulls));
+                    ApplyAt(cL, new V3(-fb * Clamp(slope, -0.5, 0.5) * R.SurfK, fy, -cLat * v.z));
+                    buoy += fb;
+                    _gzM += fb * (cL.z - _cgPos.z); double fz = -cLat * v.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR
+                    double sw = g * dx; wetArea += sw;
+                    double ff = 0.5 * RHO_WATER * v.x * Math.Abs(v.x) * sw * cf;
+                    ApplyAt(cL, new V3(-ff, 0, 0)); _fricDrag += ff;
+                    double e = _kd[i] - pmax;   // green water over the deck
+                    if (e > 0 && _stU[i] > -0.2 && Math.Abs(cph) > 0.5)   // a buried bow (not a hull on its side)
+                    {
+                        double w2 = 2 * _hullScale * _stB[i], ee = Math.Min(e, _stDs[i]);
+                        var dL = ToLevel(new V3(_stX[i], _stY0[i] + _stDs[i], z0));
+                        ApplyAt(dL, new V3(-0.5 * RHO_WATER * R.DeckCd * ee * w2 * v.x * Math.Abs(v.x), -0.3 * RHO_WATER * G * ee * w2 * dx, 0));
+                    }
+                    // the same damping spread across the waterline breadth also damps roll (two edges at ±b/2)
+                    double cR = cI * Math.Max(bwl, 0) * Math.Max(bwl, 0) / 4;
+                    _M = new V3(_M.x - cR * st.P, _M.y, _M.z);
+                    _cRoll += cR;
+                    AccStation(cL, a * dx, T, dx, cI, cLat, kI);
+                }
+            }
+        }
+
+        /// <summary>Residuary (wave-making) resistance: buoyant weight × a wall in Froude number, softened by slenderness.</summary>
+        double ResidualDrag(double buoy, double fr)
+        {
+            double s = fr / 0.45, s2 = s * s, s6 = s2 * s2 * s2;
+            double g = s6 / (1 + s6);
+            var pl = Boat.Hydro.Planing;   // a planing hull breaks through the hump: the wave system falls behind her
+            if (pl != null) g *= 1 - Boat.Realism.PlaneBreak * Clamp((fr - pl.FrStart) / Math.Max(1e-3, pl.FrFull - pl.FrStart), 0, 1);
+            _residDrag = buoy * Boat.Realism.ResidK * _gMax * g;
+            return _residDrag * Sign(St.U);
+        }
+
+        /// <summary>A heeled-over rig dragging through the water (knock-down / capsize).</summary>
+        void RigImmersion()
+        {
+            var rig = Boat.Rig; double mh = rig.MastTopY - rig.MastBaseY;
+            double width = 0.25 + 0.5 * rig.MainArea / Math.Max(0.5, mh);
+            for (int k = 1; k <= 3; k++)
+            {
+                double y = rig.MastBaseY + mh * (k - 0.5) / 3;
+                var pL = ToLevel(new V3(rig.MastX, y, 0));
+                double depth = Surf(pL) - pL.y;
+                if (depth <= 0) continue;
+                var v = RelVel(pL); double sp = v.Length, ar = width * mh / 3 * Math.Min(1, depth / 0.5);
+                double c = 0.5 * RHO_WATER * 1.2 * ar * sp;   // quadratic drag as a linear damper, so the integrator takes it implicitly
+                ApplyAt(pL, v * -c);
+                var r = pL - _cgPos;
+                _cHeave += c; _cSway += c; _cRoll += c * (r.y * r.y + r.z * r.z); _cYaw += c * r.x * r.x; _cPitch += c * (r.x * r.x + r.y * r.y);
+            }
+        }
+
+        /// <summary>Foil cavitation: lift falls off once the cavitation number drops below the section's inception value.</summary>
+        static double Cavitation(double cl, double depth, double v2)
+        {
+            double q = 0.5 * RHO_WATER * v2;
+            if (q < 1) return 1;
+            double sigma = (101325 + RHO_WATER * G * Math.Max(0, depth) - 2300) / q, si = 0.25 + 0.8 * Math.Abs(cl);
+            return sigma >= si ? 1 : Math.Max(0.4, sigma / si);
+        }
+    }
+}
