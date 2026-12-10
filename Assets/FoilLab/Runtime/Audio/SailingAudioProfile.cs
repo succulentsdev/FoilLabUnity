@@ -178,7 +178,7 @@ namespace FoilLab.SailingAudio
         public OneShotSet winchRatchet = new OneShotSet();
         public OneShotSet sheetEase = new OneShotSet();
         [Tooltip("Rope/ratchet loop that plays seamlessly while the player hauls the mainsheet in (small cats). Fades in/out with the haul.")]
-        public LoopLayer sheetPulleyLoop = new LoopLayer { name = "Sheet pulley", maxVolume = 0.8f, volume = AnimationCurve.Constant(0f, 1f, 1f), volumeSmooth = 0.02f, pitchSmooth = 0.1f };
+        public LoopLayer sheetPulleyLoop = new LoopLayer { name = "Sheet pulley", maxVolume = 0.8f, volume = AnimationCurve.Linear(0f, 0f, 1f, 1f), volumeSmooth = 0.02f, pitchSmooth = 0.1f };
         public OneShotSet sheetTighten = new OneShotSet();
         public OneShotSet tillerMove = new OneShotSet();
         public float controlDeadzone = 0.05f;
