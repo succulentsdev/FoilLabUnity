@@ -145,7 +145,12 @@ namespace FoilLab.SailingAudio
             float slapMul = Mathf.Lerp(p.waterSlapUnderStatic, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, p.waterStaticMaxKt + fk, kt)))
                           * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt)));
             if (_water.Src.clip == null) slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt));   // no static clip yet: slap plays 0..max as before
-            _water.Tick(0f, wet * staticMul, hPitch, hCut, master, dt);
+            // Recorded beside the hull: scale by helm distance relative to the recording distance (never louder than recorded).
+            float refGain = Mathf.Max(0.01f, p.hullDistanceGain.Evaluate(p.waterStaticRecordDistance));
+            float refCut = Mathf.Max(0.01f, Mathf.Clamp01(p.hullDistanceLowpass.Evaluate(p.waterStaticRecordDistance)));
+            float stGain = Mathf.Min(1f, dGain / refGain), stCut = Mathf.Clamp01(dCut / refCut);
+            float airMul = Mathf.Lerp(1f, p.airborneHullKeep, Mathf.Clamp01(d.Airborne));
+            _water.Tick(0f, airMul * stGain * staticMul, hPitch, Mathf.Clamp01(Mathf.Clamp01(p.heelLowpass.Evaluate(heel01)) * stCut), master, dt);
             _idle.Tick(0f, wet * slapMul, hPitch, hCut, master, dt);
             _cruise.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
             _plane.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
