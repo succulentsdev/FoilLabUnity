@@ -35,13 +35,17 @@ namespace FoilLab.SailingAudio
                 var go = new GameObject("Loop_" + layer.name);
                 go.transform.SetParent(parent, false);
                 Src = go.AddComponent<AudioSource>();
+#if !UNITY_WEBGL || UNITY_EDITOR
                 _lp = go.AddComponent<AudioLowPassFilter>();
+#else
+                _lp = null;
+#endif
                 Src.clip = layer.clip != null ? layer.clip : fallback; Src.loop = true; Src.playOnAwake = false; Src.volume = 0f;
                 Src.spatialBlend = layer.spatialBlend; Src.dopplerLevel = 0f; Src.outputAudioMixerGroup = group;
                 Src.minDistance = 3f; Src.maxDistance = 80f;
                 if (Src.clip != null)
                 {
-                    Src.timeSamples = Random.Range(0, Src.clip.samples);   // de-phase layers that share a loop length
+                    if (Src.clip.samples > 0) Src.timeSamples = Random.Range(0, Src.clip.samples);   // de-phase layers that share a loop length
                     Src.Play();
                 }
             }
@@ -55,7 +59,7 @@ namespace FoilLab.SailingAudio
                 _vol = Mathf.SmoothDamp(_vol, tv, ref _volV, _l.volumeSmooth, Mathf.Infinity, dt);
                 _pit = Mathf.SmoothDamp(_pit, tp, ref _pitV, _l.pitchSmooth, Mathf.Infinity, dt);
                 _cut = Mathf.SmoothDamp(_cut, tc, ref _cutV, _l.cutoffSmooth, Mathf.Infinity, dt);
-                Src.volume = Mathf.Clamp01(_vol); Src.pitch = _pit; _lp.cutoffFrequency = _cut;
+                Src.volume = Mathf.Clamp01(_vol); Src.pitch = _pit; if (_lp != null) _lp.cutoffFrequency = _cut;
                 // Fully faded out (menu / pause): stop the source outright so no residual hiss can leak through.
                 if (master <= 0f && _vol < 0.002f) { if (Src.isPlaying) Src.Pause(); }
                 else if (!Src.isPlaying) Src.UnPause();

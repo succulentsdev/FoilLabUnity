@@ -18,7 +18,7 @@ Shader "FoilLab/FineSpray"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_FineVert
             #pragma fragment FL_FineFrag
 

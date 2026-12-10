@@ -23,14 +23,14 @@ Shader "FoilLab/LandmarkGlows"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping()
+            #include "Include/FoilLabDataTex.hlsl"
 
-            struct Glow { float3 p; float3 c; };
-            StructuredBuffer<Glow> _FlGlows;
+            TEXTURE2D(_FlGlows);
             TEXTURE2D(_Map); SAMPLER(sampler_Map);
             CBUFFER_START(UnityPerMaterial)
                 float _Size;
@@ -41,13 +41,15 @@ Shader "FoilLab/LandmarkGlows"
             V Vert(uint id : SV_VertexID)
             {
                 static const float2 K[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
-                Glow g = _FlGlows[id / 6];
+                uint gi = (id / 6u) * 2u;
+                float3 gp = FL_LOAD_F4(_FlGlows, gi).xyz;
+                float3 gc = FL_LOAD_F4(_FlGlows, gi + 1u).xyz;
                 float2 k = K[id % 6];
                 V o;
-                o.positionCS = TransformWorldToHClip(g.p);
+                o.positionCS = TransformWorldToHClip(gp);
                 o.positionCS.xy += k * 0.5 * _Size * float2(_ScreenParams.y / _ScreenParams.x, 1.0);
                 o.uv = k * 0.5 + 0.5;
-                o.c = g.c;
+                o.c = gc;
                 return o;
             }
 

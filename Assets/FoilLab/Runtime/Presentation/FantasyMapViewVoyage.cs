@@ -87,7 +87,7 @@ namespace FoilLab
             if (k != _reach)
             {
                 var a = FindAssets(FantasyVoyage.IdOf(k));
-                if (a != null) { LoadMap(a, FantasyVoyage.ZOff(k)); SetRiverGlobals(FantasyVoyage.IdOf(k)); _reach = k; }
+                if (a != null) { LoadMap(a, FantasyVoyage.ZOff(k)); SetRiverGlobals(FantasyVoyage.IdOf(k)); _reach = k; PrefetchMap(FantasyVoyage.IdOf(k + 1)); }
                 else { Debug.LogWarning("FantasyMapView: voyage world missing: " + FantasyVoyage.IdOf(k)); _reach = k; }
             }
             _ty = (float)(FantasyVoyage.Level(_reach) - FantasyVoyage.PathY(_rx));   // liftFrame: the world rides up and down round the raft

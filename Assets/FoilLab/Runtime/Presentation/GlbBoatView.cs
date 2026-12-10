@@ -54,7 +54,11 @@ namespace FoilLab
                 if (Loader == null) { Debug.Log("GlbBoatView: glTFast is not installed; keeping the procedural " + cls + " hull"); _failed.Add(e.slug); return; }
                 var root = classView.ActiveRoot;
                 if (root == null || root.name != cls) return;   // that class's model is not shown (no bake for it): keep the stand-in
+#if UNITY_WEBGL && !UNITY_EDITOR
+                string path = $"{Application.streamingAssetsPath.TrimEnd('/')}/{streamingFolder}/{e.slug}/model.glb";
+#else
                 string path = Path.Combine(Application.streamingAssetsPath, streamingFolder, e.slug, "model.glb");
+#endif
                 var holder = new GameObject("glb-" + e.slug); holder.transform.SetParent(root, false);
                 holder.SetActive(false);
                 if (!await Loader(path, holder.transform)) { Debug.LogWarning("GlbBoatView: could not load " + path); Destroy(holder); _failed.Add(e.slug); return; }

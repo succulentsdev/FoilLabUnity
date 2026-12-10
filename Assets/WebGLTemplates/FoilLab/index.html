@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07131f;
+      color: #e6f1fa;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #unity-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #07131f;
+    }
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #102a43 0%, #07131f 75%);
+      transition: opacity 0.35s ease;
+      z-index: 10;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .title {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      color: #f0f7ff;
+    }
+    .progress-track {
+      width: min(320px, 76vw);
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.12s linear;
+    }
+    #loading-status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: rgba(230, 241, 250, 0.72);
+    }
+    #fullscreen-btn {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      z-index: 5;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: rgba(7, 19, 31, 0.65);
+      color: #e6f1fa;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      opacity: 0.75;
+    }
+    #fullscreen-btn:hover {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+  </div>
+  <div id="loading-overlay">
+    <div class="title">{{{ PRODUCT_NAME }}}</div>
+    <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+    <div id="loading-status">Loading 0%</div>
+  </div>
+  <button id="fullscreen-btn" type="button" title="Toggle Fullscreen">Fullscreen</button>
+
+  <script>
+    (function () {
+      var canvas = document.querySelector("#unity-canvas");
+      var overlay = document.querySelector("#loading-overlay");
+      var fill = document.querySelector("#progress-fill");
+      var status = document.querySelector("#loading-status");
+      var fsBtn = document.querySelector("#fullscreen-btn");
+
+      fsBtn.addEventListener("click", function () {
+        if (!document.fullscreenElement) {
+          (document.documentElement.requestFullscreen || canvas.requestFullscreen).call(document.documentElement);
+        } else {
+          document.exitFullscreen();
+        }
+      });
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "{{{ COMPANY_NAME }}}",
+        productName: "{{{ PRODUCT_NAME }}}",
+        productVersion: "{{{ PRODUCT_VERSION }}}",
+        showBanner: function (msg, type) {
+          if (type === "error") {
+            status.textContent = msg;
+            overlay.classList.remove("hidden");
+          }
+          console.log("[Unity " + type + "] " + msg);
+        }
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.round(progress * 100);
+          fill.style.width = pct + "%";
+          status.textContent = "Loading " + pct + "%";
+        }).then(function () {
+          overlay.classList.add("hidden");
+        }).catch(function (err) {
+          status.textContent = "Failed to load: " + err;
+          console.error(err);
+        });
+      };
+      script.onerror = function () {
+        status.textContent = "Failed to load Unity WebGL loader.";
+      };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>

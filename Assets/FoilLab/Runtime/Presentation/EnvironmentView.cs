@@ -43,6 +43,7 @@ namespace FoilLab
         [SerializeField] TextAsset orthoNear, orthoMid;
         [Tooltip("Other lakes' ground bakes (same list as Terrain View); FoilLabLaunch.Lake picks. They have no shore field or ortho.")]
         [SerializeField] LakeAssets[] lakes;
+        [HideInInspector] [SerializeField] string terrainGroundPath;
         [Tooltip("env.js refraction / depth water (URP asset: Opaque Texture, no downsampling, and Depth Texture on)")]
         [SerializeField] bool refraction = true;
         [Tooltip("env.js pass 4: the half-res planar mirror")] [SerializeField] bool planarReflection = true;
@@ -75,6 +76,17 @@ namespace FoilLab
         public Material WaterMaterial => _water;
         public Material SkyMaterial => _sky;
 
+        internal void CollectStreamPaths(string lakeId, System.Collections.Generic.List<string> paths)
+        {
+            if (string.IsNullOrEmpty(lakeId) || lakeId == "cda")
+            {
+                if (!string.IsNullOrEmpty(terrainGroundPath)) paths.Add(terrainGroundPath);
+                return;
+            }
+            var lk = LakeAssets.Find(lakes, lakeId);
+            if (lk != null && !string.IsNullOrEmpty(lk.groundPath)) paths.Add(lk.groundPath);
+        }
+
         void Awake()
         {
             if (GetComponent<WaterStyleControls>() == null) gameObject.AddComponent<WaterStyleControls>();   // select this object in Play Mode: Water Style Controls
@@ -100,20 +112,26 @@ namespace FoilLab
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
+            string activeGroundPath = terrainGroundPath;
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
-            if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; if (lk.ground != null) terrainGround = lk.ground; }
+            if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; if (lk.HasGround) { terrainGround = lk.ground; activeGroundPath = lk.groundPath; } }
             if (shoreFieldPng != null && shoreSdf != null)
             {
                 _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
                 _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
                 _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
             }
-            if (terrainGround != null)
+            byte[] groundBytes = terrainGround != null ? terrainGround.bytes : (FoilLabBakedStream.TryGet(activeGroundPath, out var gb) ? gb : null);
+            if (groundBytes != null)
             {
-                _ground = new TerrainGroundView(transform, terrainGround.bytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
+                _ground = new TerrainGroundView(transform, groundBytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
                 // terrain.js's far ring reaches 28 km (40 km geo x 0.7); the web draws it in a second, far camera pass
                 if (viewCamera != null && viewCamera.farClipPlane < 42000f) viewCamera.farClipPlane = 42000f;
                 _ground.SetOrtho(orthoNear != null ? orthoNear.bytes : null, orthoMid != null ? orthoMid.bytes : null);
+            }
+            else if (!string.IsNullOrEmpty(activeGroundPath))
+            {
+                LoadGroundAsync(activeGroundPath);
             }
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
@@ -161,6 +179,16 @@ namespace FoilLab
             if (viewCamera != null && viewCamera.farClipPlane < 6000f) viewCamera.farClipPlane = 6000f;   // env uCamNF
             ApplyLook();
             if (viewCamera != null) _optics = new PlanarAndRefraction(viewCamera, _water, refraction, planarReflection, noReflectLayer);
+        }
+
+        async void LoadGroundAsync(string path)
+        {
+            var bytes = await FoilLabBakedStream.LoadAsync(path);
+            if (this == null || bytes == null || _ground != null) return;
+            _ground = new TerrainGroundView(transform, bytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
+            if (viewCamera != null && viewCamera.farClipPlane < 42000f) viewCamera.farClipPlane = 42000f;
+            _ground.SetOrtho(orthoNear != null ? orthoNear.bytes : null, orthoMid != null ? orthoMid.bytes : null);
+            ApplyLook();
         }
 
         /// <summary>The web build's water grid: positions (x, 0, z) and the local grid spacing in uv.x (env.js aSpacing).</summary>

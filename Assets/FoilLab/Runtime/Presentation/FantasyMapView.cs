@@ -15,7 +15,17 @@ namespace FoilLab
 {
     public sealed partial class FantasyMapView : MonoBehaviour
     {
-        [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; [Tooltip("Data/Baked/fantasy/fantasy-<id>-anim.bytes (optional)")] public TextAsset anim; [Tooltip("Data/Baked/fantasy/fantasy-<id>-wind.json")] public TextAsset wind; [Tooltip("Data/Baked/fantasy/fantasy-<id>-look.json: the Ultra / Stylized looks' uniforms (optional)")] public TextAsset look; }
+        [Serializable] public sealed class MapAssets
+        {
+            public string id;
+            [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake;
+            [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta;
+            [Tooltip("Data/Baked/fantasy/fantasy-<id>-anim.bytes (optional)")] public TextAsset anim;
+            [Tooltip("Data/Baked/fantasy/fantasy-<id>-wind.json")] public TextAsset wind;
+            [Tooltip("Data/Baked/fantasy/fantasy-<id>-look.json: the Ultra / Stylized looks' uniforms (optional)")] public TextAsset look;
+            [HideInInspector] public string bakePath, metaPath, animPath, windPath, lookPath;
+            public bool Valid => (bake != null || !string.IsNullOrEmpty(bakePath)) && (meta != null || !string.IsNullOrEmpty(metaPath));
+        }
         [SerializeField] MapAssets[] maps;
         [Tooltip("FoilLab/FantasyFx, FantasySky, FantasyWater, FantasyParticles and FantasyTrail (found by name if empty)")] [SerializeField] Shader fxShader, skyShader, waterShader, particleShader, trailShader;
         [SerializeField] SimRunner runner;
@@ -34,7 +44,7 @@ namespace FoilLab
             public float rimPow = 3, alpha = 1, spec = 0.15f;
         }
 
-        sealed class Batch { public Mesh mesh; public Material mat; public int count; public Bounds bounds; public MaterialPropertyBlock mpb; public ComputeBuffer m, c; public int layer; public float[] af; public Matrix4x4 world; public Matrix4x4[] M; }   // af: sampled [frame][instance][12] (-anim.bytes)
+        sealed class Batch { public Mesh mesh; public Material mat; public int count; public Bounds bounds; public MaterialPropertyBlock mpb; public Texture2D m, c; public Vector4[] mScratch; public int layer; public float[] af; public Matrix4x4 world; public Matrix4x4[] M; }   // af: sampled [frame][instance][12] (-anim.bytes)
         sealed class Mover { public Transform t; public float fx, fz; public float hx, hz; public Quaternion rot; public Vector3 scale; public float y; public Vector3[] ap, asc; public Quaternion[] aq; }   // ap: (hx, y, hz) per sampled frame
 
         public string Id { get; private set; }
@@ -66,10 +76,28 @@ namespace FoilLab
         static readonly int IdWind = Shader.PropertyToID("uWind"), IdExposure = Shader.PropertyToID("toneMappingExposure"), IdKind = Shader.PropertyToID("FL_ToneMapKind");
 
         /// <summary>True when `maps` carries the baked tile and metadata for this id (the menu lists only those).</summary>
-        public bool HasMap(string id) { if (id == FantasyVoyage.Id) return HasVoyage(); if (maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return true; return false; }
+        public bool HasMap(string id) { if (id == FantasyVoyage.Id) return HasVoyage(); if (maps != null) foreach (var m in maps) if (m != null && m.id == id && m.Valid) return true; return false; }
 
         static readonly Func<float, float, float, FantasyWind> StraightWind = (x, z, t) => new FantasyWind { Speed = 1, Direction = -Mathf.PI / 2 };
-        MapAssets FindAssets(string id) { if (!string.IsNullOrEmpty(id) && maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return m; return null; }
+        MapAssets FindAssets(string id) { if (!string.IsNullOrEmpty(id) && maps != null) foreach (var m in maps) if (m != null && m.id == id && m.Valid) return m; return null; }
+
+        internal void CollectStreamPaths(string id, List<string> paths)
+        {
+            var a = FindAssets(id);
+            if (a == null) return;
+            if (!string.IsNullOrEmpty(a.bakePath)) paths.Add(a.bakePath);
+            if (!string.IsNullOrEmpty(a.metaPath)) paths.Add(a.metaPath);
+            if (!string.IsNullOrEmpty(a.animPath)) paths.Add(a.animPath);
+            if (!string.IsNullOrEmpty(a.windPath)) paths.Add(a.windPath);
+            if (!string.IsNullOrEmpty(a.lookPath)) paths.Add(a.lookPath);
+        }
+
+        void PrefetchMap(string id)
+        {
+            var paths = new List<string>();
+            CollectStreamPaths(id, paths);
+            if (paths.Count > 0) _ = FoilLabBakedStream.LoadAllAsync(paths);
+        }
         /// <summary>The Look the player picked (menu.js): Ultra (also what Stylized rides on) and Stylized, never on the Lite tier.</summary>
         public static bool WantStylized => FoilLabLaunch.Look == "stylized" && FoilLabLaunch.Gfx != "mobile";
         public static bool WantUltra => FoilLabLaunch.Gfx == "ultra" || WantStylized;
@@ -101,15 +129,21 @@ namespace FoilLab
         /// <summary>One map's world on this view: its baked tile, sky, water, particles and trail, shifted zo m in z (a Dreaming River reach). Frees the one before.</summary>
         void LoadMap(MapAssets a, double zo)
         {
+            byte[] bakeBytes = a.bake != null ? a.bake.bytes : (FoilLabBakedStream.TryGet(a.bakePath, out var bb) ? bb : null);
+            string metaText = a.meta != null ? a.meta.text : FoilLabBakedStream.TryGetText(a.metaPath);
+            if (bakeBytes == null || metaText == null) { LoadMapAsync(a, zo); return; }
+
             UnloadMap();
-            Id = a.id; _maps_anim = a.anim; _zo = (float)zo; _wInit = false;
-            _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
-            _lookFile = a.look != null ? JsonUtility.FromJson<LookFile>(a.look.text) : null;
+            Id = a.id; _maps_anim = a.anim; _maps_animPath = a.animPath; _zo = (float)zo; _wInit = false;
+            _meta = JsonUtility.FromJson<Meta>(metaText.Replace("\"params\"", "\"params_\""));
+            string lookText = a.look != null ? a.look.text : FoilLabBakedStream.TryGetText(a.lookPath);
+            _lookFile = !string.IsNullOrEmpty(lookText) ? JsonUtility.FromJson<LookFile>(lookText) : null;
             _look = _lookFile == null ? null : WantStylized ? _lookFile.stylized : WantUltra ? _lookFile.ultra : null;
             Tile = _meta.tile; Spawn = _meta.spawn != null ? new Vector2(_meta.spawn.x, _meta.spawn.z) : Vector2.zero;
             WindField = StraightWind;
-            { var wf = FantasyWinds.ForView(a.id, a.wind != null ? a.wind.text : null, Tile); if (wf != null) WindField = wf; }
-            _bake = TerrainBake.Read(a.bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            string windText = a.wind != null ? a.wind.text : FoilLabBakedStream.TryGetText(a.windPath);
+            { var wf = FantasyWinds.ForView(a.id, windText, Tile); if (wf != null) WindField = wf; }
+            _bake = TerrainBake.Read(bakeBytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
             ApplyAtmosphere();
             Build();
             BuildSky();
@@ -118,9 +152,17 @@ namespace FoilLab
             _trail = new FantasyTrail(trailShader, _meta.trail, transform, gameObject.layer);
         }
 
+        async void LoadMapAsync(MapAssets a, double zo)
+        {
+            await FoilLabBakedStream.LoadAllAsync(new[] { a.bakePath, a.metaPath, a.animPath, a.windPath, a.lookPath });
+            if (this == null || !isActiveAndEnabled) return;
+            if (_voy && FantasyVoyage.IdOf(_reach) != a.id) return;
+            LoadMap(a, zo);
+        }
+
         void UnloadMap()
         {
-            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
+            foreach (var b in _batches) { if (b.m != null) Destroy(b.m); if (b.c != null) Destroy(b.c); }
             _batches.Clear();
             foreach (var m in _movers) if (m.t != null) Destroy(m.t.gameObject);
             _movers.Clear();
@@ -226,6 +268,7 @@ namespace FoilLab
         }
 
         TextAsset _maps_anim;
+        string _maps_animPath;
         // planar mirror (runtime.js prepass): half-res, the camera mirrored in y = 0 with the near plane clipped to the water; everything but the water and the trail
         float _mirrorAmt; Camera _rc; RenderTexture _rt; MeshRenderer _waterR;
         static readonly Matrix4x4 UvBias = new Matrix4x4(new Vector4(0.5f, 0, 0, 0), new Vector4(0, 0.5f, 0, 0), new Vector4(0, 0, 0.5f, 0), new Vector4(0.5f, 0.5f, 0.5f, 1));
@@ -264,12 +307,13 @@ namespace FoilLab
             _waterR.enabled = true; _trail?.SetVisible(true);
         }
         // FANM (extract_fantasy.mjs): gzip { u32 magic, u32 frames, u32 meshes; per mesh u32 bake index, u32 instances, f32[frames * instances * 12] }
-        Dictionary<int, float[]> ReadAnim(TextAsset ta)
+        Dictionary<int, float[]> ReadAnim(TextAsset ta, string animPath)
         {
-            if (ta == null || _meta.animFrames < 2) return null;
+            byte[] raw = ta != null ? ta.bytes : (FoilLabBakedStream.TryGet(animPath, out var ab) ? ab : null);
+            if (raw == null || _meta.animFrames < 2) return null;
             try
             {
-                using var gz = new GZipStream(new MemoryStream(ta.bytes), CompressionMode.Decompress); using var ms = new MemoryStream(); gz.CopyTo(ms);
+                using var gz = new GZipStream(new MemoryStream(raw), CompressionMode.Decompress); using var ms = new MemoryStream(); gz.CopyTo(ms);
                 var b = ms.ToArray(); if (BitConverter.ToUInt32(b, 0) != 0x4d4e4146u || BitConverter.ToInt32(b, 4) != _meta.animFrames) return null;
                 var d = new Dictionary<int, float[]>(); int n = BitConverter.ToInt32(b, 8), o = 12;
                 for (int k = 0; k < n; k++)
@@ -331,7 +375,7 @@ namespace FoilLab
         void Build()
         {
             var plain = new Material[_bake.Materials.Count]; var inst = new Material[_bake.Materials.Count];
-            var animI = ReadAnim(_maps_anim);
+            var animI = ReadAnim(_maps_anim, _maps_animPath);
             int mi = -1;
             foreach (var e in _bake.Meshes)
             {
@@ -349,11 +393,12 @@ namespace FoilLab
                         M[i] = world * F * ToUnity(e.InstanceMatrix, i * 16) * F;
                         C[i] = e.InstanceColor != null ? new Vector4(e.InstanceColor[i * 3], e.InstanceColor[i * 3 + 1], e.InstanceColor[i * 3 + 2], 1) : Vector4.one;
                     }
+                    float[] af = null;
+                    bool hasAnim = animI != null && animI.TryGetValue(mi, out af) && af.Length == _meta.animFrames * n * 12;
                     var b = new Batch { mesh = mesh, mat = inst[e.Material] ?? (inst[e.Material] = MakeMat(e.Material, true)), count = n, layer = gameObject.layer, mpb = new MaterialPropertyBlock(),
-                        m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16), bounds = new Bounds(Vector3.zero, Vector3.one * (Tile * 3f)) };
-                    b.m.SetData(M); b.c.SetData(C);
-                    if (animI != null && animI.TryGetValue(mi, out var af) && af.Length == _meta.animFrames * n * 12) { b.af = af; b.world = world; b.M = M; }
-                    b.mpb.SetBuffer(IdInstM, b.m); b.mpb.SetBuffer(IdInstC, b.c); b.mpb.SetVector(FantasyMapViewIds.uFollow, new Vector4(fx, fz, 0, 0));
+                        m = FoilLabDataTex.FromMatrices(M, e.Name + "_M", dynamic: hasAnim), c = FoilLabDataTex.FromVector4s(C, n, e.Name + "_C"), bounds = new Bounds(Vector3.zero, Vector3.one * (Tile * 3f)) };
+                    if (hasAnim) { b.af = af; b.world = world; b.M = M; }
+                    b.mpb.SetTexture(IdInstM, b.m); b.mpb.SetTexture(IdInstC, b.c); b.mpb.SetVector(FantasyMapViewIds.uFollow, new Vector4(fx, fz, 0, 0));
                     _batches.Add(b);
                 }
                 else
@@ -499,7 +544,7 @@ namespace FoilLab
                 {
                     int nf = _meta.animFrames; float ft = Mathf.Repeat(_time / _meta.animDt, nf); int i0 = (int)ft % nf, i1 = (i0 + 1) % nf; float fa = ft - Mathf.Floor(ft);
                     for (int i = 0; i < b.count; i++) b.M[i] = b.world * F * InstAt(b.af, nf, b.count, i0, i1, fa, i) * F;
-                    b.m.SetData(b.M);
+                    FoilLabDataTex.UpdateMatrices(b.m, b.M, b.count, ref b.mScratch);
                 }
                 b.bounds.center = new Vector3((float)px, 0, -(float)pz);
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = b.layer };

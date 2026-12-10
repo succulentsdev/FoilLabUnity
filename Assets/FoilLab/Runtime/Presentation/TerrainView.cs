@@ -26,9 +26,14 @@ namespace FoilLab
         public string id;
         public TextAsset bake, demNear, demMid, demFar, ground;
         [Tooltip("Harbour areas: Data/Baked/landmarks/harbor-<id>.bytes (harbors.js, unity/tools/extract_harbors.mjs), drawn by the landmarks instance")] public TextAsset landmarks;
+        [HideInInspector] public string bakePath, demNearPath, demMidPath, demFarPath, groundPath, landmarksPath;
+        public bool HasBake => bake != null || !string.IsNullOrEmpty(bakePath);
+        public bool HasDemNear => demNear != null || !string.IsNullOrEmpty(demNearPath);
+        public bool HasGround => ground != null || !string.IsNullOrEmpty(groundPath);
+        public bool HasLandmarks => landmarks != null || !string.IsNullOrEmpty(landmarksPath);
         public static LakeAssets Find(LakeAssets[] a, string id)
         {
-            if (a != null && id != null && id != "cda") foreach (var l in a) if (l != null && l.id == id && l.bake != null && l.demNear != null) return l;
+            if (a != null && id != null && id != "cda") foreach (var l in a) if (l != null && l.id == id && l.HasBake && l.HasDemNear) return l;
             return null;
         }
     }
@@ -50,6 +55,7 @@ namespace FoilLab
         [SerializeField] TextAsset shoreFieldPng, shoreSdf;
         [Tooltip("?lake= sailing areas other than CdA (Data/Baked/terrain/terrain-high-<id>.bytes, areas/<id>-near|mid|far.png.bytes, terrain-ground-<id>.bytes). Picked by FoilLabLaunch.Lake; no shore field there.")]
         [SerializeField] LakeAssets[] lakes;
+        [HideInInspector] [SerializeField] string bakePath;
 
         int NoReflectLayer => environment != null ? environment.NoReflectLayer : 4;
         public TerrainQueries Queries { get; private set; }
@@ -59,13 +65,13 @@ namespace FoilLab
         public static bool AnyHasLake(string id) { foreach (var t in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (t.HasLake(id)) return true; return false; }
         public TerrainBake Bake { get; private set; }
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
         // landmarks (bake v2): renderers that update() culls or applyMode shows by night, the glows, the accent lights
         sealed class Culled { public Renderer r; public bool nightOnly; public float hideBeyond; public Vector3 c; public float radius; }
         readonly List<Culled> _culled = new List<Culled>();
         readonly List<Texture2D> _texs = new List<Texture2D>();
         Texture2D[] _tex;
-        Material _glowMat; ComputeBuffer _glows; int _glowCount; Bounds _glowBounds;
+        Material _glowMat; Texture2D _glows; int _glowCount; Bounds _glowBounds;
         readonly List<(Light l, float day, float night)> _accents = new List<(Light, float, float)>();
         bool Landmarks => Bake != null && Bake.Version >= 2;
         [System.Serializable] sealed class MeshExtra { public bool nightOnly; public float hideBeyond; public float[] bs; }
@@ -76,36 +82,90 @@ namespace FoilLab
         readonly List<Mesh> _meshes = new List<Mesh>();
         Material[] _plain, _inst;
         bool _appliedDay;
-        Material _lightsMat; ComputeBuffer _lights; int _lightCount; Bounds _lightBounds;
+        Material _lightsMat; Texture2D _lights; int _lightCount; Bounds _lightBounds;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
         static readonly int IdInstM = Shader.PropertyToID("_FlInstMatrix"), IdInstC = Shader.PropertyToID("_FlInstColor"), IdInstK = Shader.PropertyToID("_FlInstBase");
 
+        internal void CollectStreamPaths(string lakeId, List<string> paths)
+        {
+            if (string.IsNullOrEmpty(lakeId) || lakeId == "cda")
+            {
+                if (!string.IsNullOrEmpty(bakePath)) paths.Add(bakePath);
+                return;
+            }
+            var lk = LakeAssets.Find(lakes, lakeId);
+            if (lk == null) return;
+            if (demNear == null)
+            {
+                if (!string.IsNullOrEmpty(lk.landmarksPath)) paths.Add(lk.landmarksPath);
+                return;
+            }
+            if (!string.IsNullOrEmpty(lk.bakePath)) paths.Add(lk.bakePath);
+            if (!string.IsNullOrEmpty(lk.demNearPath)) paths.Add(lk.demNearPath);
+            if (!string.IsNullOrEmpty(lk.demMidPath)) paths.Add(lk.demMidPath);
+            if (!string.IsNullOrEmpty(lk.demFarPath)) paths.Add(lk.demFarPath);
+        }
+
+        static byte[] BytesOf(TextAsset ta, string streamPath) => ta != null ? ta.bytes : (FoilLabBakedStream.TryGet(streamPath, out var d) ? d : null);
+
         void Awake()
         {
+            string activeBakePath = bakePath;
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
             if (demNear == null && FoilLabLaunch.Lake != "cda")   // the landmarks instance (no DEMs): CdA's resort has no place on another lake
             {
-                if (lk == null || lk.landmarks == null) return;   // a harbour area brings its own (harbors.js)
-                bake = lk.landmarks; lk = null;
+                if (lk == null || !lk.HasLandmarks) return;   // a harbour area brings its own (harbors.js)
+                bake = lk.landmarks; activeBakePath = lk.landmarksPath; lk = null;
             }
-            if (lk != null) { bake = lk.bake ?? bake; demNear = lk.demNear; demMid = lk.demMid; demFar = lk.demFar; shoreFieldPng = null; shoreSdf = null; }
-            if (demNear != null && demMid != null && demFar != null)
+            string demNearP = null, demMidP = null, demFarP = null;
+            if (lk != null)
+            {
+                bake = lk.bake ?? bake;
+                if (lk.HasBake) activeBakePath = lk.bakePath;
+                demNear = lk.demNear; demNearP = lk.demNearPath;
+                demMid = lk.demMid; demMidP = lk.demMidPath;
+                demFar = lk.demFar; demFarP = lk.demFarPath;
+                shoreFieldPng = null; shoreSdf = null;
+            }
+            byte[] dn = BytesOf(demNear, demNearP), dm = BytesOf(demMid, demMidP), df = BytesOf(demFar, demFarP);
+            if (dn != null && dm != null && df != null)
             {
                 ShoreField shore = null;
                 if (shoreFieldPng != null && shoreSdf != null)
                     shore = new ShoreField(EnvironmentView.DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
-                Queries = new TerrainQueries(Dem(demNear, out int wn), wn, Dem(demMid, out int wm), wm, Dem(demFar, out int wf), wf, shore);
+                Queries = new TerrainQueries(Dem(dn, out int wn), wn, Dem(dm, out int wm), wm, Dem(df, out int wf), wf, shore);
             }
-            if (bake == null || terrainShader == null) { Debug.LogWarning("TerrainView: assign the terrain bake and FoilLab/Terrain"); return; }
-            Bake = TerrainBake.Read(bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            if (terrainShader == null) { Debug.LogWarning("TerrainView: assign the terrain bake and FoilLab/Terrain"); return; }
+            byte[] bakeBytes = BytesOf(bake, activeBakePath);
+            if (bakeBytes != null)
+            {
+                Bake = TerrainBake.Read(bakeBytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+                Build();
+                ApplyMode();
+            }
+            else if (!string.IsNullOrEmpty(activeBakePath))
+            {
+                LoadBakeAsync(activeBakePath);
+            }
+            else
+            {
+                Debug.LogWarning("TerrainView: assign the terrain bake and FoilLab/Terrain");
+            }
+        }
+
+        async void LoadBakeAsync(string path)
+        {
+            var bytes = await FoilLabBakedStream.LoadAsync(path);
+            if (this == null || bytes == null) return;
+            Bake = TerrainBake.Read(bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
             Build();
             ApplyMode();
         }
 
-        static byte[] Dem(TextAsset t, out int w)
+        static byte[] Dem(byte[] raw, out int w)
         {
-            var rgba = EnvironmentView.DecodeShorePng(t.bytes);   // any PNG, web row order, exact bytes
+            var rgba = EnvironmentView.DecodeShorePng(raw);   // any PNG, web row order, exact bytes
             w = (int)System.Math.Round(System.Math.Sqrt(rgba.Length / 4));   // the DEMs are square
             return rgba;
         }
@@ -143,20 +203,19 @@ namespace FoilLab
                         if (i == 0) b = bi; else b.Encapsulate(bi);
                     }
                     var bt = new Batch { layer = (e.Flags & TerrainBake.Flags.NoReflect) != 0 ? NoReflectLayer : gameObject.layer, mesh = mesh, mat = Mat(e.Material, true), count = n, bounds = b, mpb = new MaterialPropertyBlock(),
-                        m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16),
+                        m = FoilLabDataTex.FromMatrices(M, e.Name + "_M"), c = FoilLabDataTex.FromVector4s(C, n, e.Name + "_C"),
                         cast = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receive = receive };
-                    bt.m.SetData(M); bt.c.SetData(C);
                     // aKBase (InstancedBufferAttribute, kelp / bush root colour); a 1-element stand-in elsewhere
                     var kb = e.Get("aKBase");
-                    bt.k = new ComputeBuffer(kb != null && kb.MeshPerAttribute > 0 ? n : 1, 16);
+                    Vector4[] K;
                     if (kb != null && kb.MeshPerAttribute > 0)
                     {
-                        var K = new Vector4[n]; var kf = kb.Floats;
+                        K = new Vector4[n]; var kf = kb.Floats;
                         for (int i = 0; i < n; i++) K[i] = new Vector4(kf[i * 3], kf[i * 3 + 1], kf[i * 3 + 2], 1);
-                        bt.k.SetData(K);
                     }
-                    else bt.k.SetData(new[] { Vector4.one });
-                    bt.mpb.SetBuffer(IdInstM, bt.m); bt.mpb.SetBuffer(IdInstC, bt.c); bt.mpb.SetBuffer(IdInstK, bt.k);
+                    else K = new[] { Vector4.one };
+                    bt.k = FoilLabDataTex.FromVector4s(K, K.Length, e.Name + "_K");
+                    bt.mpb.SetTexture(IdInstM, bt.m); bt.mpb.SetTexture(IdInstC, bt.c); bt.mpb.SetTexture(IdInstK, bt.k);
                     if (ex != null)
                     {
                         bt.nightOnly = ex.nightOnly; bt.hideBeyond = ex.hideBeyond;
@@ -216,18 +275,18 @@ namespace FoilLab
             if (shader == null || P == null) return;
             int n = P.Length / 3, k = e.Get("color")?.ItemSize ?? 3; if (n == 0) return;
             var M = transform.localToWorldMatrix * F * ToUnity(e.Matrix) * F;
-            var data = new float[n * 6];
+            var data = new Vector4[n * 2];
             for (int i = 0; i < n; i++)
             {
                 var w = M.MultiplyPoint3x4(new Vector3(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]));
                 if (i == 0) _glowBounds = new Bounds(w, Vector3.one); else _glowBounds.Encapsulate(w);
-                data[i * 6] = w.x; data[i * 6 + 1] = w.y; data[i * 6 + 2] = w.z;
-                data[i * 6 + 3] = C != null ? C[i * k] : 1; data[i * 6 + 4] = C != null ? C[i * k + 1] : 1; data[i * 6 + 5] = C != null ? C[i * k + 2] : 1;
+                data[i * 2] = new Vector4(w.x, w.y, w.z, 0f);
+                data[i * 2 + 1] = C != null ? new Vector4(C[i * k], C[i * k + 1], C[i * k + 2], 0f) : Vector4.one;
             }
             _glowBounds.Expand(10f);
-            _glows = new ComputeBuffer(n, 24); _glows.SetData(data); _glowCount = n;
+            _glows = FoilLabDataTex.FromVector4s(data, n * 2, "LandmarkGlows"); _glowCount = n;
             _glowMat = new Material(shader) { name = "landmarks glows" };
-            _glowMat.SetBuffer(TerrainViewIds._FlGlows, _glows);
+            _glowMat.SetTexture(TerrainViewIds._FlGlows, _glows);
             var j = Bake.Materials[e.Material].json;
             var sz = PatchVal(j, "size"); if (sz != null) _glowMat.SetFloat(TerrainViewIds._Size, sz[0]);
             var mp = PatchVal(j, "map"); if (mp != null) _glowMat.SetTexture(TerrainViewIds._Map, Tex((int)mp[0]));
@@ -261,18 +320,18 @@ namespace FoilLab
             if (P == null || C == null || S == null || Ph == null) return;
             int n = P.Length / 3; if (n == 0) return;
             var M = transform.localToWorldMatrix * F * ToUnity(e.Matrix) * F;
-            var data = new float[n * 8];
+            var data = new Vector4[n * 2];
             for (int i = 0; i < n; i++)
             {
                 var w = M.MultiplyPoint3x4(new Vector3(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]));
                 if (i == 0) _lightBounds = new Bounds(w, Vector3.one); else _lightBounds.Encapsulate(w);
-                data[i * 8] = w.x; data[i * 8 + 1] = w.y; data[i * 8 + 2] = w.z; data[i * 8 + 3] = S[i];
-                data[i * 8 + 4] = C[i * 3]; data[i * 8 + 5] = C[i * 3 + 1]; data[i * 8 + 6] = C[i * 3 + 2]; data[i * 8 + 7] = Ph[i];
+                data[i * 2] = new Vector4(w.x, w.y, w.z, S[i]);
+                data[i * 2 + 1] = new Vector4(C[i * 3], C[i * 3 + 1], C[i * 3 + 2], Ph[i]);
             }
             _lightBounds.Expand(100f);
-            _lights = new ComputeBuffer(n, 32); _lights.SetData(data); _lightCount = n;
+            _lights = FoilLabDataTex.FromVector4s(data, n * 2, "TerrainLights"); _lightCount = n;
             _lightsMat = new Material(lightsShader) { name = "terrain lights" };
-            _lightsMat.SetBuffer(TerrainViewIds._FlLights, _lights);
+            _lightsMat.SetTexture(TerrainViewIds._FlLights, _lights);
             var info = Bake.Materials[e.Material];
             var it = PatchVal(info.json, "uIntensity");
             _lightsMat.SetFloat(TerrainViewIds.uIntensity, it != null ? it[0] : 1.6f);
@@ -504,10 +563,10 @@ namespace FoilLab
 
         void OnDestroy()
         {
-            _glows?.Release();
+            if (_glows != null) Destroy(_glows);
             foreach (var t in _texs) Destroy(t);
-            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); b.k?.Release(); }
-            _lights?.Release();
+            foreach (var b in _batches) { if (b.m != null) Destroy(b.m); if (b.c != null) Destroy(b.c); if (b.k != null) Destroy(b.k); }
+            if (_lights != null) Destroy(_lights);
             foreach (var m in _mats) Destroy(m);
             foreach (var m in _meshes) Destroy(m);
         }

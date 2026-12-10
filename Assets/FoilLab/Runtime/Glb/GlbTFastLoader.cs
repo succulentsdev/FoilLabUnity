@@ -17,7 +17,10 @@ namespace FoilLab
         static async Task<bool> Load(string path, Transform parent)
         {
             var gltf = new GltfImport();
-            if (!await gltf.Load(new Uri(path).AbsoluteUri)) return false;
+            string uri = path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? path
+                : new Uri(path).AbsoluteUri;
+            if (!await gltf.Load(uri)) return false;
             return await gltf.InstantiateMainSceneAsync(parent);
         }
     }

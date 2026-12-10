@@ -14,7 +14,7 @@ Shader "FoilLab/Sky"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_SkyVert
             #pragma fragment FL_SkyFrag
 

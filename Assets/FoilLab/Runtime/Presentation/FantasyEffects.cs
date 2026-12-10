@@ -29,7 +29,7 @@ namespace FoilLab
     public sealed class FantasyParticles : IDisposable
     {
         const int PtMax = 2400, G = 9;
-        readonly Material _mat; readonly ComputeBuffer _pt, _seed;
+        readonly Material _mat; readonly Texture2D _pt, _seed; Vector4[] _ptScratch;
         readonly Vector4[] _data = new Vector4[PtMax]; readonly float[] _seeds = new float[PtMax], _rate = new float[PtMax];
         readonly float[] _grid = new float[G * G * 4];
         readonly FantasyParticlesMeta _p; readonly int _count; bool _ready;
@@ -47,9 +47,10 @@ namespace FoilLab
             _mat.SetFloat(FantasyEffectsIds.uShape, Array.IndexOf(new[] { "dot", "spark", "flake", "petal", "streak" }, _p.shape) is int i && i >= 0 ? i : 0);
             _mat.SetFloat(FantasyEffectsIds._Additive, _p.additive ? 1 : 0);
             _mat.SetFloat(FantasyEffectsIds._SrcBlend, (float)BlendMode.SrcAlpha); _mat.SetFloat(FantasyEffectsIds._DstBlend, _p.additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
-            for (int k = 0; k < PtMax; k++) { _seeds[k] = (float)_rnd.NextDouble(); _data[k].w = (float)_rnd.NextDouble(); _rate[k] = 0.05f + 0.1f * (float)_rnd.NextDouble(); }
-            _pt = new ComputeBuffer(PtMax, 16); _seed = new ComputeBuffer(PtMax, 4); _seed.SetData(_seeds);
-            _mat.SetBuffer(FantasyEffectsIds._FaPt, _pt); _mat.SetBuffer(FantasyEffectsIds._FaSeed, _seed);
+            var seedVecs = new Vector4[PtMax];
+            for (int k = 0; k < PtMax; k++) { _seeds[k] = (float)_rnd.NextDouble(); seedVecs[k].x = _seeds[k]; _data[k].w = (float)_rnd.NextDouble(); _rate[k] = 0.05f + 0.1f * (float)_rnd.NextDouble(); }
+            _pt = FoilLabDataTex.Create(PtMax, "FantasyParticles_Pt"); _seed = FoilLabDataTex.FromVector4s(seedVecs, PtMax, "FantasyParticles_Seed");
+            _mat.SetTexture(FantasyEffectsIds._FaPt, _pt); _mat.SetTexture(FantasyEffectsIds._FaSeed, _seed);
         }
 
         float R() => (float)_rnd.NextDouble();
@@ -93,7 +94,7 @@ namespace FoilLab
                 if (respawn) { life = 0; x = ox + (R() * 2 - 1) * box[0]; z = oz + (R() * 2 - 1) * box[2]; y = yr[0] + R() * (yr[1] - yr[0]) * (rise > 0 ? 0.3f : 1); }
                 _data[i] = new Vector4(x, y, z, life);
             }
-            _pt.SetData(_data);
+            FoilLabDataTex.UpdateVector4s(_pt, _data, _count, ref _ptScratch);
             float h = cam != null ? cam.pixelHeight : 800; float fov = cam != null ? cam.fieldOfView : 50;
             _mat.SetFloat(FantasyEffectsIds.uPixel, h * 0.5f / Mathf.Tan(fov * Mathf.PI / 360f));
         }
@@ -104,7 +105,7 @@ namespace FoilLab
             Graphics.RenderPrimitives(rp, MeshTopology.Triangles, _count * 6);
         }
 
-        public void Dispose() { _pt?.Release(); _seed?.Release(); if (_mat != null) UnityEngine.Object.Destroy(_mat); }
+        public void Dispose() { if (_pt != null) UnityEngine.Object.Destroy(_pt); if (_seed != null) UnityEngine.Object.Destroy(_seed); if (_mat != null) UnityEngine.Object.Destroy(_mat); }
     }
 
     public sealed class FantasyTrail : IDisposable

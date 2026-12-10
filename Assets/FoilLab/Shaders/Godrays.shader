@@ -15,7 +15,7 @@
 Shader "Hidden/FoilLab/Godrays"
 {
     HLSLINCLUDE
-    #pragma target 4.5
+    #pragma target 3.5
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"

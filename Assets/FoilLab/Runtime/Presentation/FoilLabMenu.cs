@@ -113,7 +113,8 @@ namespace FoilLab
             PlayerPrefs.SetString(QualityKey, _gfx); PlayerPrefs.Save();
             FoilLabLaunch.InGame = inGame; FoilLabLaunch.Game = _game; FoilLabLaunch.Boat = _boat; FoilLabLaunch.Lake = _lake; FoilLabLaunch.Map = _game == "fantasy" ? _map : null; FoilLabLaunch.Gfx = _gfx; FoilLabLaunch.Look = _gfx == "mobile" ? "default" : _look;
             PlayerPrefs.SetString(Store + "look", _look == "stylized" ? "stylized" : ""); PlayerPrefs.Save();
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            if (inGame) FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
+            else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
         // ---- title + setup (menu.js showTitle)

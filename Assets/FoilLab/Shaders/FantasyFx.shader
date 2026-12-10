@@ -40,7 +40,7 @@ Shader "FoilLab/FantasyFx"
             ZWrite [_ZWrite]
             Cull [_Cull]
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
@@ -50,6 +50,7 @@ Shader "FoilLab/FantasyFx"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
+            #include "Include/FoilLabDataTex.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float3 uColor, uColor2, uEmissive, uEmissive2, uRim;
@@ -75,8 +76,8 @@ Shader "FoilLab/FantasyFx"
             #define FA_F(i) ((((uint)(_Feat + 0.5)) >> (i)) & 1u)
 
             #if defined(_FL_INSTANCED)
-                StructuredBuffer<float4x4> _FlInstMatrix;
-                StructuredBuffer<float4> _FlInstColor;
+                TEXTURE2D(_FlInstMatrix);
+                TEXTURE2D(_FlInstColor);
             #endif
 
             // the converted FX_FS reads these (web frame)
@@ -95,7 +96,7 @@ Shader "FoilLab/FantasyFx"
                 Varyings o;
                 float4x4 M = UNITY_MATRIX_M; float3 ic = 1; float seed = 0;
                 #if defined(_FL_INSTANCED)
-                    M = _FlInstMatrix[IN.instanceID]; ic = _FlInstColor[IN.instanceID].rgb;
+                    M = FL_LOAD_MATRIX(_FlInstMatrix, IN.instanceID); ic = FL_LOAD_F4(_FlInstColor, IN.instanceID).rgb;
                     seed = frac(sin(dot(float2(M._m03, -M._m23), float2(12.9898, 78.233))) * 43758.5453);   // web instanceMatrix[3].xz
                 #endif
                 float3 pl = float3(IN.positionOS.x, IN.positionOS.y, -IN.positionOS.z);   // web object frame

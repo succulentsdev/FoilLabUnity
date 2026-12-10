@@ -26,7 +26,7 @@ Shader "FoilLab/FantasyParticles"
             ZWrite Off
             Cull Off
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
@@ -34,6 +34,7 @@ Shader "FoilLab/FantasyParticles"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
+            #include "Include/FoilLabDataTex.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float3 uColA, uColB; float uSize, uPixel, uShape, uBright, _Additive;
@@ -41,8 +42,8 @@ Shader "FoilLab/FantasyParticles"
             float uTime; float3 uSunDir; float3 uFogCol, uFogSun; float uFogDen, uFogHeight;
             float4 uHFog, uFogRange; float3 uFogNear, uFogMid, uFogFar, uFogHor;   // Ultra height mist / Stylized fog ramp (FantasyMapView sets them as globals)
             #define FA_F(i) (_Additive > 0.5)   // only ADDITIVE (bit 26) is tested in this stage
-            StructuredBuffer<float4> _FaPt;
-            StructuredBuffer<float> _FaSeed;
+            TEXTURE2D(_FaPt);
+            TEXTURE2D(_FaSeed);
             static float vSeed, vLife; static float3 vW;
             #include "Generated/FantasyParticleFS.hlsl"
 
@@ -52,7 +53,7 @@ Shader "FoilLab/FantasyParticles"
             {
                 static const float2 C[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
                 uint id = vid / 6; float2 c = C[vid % 6];
-                float4 d = _FaPt[id]; float seed = _FaSeed[id];
+                float4 d = FL_LOAD_F4(_FaPt, id); float seed = FL_LOAD_F4(_FaSeed, id).x;
                 float3 wU = float3(d.x, d.y, -d.z);   // web -> Unity
                 float4 cs = mul(UNITY_MATRIX_VP, float4(wU, 1));
                 float depth = max(-mul(UNITY_MATRIX_V, float4(wU, 1)).z, 0.5);

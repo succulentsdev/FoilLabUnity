@@ -19,7 +19,7 @@ Shader "FoilLab/Atmosphere"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_AtmVert
             #pragma fragment FL_AtmFrag
             #pragma shader_feature_local _FL_ATM_BAKE

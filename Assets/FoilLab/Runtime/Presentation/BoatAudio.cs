@@ -43,7 +43,7 @@ namespace FoilLab
         {
             if (clip == null) return null;
             var a = gameObject.AddComponent<AudioSource>();
-            a.clip = clip; a.loop = true; a.playOnAwake = false; a.timeSamples = Random.Range(0, clip.samples); a.volume = 0; a.spatialBlend = spatial; a.outputAudioMixerGroup = mixerGroup; a.Play();
+            a.clip = clip; a.loop = true; a.playOnAwake = false; if (clip.samples > 0) a.timeSamples = Random.Range(0, clip.samples); a.volume = 0; a.spatialBlend = spatial; a.outputAudioMixerGroup = mixerGroup; a.Play();
             return a;
         }
 

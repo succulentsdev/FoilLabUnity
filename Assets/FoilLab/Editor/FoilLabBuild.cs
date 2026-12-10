@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FoilLab
 {
@@ -93,6 +94,129 @@ namespace FoilLab
             if (steam) SetDefine(SteamDefine, false);
             var s = report.summary;
             Debug.Log($"FoilLabBuild: {s.result} — {s.totalErrors} errors, {s.totalWarnings} warnings, {s.totalSize / (1024 * 1024)} MB, {s.totalTime:mm\\:ss} → {dir}");
+            return s.result == BuildResult.Succeeded;
+        }
+
+        [MenuItem("FoilLab/Release/Apply WebGL player settings")]
+        public static void ApplyWebGLSettings()
+        {
+            PlayerSettings.companyName = Company;
+            PlayerSettings.productName = Product;
+            PlayerSettings.bundleVersion = Version;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = true;   // GitHub Pages serves static files without Content-Encoding headers
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+            PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
+            PlayerSettings.WebGL.initialMemorySize = 64;
+            PlayerSettings.WebGL.maximumMemorySize = 2048;
+            PlayerSettings.WebGL.template = "PROJECT:FoilLab";
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { GraphicsDeviceType.OpenGLES3 });
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.Low);
+            ApplyWebGLAudioSettings();
+            RefreshShaderRefs();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"FoilLabBuild: WebGL player settings applied ({Product} {Version}).");
+        }
+
+        [MenuItem("FoilLab/Release/Optimize WebGL Audio Imports")]
+        public static void ApplyWebGLAudioSettings()
+        {
+            var guids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/FoilLab/Audio" });
+            int updated = 0;
+            foreach (var guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var imp = AssetImporter.GetAtPath(path) as AudioImporter;
+                if (imp == null) continue;
+
+                bool changed = false;
+                string file = Path.GetFileName(path);
+                if ((string.Equals(file, "parachute.wav", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(file, "cotton_flapping.wav", StringComparison.OrdinalIgnoreCase)) && !imp.forceToMono)
+                {
+                    imp.forceToMono = true;
+                    changed = true;
+                }
+
+                var s = imp.defaultSampleSettings;
+                AudioClipLoadType targetLoad = string.Equals(file, "parachute.wav", StringComparison.OrdinalIgnoreCase)
+                    ? AudioClipLoadType.DecompressOnLoad
+                    : AudioClipLoadType.CompressedInMemory;
+                if (s.loadType != targetLoad ||
+                    s.compressionFormat != AudioCompressionFormat.Vorbis ||
+                    Mathf.Abs(s.quality - 0.55f) > 0.01f ||
+                    s.sampleRateSetting != AudioSampleRateSetting.PreserveSampleRate)
+                {
+                    s.loadType = targetLoad;
+                    s.compressionFormat = AudioCompressionFormat.Vorbis;
+                    s.quality = 0.55f;
+                    s.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+                    imp.defaultSampleSettings = s;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    imp.SaveAndReimport();
+                    updated++;
+                }
+            }
+            Debug.Log($"FoilLabBuild: WebGL audio import overrides checked ({guids.Length} clips, {updated} updated).");
+        }
+
+        /// <summary>Batch-mode entry to apply WebGL audio import overrides cleanly.</summary>
+        public static void ApplyWebGLAudioSettingsCI()
+        {
+            ApplyWebGLAudioSettings();
+            AssetDatabase.SaveAssets();
+            EditorApplication.Exit(0);
+        }
+
+        [MenuItem("FoilLab/Release/Build WebGL (GitHub Pages)")]
+        public static void BuildWebGLMenu() => BuildWebGL();
+
+        /// <summary>Batch-mode entry: exits non-zero on failure.</summary>
+        public static void BuildWebGLCI()
+        {
+            var ok = BuildWebGL();
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        public static bool BuildWebGL()
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+            {
+                Debug.LogError("FoilLabBuild: WebGL Build Support is not installed for this Unity Editor (" + Application.unityVersion + "). Install WebGL Build Support via Unity Hub (Installs > 6000.3.30f1 > Add modules).");
+                return false;
+            }
+            ApplyWebGLSettings();
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            if (scenes.Length == 0) { Debug.LogError("FoilLabBuild: no scenes in Build Settings"); return false; }
+            var dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "WebGL"));
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = dir,
+                target = BuildTarget.WebGL,
+                targetGroup = BuildTargetGroup.WebGL,
+                options = BuildOptions.None,
+            });
+            if (report.summary.result == BuildResult.Succeeded)
+            {
+                File.WriteAllText(Path.Combine(dir, ".nojekyll"), "");
+                var buildDir = Path.Combine(dir, "Build");
+                if (Directory.Exists(buildDir))
+                {
+                    foreach (var f in Directory.GetFiles(buildDir))
+                        Debug.Log($"FoilLabBuild: {Path.GetFileName(f)} = {new FileInfo(f).Length / (1024f * 1024f):F2} MB");
+                }
+            }
+            var s = report.summary;
+            Debug.Log($"FoilLabBuild: WebGL {s.result} — {s.totalErrors} errors, {s.totalWarnings} warnings, {s.totalSize / (1024 * 1024)} MB, {s.totalTime:mm\\:ss} -> {dir}");
             return s.result == BuildResult.Succeeded;
         }
 

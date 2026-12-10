@@ -15,35 +15,37 @@ Shader "FoilLab/TerrainLights"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Include/FoilLabDataTex.hlsl"
 
-            struct FL_Light { float3 pos; float size; float3 col; float phase; };   // Unity world, aSize, aColor, aPhase
-            StructuredBuffer<FL_Light> _FlLights;
+            TEXTURE2D(_FlLights);
             float uIntensity, uHazeDensity;
 
             struct V2F { float4 positionCS : SV_POSITION; float3 col : TEXCOORD0; float2 c : TEXCOORD1; };
 
             V2F Vert(uint vid : SV_VertexID)
             {
-                FL_Light l = _FlLights[vid / 6];
+                uint li = (vid / 6u) * 2u;
+                float4 lp = FL_LOAD_F4(_FlLights, li);
+                float4 lc = FL_LOAD_F4(_FlLights, li + 1u);
                 const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
                 float2 cn = corners[vid % 6];
-                float3 wp = l.pos;
+                float3 wp = lp.xyz;
                 float dist = length(wp - _WorldSpaceCameraPos);
                 float2 d = wp.xz - _WorldSpaceCameraPos.xz;
                 wp.y -= dot(d, d) * (0.87 / (2.0 * 4459700.0));               // GLSL_CURVATURE
                 float3 vpos = TransformWorldToView(wp);
                 float4 cs = TransformWViewToHClip(vpos);
                 float pxScale = _ScreenParams.y * 0.5 * abs(UNITY_MATRIX_P[1][1]);   // terrain.js uPxScale (height / 2 · P[5])
-                float px = l.size * pxScale / max(-vpos.z, 1.0);
+                float px = lp.w * pxScale / max(-vpos.z, 1.0);
                 float sz = clamp(px, 2.0, 22.0);
                 float cover = min(1.0, px * px / (sz * sz) * 2.5 + 0.12);        // sub-pixel lights dim instead of shrinking
-                float tw = 1.0 + 0.22 * sin(_Time.y * (2.3 + 3.1 * l.phase) + l.phase * 40.0) * smoothstep(700.0, 4000.0, dist);
+                float tw = 1.0 + 0.22 * sin(_Time.y * (2.3 + 3.1 * lc.w) + lc.w * 40.0) * smoothstep(700.0, 4000.0, dist);
                 V2F o;
-                o.col = l.col * uIntensity * cover * tw * exp(-dist * uHazeDensity * 0.85);
+                o.col = lc.xyz * uIntensity * cover * tw * exp(-dist * uHazeDensity * 0.85);
                 o.c = cn;                                                        // gl_PointCoord * 2 - 1 (y flip is symmetric here)
                 cs.xy += cn * sz / _ScreenParams.xy * cs.w;                      // a quad sz pixels wide
                 o.positionCS = cs;

@@ -60,6 +60,7 @@ Shader "FoilLab/Terrain"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "Include/FoilLabDataTex.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor, _Sway;
@@ -69,9 +70,9 @@ Shader "FoilLab/Terrain"
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
-        StructuredBuffer<float4x4> _FlInstMatrix;
-        StructuredBuffer<float4> _FlInstColor;
-        StructuredBuffer<float4> _FlInstBase;   // kelp / bush root colour (aKBase), else unused
+        TEXTURE2D(_FlInstMatrix);
+        TEXTURE2D(_FlInstColor);
+        TEXTURE2D(_FlInstBase);   // kelp / bush root colour (aKBase), else unused
     #endif
 
     // terrain.js GLSL_CURVATURE: EARTH_RADIUS_WORLD = 6371000 × WORLD_SCALE (0.7)
@@ -94,7 +95,7 @@ Shader "FoilLab/Terrain"
     float4x4 FL_ObjectToWorld(uint id)
     {
         #if defined(_FL_INSTANCED)
-            return _FlInstMatrix[id];
+            return FL_LOAD_MATRIX(_FlInstMatrix, id);
         #else
             return UNITY_MATRIX_M;
         #endif
@@ -130,7 +131,7 @@ Shader "FoilLab/Terrain"
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
@@ -202,7 +203,7 @@ Shader "FoilLab/Terrain"
                 FL_TerrainWorld(IN, posWS, nrmWS);
                 float3 tint = 1;
                 #if defined(_FL_INSTANCED)
-                    tint = _FlInstColor[IN.instanceID].rgb;
+                    tint = FL_LOAD_F4(_FlInstColor, IN.instanceID).rgb;
                 #endif
                 float3 vc = _VertexColors > 0.5 ? IN.color.rgb : 1;
                 o.albedo = _BaseColor.rgb * vc * tint;
@@ -210,7 +211,7 @@ Shader "FoilLab/Terrain"
                 #if defined(_FL_KELP)
                     float3 kbase = 1;
                     #if defined(_FL_INSTANCED)
-                        kbase = _FlInstBase[IN.instanceID].rgb;
+                        kbase = FL_LOAD_F4(_FlInstBase, IN.instanceID).rgb;
                     #endif
                     o.aux = float4(kbase, IN.uv1.x);
                 #endif
@@ -366,7 +367,7 @@ Shader "FoilLab/Terrain"
             Cull Off   // terrain.js treeMat.shadowSide = DoubleSide (crowns are open shells)
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex VertShadow
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED
@@ -404,7 +405,7 @@ Shader "FoilLab/Terrain"
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex VertDepth
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED

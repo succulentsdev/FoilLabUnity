@@ -131,7 +131,7 @@ namespace SailingSim.UI.Bridge
             PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();
             FoilLabLaunch.InGame = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id; FoilLabLaunch.Lake = venue.id;
             FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = "default";
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
         }
 
         // ------------------------------------------------------------------ data from the game itself
