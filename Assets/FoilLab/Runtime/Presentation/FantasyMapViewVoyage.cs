@@ -3,7 +3,7 @@
 // (carry), the Hobie sim only mirrors its position (it is pinned to the path before and after every step, so the trail, particles and wind read the river);
 // the helm has nothing to steer (steer). You ride the raft in first person: drag to look, WASD / arrows to walk the deck (cameraFP).
 // Differences from the web: ONE world is alive at a time and is swapped inside the mist of the reach boundary (the web keeps two crossfading, with a glowing
-// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); no set pieces / gorge / waterworks /
+// seam, and builds all ten up front); the water is flat at the raft and the world rides up and down round it (tile y); set pieces are in (FantasySetpieces, FantasyMapViewSetpieces) but no gorge / waterworks / cloud-sea billows /
 // psychedelic trip pass. The channel parting of instanced props (uRiv*) and the per-reach z offset are the web's.
 using System;
 using FoilLab.Sim;
@@ -48,6 +48,7 @@ namespace FoilLab
 
         void VoyageCleanup()
         {
+            SpCleanup();
             foreach (var r in _hiddenBoat) if (r != null) r.enabled = true;
             _hiddenBoat.Clear();
             if (_raft != null) Destroy(_raft);
@@ -90,6 +91,7 @@ namespace FoilLab
                 if (a != null) { LoadMap(a, FantasyVoyage.ZOff(k)); SetRiverGlobals(FantasyVoyage.IdOf(k)); _reach = k; PrefetchMap(FantasyVoyage.IdOf(k + 1)); }
                 else { Debug.LogWarning("FantasyMapView: voyage world missing: " + FantasyVoyage.IdOf(k)); _reach = k; }
             }
+            SpTick();
             _ty = (float)(FantasyVoyage.Level(_reach) - FantasyVoyage.PathY(_rx));   // liftFrame: the world rides up and down round the raft
             var c = FantasyVoyage.CrossingAt(_rx); float mist = (float)c.mist;
             if (_bake != null)

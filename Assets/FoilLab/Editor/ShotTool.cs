@@ -13,7 +13,7 @@ namespace FoilLab.EditorTools
     public static class ShotTool
     {
         const string Key = "FoilLabShot";
-        static double _t0; static int _next; static float[] _times; static string _dir; static int _w = 1920, _h = 1080;
+        static bool _reloaded; static double _t0; static int _next; static float[] _times; static string _dir; static int _w = 1920, _h = 1080;
 
         static ShotTool() { if (SessionState.GetBool(Key, false)) EditorApplication.update += Tick; }
 
@@ -21,12 +21,20 @@ namespace FoilLab.EditorTools
         {
             SessionState.SetBool(Key, true);
             EditorSceneManager.OpenScene("Assets/FoilLab/Scenes/FoilLab.unity");
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FOILLAB_SHOT_MAP"))) FoilLabFillLists.FillAll();   // the committed scene has no lake / map lists: fill them as a build does
             EditorApplication.EnterPlaymode();
         }
 
         static void Tick()
         {
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
+            var map = Environment.GetEnvironmentVariable("FOILLAB_SHOT_MAP");   // a fantasy map id or "dreaming-river": set the launch state the menu would, then reload the scene
+            if (!string.IsNullOrEmpty(map) && !_reloaded)
+            {
+                _reloaded = true; FoilLabLaunch.InGame = true; FoilLabLaunch.Game = "fantasy"; FoilLabLaunch.Map = map; FoilLabLaunch.Gfx = Environment.GetEnvironmentVariable("FOILLAB_SHOT_GFX") ?? "high";
+                FoilLabBakedStream.LoadSceneWithVenue(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
+                _t0 = EditorApplication.timeSinceStartup; return;
+            }
             if (_times == null)
             {
                 _dir = Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIR") ?? "Shots"; Directory.CreateDirectory(_dir);

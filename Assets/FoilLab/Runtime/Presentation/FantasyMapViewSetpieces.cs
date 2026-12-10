@@ -1,0 +1,90 @@
+// FantasyMapViewSetpieces.cs — the Dreaming River's set pieces (FantasySetpieces) on the voyage: the reach the raft is in and the next one (built early, so the swap does not hitch),
+// each as four merged meshes drawn with FoilLab/FantasyFx and moved with the world's lift (runtime.js moves the group by minus the raft's height).
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace FoilLab
+{
+    public sealed partial class FantasyMapView
+    {
+        sealed class SpSet { public GameObject go; public Mesh[] meshes; }
+        readonly Dictionary<int, SpSet> _sp = new Dictionary<int, SpSet>();
+        readonly List<Material> _spOwned = new List<Material>();   // not _mats: that list is freed at every world swap
+        readonly Dictionary<string, Material[]> _spMats = new Dictionary<string, Material[]>();
+        const double SpLead = 220, SpTail = 60;   // build the next reach this far before its boundary; keep the last one this far past it
+
+        Material SpMat(FantasySetpieces.Style s, bool glow, bool portal, string id)
+        {
+            var m = new Material(fxShader) { name = $"sp.{(portal ? "portal" : "")}{(glow ? "glow" : "rock")}.{id}" };
+            Vector4 C(int hex) { var c = Lin(hex); return new Vector4(c.r, c.g, c.b, 1); }
+            bool ice = s.kind == "ice" || s.kind == "crystal";
+            int feat = 0;
+            if (!glow)
+            {
+                if (s.kind == "crystal") feat |= (1 << 5) | (1 << 4);          // ICE, IRID
+                else if (s.kind == "ice") feat |= 1 << 5;
+                else if (s.kind == "coral") feat |= 1 << 4;
+                else if (s.kind == "basalt") feat |= 1 << 2;                    // VEINS
+                if (portal) feat = ice ? 1 << 5 : 0;
+            }
+            Vector4 rock = C(s.rock), rock2 = C(s.rock2), g = C(s.glow);
+            if (glow) { m.SetVector("uColor", g); m.SetVector("uColor2", g); m.SetVector("uEmissive", g); m.SetVector("uEmissive2", g); m.SetVector("uRim", g); }
+            else
+            {
+                m.SetVector("uColor", rock); m.SetVector("uColor2", rock2); m.SetVector("uRim", g); m.SetFloat(FantasyMapViewIds.uRimPow, portal ? 3 : 4);
+                if (!portal && s.kind == "basalt") { m.SetVector("uEmissive", g); m.SetVector("uEmissive2", g); }
+                if (portal && id == "clockwork-lotus") { var a = Lin(0xc8331f); var b = Lin(0xe8502a); m.SetVector("uColor", new Vector4(a.r, a.g, a.b, 1)); m.SetVector("uColor2", new Vector4(b.r, b.g, b.b, 1)); }
+            }
+            m.SetFloat(FantasyMapViewIds._Feat, feat);
+            m.SetVector("uUltraD", new Vector4(0.9f, 0.025f, 0.82f, 0.95f)); m.SetVector("uUltraR", new Vector4(0, 1.5f, ice && !glow ? 1 : 0, ice && !glow ? 1 : 0));
+            m.SetFloat(FantasyMapViewIds._SrcBlend, 1); m.SetFloat(FantasyMapViewIds._DstBlend, 0); m.SetFloat(FantasyMapViewIds._ZWrite, 1); m.SetFloat(FantasyMapViewIds._Cull, 2);
+            _spOwned.Add(m); return m;
+        }
+
+        void SpEnsure(int k)
+        {
+            if (_sp.ContainsKey(k)) return;
+            string id = FantasyVoyage.IdOf(k);
+            if (!FantasySetpieces.Styles.TryGetValue(id, out var style)) return;
+            if (!_spMats.TryGetValue(id, out var mats))
+                _spMats[id] = mats = new[] { SpMat(style, false, false, id), SpMat(style, true, false, id), SpMat(style, false, true, id), SpMat(style, true, true, id) };
+            var meshes = FantasySetpieces.Build(k);
+            var go = new GameObject($"setpieces {k} {id}") { layer = gameObject.layer }; go.transform.SetParent(transform, false);
+            for (int i = 0; i < 4; i++)
+            {
+                if (meshes[i] == null) continue;
+                var c = new GameObject(meshes[i].name) { layer = gameObject.layer }; c.transform.SetParent(go.transform, false);
+                c.AddComponent<MeshFilter>().sharedMesh = meshes[i];
+                var r = c.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[i]; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+            }
+            _sp[k] = new SpSet { go = go, meshes = meshes };
+        }
+
+        void SpTick()
+        {
+            double x = _rx; int k = FantasyVoyage.ReachOf(x); double rem = (k + 1) * FantasyVoyage.Reach - x, past = x - k * FantasyVoyage.Reach;
+            SpEnsure(k);
+            if (rem < SpLead) SpEnsure(k + 1);
+            var drop = new List<int>();
+            foreach (var kv in _sp) if (kv.Key < k - 1 || (kv.Key == k - 1 && past > SpTail) || kv.Key > k + 1) drop.Add(kv.Key);
+            foreach (int d in drop) SpFree(d);
+            float y = (float)-FantasyVoyage.PathY(x);   // liftFrame: the group rides up and down round the raft
+            foreach (var kv in _sp) kv.Value.go.transform.position = new Vector3(0, y, 0);
+        }
+
+        void SpFree(int k)
+        {
+            if (!_sp.TryGetValue(k, out var s)) return;
+            if (s.go != null) Destroy(s.go);
+            foreach (var m in s.meshes) if (m != null) Destroy(m);
+            _sp.Remove(k);
+        }
+
+        void SpCleanup()
+        {
+            foreach (int k in new List<int>(_sp.Keys)) SpFree(k);
+            _spMats.Clear(); foreach (var m in _spOwned) if (m != null) Destroy(m); _spOwned.Clear();
+        }
+    }
+}
