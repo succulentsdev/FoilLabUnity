@@ -22,6 +22,7 @@ namespace FoilLab
         HobieRig _rig;
         HobieCrew _crewSim = new HobieCrew();
         BoatCrewDraw _crewDraw;
+        bool _firstPerson;
         readonly List<Material> _mats = new List<Material>();
         Mesh _cyl;
         // rods by name, fittings by name
@@ -29,6 +30,20 @@ namespace FoilLab
 
         public bool ReplacesDebugCrew => Active;
         public bool Active => _root != null && _root.gameObject.activeSelf;
+
+        public void SetFirstPerson(bool on)
+        {
+            _firstPerson = on;
+            if (_crewDraw != null) _crewDraw.SetFirstPerson(on);
+        }
+
+        public bool TryGetCrewEye(out Vector3 eyeWeb)
+        {
+            if (!Active) { eyeWeb = default; return false; }
+            var e = _crewSim.Eye;
+            eyeWeb = new Vector3((float)e.x, (float)e.y, (float)e.z);
+            return eyeWeb.sqrMagnitude > 1e-6f;
+        }
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
@@ -41,6 +56,7 @@ namespace FoilLab
             bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
             if (_root != null) _root.gameObject.SetActive(hobie);
             _crewSim = new HobieCrew();   // a new sim: the crew snaps to its pose
+            if (_crewDraw != null) _crewDraw.SetFirstPerson(_firstPerson);
         }
 
         static Color Hex(int rgb) => ((Color)new Color32((byte)(rgb >> 16 & 255), (byte)(rgb >> 8 & 255), (byte)(rgb & 255), 255)).linear;
@@ -108,6 +124,7 @@ namespace FoilLab
             _fit["extKnob"] = Prim(PrimitiveType.Sphere, "extKnob", fitting).transform; _fit["extKnob"].localScale = Vector3.one * 0.036f;                 // boat.js SphereGeometry(0.018)
             foreach (var n in new[] { "trapR0", "trapR1" }) { _fit[n] = Prim(PrimitiveType.Sphere, n, light).transform; _fit[n].localScale = Vector3.one * 0.04f; }   // boat.js has a 3 cm torus; a ball stands in
             _crewDraw = new BoatCrewDraw(_root, sh, _cyl);
+            _crewDraw.SetFirstPerson(_firstPerson);
         }
 
         void PutRod(string n, in Rod r)

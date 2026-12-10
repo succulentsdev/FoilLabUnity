@@ -1,12 +1,8 @@
-// CameraRig.cs — cameras.js createCameraRig for Unity: the Follow, Foil ('bow'), First-person ('fpv') and Orbit presets
-// with the web's smoothing. All rig maths runs in the web frame (as cameras.js), and the final pose is mirrored into Unity
-// (SimToUnity). Ported: critically damped steps (critStep), the target spring and the (azimuth, elevation, log distance)
-// offset spring that makes glides arc round the boat, the smoothed heading / tack side / true-wind side, the narrow-screen
-// back-off (fitW), the speed FOV, the water clamp, the skim shake, the look-at slerp, the per-preset FOV glide, and orbit
-// (mouse drag to orbit, wheel to dolly, OrbitControls' limits and damping; carried along with the boat).
-// PlayIntro: cameras.js's opening shot (INTRO keyframes in the smoothed-heading frame, smootherstep + Catmull-Rom, the
-// takeoff wait, a drag hands over to Orbit). Not ported: the helm station of boat.js's model (fpv uses cameras.js's fallback,
-// the windward crew station, until the detailed boat arrives).
+// CameraRig.cs — dynamic multi-mode camera rig driven by FoilLab.Sim.CameraModel profiles:
+// Chase (Follow), Helm first-person (Fpv), Low Water (LowWater), Foil (Bow), Free orbit (Orbit), and Intro.
+// Includes per-boat helm stations, wave-surface-anchored low-water chop skim, speed-scaled FOV,
+// critically damped horizon leveling, and wave-slam micro-shake. All rig math runs in the sim/web frame
+// and mirrors cleanly via ToUnity; AudioListener & Main Camera remain untouched on the scene object.
 using System;
 using FoilLab.Sim;
 using UnityEngine;
@@ -16,76 +12,211 @@ namespace FoilLab
     [DefaultExecutionOrder(50)]   // after SimRunner, before EnvironmentView (100), which reads the camera
     public sealed class CameraRig : MonoBehaviour
     {
-        public enum Preset { Follow, Bow, Fpv, Orbit, Intro }
+        public enum Preset { Follow = 0, Bow = 1, Fpv = 2, Orbit = 3, Intro = 4, LowWater = 5 }
+
+        public static readonly Preset[] CycleOrder =
+        {
+            Preset.Follow,
+            Preset.Fpv,
+            Preset.LowWater,
+            Preset.Bow,
+            Preset.Orbit,
+        };
+
+        public static string Label(Preset p) => p switch
+        {
+            Preset.Follow => "Chase",
+            Preset.Bow => "Foil",
+            Preset.Fpv => "Helm",
+            Preset.Orbit => "Free",
+            Preset.LowWater => "Low Water",
+            Preset.Intro => "Intro",
+            _ => p.ToString(),
+        };
+
         [SerializeField] SimRunner runner;
         [SerializeField] Camera cam;
         [SerializeField] Preset preset = Preset.Follow;
         [SerializeField] bool shake;
         [SerializeField] bool manageFov = true;
         [Tooltip("Play cameras.js's opening shot on start (app.js plays it on load)")] [SerializeField] bool introOnLoad = true;
+        [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
+        [SerializeField, Range(0f, 1f)] float surfaceClearance = 0.35f;
+        [SerializeField] bool waveSlamShake = true;
+        [SerializeField, Range(0f, 2f)] float shakeIntensity = 1f;
+        [SerializeField, Range(0.03f, 0.25f)] float helmNearClip = 0.08f;
 
-        struct Cfg { public double omega, hOmega, fov, minY, speedFov, hfov, roll, pitch; }
-        // cameras.js CFG
+        struct Cfg { public double omega, hOmega, fov, minY; }
+        // Indexed by (int)Preset: Follow(0), Bow(1), Fpv(2), Orbit(3), Intro(4), LowWater(5)
         static readonly Cfg[] CFG =
         {
-            new Cfg { omega = 4.0, hOmega = 3.0, fov = 54, minY = 0.15, speedFov = 4 },                    // follow
-            new Cfg { omega = 4.5, hOmega = 9.0, fov = 60, minY = 0.25 },                                  // bow
-            new Cfg { omega = 22.0, hOmega = 12.0, fov = 74, hfov = 96, minY = 0.08, roll = 0.35, pitch = 0.6 },   // fpv
-            new Cfg { omega = 4.0, hOmega = 3.0, fov = 50, minY = 0.15 },                                  // orbit
-            new Cfg { omega = 5.0, hOmega = 2.5, fov = 50, minY = 0.22 },                                  // intro
+            new Cfg { omega = 4.0,  hOmega = 3.0,  fov = 54, minY = 0.15 },   // Follow (Chase)
+            new Cfg { omega = 4.5,  hOmega = 9.0,  fov = 58, minY = 0.25 },   // Bow (Foil)
+            new Cfg { omega = 22.0, hOmega = 12.0, fov = 72, minY = 0.08 },   // Fpv (Helm)
+            new Cfg { omega = 4.0,  hOmega = 3.0,  fov = 50, minY = 0.15 },   // Orbit (Free)
+            new Cfg { omega = 5.0,  hOmega = 2.5,  fov = 50, minY = 0.22 },   // Intro
+            new Cfg { omega = 7.5,  hOmega = 5.0,  fov = 62, minY = 0.26 },   // LowWater
         };
-        // cameras.js FOLLOW
+
+        // Chase baseline (scaled per boat by BoatCameraProfile.ChaseScale)
         const double FDist = 7.2, FAz = 42, FCamY = 3.0, FFlyY = 0.6, FTgtAhead = 0.7, FTgtY = 1.8, FTgtLee = 0.35, FFitW = 5.2, FFitFrac = 0.86;
-        const double D2R = System.Math.PI / 180, DefaultGlide = 1.2, FoilTipY = -0.85;
+        const double D2R = Math.PI / 180, DefaultGlide = 1.2;
 
         SimOutput _o;
-        Preset _active;
+        Preset _active, _fromPreset;
+        BoatCameraProfile _profile;
+        BoatRigView _rigView;
+        ClassBoatView _classView;
+        float _defaultNearClip = -1f;
         bool _init;
-        double _transitionT = 1e9, _glideOmega = 6 / DefaultGlide, _glideTime = DefaultGlide * 1.35, _prevMinY, _clock, _speedK;
+        double _transitionT = 1e9, _glideOmega = 6 / DefaultGlide, _glideTime = DefaultGlide * 1.35, _prevMinY;
         double _hS, _hV, _sideS = 1, _sideV, _windS = 1, _windV, _fovS = 54, _fovV;
         double _az, _el, _lr, _vaz, _vel, _vlr;              // OffsetSpring
         Vector3 _tgtX, _tgtV;                                // Spring3 (rel target)
         Vector3 _curTarget, _lastBoat; bool _haveLastBoat;
-        // orbit
+        // Free orbit
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
+        // Helm glance with smooth spring-back
+        double _headYaw, _headYawV, _headPitch, _headPitchV;
+        bool _fpvHiddenActive;
+        // Horizon leveling & wave-slam micro-shake
+        readonly HorizonLeveler _horizon = new HorizonLeveler();
+        readonly WaveSlamShake _slam = new WaveSlamShake();
+        double _prevSimT; bool _haveSimT;
         Vector3 _camWeb;                                     // camera position, web frame
-        Quaternion _camRotU;                                 // camera rotation, Unity frame
+        Quaternion _camRotU = Quaternion.identity;           // camera rotation, Unity frame
+        float _dragPx;
 
         public Preset Current { get => preset; set => preset = value; }
 
-        void OnEnable() { if (runner != null) runner.Stepped += OnStep; }
-        void OnDisable() { if (runner != null) runner.Stepped -= OnStep; }
-        void OnStep(SimOutput o) => _o = o;
-        [Tooltip("Extra clearance (m) above the wave surface for every camera but FPV. The drawn water is a linearly interpolated grid, so a camera sitting exactly on the analytic surface clips through crests (the 'wave across the screen').")]
-        [SerializeField, Range(0f, 1f)] float surfaceClearance = 0.35f;
-        double Clearance => _active == Preset.Fpv ? 0 : surfaceClearance;
+        BoatCameraProfile Profile
+        {
+            get
+            {
+                var boat = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
+                if (_profile == null || (boat != null && !string.Equals(_profile.ClassId, boat.Id, StringComparison.OrdinalIgnoreCase)))
+                    _profile = CameraModel.ProfileFor(boat);
+                return _profile;
+            }
+        }
 
-        void Start() { if (cam == null) cam = Camera.main; _active = preset; _prevMinY = CFG[(int)preset].minY; if (introOnLoad) PlayIntro(); }
+        double Clearance => (_active == Preset.Fpv || _active == Preset.LowWater) ? 0 : surfaceClearance;
+
+        void Awake()
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam != null && _defaultNearClip <= 0f) _defaultNearClip = cam.nearClipPlane;
+        }
+
+        void OnEnable()
+        {
+            if (runner != null)
+            {
+                runner.Stepped += OnStep;
+                runner.Rebuilt += OnBoatRebuilt;
+            }
+            RefreshProfileAndViews();
+        }
+
+        void OnDisable()
+        {
+            if (runner != null)
+            {
+                runner.Stepped -= OnStep;
+                runner.Rebuilt -= OnBoatRebuilt;
+            }
+            ApplyFirstPersonState(false, Vector3.zero);
+            if (cam != null && _defaultNearClip > 0f) cam.nearClipPlane = _defaultNearClip;
+        }
+
+        void Start()
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam != null && _defaultNearClip <= 0f) _defaultNearClip = cam.nearClipPlane;
+            RefreshProfileAndViews();
+            _active = preset;
+            _fromPreset = preset;
+            _prevMinY = GetCfg(_active).minY;
+            if (introOnLoad) PlayIntro();
+        }
+
+        void RefreshProfileAndViews()
+        {
+            var boat = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
+            _profile = CameraModel.ProfileFor(boat);
+            if (runner != null)
+            {
+                _rigView = runner.GetComponent<BoatRigView>();
+                _classView = runner.GetComponent<ClassBoatView>();
+            }
+            if (_rigView == null) _rigView = FindFirstObjectByType<BoatRigView>();
+            if (_classView == null) _classView = FindFirstObjectByType<ClassBoatView>();
+        }
+
+        void OnBoatRebuilt()
+        {
+            RefreshProfileAndViews();
+            _orbitLive = false;
+            _orbitCamOff = null;
+            _orbitTgtOff = null;
+            _slam.Reset();
+            _horizon.Reset();
+            _haveSimT = false;
+            _headYaw = _headYawV = _headPitch = _headPitchV = 0;
+            _init = false;
+            ApplyFirstPersonState(false, Vector3.zero);
+        }
+
+        void OnStep(SimOutput o)
+        {
+            _o = o;
+            if (o == null) return;
+            if (!_haveSimT || o.T < _prevSimT)
+            {
+                _slam.Reset();
+                _horizon.Reset();
+                _prevSimT = o.T;
+                _haveSimT = true;
+            }
+            double stepDt = o.T - _prevSimT;
+            _prevSimT = o.T;
+            if (stepDt <= 1e-5 || stepDt > 0.1) stepDt = 1.0 / FoilSim.Hz;
+
+            bool shakeEnabled = (waveSlamShake || shake) && FoilLabSettings.CameraShake;
+            _slam.Step(o, stepDt, o.T, (int)_active, shakeEnabled ? shakeIntensity : 0.0);
+        }
+
         void Update()
         {
-            if (FoilLabInput.Pressed(FoilLabInput.K.C)) preset = (Preset)(((int)(preset == Preset.Intro ? Preset.Orbit : preset) + 1) % 4);   // C: next camera
+            if (FoilLabInput.Pressed(FoilLabInput.K.C))
+            {
+                Preset cur = _intro ? Preset.Intro : preset;
+                int idx = Array.IndexOf(CycleOrder, cur);
+                preset = idx < 0 ? CycleOrder[0] : CycleOrder[(idx + 1) % CycleOrder.Length];
+            }
             // a real drag (> 6 px) stops the intro and hands the view to Orbit where it is
-            if (_intro && FoilLabInput.Dragging) { _dragPx += FoilLabInput.MouseDelta.magnitude * 10; if (_dragPx > 6) { preset = Preset.Orbit; SetPreset(Preset.Orbit); GoLive(); } }
+            if (_intro && FoilLabInput.Dragging)
+            {
+                _dragPx += FoilLabInput.MouseDelta.magnitude * 10;
+                if (_dragPx > 6) { preset = Preset.Orbit; SetPreset(Preset.Orbit); GoLive(); }
+            }
             else _dragPx = 0;
         }
-        float _dragPx;
 
-        // ---- intro (cameras.js INTRO / playIntro) ----
-        // keys: [a fwd, y, c windward, ride k] in the smoothed-heading frame, or the named poses
+        // ---- intro (cameras.js INTRO / playIntro, scaled by BoatCameraProfile) ----
         static readonly object FoilCam = "foilCam", FoilAim = "foil", FollowCam = "followCam", FollowTgt = "followTgt";
         static double[] K(double a, double y, double c, double k = 0) => new[] { a, y, c, k };
         struct Leg { public double dur; public object[] cam, tgt; }
-        static readonly double MFX = Foils.MAIN_FOIL_X;
         static readonly Leg Wide = new Leg { dur = 1.6, cam = new object[] { K(-56, 30, 22), K(-56, 30, 22) }, tgt = new object[] { K(16, 0.4, 0), K(16, 0.4, 0) } };
         static readonly Leg Swoop = new Leg { dur = 10.0,
             cam = new object[] { K(-56, 30, 22), K(-42, 17, 16), K(-27, 7.5, 9), K(-15.5, 3.0, 3.6), K(-10, 2.2, 1.6, 0.6) },
             tgt = new object[] { K(16, 0.4, 0), K(10, 0.6, 0), K(4.5, 0.85, 0), K(1.4, 1.0, 0, 1), K(0.6, 1.0, 0, 1) } };
         const double TakeoffMin = 1.2, TakeoffMax = 12.0, TakeoffFlight = 0.35, HoldFoil = 2.6, ToFollow = 0.8;
         static readonly Leg SternOrbit = new Leg { dur = 6.5,
-            cam = new object[] { K(-10, 2.2, 1.6, 0.6), K(-9.6, 1.9, -1.8, 0.6), K(-6.8, 1.4, -6.4, 0.7), K(MFX - 1.2, 0.85, -5.6, 0.75), FoilCam },
-            tgt = new object[] { K(0.6, 1.0, 0, 1), K(0.4, 1.0, 0, 1), K(0.4, 0.9, -0.2, 1), K(MFX * 0.6, 0.55, -0.5, 1), FoilAim } };
+            cam = new object[] { K(-10, 2.2, 1.6, 0.6), K(-9.6, 1.9, -1.8, 0.6), K(-6.8, 1.4, -6.4, 0.7), K(Foils.MAIN_FOIL_X - 1.2, 0.85, -5.6, 0.75), FoilCam },
+            tgt = new object[] { K(0.6, 1.0, 0, 1), K(0.4, 1.0, 0, 1), K(0.4, 0.9, -0.2, 1), K(Foils.MAIN_FOIL_X * 0.6, 0.55, -0.5, 1), FoilAim } };
         static readonly Leg BowPass = new Leg { dur = 6.5,
-            cam = new object[] { FoilCam, K(MFX + 4.2, 1.0, -3.6, 0.8), K(7.6, 1.7, -0.4, 0.8), K(5.6, 2.3, 4.8, 0.8) },
+            cam = new object[] { FoilCam, K(Foils.MAIN_FOIL_X + 4.2, 1.0, -3.6, 0.8), K(7.6, 1.7, -0.4, 0.8), K(5.6, 2.3, 4.8, 0.8) },
             tgt = new object[] { FoilAim, K(0.8, 0.7, -0.9, 1), K(0.5, 1.0, 0, 1), K(0.3, 1.2, 0, 1) } };
         static readonly Leg SideArc = new Leg { dur = 5.5,
             cam = new object[] { K(5.6, 2.3, 4.8, 0.8), K(0.6, 2.7, 7.4, 0.7), K(-3.6, 3.0, 6.8, 0.6), FollowCam },
@@ -109,35 +240,44 @@ namespace FoilLab
                 o[k] = (float)(0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3));
             return o;
         }
-        Vector3 Key(object k, double ride)
+        Vector3 Key(object k, double ride, BoatCameraProfile p)
         {
-            double w = _sideS, lee = -_sideS;
-            if (ReferenceEquals(k, FoilAim)) return new Vector3((float)MFX, (float)((ride + FoilTipY) * 0.5 + 0.05), (float)(lee * Foils.MOUNT_Z * 0.95));
-            if (ReferenceEquals(k, FoilCam)) { double az = lee * 52 * D2R; return new Vector3((float)(MFX + 3.0 * Math.Cos(az)), (float)(0.32 + 0.75 * Math.Max(0, ride + 0.1)), (float)(3.0 * Math.Sin(az))); }
-            if (ReferenceEquals(k, FollowCam)) { FollowRel(ride, out var c, out _); return c; }
-            if (ReferenceEquals(k, FollowTgt)) { FollowRel(ride, out _, out var t); return t; }
+            double w = _sideS;
+            if (ReferenceEquals(k, FoilAim))
+            {
+                CameraModel.ComputeFoilRel(p, _sideS, ride, out _, out var rtLocal);
+                return new Vector3((float)rtLocal.x, (float)(rtLocal.y + Math.Max(0, ride)), (float)rtLocal.z);
+            }
+            if (ReferenceEquals(k, FoilCam))
+            {
+                CameraModel.ComputeFoilRel(p, _sideS, ride, out var rc, out _);
+                return new Vector3((float)rc.x, (float)rc.y, (float)rc.z);
+            }
+            if (ReferenceEquals(k, FollowCam)) { FollowRel(p, ride, out var c, out _); return c; }
+            if (ReferenceEquals(k, FollowTgt)) { FollowRel(p, ride, out _, out var t); return t; }
             var a = (double[])k;
-            return new Vector3((float)a[0], (float)(a[1] + a[3] * Math.Max(0, ride)), (float)(w * a[2]));
+            double sc = p.ChaseScale;
+            return new Vector3((float)(a[0] * sc), (float)(a[1] * sc + a[3] * Math.Max(0, ride)), (float)(w * a[2] * sc));
         }
         readonly Vector3[] _ip = new Vector3[6], _it = new Vector3[6];
-        void IntroPath(Leg P, double u, double ride, Vector3 boat, out Vector3 desPos, out Vector3 desTgt)
+        void IntroPath(Leg P, double u, double ride, Vector3 boat, BoatCameraProfile prof, out Vector3 desPos, out Vector3 desTgt)
         {
             double e = Ease(u); int n = P.cam.Length;
-            for (int i = 0; i < n; i++) { _ip[i] = Key(P.cam[i], ride); _it[i] = Key(P.tgt[i], ride); }
+            for (int i = 0; i < n; i++) { _ip[i] = Key(P.cam[i], ride, prof); _it[i] = Key(P.tgt[i], ride, prof); }
             desPos = RelToWorld(Catmull(_ip, n, e), boat, _hS);
             desTgt = RelToWorld(Catmull(_it, n, e), boat, _hS);
         }
-        void IntroPose(Vector3 boat, double ride, out Vector3 p, out Vector3 t)
+        void IntroPose(Vector3 boat, double ride, BoatCameraProfile prof, out Vector3 p, out Vector3 t)
         {
             switch (_iPhase)
             {
-                case "wide": IntroPath(Wide, 0, ride, boat, out p, out t); return;
-                case "swoop": IntroPath(Swoop, _iT / Swoop.dur, ride, boat, out p, out t); return;
-                case "takeoff": IntroPath(Swoop, 1, ride, boat, out p, out t); return;
-                case "sternOrbit": IntroPath(SternOrbit, _iT / SternOrbit.dur, ride, boat, out p, out t); return;
-                case "holdFoil": IntroPath(SternOrbit, 1, ride, boat, out p, out t); return;
-                case "bowPass": IntroPath(BowPass, _iT / BowPass.dur, ride, boat, out p, out t); return;
-                default: IntroPath(SideArc, _iT / SideArc.dur, ride, boat, out p, out t); return;
+                case "wide": IntroPath(Wide, 0, ride, boat, prof, out p, out t); return;
+                case "swoop": IntroPath(Swoop, _iT / Swoop.dur, ride, boat, prof, out p, out t); return;
+                case "takeoff": IntroPath(Swoop, 1, ride, boat, prof, out p, out t); return;
+                case "sternOrbit": IntroPath(SternOrbit, _iT / SternOrbit.dur, ride, boat, prof, out p, out t); return;
+                case "holdFoil": IntroPath(SternOrbit, 1, ride, boat, prof, out p, out t); return;
+                case "bowPass": IntroPath(BowPass, _iT / BowPass.dur, ride, boat, prof, out p, out t); return;
+                default: IntroPath(SideArc, _iT / SideArc.dur, ride, boat, prof, out p, out t); return;
             }
         }
         void StepIntro(SimOutput o, double dt)
@@ -156,60 +296,56 @@ namespace FoilLab
             }
         }
 
+        static Cfg GetCfg(Preset p) => CFG[ClampIdx((int)p)];
+        static int ClampIdx(int idx) => idx >= 0 && idx < CFG.Length ? idx : 0;
         static double Clamp(double v, double a, double b) => v < a ? a : v > b ? b : v;
-        static double WrapPi(double a) { a = (a + System.Math.PI) % (2 * System.Math.PI); if (a < 0) a += 2 * System.Math.PI; return a - System.Math.PI; }
+        static double WrapPi(double a) { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; }
 
         /// <summary>cameras.js critStep: exact critically damped step toward a fixed target.</summary>
         public static void CritStep(ref double x, ref double v, double target, double omega, double dt)
-        {
-            double y0 = x - target, e = System.Math.Exp(-omega * dt), k = v + omega * y0;
-            double y = (y0 + k * dt) * e, nv = (v - omega * k * dt) * e;
-            x = target + y; v = nv;
-        }
+            => CameraModel.CritStep(ref x, ref v, target, omega, dt);
 
         // smoothed-heading frame: forward (cos h, 0, -sin h), starboard (sin h, 0, cos h)
-        static Vector3 RelToWorld(Vector3 r, Vector3 boat, double h) { float ch = (float)System.Math.Cos(h), sh = (float)System.Math.Sin(h); return new Vector3(boat.x + r.x * ch + r.z * sh, r.y, boat.z - r.x * sh + r.z * ch); }
-        static Vector3 WorldToRel(Vector3 w, Vector3 boat, double h) { float ch = (float)System.Math.Cos(h), sh = (float)System.Math.Sin(h); float dx = w.x - boat.x, dz = w.z - boat.z; return new Vector3(dx * ch - dz * sh, w.y, dx * sh + dz * ch); }
+        static Vector3 RelToWorld(Vector3 r, Vector3 boat, double h) { float ch = (float)Math.Cos(h), sh = (float)Math.Sin(h); return new Vector3(boat.x + r.x * ch + r.z * sh, r.y, boat.z - r.x * sh + r.z * ch); }
+        static Vector3 WorldToRel(Vector3 w, Vector3 boat, double h) { float ch = (float)Math.Cos(h), sh = (float)Math.Sin(h); float dx = w.x - boat.x, dz = w.z - boat.z; return new Vector3(dx * ch - dz * sh, w.y, dx * sh + dz * ch); }
 
         static void Decompose(Vector3 off, out double az, out double el, out double lr)
         {
-            double len = System.Math.Max(off.magnitude, 0.05);
-            az = System.Math.Atan2(off.z, off.x); el = System.Math.Asin(Clamp(off.y / len, -1, 1)); lr = System.Math.Log(len);
+            double len = Math.Max(off.magnitude, 0.05);
+            az = Math.Atan2(off.z, off.x); el = Math.Asin(Clamp(off.y / len, -1, 1)); lr = Math.Log(len);
         }
-        Vector3 OffGet() { double len = System.Math.Exp(_lr), hz = len * System.Math.Cos(_el); return new Vector3((float)(hz * System.Math.Cos(_az)), (float)(len * System.Math.Sin(_el)), (float)(hz * System.Math.Sin(_az))); }
+        Vector3 OffGet() { double len = Math.Exp(_lr), hz = len * Math.Cos(_el); return new Vector3((float)(hz * Math.Cos(_az)), (float)(len * Math.Sin(_el)), (float)(hz * Math.Sin(_az))); }
 
         // a boat-local web point -> web world, through the rendered (interpolated) boat pose
-        Vector3 BoatToWeb(Vector3 local, Vector3 posU, Quaternion rotU) => ToWeb(posU + rotU * new Vector3(local.x, local.y, -local.z));
+        static Vector3 BoatToWeb(Vector3 local, Vector3 posU, Quaternion rotU) => ToWeb(posU + rotU * new Vector3(local.x, local.y, -local.z));
         static Vector3 ToWeb(Vector3 u) => new Vector3(u.x, u.y, -u.z);
         static Vector3 ToUnity(Vector3 w) => new Vector3(w.x, w.y, -w.z);
 
         // cameras.js windSide: the web's true wind blows toward -z
-        static double WindSide(double h, double side)
+        static double WindSide(double h)
         {
-            double s = -(0 * System.Math.Sin(h) + -1 * System.Math.Cos(h));
+            double s = -(0 * Math.Sin(h) + -1 * Math.Cos(h));
             return Clamp(1.15 * s, -1, 1);
         }
 
-        double FovTarget(Cfg c)
-        {
-            if (c.hfov > 0)
-            {
-                double a = Clamp(cam.aspect, 0.3, 4);
-                return Clamp(2 * System.Math.Atan(System.Math.Tan(c.hfov * D2R / 2) / a) / D2R, 50, 100);
-            }
-            return c.fov + c.speedFov * _speedK;
-        }
+        double FovTarget(Preset p, BoatCameraProfile prof, double speedKt)
+            => CameraModel.ComputeTargetFov((int)p, prof, speedKt, cam != null ? cam.aspect : 1.6);
 
         void SetPreset(Preset p, double dur = DefaultGlide)
         {
             if (_intro && p != Preset.Intro) _intro = false;   // any camera choice stops the intro
             var from = _active;
+            _fromPreset = from;
             bool wasLive = from == Preset.Orbit && _orbitLive;
             if (from == Preset.Orbit && _orbitLive && _haveLastBoat) RememberOrbit(_lastBoat, _lastH);
             _orbitLive = false;
-            _prevMinY = CFG[(int)from].minY;
+            _prevMinY = GetCfg(from).minY;
             _active = p; _transitionT = 0;
             _glideOmega = 6 / dur; _glideTime = dur * 1.35;
+            if (p == Preset.Fpv)
+            {
+                _headYaw = _headPitch = _headYawV = _headPitchV = 0;
+            }
             if (wasLive && _init && _haveLastBoat)
             {   // the user moved the camera in orbit: restart the springs at rest from where it is
                 _tgtX = WorldToRel(_curTarget, _lastBoat, _hS); _tgtV = Vector3.zero;
@@ -219,7 +355,7 @@ namespace FoilLab
 
         void RememberOrbit(Vector3 boat, double h)
         {
-            float ch = (float)System.Math.Cos(h), sh = (float)System.Math.Sin(h);
+            float ch = (float)Math.Cos(h), sh = (float)Math.Sin(h);
             float tdx = _orbitTarget.x - boat.x, tdz = _orbitTarget.z - boat.z;
             _orbitTgtOff = new Vector3(tdx * ch - tdz * sh, _orbitTarget.y - boat.y, tdx * sh + tdz * ch);
             float cdx = _camWeb.x - _orbitTarget.x, cdz = _camWeb.z - _orbitTarget.z;
@@ -232,45 +368,76 @@ namespace FoilLab
             return wm != null ? wm.HeightAt(w.x, w.z, t) : 0;
         }
 
+        double SampleChopEnvelope(Vector3 w, double t)
+        {
+            double c = WaterAt(w, t);
+            double a = WaterAt(new Vector3(w.x + 1.1f, 0f, w.z), t);
+            double b = WaterAt(new Vector3(w.x - 1.1f, 0f, w.z), t);
+            double l = WaterAt(new Vector3(w.x, 0f, w.z + 0.9f), t);
+            double r = WaterAt(new Vector3(w.x, 0f, w.z - 0.9f), t);
+            return Math.Max(c, Math.Max(Math.Max(a, b), Math.Max(l, r)));
+        }
+
+        void ApplyFirstPersonState(bool fpvOn, Vector3 eyeWorldU)
+        {
+            if (_rigView != null) _rigView.SetFirstPerson(fpvOn);
+            if (_classView != null && (fpvOn || _fpvHiddenActive))
+                _classView.SetFirstPersonOcclusion(fpvOn, eyeWorldU);
+            _fpvHiddenActive = fpvOn;
+        }
+
         void LateUpdate()
         {
             if (runner == null || runner.Sim == null || _o == null || cam == null) return;
             if (preset != _active) SetPreset(preset);
             double dt = Clamp(Time.deltaTime, 0, 0.1);
-            _clock += dt; _transitionT += dt;
+            _transitionT += dt;
             var o = _o;
+            var prof = Profile;
             runner.GetInterpolatedPose(out var posU, out var rotU);
             var boat = ToWeb(posU);
             double ride = o.Ride, h = o.Heading, t = o.T;
-            double side = o.CrewSide != 0 ? System.Math.Sign(o.CrewSide) : 1;
-            var cfg = CFG[(int)_active];
-            _speedK = Clamp((o.U - 3) / 7, 0, 1);
+            double side = o.CrewSide != 0 ? Math.Sign(o.CrewSide) : 1;
+            var cfg = GetCfg(_active);
 
             if (!_init)
             {
-                _hS = h; _hV = 0; _sideS = side; _sideV = 0; _windS = WindSide(h, side); _windV = 0;
-                _fovS = manageFov ? FovTarget(cfg) : cam.fieldOfView; _fovV = 0;
+                _hS = h; _hV = 0; _sideS = side; _sideV = 0; _windS = WindSide(h); _windV = 0;
+                _fovS = manageFov ? FovTarget(_active, prof, o.SpeedKt) : cam.fieldOfView; _fovV = 0;
             }
             else
             {
                 CritStep(ref _hS, ref _hV, _hS + WrapPi(h - _hS), cfg.hOmega, dt); _hS = WrapPi(_hS);
                 CritStep(ref _sideS, ref _sideV, side, 1.8, dt);
-                CritStep(ref _windS, ref _windV, WindSide(h, side), 3.0, dt);
+                CritStep(ref _windS, ref _windV, WindSide(h), 3.0, dt);
             }
+
+            _horizon.Step(o.Roll, o.Pitch, dt);
 
             if (_active == Preset.Orbit && _orbitLive)
             {
-                OrbitLive(boat, cfg, t, dt);
+                OrbitLive(boat, cfg, prof, t, dt);
                 _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
-                Apply(cfg, dt);
+                ApplyFirstPersonState(false, Vector3.zero);
+                Apply(_active, cfg, prof, o, t, dt);
                 return;
             }
 
             if (_active == Preset.Intro && _intro) StepIntro(o, dt);
             if (_active != preset) SetPreset(preset, preset == Preset.Follow && !_intro ? ToFollow : DefaultGlide);
-            cfg = CFG[(int)_active];
-            Vector3 desPos, desTgt; bool fpvExact = false;
-            Desired(o, boat, posU, rotU, h, ride, out desPos, out desTgt, ref fpvExact);
+            cfg = GetCfg(_active);
+
+            if (_active == Preset.Fpv && !_intro)
+            {
+                UpdateHelmFpv(o, prof, boat, posU, rotU, t, dt);
+                _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
+                Apply(_active, cfg, prof, o, t, dt);
+                return;
+            }
+
+            ApplyFirstPersonState(false, Vector3.zero);
+
+            Desired(o, prof, boat, posU, rotU, h, ride, t, out var desPos, out var desTgt);
             var relPos = WorldToRel(desPos, boat, _hS);
             var relTgt = WorldToRel(desTgt, boat, _hS);
             if (!_init)
@@ -290,20 +457,9 @@ namespace FoilLab
             var pos = RelToWorld(OffGet() + _tgtX, boat, _hS);
             var tgt = RelToWorld(_tgtX, boat, _hS);
 
-            double minY = (_prevMinY > cfg.minY && _transitionT < _glideTime ? _prevMinY : cfg.minY) + Clearance + WaterAt(pos, t);
+            double floorClearance = _active == Preset.LowWater ? prof.LowWaterMinClearance : (_prevMinY > cfg.minY && _transitionT < _glideTime ? _prevMinY : cfg.minY) + Clearance;
+            double minY = (_active == Preset.LowWater ? SampleChopEnvelope(pos, t) : WaterAt(pos, t)) + floorClearance;
             if (pos.y < minY) pos.y = (float)minY;
-
-            if (shake && _active != Preset.Orbit && _active != Preset.Fpv && _active != Preset.Intro)
-            {
-                double fl = Clamp(o.Flight, 0, 1);
-                double amp = 0.035 * Clamp((o.U - 4.5) / 5, 0, 1) * (1 - fl) + (o.Ventilating[0] || o.Ventilating[1] ? 0.03 : 0);
-                if (amp > 0)
-                {
-                    pos.x += (float)(amp * (System.Math.Sin(t * 13.1) * 0.6 + System.Math.Sin(t * 23.7 + 1.3) * 0.4));
-                    pos.y += (float)(amp * (System.Math.Sin(t * 17.3 + 0.7) * 0.6 + System.Math.Sin(t * 29.9) * 0.4));
-                    pos.z += (float)(amp * (System.Math.Sin(t * 11.7 + 2.1) * 0.6 + System.Math.Sin(t * 31.3 + 0.4) * 0.4));
-                }
-            }
 
             _camWeb = pos; _curTarget = tgt;
             var look = ToUnity(tgt) - ToUnity(pos);
@@ -315,45 +471,104 @@ namespace FoilLab
             }
             if (_active == Preset.Orbit && !_orbitLive && _transitionT >= _glideTime) GoLive();
             _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
-            Apply(cfg, dt);
+            Apply(_active, cfg, prof, o, t, dt);
         }
 
-        void Desired(SimOutput o, Vector3 boat, Vector3 posU, Quaternion rotU, double h, double ride, out Vector3 desPos, out Vector3 desTgt, ref bool fpvExact)
+        void UpdateHelmFpv(SimOutput o, BoatCameraProfile prof, Vector3 boat, Vector3 posU, Quaternion rotU, double t, double dt)
         {
-            double flying = System.Math.Max(0, ride);
+            if (FoilLabInput.Dragging)
+            {
+                var md = FoilLabInput.MouseDelta;
+                _headYaw = Clamp(_headYaw + md.x * 0.45, -110.0, 110.0);
+                _headPitch = Clamp(_headPitch - md.y * 0.45, -55.0, 55.0);
+                _headYawV = _headPitchV = 0;
+            }
+            else if (dt > 1e-5)
+            {
+                CritStep(ref _headYaw, ref _headYawV, 0.0, 6.5, dt);
+                CritStep(ref _headPitch, ref _headPitchV, 0.0, 6.5, dt);
+            }
+
+            var boatDef = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
+            var hr = CameraModel.ComputeHelmEye(prof, boatDef, o, _sideS);
+            Vector3 eyeLocalWeb = string.Equals(prof.ClassId, "hobie", StringComparison.OrdinalIgnoreCase) && _rigView != null && _rigView.TryGetCrewEye(out var crewEyeWeb)
+                ? crewEyeWeb
+                : new Vector3((float)hr.EyeLocal.x, (float)hr.EyeLocal.y, (float)hr.EyeLocal.z);
+
+            Vector3 eyeWeb = BoatToWeb(eyeLocalWeb, posU, rotU);
+            double minEyeY = WaterAt(eyeWeb, t) + 0.08;
+            if (eyeWeb.y < minEyeY) eyeWeb.y = (float)minEyeY;
+            Vector3 eyeWorldU = ToUnity(eyeWeb);
+
+            Vector3 fwdU = rotU * Vector3.right;
+            double instHeading = (fwdU.x * fwdU.x + fwdU.z * fwdU.z) > 1e-5f ? Math.Atan2(fwdU.z, fwdU.x) : o.Heading;
+            double effRoll = _horizon.EffectiveRollRad(CameraModel.PresetFpv, prof);
+            double effPitch = _horizon.EffectivePitchRad(CameraModel.PresetFpv, prof);
+            Quaternion horRotU = SimToUnity.BoatRotation(effRoll, instHeading, effPitch);
+
+            float pitchDeg = (float)(hr.DipDeg + _headPitch);
+            float yawDeg = (float)(-_sideS * hr.LeeDeg + _headYaw);
+            Quaternion targetRotU = horRotU * Quaternion.LookRotation(Vector3.right, Vector3.up) * Quaternion.Euler(pitchDeg, yawDeg, 0f);
+
+            bool shouldCull = _fromPreset == Preset.Fpv || _transitionT >= 0.12;
+            ApplyFirstPersonState(shouldCull, eyeWorldU);
+
+            if (_init && _fromPreset != Preset.Fpv && _transitionT < 0.45)
+            {
+                float a = 1f - Mathf.Exp(-14f * (float)dt);
+                Vector3 blendPosU = Vector3.Lerp(ToUnity(_camWeb), eyeWorldU, a);
+                _camWeb = ToWeb(blendPosU);
+                _camRotU = Quaternion.Slerp(_camRotU, targetRotU, a);
+            }
+            else
+            {
+                _camWeb = eyeWeb;
+                _camRotU = targetRotU;
+            }
+
+            Vector3 lookFwdU = _camRotU * Vector3.forward;
+            _curTarget = ToWeb(ToUnity(_camWeb) + lookFwdU * 12f);
+            _tgtX = WorldToRel(_curTarget, boat, _hS); _tgtV = Vector3.zero;
+            Decompose(WorldToRel(_camWeb, boat, _hS) - _tgtX, out _az, out _el, out _lr); _vaz = _vel = _vlr = 0;
+        }
+
+        void Desired(SimOutput o, BoatCameraProfile prof, Vector3 boat, Vector3 posU, Quaternion rotU, double h, double ride, double t, out Vector3 desPos, out Vector3 desTgt)
+        {
+            double flying = Math.Max(0, ride);
             switch (_active)
             {
                 case Preset.Follow:
                 {
-                    FollowRel(ride, out var relCam, out var relTgt);
+                    FollowRel(prof, ride, out var relCam, out var relTgt);
                     desPos = RelToWorld(relCam, boat, _hS); desTgt = RelToWorld(relTgt, boat, _hS);
                     return;
                 }
                 case Preset.Intro:
-                    IntroPose(boat, ride, out desPos, out desTgt);
+                    IntroPose(boat, ride, prof, out desPos, out desTgt);
                     return;
-                case Preset.Bow:
-                {   // off the leeward bow quarter, looking back at the leeward main foil
-                    double lee = -_sideS, R = 3.0, az = lee * 52 * D2R;
-                    double lx = Foils.MAIN_FOIL_X + R * System.Math.Cos(az), lz = R * System.Math.Sin(az);
-                    double camY = 0.32 + 0.75 * System.Math.Max(0, ride + 0.1);
-                    desPos = YawLocal(lx, camY, lz, boat, h);
-                    double aimY = (ride + FoilTipY) * 0.5 + 0.05;
-                    desTgt = BoatToWeb(new Vector3((float)Foils.MAIN_FOIL_X, (float)(aimY - ride), (float)(lee * Foils.MOUNT_Z * 0.95)), posU, rotU);
+                case Preset.LowWater:
+                {
+                    CameraModel.ComputeLowWaterHorizontal(prof, _sideS, out double cx, out double cz, out double tx, out double tz);
+                    Vector3 hereW = RelToWorld(new Vector3((float)cx, 0f, (float)cz), boat, _hS);
+                    Vector3 aheadW = RelToWorld(new Vector3((float)tx, 0f, (float)tz), boat, _hS);
+                    double wSurf = SampleChopEnvelope(hereW, t);
+                    double wFar = SampleChopEnvelope(aheadW, t);
+                    CameraModel.ComputeLowWaterRel(prof, _sideS, wSurf, wFar, ride, out var rc, out var rt);
+                    desPos = RelToWorld(new Vector3((float)rc.x, (float)rc.y, (float)rc.z), boat, _hS);
+                    desTgt = RelToWorld(new Vector3((float)rt.x, (float)rt.y, (float)rt.z), boat, _hS);
                     return;
                 }
-                case Preset.Fpv:
-                {   // cameras.js fallback: the windward crew station, looking ahead along the centreline
-                    double cx = o.CrewX, cy = o.CrewY != 0 ? o.CrewY : 0.9;
-                    double lz = _sideS * System.Math.Min(System.Math.Max(o.CrewLever, Foils.MOUNT_Z), 1.6);
-                    desPos = BoatToWeb(new Vector3((float)cx, (float)(cy + 0.75), (float)lz), posU, rotU);
-                    desTgt = BoatToWeb(new Vector3((float)(cx + 12), (float)(cy + 0.2), (float)(lz * 0.3)), posU, rotU);
+                case Preset.Bow:
+                {   // off the leeward bow quarter, pointing backwards at the active leeward foil
+                    CameraModel.ComputeFoilRel(prof, _sideS, ride, out var rc, out var rtLocal);
+                    desPos = YawLocal(rc.x, rc.y, rc.z, boat, h);
+                    desTgt = BoatToWeb(new Vector3((float)rtLocal.x, (float)rtLocal.y, (float)rtLocal.z), posU, rotU);
                     return;
                 }
                 default:
-                {   // orbit glide-in: the remembered view, or the leeward front quarter
-                    if (_orbitTgtOff == null) _orbitTgtOff = new Vector3(0, 0.9f, 0);
-                    if (_orbitCamOff == null) _orbitCamOff = new Vector3(6.0f, (float)(2.6 + flying * 0.3), (float)(-_sideS * 6.5));
+                {   // free orbit glide-in: remembered offset or scaled leeward front quarter zoomed comfortably out
+                    if (_orbitTgtOff == null) _orbitTgtOff = new Vector3(0, (float)prof.OrbitInitTgtY, 0);
+                    if (_orbitCamOff == null) _orbitCamOff = new Vector3((float)prof.OrbitInitFwd, (float)(prof.OrbitInitUp + flying * 0.3), (float)(-_sideS * prof.OrbitInitSide));
                     var tx = _orbitTgtOff.Value; var cx = _orbitCamOff.Value;
                     desTgt = YawLocal(tx.x, 0, tx.z, boat, h); desTgt.y = boat.y + tx.y;
                     desPos = YawLocal(tx.x + cx.x, 0, tx.z + cx.z, boat, h); desPos.y = desTgt.y + cx.y;
@@ -362,42 +577,42 @@ namespace FoilLab
             }
         }
 
-        // cameras.js followRel: close chase off the windward quarter; backs off on a narrow screen to keep fitW in frame
-        void FollowRel(double ride, out Vector3 relCam, out Vector3 relTgt)
+        void FollowRel(BoatCameraProfile prof, double ride, out Vector3 relCam, out Vector3 relTgt)
         {
-            double flying = System.Math.Max(0, ride);
-            double tanH = System.Math.Tan(Clamp(_fovS, 20, 100) * D2R / 2) * Clamp(cam.aspect, 0.3, 4);
-            double d = System.Math.Max(FDist, FFitW / (2 * tanH * FFitFrac));
+            double s = prof.ChaseScale;
+            double flying = Math.Max(0, ride);
+            double tanH = Math.Tan(Clamp(_fovS, 20, 100) * D2R / 2) * Clamp(cam != null ? cam.aspect : 1.6, 0.3, 4);
+            double d = Math.Max(FDist * s, (FFitW * s) / (2 * tanH * FFitFrac));
             double az = Clamp(_windS, -1, 1) * FAz * D2R;
-            relCam = new Vector3((float)(-d * System.Math.Cos(az)), (float)(FCamY + flying * FFlyY), (float)(d * System.Math.Sin(az)));
-            relTgt = new Vector3((float)FTgtAhead, (float)(FTgtY + flying), (float)(-_sideS * FTgtLee));
+            relCam = new Vector3((float)(-d * Math.Cos(az)), (float)(FCamY * s + flying * FFlyY), (float)(d * Math.Sin(az)));
+            relTgt = new Vector3((float)(FTgtAhead * s), (float)(FTgtY * s + flying), (float)(-_sideS * FTgtLee * s));
         }
 
         static Vector3 YawLocal(double lx, double y, double lz, Vector3 boat, double h)
         {
-            double ch = System.Math.Cos(h), sh = System.Math.Sin(h);
+            double ch = Math.Cos(h), sh = Math.Sin(h);
             return new Vector3((float)(boat.x + lx * ch + lz * sh), (float)y, (float)(boat.z - lx * sh + lz * ch));
         }
 
-        // OrbitControls stand-in: spherical offset about the target, damped (dampingFactor 0.08), distance 2.5–90,
-        // polar angle ≤ 0.52 π, carried with the boat
+        // OrbitControls stand-in: spherical offset about the target, damped (dampingFactor 0.08), distance scaled to boat,
+        // polar angle <= 0.52 pi, carried with the boat
         void GoLive()
         {
             _orbitLive = true; _orbitTarget = _curTarget;
             var off = ToUnity(_camWeb) - ToUnity(_orbitTarget);
-            _oDist = off.magnitude; _oAz = System.Math.Atan2(off.x, off.z); _oEl = System.Math.Asin(Clamp(off.y / System.Math.Max(_oDist, 1e-3), -1, 1));
+            _oDist = off.magnitude; _oAz = Math.Atan2(off.x, off.z); _oEl = Math.Asin(Clamp(off.y / Math.Max(_oDist, 1e-3), -1, 1));
             _oVaz = _oVel = 0;
         }
 
-        void OrbitLive(Vector3 boat, Cfg cfg, double t, double dt)
+        void OrbitLive(Vector3 boat, Cfg cfg, BoatCameraProfile prof, double t, double dt)
         {
             if (_haveLastBoat) { var d = boat - _lastBoat; _orbitTarget += d; }
             if (FoilLabInput.Dragging) { var md = FoilLabInput.MouseDelta; _oVaz += md.x * 0.005; _oVel -= md.y * 0.005; }
-            _oDist = Clamp(_oDist * System.Math.Exp(-FoilLabInput.Scroll * 0.1), 2.5, 90);
-            _oAz += _oVaz; _oEl = Clamp(_oEl + _oVel, -System.Math.PI * 0.02, System.Math.PI * 0.5 - 0.01);   // maxPolarAngle 0.52 π
+            _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
+            _oAz += _oVaz; _oEl = Clamp(_oEl + _oVel, -Math.PI * 0.02, Math.PI * 0.5 - 0.01);
             _oVaz *= 1 - 0.08 * 60 * dt; _oVel *= 1 - 0.08 * 60 * dt;
             var tU = ToUnity(_orbitTarget);
-            var off = new Vector3((float)(System.Math.Cos(_oEl) * System.Math.Sin(_oAz)), (float)System.Math.Sin(_oEl), (float)(System.Math.Cos(_oEl) * System.Math.Cos(_oAz))) * (float)_oDist;
+            var off = new Vector3((float)(Math.Cos(_oEl) * Math.Sin(_oAz)), (float)Math.Sin(_oEl), (float)(Math.Cos(_oEl) * Math.Cos(_oAz))) * (float)_oDist;
             var pU = tU + off;
             var pW = ToWeb(pU);
             double minY = cfg.minY + Clearance + WaterAt(pW, t);
@@ -406,12 +621,47 @@ namespace FoilLab
             _camRotU = Quaternion.LookRotation(tU - pU, Vector3.up);
         }
 
-        void Apply(Cfg cfg, double dt)
+        void Apply(Preset active, Cfg cfg, BoatCameraProfile prof, SimOutput o, double t, double dt)
         {
-            cam.transform.SetPositionAndRotation(ToUnity(_camWeb), _camRotU);
+            Vector3 posW = _camWeb;
+            Quaternion rotU = _camRotU;
+
+            if (active == Preset.Follow || active == Preset.LowWater)
+            {
+                float bankDeg = (float)(-_horizon.EffectiveRollRad((int)active, prof) * SimMath.R2D);
+                if (Math.Abs(bankDeg) > 1e-3f) rotU *= Quaternion.Euler(0f, 0f, bankDeg);
+            }
+
+            bool applyShake = (waveSlamShake || shake) && FoilLabSettings.CameraShake
+                && (runner == null || !runner.Paused)
+                && active != Preset.Orbit && active != Preset.Intro;
+            if (applyShake)
+            {
+                var off = _slam.Offset;
+                posW += new Vector3((float)off.x, (float)off.y, (float)off.z);
+                if (active == Preset.LowWater)
+                {
+                    double minFloor = SampleChopEnvelope(posW, t) + prof.LowWaterMinClearance;
+                    if (posW.y < minFloor) posW.y = (float)minFloor;
+                }
+                else if (active == Preset.Fpv)
+                {
+                    double minEye = WaterAt(posW, t) + 0.08;
+                    if (posW.y < minEye) posW.y = (float)minEye;
+                }
+                rotU *= Quaternion.Euler((float)_slam.PitchDeg, (float)_slam.YawDeg, (float)_slam.RollDeg);
+            }
+
+            cam.transform.SetPositionAndRotation(ToUnity(posW), rotU);
+
+            if (_defaultNearClip > 0f)
+                cam.nearClipPlane = active == Preset.Fpv && !_intro ? Mathf.Clamp(helmNearClip, 0.03f, 0.25f) : _defaultNearClip;
+
             if (!manageFov) return;
-            double target = FovTarget(cfg);
-            if (!_init) { _fovS = target; _fovV = 0; } else CritStep(ref _fovS, ref _fovV, target, 3.5, dt);
+            double target = FovTarget(active, prof, o.SpeedKt);
+            double fovOmega = active == Preset.Fpv ? 6.0 : 3.5;
+            if (!_init) { _fovS = target; _fovV = 0; }
+            else CritStep(ref _fovS, ref _fovV, target, fovOmega, dt);
             cam.fieldOfView = (float)_fovS;
         }
     }

@@ -91,7 +91,7 @@ namespace FoilLab
                 var d = runner.PlayDemo(); if (d == null) return;
                 d.OnStage = st => demoStatus.text = $"{st.Index + 1} / {st.Count} · {st.Title}: {st.Text}";
                 d.OnToast = Toast;
-                d.OnCamera = (p, dur) => { if (rig != null) rig.Current = p == "bow" ? CameraRig.Preset.Bow : p == "orbit" ? CameraRig.Preset.Orbit : CameraRig.Preset.Follow; };
+                d.OnCamera = (p, dur) => { if (rig != null) rig.Current = p == "bow" || p == "foil" ? CameraRig.Preset.Bow : p == "orbit" || p == "free" ? CameraRig.Preset.Orbit : p == "fpv" || p == "helm" ? CameraRig.Preset.Fpv : p == "lowwater" || p == "lowWater" ? CameraRig.Preset.LowWater : CameraRig.Preset.Follow; };
                 d.OnDone = () => demoStatus.text = "Done. Play again, or take the helm.";
             });
             SegBtn(demoRow, "Reset", () => false, () => { if (runner == null) return; runner.StopDemo(); runner.ResetBoat(); demoStatus.text = ""; });
@@ -162,9 +162,9 @@ namespace FoilLab
             // Camera
             var camS = Section(scroll, "Camera");
             var camSeg = Seg(camS);
-            foreach (CameraRig.Preset p in Enum.GetValues(typeof(CameraRig.Preset)))
+            foreach (var p in new[] { CameraRig.Preset.Follow, CameraRig.Preset.Fpv, CameraRig.Preset.LowWater, CameraRig.Preset.Bow, CameraRig.Preset.Orbit, CameraRig.Preset.Intro })
             {
-                var pp = p; string label = p == CameraRig.Preset.Bow ? "Foil" : p == CameraRig.Preset.Fpv ? "Helm" : p.ToString();
+                var pp = p; string label = CameraRig.Label(p);
                 SegBtn(camSeg, label, () => rig != null && rig.Current == pp, () => { if (rig == null) return; if (pp == CameraRig.Preset.Intro) rig.PlayIntro(); else rig.Current = pp; });
             }
             // Trim

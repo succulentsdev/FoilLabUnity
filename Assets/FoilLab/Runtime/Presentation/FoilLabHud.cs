@@ -81,7 +81,7 @@ namespace FoilLab
             }
             if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
-                + $"{helmLine}\nCamera: {(rig != null ? rig.Current.ToString() : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu";
+                + $"{helmLine}\nCamera: {(rig != null ? CameraRig.Label(rig.Current) : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu";
         }
     }
 }

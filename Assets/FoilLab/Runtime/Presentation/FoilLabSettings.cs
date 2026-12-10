@@ -21,6 +21,7 @@ namespace FoilLab
         public static float LookSensitivity { get => PlayerPrefs.GetFloat(P + "look", 1f); set => PlayerPrefs.SetFloat(P + "look", Mathf.Clamp(value, 0.2f, 3f)); }
         public static bool InvertY { get => PlayerPrefs.GetInt(P + "invY", 0) == 1; set => PlayerPrefs.SetInt(P + "invY", value ? 1 : 0); }
         public static bool ShowHud { get => PlayerPrefs.GetInt(P + "hud", 1) == 1; set => PlayerPrefs.SetInt(P + "hud", value ? 1 : 0); }
+        public static bool CameraShake { get => PlayerPrefs.GetInt(P + "camShake", 1) == 1; set => PlayerPrefs.SetInt(P + "camShake", value ? 1 : 0); }
         public static bool SeenControls { get => PlayerPrefs.GetInt(P + "seenControls", 0) == 1; set => PlayerPrefs.SetInt(P + "seenControls", value ? 1 : 0); }
 
         /// <summary>Distinct resolutions the main display offers, largest first.</summary>
