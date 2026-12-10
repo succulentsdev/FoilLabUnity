@@ -19,6 +19,9 @@ namespace SailingSim.UI
         [Tooltip("Scene to load on SAIL. Must be in Build Settings. Empty = MainMenuController.fallbackGameScene.")]
         public string sceneName = "";
 
+        [Tooltip("Fantasy map (listed under FANTASY MAPS, separate from lakes & harbors). id is the map id.")]
+        public bool isFantasy = false;
+
         [Tooltip("False shows COMING SOON and disables SAIL for this venue.")]
         public bool available = true;
 

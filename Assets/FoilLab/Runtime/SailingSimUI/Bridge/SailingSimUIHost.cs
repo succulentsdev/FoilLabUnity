@@ -62,6 +62,22 @@ namespace SailingSim.UI.Bridge
             ("r2ak", "Race to Alaska", "Port Townsend to Ketchikan", VenueDifficulty.Hard, WindProfile.Shifty, 14, 0.8f, new Color(0.04f, 0.22f, 0.28f), new Color(0.58f, 0.68f, 0.78f)),
         };
 
+        // FoilLabMenu.Maps (Fantasy Voyages): id, name, subtitle, water tint, sky tint
+        static readonly (string id, string name, string sub, Color water, Color sky)[] Maps =
+        {
+            ("dreaming-river", "The Dreaming River", "All ten worlds on one endless river", new Color(0.10f, 0.20f, 0.45f), new Color(0.75f, 0.60f, 0.90f)),
+            ("bioluminescent-trench", "Bioluminescent Night Trench", "Fantasy", new Color(0.00f, 0.25f, 0.35f), new Color(0.03f, 0.05f, 0.18f)),
+            ("sunken-megacity", "Sunken Megacity", "Fantasy", new Color(0.02f, 0.25f, 0.30f), new Color(0.30f, 0.55f, 0.60f)),
+            ("cloud-sea", "Cloud Sea / Sky Islands", "Fantasy", new Color(0.55f, 0.70f, 0.90f), new Color(0.85f, 0.90f, 1.00f)),
+            ("volcanic-caldera", "Volcanic Caldera", "Fantasy", new Color(0.30f, 0.10f, 0.08f), new Color(0.55f, 0.25f, 0.15f)),
+            ("antarctic-labyrinth", "Antarctic Iceberg Labyrinth", "Fantasy", new Color(0.10f, 0.35f, 0.50f), new Color(0.75f, 0.88f, 0.97f)),
+            ("flooded-canopy", "The Flooded Canopy", "Psychedelic", new Color(0.05f, 0.35f, 0.25f), new Color(0.50f, 0.85f, 0.55f)),
+            ("prismatic-salt-flats", "The Prismatic Salt Flats", "Psychedelic", new Color(0.55f, 0.45f, 0.75f), new Color(0.95f, 0.75f, 0.85f)),
+            ("astral-coral-reverie", "The Astral Coral Reverie", "Psychedelic", new Color(0.35f, 0.10f, 0.50f), new Color(0.20f, 0.10f, 0.40f)),
+            ("clockwork-lotus", "The Clockwork Lotus Sanctuary", "Psychedelic", new Color(0.50f, 0.35f, 0.10f), new Color(0.90f, 0.75f, 0.45f)),
+            ("chromatic-mirage", "The Chromatic Mirage Canyon", "Psychedelic", new Color(0.60f, 0.25f, 0.35f), new Color(0.95f, 0.60f, 0.40f)),
+        };
+
         SimRunner _runner; FoilLabHudAdapter _adapter;
         BoatProfileSO[] _boats; VenueProfileSO[] _venues;
         bool _dev; float _hideAt; bool _pendingApply;
@@ -75,9 +91,11 @@ namespace SailingSim.UI.Bridge
 
             BuildData();
             string boat = FoilLabLaunch.InGame ? FoilLabLaunch.Boat : PlayerPrefs.GetString(Store + "boat", "hobie");
-            string lake = FoilLabLaunch.InGame ? FoilLabLaunch.Lake : PlayerPrefs.GetString(Store + "lake", "cda");
+            bool fantasy = FoilLabLaunch.InGame ? FoilLabLaunch.Game == "fantasy" : PlayerPrefs.GetString(Store + "game", "lake") == "fantasy";
+            string lake = fantasy ? (FoilLabLaunch.InGame ? FoilLabLaunch.Map : PlayerPrefs.GetString(Store + "map", ""))
+                                  : (FoilLabLaunch.InGame ? FoilLabLaunch.Lake : PlayerPrefs.GetString(Store + "lake", "cda"));
             SailingSession.Boat = Find(_boats, b => b.id == boat) ?? _boats[0];
-            var venue = Find(_venues, v => v.id == lake);
+            var venue = Find(_venues, v => v.id == lake && v.isFantasy == fantasy);
             if (venue == null || !venue.available) venue = _venues[0];
             if (SailingSession.Venue == null) SailingSession.Conditions = venue.DefaultConditions;
             SailingSession.Venue = venue;
@@ -91,7 +109,7 @@ namespace SailingSim.UI.Bridge
 
         void OnRebuilt()
         {
-            SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);   // new boat / reset keeps the chosen wind and sea
+            if (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);   // new boat / reset keeps the chosen wind and sea
             if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
         }
 
@@ -104,7 +122,7 @@ namespace SailingSim.UI.Bridge
 
         void BuildGame()
         {
-            SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
+            if (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
             _adapter = gameObject.AddComponent<FoilLabHudAdapter>(); _adapter.Bind(_runner);
             OnRebuilt();
             bool smallCat = SmallCatBuoyancy.IsSmallCat(_runner != null && _runner.Sim != null ? _runner.Sim.Boat.Id : FoilLabLaunch.Boat);
@@ -138,10 +156,13 @@ namespace SailingSim.UI.Bridge
         {
             string gfx = PlayerPrefs.GetString(QualityKey, "");
             if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
-            PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "game", "lake");
+            bool fan = venue.isFantasy;
+            PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "game", fan ? "fantasy" : "lake");
+            if (fan) PlayerPrefs.SetString(Store + "map", venue.id); else { PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "map", ""); }
             PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();
-            FoilLabLaunch.InGame = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id; FoilLabLaunch.Lake = venue.id;
-            FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = "default";
+            FoilLabLaunch.InGame = true; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
+            if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
+            FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = "default";
             FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
         }
 
@@ -175,6 +196,16 @@ namespace SailingSim.UI.Bridge
                 v.windKnots = l.kt; v.windDirectionDeg = 100f; v.waveHeightM = l.wave; v.timeOfDay = 14f;
                 v.waterColor = l.water; v.skyColor = l.sky;
                 v.available = l.id == "cda" || TerrainView.AnyHasLake(l.id);   // only lakes with baked ground in this port can be sailed
+                venues.Add(v);
+            }
+            var fv = FindFirstObjectByType<FantasyMapView>(FindObjectsInactive.Include);
+            foreach (var m in Maps)
+            {
+                var v = ScriptableObject.CreateInstance<VenueProfileSO>();
+                v.name = m.id; v.id = m.id; v.displayName = m.name; v.location = m.sub; v.isFantasy = true;
+                v.difficulty = VenueDifficulty.Medium; v.windProfile = WindProfile.Moderate; v.windKnots = 12; v.windDirectionDeg = 100f; v.waveHeightM = 0.5f; v.timeOfDay = 14f;
+                v.waterColor = m.water; v.skyColor = m.sky; v.extraTags.Add(m.sub == "Psychedelic" ? "Psychedelic" : "Fantasy");
+                v.available = fv != null && fv.HasMap(m.id);
                 venues.Add(v);
             }
             _venues = venues.ToArray();

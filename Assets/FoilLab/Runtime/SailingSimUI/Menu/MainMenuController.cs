@@ -61,7 +61,7 @@ namespace SailingSim.UI
         // spec card
         CanvasGroup _specContent; TMP_Text _specEyebrow, _specName, _specTagline, _specDesc; RectTransform _specChips;
         UIKit.StatBar[] _bars = new UIKit.StatBar[4];
-        Carousel _boatCar, _venueCar;
+        Carousel _boatCar, _venueCar, _lakeCar, _mapCar; int[] _lakeIdx, _mapIdx; bool _mapsCat; UIButtonFx _catLakes, _catMaps;
 
         // venue panel
         CanvasGroup _venueContent; TMP_Text _venueName, _venueLoc; RectTransform _venueChips;
@@ -216,9 +216,24 @@ namespace SailingSim.UI
         // ---- venue tab
         void BuildVenuePage()
         {
-            int n = Mathf.Max(1, venues.Length);
-            _venueCar = BuildCarousel("VenueCarousel", n, 300, 164, 16, 4, i => PickVenue(i), StepVenue, (fx, i) => DecorateVenueCard(fx, i));
-            _tabPanels[(int)Tab.Venue].Add(new PanelRef { g = _venueCar.group, offset = new Vector2(0, -80) });
+            var lk = new List<int>(); var mp = new List<int>();
+            for (int k = 0; k < venues.Length; k++) if (venues[k] != null) (venues[k].isFantasy ? mp : lk).Add(k);
+            if (lk.Count == 0) { lk.AddRange(mp); mp.Clear(); }
+            _lakeIdx = lk.ToArray(); _mapIdx = mp.ToArray();
+            var browse = UIKit.Rect("VenueBrowse", _root); UIKit.Stretch(browse);
+            var bg = UIKit.Group(browse); _tabPanels[(int)Tab.Venue].Add(new PanelRef { g = bg, offset = new Vector2(0, -80) });
+            var lidx = _lakeIdx; _lakeCar = BuildCarousel("LakeCarousel", Mathf.Max(1, lidx.Length), 300, 164, 16, 4, i => PickVenue(lidx[Mathf.Min(i, lidx.Length - 1)]), d => StepVenue(d), (fx, i) => DecorateVenueCard(fx, lidx.Length > 0 ? lidx[i] : 0), browse);
+            _venueCar = _lakeCar;
+            if (_mapIdx.Length > 0)
+            {
+                var midx = _mapIdx; _mapCar = BuildCarousel("MapCarousel", midx.Length, 300, 164, 16, 4, i => PickVenue(midx[i]), d => StepVenue(d), (fx, i) => DecorateVenueCard(fx, midx[i]), browse);
+                _mapCar.group.gameObject.SetActive(false);
+                _catLakes = UIKit.Button(browse, "Cat_Lakes", "LAKES & HARBORS", BtnStyle.Secondary, new Vector2(250, 44), () => SetCategory(false), 14, 22);
+                UIKit.Place((RectTransform)_catLakes.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(72, 262), new Vector2(250, 44));
+                _catMaps = UIKit.Button(browse, "Cat_Maps", "FANTASY MAPS", BtnStyle.Secondary, new Vector2(250, 44), () => SetCategory(true), 14, 22);
+                UIKit.Place((RectTransform)_catMaps.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(334, 262), new Vector2(250, 44));
+                _catLakes.Active = true;
+            }
 
             var panel = UIKit.Panel(_root, "ConditionsPanel", 26, UIKit.Glass);
             UIKit.Place(panel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-72, -140), new Vector2(540, 700));
@@ -323,14 +338,14 @@ namespace SailingSim.UI
             }
         }
 
-        Carousel BuildCarousel(string name, int count, float cardW, float cardH, float gap, int maxVisible, Action<int> pick, Action<int> step, Action<UIButtonFx, int> decorate)
+        Carousel BuildCarousel(string name, int count, float cardW, float cardH, float gap, int maxVisible, Action<int> pick, Action<int> step, Action<UIButtonFx, int> decorate, Transform parent = null)
         {
             var c = new Carousel { cardW = cardW, gap = gap };
             int vis = Mathf.Min(count, maxVisible);
             c.viewW = vis * cardW + (vis - 1) * gap; c.total = count * cardW + (count - 1) * gap;
             float rowH = cardH + 24, pad = 76;
 
-            var root = UIKit.Rect(name, _root);
+            var root = UIKit.Rect(name, parent != null ? parent : _root);
             UIKit.Place(root, new Vector2(0, 0), new Vector2(0, 0), new Vector2(72, 52), new Vector2(c.viewW + 2 * pad, rowH));
             c.group = UIKit.Group(root);
 
@@ -359,7 +374,27 @@ namespace SailingSim.UI
 
         // ------------------------------------------------------------------ selection
         void StepBoat(int d) { if (boats.Length > 1) SelectBoat(_boatIndex + d, d); }
-        void StepVenue(int d) { if (venues.Length > 1) SelectVenue(_venueIndex + d, d); }
+        int[] CatIdx => _mapsCat ? _mapIdx : _lakeIdx;
+        void StepVenue(int d)
+        {
+            var idx = CatIdx; if (idx == null || idx.Length < 2) return;
+            int l = Array.IndexOf(idx, _venueIndex); if (l < 0) l = 0;
+            SelectVenue(idx[((l + d) % idx.Length + idx.Length) % idx.Length], d);
+        }
+        void SetCategory(bool maps)
+        {
+            if (maps == _mapsCat) return;
+            var idx = maps ? _mapIdx : _lakeIdx; if (idx == null || idx.Length == 0) return;
+            SelectVenue(idx[0], maps ? 1 : -1);
+        }
+        void ShowCategory(bool maps)
+        {
+            _mapsCat = maps;
+            if (_lakeCar != null) _lakeCar.group.gameObject.SetActive(!maps);
+            if (_mapCar != null) _mapCar.group.gameObject.SetActive(maps);
+            _venueCar = maps && _mapCar != null ? _mapCar : _lakeCar;
+            if (_catLakes != null) { _catLakes.Active = !maps; _catMaps.Active = maps; }
+        }
         void PickBoat(int i) { if (i != _boatIndex) SelectBoat(i, i > _boatIndex ? 1 : -1); }
         void PickVenue(int i) { if (i != _venueIndex) SelectVenue(i, i > _venueIndex ? 1 : -1); }
 
@@ -402,7 +437,8 @@ namespace SailingSim.UI
             _venueIndex = ((i % venues.Length) + venues.Length) % venues.Length;
             var v = venues[_venueIndex]; if (v == null) return;
             SailingSession.Venue = v; SetSailEnabled(v.available);
-            _venueCar.Select(_venueIndex, instant, this);
+            ShowCategory(v.isFantasy && _mapCar != null);
+            { var ci = CatIdx; _venueCar.Select(Mathf.Max(0, Array.IndexOf(ci, _venueIndex)), instant, this); }
             _show?.ApplyVenue(v);
             if (instant) ApplyVenueText(v);
             else UIAnimator.Value(_venueContent, UIAnimator.ChValue, _venueContent.alpha, 0f, 0.1f, a => _venueContent.alpha = a, UIAnimator.EaseIn, () =>
