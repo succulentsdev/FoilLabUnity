@@ -67,13 +67,13 @@ namespace FoilLab.SailingAudio
         }
 
         IBoatAudioTelemetry _tel;
-        Voice _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
+        Voice _water, _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
         readonly float[] _next = new float[(int)Shot.Count];
 
         // state
         float _pan, _panV, _minVy, _prevRudder, _awsSlow, _creakT, _crestT, _winchT, _easeT, _prevTrim;
         int _awaSide; float _flipTime = -99f; bool _flipPending, _flipJibe, _sawLuff;
-        float _hullDist, _hullDistV;
+        float _hullDist, _hullDistV, _pulleyT;
         bool _primed, _rigFound; Transform _root;
 
         public void SetTelemetry(IBoatAudioTelemetry t) => _tel = t;
@@ -87,6 +87,7 @@ namespace FoilLab.SailingAudio
             if (pool == null) { pool = GetComponentInChildren<AudioOneShotPool>(); if (pool == null) pool = new GameObject("AudioOneShotPool").AddComponent<AudioOneShotPool>(); }
 
             var p = profile;
+            _water = new Voice(p.waterStatic, transform, hullGroup);
             _idle = new Voice(p.hullIdle, transform, hullGroup);
             _cruise = new Voice(p.hullCruise, transform, hullGroup, Fill(p.hullCruise, SailingNoiseClips.Wake));
             _plane = new Voice(p.hullPlaning, transform, hullGroup, Fill(p.hullPlaning, SailingNoiseClips.Planing));
@@ -138,7 +139,14 @@ namespace FoilLab.SailingAudio
             float dGain = Mathf.Max(0f, p.hullDistanceGain.Evaluate(_hullDist)), dCut = Mathf.Clamp01(p.hullDistanceLowpass.Evaluate(_hullDist));
             wet *= dGain;
             float hPitch = p.heelPitch.Evaluate(heel01), hCut = Mathf.Clamp01(p.heelLowpass.Evaluate(heel01)) * dCut;
-            _idle.Tick(speed01, wet, hPitch, hCut, master, dt);
+            // Still water 0..waterStaticMaxKt; recorded slap takes over there and runs to waterSlapMaxKt.
+            float fk = Mathf.Max(0.1f, p.waterFadeKt);
+            float staticMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterStaticMaxKt, p.waterStaticMaxKt + fk, kt));
+            float slapMul = Mathf.Lerp(p.waterSlapUnderStatic, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, p.waterStaticMaxKt + fk, kt)))
+                          * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt)));
+            if (_water.Src.clip == null) slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + fk, kt));   // no static clip yet: slap plays 0..max as before
+            _water.Tick(0f, wet * staticMul, hPitch, hCut, master, dt);
+            _idle.Tick(0f, wet * slapMul, hPitch, hCut, master, dt);
             _cruise.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
             _plane.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
 
@@ -272,6 +280,12 @@ namespace FoilLab.SailingAudio
             {
                 _easeT = p.easeInterval;
                 Fire(p.sheetEase, at, -trim, sailsGroup);
+            }
+            _pulleyT -= dt;
+            if (trim > dz && d.SmallCat && !d.Capsized && _pulleyT <= 0f)
+            {
+                _pulleyT = Mathf.Lerp(p.pulleyInterval.y, p.pulleyInterval.x, trim);
+                Fire(p.sheetPulley, at, trim, sailsGroup);
             }
             if (_prevTrim > dz && trim <= dz) Fire(p.sheetTighten, at, _prevTrim, sailsGroup);
 

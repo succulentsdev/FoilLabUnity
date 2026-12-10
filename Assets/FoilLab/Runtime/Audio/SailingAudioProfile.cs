@@ -74,6 +74,16 @@ namespace FoilLab.SailingAudio
         // ───────────────────────── Hull & water ─────────────────────────
         [Header("Hull & water loops — input: speed01. Crossfade by shaping the volume curves.")]
         public LoopLayer hullIdle = new LoopLayer { name = "Water lapping", volume = new AnimationCurve(new Keyframe(0, 1), new Keyframe(0.25f, 0.5f), new Keyframe(0.5f, 0)) };
+        [Tooltip("Recorded still-water loop. Plays from 0 to Water Static Max Kt (sheet-fade at the top end).")]
+        public LoopLayer waterStatic = new LoopLayer { name = "Water static", maxVolume = 1f, volume = AnimationCurve.Constant(0f, 1f, 1f) };
+        [Tooltip("Water static is full below this boat speed (kt), fading out over Water Fade Kt.")]
+        public float waterStaticMaxKt = 4f;
+        [Tooltip("Knots over which water static fades out after Water Static Max Kt (and the slap fades out after its max).")]
+        public float waterFadeKt = 2f;
+        [Tooltip("Slap level (0..1) underneath the static loop at standstill; it swells to full as the static fades, so the two blend.")]
+        [Range(0f, 1f)] public float waterSlapUnderStatic = 0.3f;
+        [Tooltip("The recorded water slap (Water lapping) plays up to this speed (kt), fading out over Water Fade Kt.")]
+        public float waterSlapMaxKt = 10f;
         public LoopLayer hullCruise = new LoopLayer { name = "Bow wake", volume = new AnimationCurve(new Keyframe(0, 0), new Keyframe(0.3f, 1), new Keyframe(0.7f, 0.6f), new Keyframe(1, 0.2f)) };
         public LoopLayer hullPlaning = new LoopLayer { name = "Planing foam", volume = new AnimationCurve(new Keyframe(0.35f, 0), new Keyframe(0.7f, 0.8f), new Keyframe(1, 1)) };
         [Tooltip("Pitch multiplier on all hull loops by heel01 (x = |heel| / maxHeelDeg).")]
@@ -173,6 +183,9 @@ namespace FoilLab.SailingAudio
         [Header("Controls")]
         public OneShotSet winchRatchet = new OneShotSet();
         public OneShotSet sheetEase = new OneShotSet();
+        [Tooltip("Pulley/rope sound while sheeting in on small catamarans (retriggered while hauling).")]
+        public OneShotSet sheetPulley = new OneShotSet();
+        public Vector2 pulleyInterval = new Vector2(0.25f, 0.6f);   // x = fast haul, y = slow haul
         public OneShotSet sheetTighten = new OneShotSet();
         public OneShotSet tillerMove = new OneShotSet();
         public float controlDeadzone = 0.05f;
