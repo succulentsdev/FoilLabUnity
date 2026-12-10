@@ -35,6 +35,8 @@ namespace SailingSim.UI
         [Tooltip("Default (when nobody listens): load menuSceneName.")]
         public UnityEvent onChangeBoatVenue = new UnityEvent();
 
+        /// <summary>Code hooks (take priority over the UnityEvents / scene defaults).</summary>
+        public Action RestartOverride, ChangeBoatVenueOverride;
         public bool IsOpen { get; private set; }
 
         Canvas _canvas; CanvasGroup _overlay, _mainGroup, _settingsGroup;
@@ -104,6 +106,7 @@ namespace SailingSim.UI
         void Restart()
         {
             RestoreTime(); IsOpen = false;
+            if (RestartOverride != null) { RestartOverride(); return; }
             if (onRestart.GetPersistentEventCount() > 0) { onRestart.Invoke(); UIAnimator.Fade(_overlay, 0f, 0.2f); }
             else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
@@ -111,6 +114,7 @@ namespace SailingSim.UI
         void ChangeBoatVenue()
         {
             RestoreTime(); IsOpen = false;
+            if (ChangeBoatVenueOverride != null) { ChangeBoatVenueOverride(); return; }
             if (onChangeBoatVenue.GetPersistentEventCount() > 0) { onChangeBoatVenue.Invoke(); UIAnimator.Fade(_overlay, 0f, 0.2f); return; }
             if (Application.CanStreamedLevelBeLoaded(menuSceneName)) SceneManager.LoadScene(menuSceneName);
             else Debug.LogWarning("[Pause] Scene '" + menuSceneName + "' is not in Build Settings.");

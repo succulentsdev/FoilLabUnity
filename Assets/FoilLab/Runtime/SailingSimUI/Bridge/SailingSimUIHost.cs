@@ -1,0 +1,194 @@
+// SailingSimUIHost.cs - ZERO-SETUP bootstrap. On every scene that contains a SimRunner it replaces the old UI Toolkit
+// menu / HUD with SailingSim.UI, building all data in code from the sim's own boat classes and the game's lakes:
+//   fresh start  -> main menu over the live boat (BOAT / VENUE & CONDITIONS / SETTINGS, SAIL reloads into the game)
+//   in game      -> instrument HUD + pause overlay (Esc), with Change Boat/Venue returning to the menu
+// The old panels stay available as developer tools: F2 shows / hides them. Nothing to configure.
+using System.Collections.Generic;
+using FoilLab;
+using FoilLab.Sim;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace SailingSim.UI.Bridge
+{
+    public sealed class SailingSimUIHost : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            if (FindFirstObjectByType<SailingSimUIHost>() != null) return;
+            var runner = FindFirstObjectByType<SimRunner>();
+            if (runner == null) return;
+            var go = new GameObject("SailingSimUI");
+            go.AddComponent<SailingSimUIHost>().Begin(runner);
+        }
+
+        // same keys / values as FoilLabMenu so both UIs share the player's saved picks
+        const string Store = "foillab.menu.", QualityKey = "foillab.quality";
+
+        struct BoatInfo { public float kt, agility, stability, difficulty; public int crew; public bool foils; public string blurb; }
+        static readonly Dictionary<string, BoatInfo> Info = new Dictionary<string, BoatInfo>
+        {
+            ["hobie"]      = new BoatInfo { kt = 25, crew = 2, agility = 7.5f, stability = 4.5f, difficulty = 6.0f, foils = true,  blurb = "The lab's home boat: a Hobie cat on hydrofoils. Bear away, sheet in and feel it lift." },
+            ["hobie16"]    = new BoatInfo { kt = 18, crew = 2, agility = 6.0f, stability = 5.5f, difficulty = 4.0f, foils = false, blurb = "The classic beach cat. Forgiving, fun and fast enough to fly a hull." },
+            ["corsairF27"] = new BoatInfo { kt = 22, crew = 3, agility = 5.0f, stability = 6.5f, difficulty = 4.5f, foils = false, blurb = "A stable folding trimaran - big power, calm manners." },
+            ["nacra17"]    = new BoatInfo { kt = 30, crew = 2, agility = 7.0f, stability = 4.5f, difficulty = 8.0f, foils = true,  blurb = "Olympic foiling catamaran. Stay on the foils and the speed is addictive." },
+            ["ilca"]       = new BoatInfo { kt = 11, crew = 1, agility = 6.5f, stability = 6.5f, difficulty = 3.0f, foils = false, blurb = "The honest single-hander. Hike hard and learn what trim really feels like." },
+            ["49er"]       = new BoatInfo { kt = 22, crew = 2, agility = 7.5f, stability = 3.5f, difficulty = 7.0f, foils = false, blurb = "Twin-trapeze skiff. Fast, wet and unforgiving - every gust is a decision." },
+            ["skiff18"]    = new BoatInfo { kt = 24, crew = 3, agility = 7.0f, stability = 3.0f, difficulty = 8.0f, foils = false, blurb = "Enormous sail area on a tiny hull. Pure adrenaline." },
+            ["persico69f"] = new BoatInfo { kt = 38, crew = 5, agility = 5.0f, stability = 5.0f, difficulty = 8.5f, foils = true,  blurb = "A foiling monohull-style racer: huge loads, huge rewards." },
+            ["imoca"]      = new BoatInfo { kt = 35, crew = 1, agility = 3.0f, stability = 6.5f, difficulty = 8.0f, foils = true,  blurb = "The ocean-racing foiler: powerful, heavy and built to go the distance." },
+            ["gitana17"]   = new BoatInfo { kt = 45, crew = 5, agility = 3.5f, stability = 5.5f, difficulty = 9.0f, foils = true,  blurb = "A flying Ultim trimaran that treats wind like a launch ramp." },
+            ["ac75"]       = new BoatInfo { kt = 50, crew = 8, agility = 4.5f, stability = 4.5f, difficulty = 9.5f, foils = true,  blurb = "America's Cup foiling monohull. Wingsail, canting foils, no margin for error." },
+            ["ac40"]       = new BoatInfo { kt = 45, crew = 5, agility = 5.5f, stability = 5.0f, difficulty = 9.0f, foils = true,  blurb = "One-design match racer that sits on its foils at twice the wind speed." },
+            ["ac50"]       = new BoatInfo { kt = 42, crew = 6, agility = 5.5f, stability = 5.0f, difficulty = 9.0f, foils = true,  blurb = "Rigid-wing Cup catamaran, the speed benchmark of its day." },
+            ["f50"]        = new BoatInfo { kt = 50, crew = 5, agility = 5.0f, stability = 4.0f, difficulty = 9.5f, foils = true,  blurb = "SailGP's wingsail 50 footer - precision or consequences." },
+            ["ac72"]       = new BoatInfo { kt = 44, crew = 11, agility = 4.0f, stability = 5.0f, difficulty = 9.0f, foils = true,  blurb = "The giant wingsail cat that proved big boats could fly." },
+            ["jclass"]     = new BoatInfo { kt = 14, crew = 30, agility = 2.0f, stability = 8.5f, difficulty = 6.0f, foils = false, blurb = "A 1930s J-Class: pure grace, huge momentum, no foils at all." },
+        };
+
+        // id, name, location (FoilLabMenu.Lakes) + a sensible default for each
+        static readonly (string id, string name, string loc, VenueDifficulty d, WindProfile w, float kt, float wave, Color water, Color sky)[] Lakes =
+        {
+            ("cda", "Coeur d'Alene", "Idaho - home water", VenueDifficulty.Easy, WindProfile.Moderate, 15, 0.6f, new Color(0.05f, 0.28f, 0.40f), new Color(0.55f, 0.74f, 0.92f)),
+            ("tahoe", "Lake Tahoe", "Tahoe City", VenueDifficulty.Medium, WindProfile.Fresh, 16, 0.6f, new Color(0.03f, 0.25f, 0.45f), new Color(0.50f, 0.72f, 0.95f)),
+            ("sfbay", "SF Bay", "Berkeley Circle", VenueDifficulty.Hard, WindProfile.Fresh, 20, 0.9f, new Color(0.05f, 0.24f, 0.34f), new Color(0.55f, 0.68f, 0.84f)),
+            ("garda", "Lake Garda", "Riva / Torbole", VenueDifficulty.Easy, WindProfile.Moderate, 12, 0.3f, new Color(0.05f, 0.35f, 0.45f), new Color(0.60f, 0.80f, 0.94f)),
+            ("hoodriver", "Columbia Gorge", "Hood River", VenueDifficulty.Hard, WindProfile.Gusty, 22, 0.7f, new Color(0.05f, 0.27f, 0.33f), new Color(0.58f, 0.72f, 0.85f)),
+            ("ocean", "Open Ocean", "Pacific swell", VenueDifficulty.Hard, WindProfile.Fresh, 18, 1.8f, new Color(0.02f, 0.18f, 0.32f), new Color(0.50f, 0.66f, 0.84f)),
+            ("sydney", "Sydney Harbour", "Opera House & Bridge", VenueDifficulty.Medium, WindProfile.Shifty, 14, 0.4f, new Color(0.04f, 0.30f, 0.40f), new Color(0.60f, 0.78f, 0.95f)),
+            ("goldengate", "Golden Gate", "San Francisco Bay", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),
+            ("r2ak", "Race to Alaska", "Port Townsend to Ketchikan", VenueDifficulty.Hard, WindProfile.Shifty, 14, 0.8f, new Color(0.04f, 0.22f, 0.28f), new Color(0.58f, 0.68f, 0.78f)),
+        };
+
+        SimRunner _runner; FoilLabHudAdapter _adapter;
+        BoatProfileSO[] _boats; VenueProfileSO[] _venues;
+        bool _dev; float _hideAt; bool _pendingApply;
+
+        // ------------------------------------------------------------------ boot
+        void Begin(SimRunner runner)
+        {
+            _runner = runner;
+            var oldMenu = FindFirstObjectByType<FoilLabMenu>(FindObjectsInactive.Include);
+            if (oldMenu != null) oldMenu.enabled = false;           // OnDisable also un-pauses the sim
+
+            BuildData();
+            string boat = FoilLabLaunch.InGame ? FoilLabLaunch.Boat : PlayerPrefs.GetString(Store + "boat", "hobie");
+            string lake = FoilLabLaunch.InGame ? FoilLabLaunch.Lake : PlayerPrefs.GetString(Store + "lake", "cda");
+            SailingSession.Boat = Find(_boats, b => b.id == boat) ?? _boats[0];
+            var venue = Find(_venues, v => v.id == lake);
+            if (venue == null || !venue.available) venue = _venues[0];
+            if (SailingSession.Venue == null) SailingSession.Conditions = venue.DefaultConditions;
+            SailingSession.Venue = venue;
+
+            _runner.Rebuilt += OnRebuilt;
+            if (FoilLabLaunch.InGame) BuildGame(); else BuildMenu();
+            HideOldUi();
+        }
+
+        void OnDestroy() { if (_runner != null) _runner.Rebuilt -= OnRebuilt; }
+
+        void OnRebuilt()
+        {
+            SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);   // new boat / reset keeps the chosen wind and sea
+            if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
+        }
+
+        void BuildMenu()
+        {
+            var show = gameObject.AddComponent<LiveBoatShowroom>();
+            show.Begin(_runner);
+            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail);
+        }
+
+        void BuildGame()
+        {
+            SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
+            _adapter = gameObject.AddComponent<FoilLabHudAdapter>(); _adapter.Bind(_runner);
+            OnRebuilt();
+            var hints = new[]
+            {
+                new ControlHint { key = "A / D", action = "Steer" }, new ControlHint { key = "W / S", action = "Power / sheets" },
+                new ControlHint { key = "Q / E", action = "Helm trim" }, new ControlHint { key = "P", action = "Autopilot" },
+                new ControlHint { key = "C", action = "Camera" }, new ControlHint { key = "H", action = "Hide HUD" },
+                new ControlHint { key = "F2", action = "Dev panels" }, new ControlHint { key = "ESC", action = "Pause" },
+            };
+            SailingHUDController.Create(transform, _adapter, hints);
+
+            var pauseGo = new GameObject("Pause"); pauseGo.transform.SetParent(transform, false);
+            var pause = pauseGo.AddComponent<PauseMenuController>();
+            pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
+        }
+
+        // SAIL: the same hand-off FoilLabMenu.Go(true) does - write the picks, reload into the game.
+        void Sail(BoatProfileSO boat, VenueProfileSO venue)
+        {
+            string gfx = PlayerPrefs.GetString(QualityKey, "");
+            if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
+            PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "game", "lake");
+            PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();
+            FoilLabLaunch.InGame = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id; FoilLabLaunch.Lake = venue.id;
+            FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = "default";
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        // ------------------------------------------------------------------ data from the game itself
+        void BuildData()
+        {
+            var boats = new List<BoatProfileSO>();
+            foreach (var id in BoatClasses.Ids)
+            {
+                var p = BoatClasses.Create(id);
+                Info.TryGetValue(id, out var i);
+                if (i.kt <= 0) i = new BoatInfo { kt = 20, crew = 2, agility = 5, stability = 5, difficulty = 5, foils = true, blurb = p.Sub };
+                float len = Mathf.Max(3.5f, (float)p.Hull.Length);
+                var b = ScriptableObject.CreateInstance<BoatProfileSO>();
+                b.name = id; b.id = id; b.displayName = p.Name; b.className = p.Sub; b.description = i.blurb;
+                b.topSpeedKnots = i.kt; b.topSpeed = Mathf.Clamp(i.kt / 5f, 1f, 10f);
+                b.agility = i.agility; b.stability = i.stability; b.difficulty = i.difficulty;
+                b.crew = i.crew; b.hasFoils = i.foils; b.lengthMeters = len;
+                b.cameraDistance = Mathf.Clamp(len * 1.9f + 5f, 9f, 42f);
+                b.cameraTargetHeight = Mathf.Clamp(len * 0.16f + 0.6f, 1.2f, 4.5f);
+                boats.Add(b);
+            }
+            _boats = boats.ToArray();
+
+            var tv = FindFirstObjectByType<TerrainView>();
+            var venues = new List<VenueProfileSO>();
+            foreach (var l in Lakes)
+            {
+                var v = ScriptableObject.CreateInstance<VenueProfileSO>();
+                v.name = l.id; v.id = l.id; v.displayName = l.name; v.location = l.loc; v.difficulty = l.d; v.windProfile = l.w;
+                v.windKnots = l.kt; v.windDirectionDeg = 100f; v.waveHeightM = l.wave; v.timeOfDay = 14f;
+                v.waterColor = l.water; v.skyColor = l.sky;
+                v.available = l.id == "cda" || (tv != null && tv.HasLake(l.id));   // only lakes with baked ground in this port can be sailed
+                venues.Add(v);
+            }
+            _venues = venues.ToArray();
+        }
+
+        static T Find<T>(T[] a, System.Predicate<T> f) where T : class { foreach (var x in a) if (f(x)) return x; return null; }
+
+        // ------------------------------------------------------------------ old UI Toolkit panels
+        void Update()
+        {
+            if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f2Key.wasPressedThisFrame) { _dev = !_dev; _hideAt = 0; }
+            if (Time.unscaledTime >= _hideAt) { _hideAt = Time.unscaledTime + 0.4f; HideOldUi(); }
+        }
+
+        /// <summary>The old Toolkit documents (panel, HUD readout, telemetry, menu leftovers) are hidden; F2 brings back the dev ones.</summary>
+        void HideOldUi()
+        {
+            var oldMenu = FindFirstObjectByType<FoilLabMenu>(FindObjectsInactive.Include);
+            var menuDoc = oldMenu != null ? oldMenu.GetComponent<UIDocument>() : null;
+            foreach (var d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            {
+                var root = d.rootVisualElement; if (root == null) continue;
+                bool hide = !_dev || d == menuDoc || FoilLabLaunch.InGame == false;
+                root.style.display = hide ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+        }
+    }
+}

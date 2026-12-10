@@ -36,6 +36,9 @@ namespace SailingSim.UI
         [SerializeField] string fallbackGameScene = "";
         [SerializeField] float launchFadeSeconds = 0.6f;
         public LaunchEvent onLaunch = new LaunchEvent();
+        /// <summary>When set, replaces the scene load: called after the fade-out with the final choice (conditions are in SailingSession).</summary>
+        public Action<BoatProfileSO, VenueProfileSO> LaunchHandler;
+        IShowroom _show; UIButtonFx _sailFx;
 
         enum Tab { Boat = 0, Venue = 1, Settings = 2 }
         struct PanelRef { public CanvasGroup g; public Vector2 offset; }
@@ -68,13 +71,23 @@ namespace SailingSim.UI
         static readonly string[] Compass = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+        /// <summary>Zero-setup entry: builds a fully working menu from data in code (used by the FoilLab bootstrap).</summary>
+        public static MainMenuController Create(BoatProfileSO[] boats, VenueProfileSO[] venues, IShowroom show, string title, Action<BoatProfileSO, VenueProfileSO> launch)
+        {
+            var go = new GameObject("MainMenu"); go.SetActive(false);
+            var m = go.AddComponent<MainMenuController>();
+            m.boats = boats; m.venues = venues; m._show = show; m.gameTitle = title; m.LaunchHandler = launch;
+            go.SetActive(true);
+            return m;
+        }
+
         // ------------------------------------------------------------------ lifecycle
         void Awake()
         {
             UIKit.Font = font;
             SailingSettings.Init();
             UIInput.EnsureEventSystem();
-            if (showroom == null) showroom = FindFirstObjectByType<BoatShowroomController>();
+            if (_show == null) _show = showroom != null ? showroom : FindFirstObjectByType<BoatShowroomController>();
             BuildUI();
         }
 
@@ -86,6 +99,7 @@ namespace SailingSim.UI
 
             SelectVenue(_venueIndex, 0, true, keepConditions: SailingSession.Venue != null);
             SelectBoat(_boatIndex, 1, true);
+            if (_show != null && !_show.SupportsTimeOfDay) _sTime.root.gameObject.SetActive(false);
             SetTab(Tab.Boat, true);
             PlayIntro();
         }
@@ -266,7 +280,7 @@ namespace SailingSim.UI
             var holder = UIKit.Rect("Launch", _root);
             UIKit.Place(holder, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-72, 52), new Vector2(380, 150));
             _launchGroup = UIKit.Group(holder);
-            var fx = UIKit.Button(holder, "SailButton", "SAIL", BtnStyle.Primary, new Vector2(380, 88), Launch, 30, 44);
+            var fx = _sailFx = UIKit.Button(holder, "SailButton", "SAIL", BtnStyle.Primary, new Vector2(380, 88), Launch, 30, 44);
             UIKit.Place((RectTransform)fx.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(380, 88));
             UIKit.Stretch(fx.label.rectTransform, 0, 0, 60, 0); fx.label.characterSpacing = 8f;
             UIKit.AddChevronToButton(fx, 30, new Vector2(78, 0), UIKit.AccentDark);
@@ -351,7 +365,7 @@ namespace SailingSim.UI
             var b = boats[_boatIndex]; if (b == null) return;
             SailingSession.Boat = b;
             _boatCar.Select(_boatIndex, instant, this);
-            if (showroom != null) showroom.ShowBoat(b, dir, instant);
+            _show?.ShowBoat(b, dir, instant);
             if (instant) ApplySpec(b, true);
             else UIAnimator.Value(_specContent, UIAnimator.ChValue, _specContent.alpha, 0f, 0.12f, a => _specContent.alpha = a, UIAnimator.EaseIn, () =>
             {
@@ -382,9 +396,9 @@ namespace SailingSim.UI
             if (venues.Length == 0) { _venueName.text = "NO VENUES"; _venueLoc.text = "Assign VenueProfileSO assets."; ConditionsChanged(); return; }
             _venueIndex = ((i % venues.Length) + venues.Length) % venues.Length;
             var v = venues[_venueIndex]; if (v == null) return;
-            SailingSession.Venue = v;
+            SailingSession.Venue = v; SetSailEnabled(v.available);
             _venueCar.Select(_venueIndex, instant, this);
-            if (showroom != null) showroom.ApplyVenue(v);
+            _show?.ApplyVenue(v);
             if (instant) ApplyVenueText(v);
             else UIAnimator.Value(_venueContent, UIAnimator.ChValue, _venueContent.alpha, 0f, 0.1f, a => _venueContent.alpha = a, UIAnimator.EaseIn, () =>
             {
@@ -394,6 +408,16 @@ namespace SailingSim.UI
             if (!keepConditions) TweenConditions(v.DefaultConditions, instant);
             else TweenConditions(_cond, instant);
             RefreshSummary();
+        }
+
+        void SetSailEnabled(bool on)
+        {
+            if (_sailFx == null) return;
+            _sailFx.GetComponent<Button>().interactable = on;
+            _sailFx.label.text = on ? "SAIL" : "COMING SOON";
+            _sailFx.fillNormal = on ? UIKit.Accent : UIKit.GlassHi; _sailFx.fillHover = on ? UIKit.AccentHi : UIKit.GlassHi;
+            _sailFx.textNormal = _sailFx.textHover = on ? UIKit.AccentDark : UIKit.TextFaint;
+            _sailFx.Apply();
         }
 
         void ApplyVenueText(VenueProfileSO v)
@@ -435,7 +459,7 @@ namespace SailingSim.UI
         void ConditionsChanged()
         {
             SailingSession.Conditions = _cond;
-            if (showroom != null) showroom.ApplyConditions(_cond);
+            _show?.ApplyConditions(_cond);
             if (_presetBtns != null)
                 for (int i = 0; i < Presets.Length; i++)
                     _presetBtns[i].Active = Mathf.Abs(_cond.windKnots - Presets[i].kt) < 0.75f && Mathf.Abs(_cond.waveHeightM - Presets[i].wave) < 0.08f;
@@ -473,7 +497,7 @@ namespace SailingSim.UI
                     else UIAnimator.Dismiss(pr.g, pr.offset * -0.4f, 0.22f);
                 }
             }
-            if (showroom != null) showroom.SetFraming(t == Tab.Boat ? -0.55f : t == Tab.Venue ? 0.55f : 0f);
+            _show?.SetFraming(t == Tab.Boat ? -0.55f : t == Tab.Venue ? 0.55f : 0f);
         }
 
         // ------------------------------------------------------------------ intro / launch
@@ -497,6 +521,13 @@ namespace SailingSim.UI
             var boat = boats.Length > 0 ? boats[_boatIndex] : null;
             var venue = venues.Length > 0 ? venues[_venueIndex] : null;
             SailingSession.Boat = boat; SailingSession.Venue = venue; SailingSession.Conditions = _cond;
+            if (venue != null && !venue.available) return;
+            if (LaunchHandler != null)
+            {
+                _launching = true; onLaunch.Invoke(boat, venue); _fadeOverlay.raycastTarget = true;
+                UIAnimator.Value(_fadeOverlay, UIAnimator.ChFade, 0f, 1f, launchFadeSeconds, a => { var c = _fadeOverlay.color; c.a = a; _fadeOverlay.color = c; }, UIAnimator.EaseInOut, () => LaunchHandler(boat, venue));
+                return;
+            }
             string scene = venue != null && !string.IsNullOrEmpty(venue.sceneName) ? venue.sceneName : fallbackGameScene;
             if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))
             {

@@ -58,6 +58,17 @@ namespace SailingSim.UI
         // heel / sheet / ride
         RectTransform _heelRot; TMP_Text _heelText; UIKit.StatBar _sheet, _ride; float _heelSm;
 
+        /// <summary>Zero-setup entry: creates the HUD (inactive while fields are set so Awake sees them).</summary>
+        public static SailingHUDController Create(Transform parent, ISailingHUDData source, ControlHint[] controlHints)
+        {
+            var go = new GameObject("SailingHUD"); go.SetActive(false);
+            if (parent != null) go.transform.SetParent(parent, false);
+            var h = go.AddComponent<SailingHUDController>();
+            h._src = source; if (controlHints != null) h.hints = controlHints;
+            go.SetActive(true);
+            return h;
+        }
+
         // ------------------------------------------------------------------ lifecycle
         void Awake()
         {

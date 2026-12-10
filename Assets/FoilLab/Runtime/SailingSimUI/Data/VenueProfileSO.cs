@@ -19,6 +19,9 @@ namespace SailingSim.UI
         [Tooltip("Scene to load on SAIL. Must be in Build Settings. Empty = MainMenuController.fallbackGameScene.")]
         public string sceneName = "";
 
+        [Tooltip("False shows COMING SOON and disables SAIL for this venue.")]
+        public bool available = true;
+
         [Header("Tags")]
         public VenueDifficulty difficulty = VenueDifficulty.Medium;
         public WindProfile windProfile = WindProfile.Moderate;
@@ -44,6 +47,7 @@ namespace SailingSim.UI
 
         public void CollectTags(List<string> into)
         {
+            if (!available) into.Add("COMING SOON");
             into.Add(difficulty.ToString().ToUpperInvariant());
             into.Add(windProfile.ToString().ToUpperInvariant() + " WIND");
             foreach (var t in extraTags) if (!string.IsNullOrWhiteSpace(t)) into.Add(t.ToUpperInvariant());

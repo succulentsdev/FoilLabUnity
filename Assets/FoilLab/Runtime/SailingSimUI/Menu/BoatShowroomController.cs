@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 namespace SailingSim.UI
 {
     [DisallowMultipleComponent]
-    public sealed class BoatShowroomController : MonoBehaviour
+    public sealed class BoatShowroomController : MonoBehaviour, IShowroom
     {
         [Header("Scene refs")]
         [SerializeField] Camera showroomCamera;
@@ -43,6 +43,7 @@ namespace SailingSim.UI
         [SerializeField] bool driveCameraBackground = true;
         [SerializeField] float noonSunIntensity = 1.3f;
 
+        public bool SupportsTimeOfDay => true;
         public BoatProfileSO CurrentBoat { get; private set; }
         public event Action<BoatProfileSO> BoatShown;
 
