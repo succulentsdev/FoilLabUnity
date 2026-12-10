@@ -14,6 +14,8 @@ namespace FoilLab
     [DefaultExecutionOrder(-200)]   // before SimRunner applies the controls
     public sealed class ManualHelm : MonoBehaviour
     {
+        /// <summary>True while the player is hauling the sheets in by hand (Sport/Sim). Read by the audio telemetry.</summary>
+        public static bool PlayerSheetingIn;
         public enum Assist { Full, Sport, Sim }
         [SerializeField] SimRunner runner;
         [SerializeField] bool manual = true;
@@ -75,6 +77,7 @@ namespace FoilLab
             }
             // the main-dumping crew: off only for a Sim sailor in Manual
             c.AutoEase = manual && !demo && assist == Assist.Sim ? AutoEase.Late : AutoEase.On;
+            PlayerSheetingIn = false;
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
@@ -110,6 +113,7 @@ namespace FoilLab
             int pw = smallCat
                 ? (((kb != null && kb.upArrowKey.isPressed) || ls.y > 0.4f ? 1 : 0) - ((kb != null && kb.downArrowKey.isPressed) || ls.y < -0.4f ? 1 : 0))
                 : ((FoilLabInput.Held(FoilLabInput.K.W) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.S) ? 1 : 0));
+            PlayerSheetingIn = pw > 0 && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
             {   // Sport / Sim: W/S (or ↑/↓ on small cats) pull the sheets in / ease them, main and jib together

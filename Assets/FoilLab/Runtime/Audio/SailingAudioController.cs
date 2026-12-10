@@ -287,8 +287,8 @@ namespace FoilLab.SailingAudio
                 Fire(p.sheetEase, at, -trim, sailsGroup);
             }
             // Pulley: once per sheeting-in action (rising edge), then at least pulleyCooldown s before it can play again.
-            if (trim <= dz) _hauling = false;
-            else if (!_hauling && trim >= p.pulleyStartTrim)
+            if (!d.SheetingIn) _hauling = false;
+            else if (!_hauling)
             {
                 _hauling = true;
                 if (d.SmallCat && !d.Capsized && now >= _pulleyT) { _pulleyT = now + p.pulleyCooldown; Fire(p.sheetPulley, at, 1f, sailsGroup); }
