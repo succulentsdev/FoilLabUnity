@@ -1,5 +1,5 @@
 // BoatTelemetry.cs — clean read-only physics telemetry for cameras, audio and VFX (Cinemachine damping, heel response,
-// water / wind / foil audio layers). Reads SimRunner's latest SimOutput; allocates nothing.
+// water / wind / foil audio layers, crew stance/trim). Reads SimRunner's latest SimOutput; allocates nothing.
 using FoilLab.Sim;
 using UnityEngine;
 
@@ -23,6 +23,17 @@ namespace FoilLab
         public float SubmergedRatio => O != null ? 1f - (float)O.Flight : 1f;
         public float LeewayDeg => O != null ? (float)O.LeewayDeg : 0f;
         public bool Capsized => O != null && O.Capsized;
+
+        // Crew & small-catamaran buoyancy telemetry (for HUD, camera & audio layers)
+        public CatamaranCrewStance CrewStance => O != null ? (CatamaranCrewStance)Mathf.Clamp(O.CrewStance, 0, 2) : CatamaranCrewStance.OnTrampoline;
+        public float CrewForeAft => O != null ? (float)O.CrewForeAftNorm : 0f;
+        public float CrewLateral => O != null ? (float)O.CrewLateralNorm : 0f;
+        public float TrapezeExtension => O != null ? (float)O.TrapezeExtension : 0f;
+        public bool IsTrapezeHooked => O != null && O.TrapezeHooked;
+        public Vector3 CrewLocalPosition => O != null ? new Vector3((float)O.CrewX, (float)O.CrewY, (float)-O.CrewZ) : Vector3.zero;
+        public bool IsSmallCatRealisticMode => O != null && O.SmallCatRealisticActive;
+        public float BowImmersion => O != null ? (float)O.BowImmersion : 0f;
+        public float SternImmersion => O != null ? (float)O.SternImmersion : 0f;
 
         void Awake() { if (runner == null) runner = FindFirstObjectByType<SimRunner>(); }
     }

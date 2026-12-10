@@ -23,7 +23,9 @@ namespace FoilLab.Sim
         public IWaveField Waves { get; private set; }
         /// <summary>Legacy (default): the web build's model, bit-identical. Realism: see FoilSim.Realism.cs. Takes effect at once.</summary>
         public PhysicsModel Model { get; set; }
-        bool _rz;   // Model == Realism for the step in progress
+        public DirectCrewInput DirectCrew;
+        bool _rz;   // Model == Realism (or SmallCatRealistic) for the step in progress
+        bool _lastCtlSmallCatRealistic;
 
         readonly List<FoilSegment> _segsMain = new List<FoilSegment>(32), _segsRud = new List<FoilSegment>(8);
         public IReadOnlyList<FoilSegment> MainSegments => _segsMain;
@@ -179,8 +181,50 @@ namespace FoilLab.Sim
             }
         }
 
+        public void SyncSmallCatConfig() => SyncSmallCatConfigInternal(true);
+
+        void SyncSmallCatConfigInternal(bool rebuildHullIfDirty)
+        {
+            if (!SmallCatBuoyancy.IsSmallCat(Boat.Id)) return;
+            bool ctlWanted = Ctl.SmallCatRealistic;
+            if (ctlWanted && !Boat.Realism.SmallCatRealistic)
+            {
+                SmallCatBuoyancy.ApplyTo(Boat, null, Ctl.CrewMassOverride);
+            }
+            else if (_lastCtlSmallCatRealistic && !ctlWanted)
+            {
+                Boat = BoatClasses.Create(Boat.Id);
+                if (Ctl.CrewMassOverride.HasValue)
+                    Boat.Mass.SetMassSplit(Boat.Mass.DryMass, Ctl.CrewMassOverride.Value);
+            }
+            _lastCtlSmallCatRealistic = ctlWanted;
+
+            if (Ctl.CrewMassOverride.HasValue && Math.Abs(Ctl.CrewMassOverride.Value - Boat.Mass.Crew) > 1e-6)
+                Boat.Mass.SetMassSplit(Boat.Mass.DryMass, Ctl.CrewMassOverride.Value);
+
+            if (rebuildHullIfDirty && HullParamsDirty())
+            {
+                BuildMassModel();
+                BuildHull();
+            }
+        }
+
+        bool HullParamsDirty()
+        {
+            var R = Boat.Realism;
+            double hb = R.HalfBeam ?? ((Boat.Hull.SpringPointsZ == null ? 2 : 1) == 2 ? 0.06 * Boat.Hull.Length : 0.45 * Boat.Hull.BeamOverall);
+            double dm = R.DesignMass ?? double.NaN;
+            bool dmDiff = double.IsNaN(dm) != double.IsNaN(_hullBuiltDesignMass) || (!double.IsNaN(dm) && Math.Abs(dm - _hullBuiltDesignMass) > 1e-6);
+            return R.SmallCatRealistic != _hullBuiltSmallCat
+                || Math.Abs(R.RestDraft - _hullBuiltRestDraft) > 1e-6
+                || Math.Abs(hb - _hullBuiltHalfBeam) > 1e-6
+                || dmDiff;
+        }
+
         CrewPos CrewGeom()
         {
+            if (DirectCrew.Active)
+                return new CrewPos { x = DirectCrew.X, y = DirectCrew.Y, z = DirectCrew.Z, lever = DirectCrew.Lever };
             var cr = Boat.Crew;
             double lever = cr.Lever(Ctl.CrewMode) * (cr.AutoHike != null ? St.Hike : 1);
             int side = St.TackSide;   // +1: starboard is windward
@@ -247,6 +291,7 @@ namespace FoilLab.Sim
             opts = opts ?? new ResetOptions();
             if (opts.Model.HasValue) Model = opts.Model.Value;
             opts.Controls?.ApplyTo(Ctl);
+            SyncSmallCatConfigInternal(false);
             BuildSegs();
             var st = St;
             st.T = 0;
@@ -306,7 +351,14 @@ namespace FoilLab.Sim
         // ---------------------------------------------------------------- one fixed step
         public SimOutput Step(double dt)
         {
-            if (Model == PhysicsModel.Legacy) { _rz = false; return StepCore(dt); }
+            if (SmallCatBuoyancy.IsSmallCat(Boat.Id) &&
+                (Ctl.SmallCatRealistic != _lastCtlSmallCatRealistic
+                || (Ctl.CrewMassOverride.HasValue && Math.Abs(Ctl.CrewMassOverride.Value - Boat.Mass.Crew) > 1e-6)
+                || HullParamsDirty()))
+            {
+                SyncSmallCatConfigInternal(true);
+            }
+            if (Model == PhysicsModel.Legacy && !Boat.Realism.SmallCatRealistic) { _rz = false; return StepCore(dt); }
             return StepRealism(dt);
         }
 
@@ -317,7 +369,7 @@ namespace FoilLab.Sim
             UpdateCant(dt);
             // dinghy auto-hike: hike out while she heels past the target, come in when she heels to windward
             var AH = Boat.Crew.AutoHike;
-            if (AH != null && dt > 0)
+            if (AH != null && dt > 0 && !DirectCrew.Active)
             {
                 double tgt = Lerp(AH.UpwindDeg, AH.ReachDeg, Clamp((Ctl.Twa - 60) / 50, 0, 1));
                 double hl = -st.Ph * st.TackSide * R2D, hr = -st.P * st.TackSide * R2D;
@@ -325,7 +377,7 @@ namespace FoilLab.Sim
             }
             // crew moves smoothly (≈0.6 s), keeping the origin fixed while the CG shifts
             var cTarget = CrewGeom();
-            double kc = dt > 0 ? 1 - Math.Exp(-dt / (_rz ? Boat.Realism.CrewTau : 0.25)) : 1;
+            double kc = dt > 0 ? 1 - Math.Exp(-dt / (DirectCrew.Active ? 0.06 : (_rz ? Boat.Realism.CrewTau : 0.25))) : 1;
             double c0 = Math.Cos(st.Th), s0 = Math.Sin(st.Th), c1 = Math.Cos(st.Ph), s1 = Math.Sin(st.Ph);
             double originY = st.Yc - V3.Rot(st.CgB, c0, s0, c1, s1).y;
             st.Crew = new CrewPos { x = Lerp(st.Crew.x, cTarget.x, kc), y = Lerp(st.Crew.y, cTarget.y, kc), z = Lerp(st.Crew.z, cTarget.z, kc), lever = cTarget.lever };
@@ -387,34 +439,40 @@ namespace FoilLab.Sim
             double fyMin = -0.7 * m * G / (nX * nZ), rd = H.RefDraft;
             int nWet = 0, ci = 0;
             if (_rz) HullRealism(dyn, ref ci, out buoy, out wetArea, out nWet);
-            else for (int iz = 0; iz < nZ; iz++)
+            else
             {
-                double zw = ZWeight(iz, nZ);
-                double kPt = kSt * zw, dmp = H.BuoyDamp;
-                double yOff = hull.SpringPointsY != null ? hull.SpringPointsY[iz] : 0;   // trimaran floats: their keel sits above the main hull's
-                for (int ix = 0; ix < nX; ix++)
+                _bowImm = 0; _sternImm = 0;
+                for (int iz = 0; iz < nZ; iz++)
                 {
-                    double x = hull.SpringPointsX[ix];
-                    double xr = x / hull.HalfLength, kx = xr > 0.2 ? 1.45 : xr < -0.2 ? 1.15 : 0.4;
-                    var pB = new V3(x, KeelY(x) + yOff, zs[iz]);
-                    var pL = ToLevel(pB);
-                    double depth = Surf(pL) - pL.y;
-                    _contacts[ci++] = new Contact { Local = pB, Depth = depth };
-                    if (depth > 0)
+                    double zw = ZWeight(iz, nZ);
+                    double kPt = kSt * zw, dmp = H.BuoyDamp;
+                    double yOff = hull.SpringPointsY != null ? hull.SpringPointsY[iz] : 0;   // trimaran floats: their keel sits above the main hull's
+                    for (int ix = 0; ix < nX; ix++)
                     {
-                        var v = RelVel(pL);
-                        double d = Math.Min(depth, hull.Depth);
-                        double fy = kPt * kx * d * (1 + H.BuoyFrK * Clamp(Fr - 0.35, 0, 1.2)) - dmp * v.y;
-                        fy = Math.Max(fy, fyMin);
-                        buoy += Math.Max(fy, 0); nWet++;
-                        // lateral hull grip: weighted forward, lift-like (scales with the flow speed past the hull)
-                        double gw = dyn ? (Ctl.HullLatK ?? H.HullLatK) * Math.Max(0.1, 1 + H.HullClrFwd * xr) * Clamp(Hypot(st.U, st.W) / H.HullGripRefU, H.HullGripMin, 1.5) : 1;
-                        ApplyAt(pL, new V3(0, fy, -dmp * 2.5 * gw * v.z * Math.Min(1, depth / rd)));
-                        double a = H.HullWetAreaPt * zw * nZ * Math.Pow(Clamp(depth / rd, 0, 3), 0.6);
-                        wetArea += a;
-                        // friction drag; monohull side points are roll-stiffness stand-ins, so their drag acts on the centreline
-                        double qv = 0.5 * RHO_WATER * v.x * Math.Abs(v.x);
-                        ApplyAt(hull.SpringPointsZ != null ? ToLevel(new V3(x, KeelY(x), 0)) : pL, new V3(-qv * a * H.HullCf, 0, 0));
+                        double x = hull.SpringPointsX[ix];
+                        double xr = x / hull.HalfLength, kx = xr > 0.2 ? 1.45 : xr < -0.2 ? 1.15 : 0.4;
+                        var pB = new V3(x, KeelY(x) + yOff, zs[iz]);
+                        var pL = ToLevel(pB);
+                        double depth = Surf(pL) - pL.y;
+                        _contacts[ci++] = new Contact { Local = pB, Depth = depth };
+                        if (xr >= 0.4 && depth > _bowImm) _bowImm = depth;
+                        if (xr <= -0.4 && depth > _sternImm) _sternImm = depth;
+                        if (depth > 0)
+                        {
+                            var v = RelVel(pL);
+                            double d = Math.Min(depth, hull.Depth);
+                            double fy = kPt * kx * d * (1 + H.BuoyFrK * Clamp(Fr - 0.35, 0, 1.2)) - dmp * v.y;
+                            fy = Math.Max(fy, fyMin);
+                            buoy += Math.Max(fy, 0); nWet++;
+                            // lateral hull grip: weighted forward, lift-like (scales with the flow speed past the hull)
+                            double gw = dyn ? (Ctl.HullLatK ?? H.HullLatK) * Math.Max(0.1, 1 + H.HullClrFwd * xr) * Clamp(Hypot(st.U, st.W) / H.HullGripRefU, H.HullGripMin, 1.5) : 1;
+                            ApplyAt(pL, new V3(0, fy, -dmp * 2.5 * gw * v.z * Math.Min(1, depth / rd)));
+                            double a = H.HullWetAreaPt * zw * nZ * Math.Pow(Clamp(depth / rd, 0, 3), 0.6);
+                            wetArea += a;
+                            // friction drag; monohull side points are roll-stiffness stand-ins, so their drag acts on the centreline
+                            double qv = 0.5 * RHO_WATER * v.x * Math.Abs(v.x);
+                            ApplyAt(hull.SpringPointsZ != null ? ToLevel(new V3(x, KeelY(x), 0)) : pL, new V3(-qv * a * H.HullCf, 0, 0));
+                        }
                     }
                 }
             }
@@ -646,7 +704,16 @@ namespace FoilLab.Sim
             o.VentRudder[0] = st.VentRud[0].On; o.VentRudder[1] = st.VentRud[1].On;
             o.Contacts = contacts;
             o.Flight = Clamp(-minHullDepth / (0.02 * hull.Length), 0, 1); o.HullDepthMax = minHullDepth;
-            o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewSide = st.TackSide; o.CrewMode = Ctl.CrewMode; o.CrewLever = st.Crew.lever;
+            o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewZ = st.Crew.z; o.CrewLever = st.Crew.lever;
+            o.CrewSide = DirectCrew.Active && DirectCrew.Side != 0 ? DirectCrew.Side : st.TackSide;
+            o.CrewMode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
+            o.CrewForeAftNorm = DirectCrew.Active ? DirectCrew.ForeAftNorm : Ctl.CrewX;
+            o.CrewLateralNorm = DirectCrew.Active ? DirectCrew.LateralNorm : Clamp(st.Crew.z / Math.Max(0.2, Boat.Crew.LeverTrapeze), -1, 1);
+            o.TrapezeExtension = DirectCrew.Active ? DirectCrew.WireExtension : (Ctl.CrewMode == CrewMode.Trapeze ? 1.0 : 0.0);
+            o.TrapezeHooked = DirectCrew.Active ? DirectCrew.TrapezeHooked : (Ctl.CrewMode == CrewMode.Trapeze);
+            o.CrewStance = DirectCrew.Active ? DirectCrew.Stance : (int)Ctl.CrewMode;
+            o.SmallCatRealisticActive = Boat.Realism.SmallCatRealistic;
+            o.BowImmersion = _bowImm; o.SternImmersion = _sternImm;
             o.WindKt = st.TwsNow / KT; o.WindShiftDeg = st.ShiftNow * R2D; o.Puff = st.WindN;
             o.RudderDeg = st.Delta * R2D; o.YawRate = st.R; o.TwaTrue = Math.Abs(twaS) * R2D; o.Myaw = _M.y;
             o.VentK[0] = st.Vent[0].K; o.VentK[1] = st.Vent[1].K;

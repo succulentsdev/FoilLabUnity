@@ -53,6 +53,15 @@ namespace FoilLab
         [Tooltip("Rig lead: sail CEs moved forward, m (helm balance)")] public float rigLeadOffset;
         [Tooltip("Crew reaction time (moving, hiking, coming in)")] [Range(0.25f, 4f)] public float crewReaction = 1f;
 
+        [Header("Small-Catamaran Realistic Mode (Hobie 14 / 16, Nacra 17)")]
+        [Tooltip("Enable true dry+crew mass ratio, low reserve buoyancy, longitudinal trim and squat for small beach cats.")]
+        public bool smallCatRealisticMode;
+        [Tooltip("Dry hull mass override in kg (0 = class realistic default)")] public float dryBoatMassOverride;
+        [Tooltip("Crew mass override in kg (0 = class realistic default)")] public float crewMassOverride;
+        [Tooltip("Hydrodynamic stern squat adjustment")] [Range(-0.15f, 0.25f)] public float smallCatSquatDelta;
+        [Tooltip("Vertical wave-cut heave damping adjustment")] [Range(-0.4f, 0.6f)] public float smallCatDampingDelta;
+        [Tooltip("Reserve buoyancy / hull beam adjustment")] [Range(-0.3f, 0.4f)] public float smallCatReserveBuoyancyDelta;
+
         [Header("Sea (steepness)")]
         [Range(0f, 4f)] public float waveAmplitude = 1f;
 
@@ -70,7 +79,10 @@ namespace FoilLab
             Inertia = inertia, AddedMass = addedMass, AddedSurge = addedSurge, AddedHeave = addedHeave, AddedSway = addedSway, AddedRoll = addedRoll, AddedPitch = addedPitch, AddedYaw = addedYaw,
             Residuary = residuary, FormFactor = formFactor, Surf = surf, PlaneWet = planeWet,
             SailLift = sailLift, LiftLag = liftLag, Shear = shear, StallHyst = stallHysteresis, Flatten = flatten, RigLeadOffset = rigLeadOffset,
-            CrewReaction = crewReaction, WaveAmplitude = waveAmplitude,
+            CrewReaction = crewReaction,
+            SmallCatRealisticMode = smallCatRealisticMode, DryBoatMassOverride = dryBoatMassOverride, CrewMassOverride = crewMassOverride,
+            SmallCatSquatDelta = smallCatSquatDelta, SmallCatDampingDelta = smallCatDampingDelta, SmallCatReserveBuoyancyDelta = smallCatReserveBuoyancyDelta,
+            WaveAmplitude = waveAmplitude,
         };
 
         /// <summary>Write the preset onto the live boat. Baseline is rebuilt from the class so applying twice never compounds.</summary>

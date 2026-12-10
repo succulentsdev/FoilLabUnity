@@ -173,13 +173,24 @@ namespace FoilLab
             _jib = SliderRow(trim, "Jib sheet", 0, 100, () => C != null ? (float)C.JibSheet : 65, v => C.JibSheet = Math.Round(v), v => $"{Mathf.RoundToInt(v)} %", true);
             // Crew
             var crew = Section(scroll, "Crew weight position");
-            _crewX = SliderRow(crew, "Fore / aft", -1, 1, () => C != null ? (float)C.CrewX : 0, v => C.CrewX = Snap(v, 0.05), v => Mathf.Abs(v) < 0.025f ? "Centred" : $"{(v > 0 ? "Fwd" : "Aft")} {Mathf.RoundToInt(Mathf.Abs(v) * 100)} %", false);
+            _crewX = SliderRow(crew, "Fore / aft", -1, 1, () => C != null ? (float)C.CrewX : 0, v => { C.CrewX = Snap(v, 0.05); var cc = CatamaranCrewController.ActiveInstance; if (cc != null && cc.ManualCrewActive) cc.Model.SetNormalizedPosition(C.CrewX, cc.Model.LateralNorm, cc.Model.TrapezeExtension); }, v => Mathf.Abs(v) < 0.025f ? "Centred" : $"{(v > 0 ? "Fwd" : "Aft")} {Mathf.RoundToInt(Mathf.Abs(v) * 100)} %", false);
+            var crewMassSl = SliderRow(crew, "Crew mass", 50, 190, () => runner != null && runner.Sim != null ? (float)runner.Sim.Boat.Mass.Crew : 140f, v => { if (C != null) C.CrewMassOverride = Snap(v, 5); }, v => $"{Mathf.RoundToInt(v)} kg", false);
             var crewSeg = Seg(crew);
             foreach (CrewMode m in Enum.GetValues(typeof(CrewMode)))
             {
                 var mm = m;
-                SegBtn(crewSeg, m.ToString(), () => C != null && C.CrewMode == mm, () => { if (C == null) return; C.CrewMode = mm; TakeHelm(); });
+                SegBtn(crewSeg, m.ToString(), () => C != null && C.CrewMode == mm, () => { if (C == null) return; C.CrewMode = mm; var cc = CatamaranCrewController.ActiveInstance; if (cc != null && cc.ManualCrewActive) cc.Model.SetStance((CatamaranCrewStance)(int)mm); TakeHelm(); });
             }
+            var catRealSeg = Seg(crew);
+            SegBtn(catRealSeg, "Standard cat", () => runner == null || !runner.Settings.smallCatRealisticMode, () => { if (runner == null) return; runner.Settings.smallCatRealisticMode = false; if (C != null) { C.SmallCatRealistic = false; C.CrewMassOverride = null; } });
+            SegBtn(catRealSeg, "Realistic cat", () => runner != null && runner.Settings.smallCatRealisticMode, () => { if (runner == null) return; runner.Settings.smallCatRealisticMode = true; if (C != null) C.SmallCatRealistic = true; Toast("Realistic small-cat displacement, dry+crew weight ratio, and stern squat enabled (H14/H16/N17)."); });
+            _refresh.Add(() =>
+            {
+                bool sc = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+                var disp = sc ? DisplayStyle.Flex : DisplayStyle.None;
+                crewMassSl.parent.style.display = disp;
+                catRealSeg.style.display = disp;
+            });
             // Foil rake
             var rake = Section(scroll, "Foil rake");
             _rake = SliderRow(rake, "Foil rake / AoA", -2, 6, () => C != null ? (float)C.Rake : 2, v => { C.Rake = Snap(v, 0.25); if (C.AutoRake) { C.AutoRake = false; Toast("Auto rake off: you set the rake. Turn Auto rake back on under Foil rake."); } }, v => $"{(v >= 0 ? "+" : "−")}{Mathf.Abs(v):0.00}°", false);

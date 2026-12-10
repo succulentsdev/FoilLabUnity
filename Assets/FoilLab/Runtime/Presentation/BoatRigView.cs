@@ -148,7 +148,8 @@ namespace FoilLab
             runner.GetInterpolatedPose(out var pos, out var rot);
             _root.SetPositionAndRotation(pos, rot);
             var o = runner.Sim.Out;
-            _crewSim.Update(o.CrewMode == CrewMode.Trapeze ? 2 : o.CrewMode == CrewMode.Hike ? 1 : 0, o.CrewSide, o.CrewX, o.CrewLever, Time.deltaTime);
+            int crewMode = runner.Sim.DirectCrew.Active ? o.CrewStance : (o.CrewMode == CrewMode.Trapeze ? 2 : o.CrewMode == CrewMode.Hike ? 1 : 0);
+            _crewSim.Update(crewMode, o.CrewSide, o.CrewX, o.CrewLever, Time.deltaTime);
             _rig.Update(sails, System.Math.Max(-0.6, System.Math.Min(0.6, -o.RudderDeg * System.Math.PI / 180)), o.Awa, _crewSim);
             _crewDraw.Apply(_crewSim);
             PutRod("trapW0", _rig.TrapWire[0]); PutRod("trapW1", _rig.TrapWire[1]); PutRod("extension", _rig.Extension); PutRod("sheetTail", _rig.SheetTail);

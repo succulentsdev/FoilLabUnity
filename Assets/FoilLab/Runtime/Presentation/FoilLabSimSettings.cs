@@ -16,6 +16,9 @@ namespace FoilLab
         [Tooltip("Legacy: the web build's model (golden parity). Realism: component inertia, geometric added mass, 6-DOF integrator. Switchable in Play Mode.")]
         public PhysicsModel physicsModel = PhysicsModel.Legacy;
 
+        [Tooltip("Realistic displacement, dry+crew mass ratio, and stern squat for small beach catamarans (hobie, hobie16, nacra17).")]
+        public bool smallCatRealisticMode = false;
+
         [Tooltip("Surge speed at reset, m/s")]
         public float startSpeed = 3f;
 

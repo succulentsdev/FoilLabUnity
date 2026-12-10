@@ -17,7 +17,13 @@ namespace FoilLab.Sim
         public double Iroll = 200;                 // boat alone; the sim adds the crew's share
         public double? Iyaw = null;                // null: Ipitch + Iroll
         public double Boat => Total - Crew;
+        public double DryMass => Total - Crew;
         public double YawInertia => Iyaw ?? Ipitch + Iroll;
+        public void SetMassSplit(double dryBoatMass, double crewMass)
+        {
+            Crew = Math.Max(0, crewMass);
+            Total = Math.Max(1, dryBoatMass) + Crew;
+        }
     }
 
     [Serializable]
@@ -181,6 +187,12 @@ namespace FoilLab.Sim
         public double ResidK = 1.0;           // scale on the residuary (wave-making) wall
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
         public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)
+        // small-cat realistic mode (all defaults neutral so existing classes stay untouched)
+        public bool SmallCatRealistic = false;
+        public bool UseNaturalHullGeometry = false;
+        public double? DesignMass = null;
+        public double SquatK = 0;
+        public double TransomDragCd = 0;
         // live tuning (BoatTuningPreset)
         public double InertiaK = 1.0, AddedMassK = 1.0;
         public double AddedSurgeK = 1, AddedHeaveK = 1, AddedSwayK = 1, AddedRollK = 1, AddedPitchK = 1, AddedYawK = 1;   // per-axis tuning on top of AddedMassK (sway–roll coupling: √(sway·roll))

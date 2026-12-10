@@ -68,10 +68,11 @@ namespace FoilLab
             }
             else Waves = null;
             Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves);
+            _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
+            s.controls.SmallCatRealistic = s.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
             Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed, Model = s.physicsModel });
             _appliedControls = s.controls.Clone();
-            _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
-            if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; }
+            if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
             Demo = null;
             if (s.takeoffDemo) { Demo = new TakeoffDemo(Sim); Demo.Start(); }
             SimToUnity.BoatPose(Sim.Out, out _currPos, out _currRot);
@@ -92,6 +93,9 @@ namespace FoilLab
         void FixedUpdate()
         {
             if (Sim == null || paused) return;
+            bool wantSmallCat = settings.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
+            if (settings.controls.SmallCatRealistic != wantSmallCat)
+                settings.controls.SmallCatRealistic = wantSmallCat;
             if (liveControls && !settings.controls.SameAs(_appliedControls))
             {
                 var patch = ControlPatch.From(settings.controls);
@@ -100,7 +104,7 @@ namespace FoilLab
                 _appliedControls = settings.controls.Clone();
             }
             if (Sim.Model != settings.physicsModel) Sim.Model = settings.physicsModel;   // live switch; Realism's added mass ramps in over ~0.05 s
-            if (_tuning != null && _tuning.Revision != _tuningRev) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; }
+            if (_tuning != null && _tuning.Revision != _tuningRev) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
             using (MkWaves.Auto()) Waves?.Update(H, Sim.Ctl.Tws * SimMath.KT, -Math.PI / 2);
             var restore = WindBegin?.Invoke(Sim, (float)H);   // a fantasy map bends the wind for this step (FantasyMapView.WindBegin); undone after
             SimOutput o;

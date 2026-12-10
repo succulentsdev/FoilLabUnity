@@ -491,9 +491,13 @@ namespace FoilLab
 
             var boatDef = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
             var hr = CameraModel.ComputeHelmEye(prof, boatDef, o, _sideS);
-            Vector3 eyeLocalWeb = string.Equals(prof.ClassId, "hobie", StringComparison.OrdinalIgnoreCase) && _rigView != null && _rigView.TryGetCrewEye(out var crewEyeWeb)
-                ? crewEyeWeb
-                : new Vector3((float)hr.EyeLocal.x, (float)hr.EyeLocal.y, (float)hr.EyeLocal.z);
+            Vector3 eyeLocalWeb;
+            if (string.Equals(prof.ClassId, "hobie", StringComparison.OrdinalIgnoreCase) && _rigView != null && _rigView.TryGetCrewEye(out var crewEyeWeb))
+                eyeLocalWeb = crewEyeWeb;
+            else if (runner != null && runner.Sim != null && runner.Sim.DirectCrew.Active)
+                eyeLocalWeb = new Vector3((float)o.CrewX, (float)(o.CrewY + 0.55), (float)o.CrewZ);
+            else
+                eyeLocalWeb = new Vector3((float)hr.EyeLocal.x, (float)hr.EyeLocal.y, (float)hr.EyeLocal.z);
 
             Vector3 eyeWeb = BoatToWeb(eyeLocalWeb, posU, rotU);
             double minEyeY = WaterAt(eyeWeb, t) + 0.08;

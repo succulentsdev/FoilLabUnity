@@ -104,7 +104,8 @@ namespace FoilLab
                 double d = pw * SHEET_RATE * dt;
                 c.MainSheet = Clamp(c.MainSheet + d, 0, 100); c.JibSheet = Clamp(c.JibSheet + d, 0, 100);
             }
-            if (!_autoCrew)
+            bool catManual = CatamaranCrewController.ManualOverrideActive;
+            if (!_autoCrew && !catManual)
             {   // Sim: R / V step the crew out / in, one step per 0.35 s held
                 int cw = (FoilLabInput.Held(FoilLabInput.K.R) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.V) ? 1 : 0);
                 if (cw != 0 && st.T - _crewAt > 0.35)
@@ -127,7 +128,7 @@ namespace FoilLab
                 c.MainSheet += Clamp(tm - c.MainSheet, -r, r);
                 c.JibSheet += Clamp(tj - c.JibSheet, -r, r);
             }
-            if (_autoCrew && st.T - _crewAt > 0.6)
+            if (_autoCrew && !catManual && st.T - _crewAt > 0.6)
             {   // auto weight: out as she heels to leeward, in as she heels to windward (heel + roll-rate lead)
                 int lee = -side; double heel = (st.Ph * lee + 0.35 * st.P * lee) * 57.2958;
                 int i = (int)c.CrewMode, ni = heel > 9 ? System.Math.Min(i + 1, 2) : heel < -1.5 ? System.Math.Max(i - 1, 0) : i;

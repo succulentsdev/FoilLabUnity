@@ -1,0 +1,170 @@
+// SmallCatBuoyancy.cs — Realistic mass-to-displacement, natural narrow-hull section shaping, hydrodynamic squat & stern drag
+// profiles scoped strictly to small beach catamarans ("hobie", "hobie16", "nacra17"). Pure C# (no UnityEngine).
+using System;
+
+namespace FoilLab.Sim
+{
+    public sealed class SmallCatProfile
+    {
+        public string ClassId;
+        public double DryBoatMass, DefaultCrewMass, DesignMass, BaseTotalMass, BaseIpitch, BaseIroll;
+        public double DesignDraft, HalfBeam;
+        public int Stations;
+        public double RockerK, SectionQ, ChineK, Flare, BreadthPow, TransomK;
+        public double HeaveZeta, HeaveCv, SurfK;
+        public double SquatK, TransomDragCd, DeckCd;
+        public double TrampHalfZ, RailZ, MinCrewMass, MaxCrewMass;
+    }
+
+    public static class SmallCatBuoyancy
+    {
+        public static bool IsSmallCat(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            return string.Equals(id, "hobie", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "hobie16", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "nacra17", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static readonly SmallCatProfile Hobie14Profile = new SmallCatProfile
+        {
+            ClassId = "hobie",
+            DryBoatMass = 111.2,
+            DefaultCrewMass = 80.0,
+            DesignMass = 191.2,
+            BaseTotalMass = 395 * SimMath.LB,
+            BaseIpitch = 330.0,
+            BaseIroll = 200.0,
+            DesignDraft = 0.29,
+            HalfBeam = 0.175,
+            Stations = 11,
+            RockerK = 0.62,
+            SectionQ = 0.72,
+            ChineK = 0.55,
+            Flare = 0.22,
+            BreadthPow = 2.5,
+            TransomK = 0.42,
+            HeaveZeta = 0.85,
+            HeaveCv = 0.85,
+            SurfK = 0.80,
+            SquatK = 0.15,
+            TransomDragCd = 0.95,
+            DeckCd = 1.45,
+            TrampHalfZ = 0.84,
+            RailZ = 1.00,
+            MinCrewMass = 0.0,
+            MaxCrewMass = 220.0,
+        };
+
+        static readonly SmallCatProfile Hobie16Profile = new SmallCatProfile
+        {
+            ClassId = "hobie16",
+            DryBoatMass = 145.0,
+            DefaultCrewMass = 145.0,
+            DesignMass = 290.0,
+            BaseTotalMass = 213.0,
+            BaseIpitch = 550.0,
+            BaseIroll = 285.0,
+            DesignDraft = 0.36,
+            HalfBeam = 0.190,
+            Stations = 11,
+            RockerK = 0.65,
+            SectionQ = 0.72,
+            ChineK = 0.55,
+            Flare = 0.25,
+            BreadthPow = 2.6,
+            TransomK = 0.42,
+            HeaveZeta = 0.85,
+            HeaveCv = 0.85,
+            SurfK = 0.80,
+            SquatK = 0.16,
+            TransomDragCd = 0.85,
+            DeckCd = 1.45,
+            TrampHalfZ = 0.92,
+            RailZ = 1.08,
+            MinCrewMass = 0.0,
+            MaxCrewMass = 260.0,
+        };
+
+        static readonly SmallCatProfile Nacra17Profile = new SmallCatProfile
+        {
+            ClassId = "nacra17",
+            DryBoatMass = 141.0,
+            DefaultCrewMass = 135.0,
+            DesignMass = 276.0,
+            BaseTotalMass = 271.0,
+            BaseIpitch = 760.0,
+            BaseIroll = 446.0,
+            DesignDraft = 0.31,
+            HalfBeam = 0.172,
+            Stations = 11,
+            RockerK = 0.75,
+            SectionQ = 0.65,
+            ChineK = 0.50,
+            Flare = 0.10,
+            BreadthPow = 2.4,
+            TransomK = 0.45,
+            HeaveZeta = 0.82,
+            HeaveCv = 0.82,
+            SurfK = 0.82,
+            SquatK = 0.12,
+            TransomDragCd = 0.80,
+            DeckCd = 1.35,
+            TrampHalfZ = 1.03,
+            RailZ = 1.19,
+            MinCrewMass = 0.0,
+            MaxCrewMass = 240.0,
+        };
+
+        public static SmallCatProfile ProfileFor(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (string.Equals(id, "hobie", StringComparison.OrdinalIgnoreCase)) return Hobie14Profile;
+            if (string.Equals(id, "hobie16", StringComparison.OrdinalIgnoreCase)) return Hobie16Profile;
+            if (string.Equals(id, "nacra17", StringComparison.OrdinalIgnoreCase)) return Nacra17Profile;
+            return null;
+        }
+
+        public static bool ApplyTo(BoatParams boat, double? dryMassOverride = null, double? crewMassOverride = null,
+            double squatDelta = 0.0, double dampingDelta = 0.0, double reserveBuoyancyDelta = 0.0)
+        {
+            if (boat == null || !IsSmallCat(boat.Id)) return false;
+            var prof = ProfileFor(boat.Id);
+            if (prof == null) return false;
+
+            double dry = dryMassOverride.HasValue && dryMassOverride.Value > 1.0 ? dryMassOverride.Value : prof.DryBoatMass;
+            double crew = crewMassOverride.HasValue && crewMassOverride.Value >= 0.0
+                ? Clamp(crewMassOverride.Value, prof.MinCrewMass, prof.MaxCrewMass)
+                : prof.DefaultCrewMass;
+
+            boat.Mass.SetMassSplit(dry, crew);
+            double massRatio = Math.Max(0.6, boat.Mass.Total / Math.Max(1.0, prof.BaseTotalMass));
+            boat.Mass.Ipitch = prof.BaseIpitch * massRatio;
+            boat.Mass.Iroll = prof.BaseIroll * massRatio;
+
+            var R = boat.Realism;
+            R.SmallCatRealistic = true;
+            R.UseNaturalHullGeometry = true;
+            R.DesignMass = prof.DesignMass;
+            R.RestDraft = prof.DesignDraft;
+            R.Stations = prof.Stations;
+            R.HalfBeam = prof.HalfBeam * Clamp(1.0 + reserveBuoyancyDelta, 0.7, 1.4);
+            R.RockerK = prof.RockerK;
+            R.SectionQ = prof.SectionQ;
+            R.ChineK = prof.ChineK;
+            R.Flare = Math.Max(0.02, prof.Flare * Clamp(1.0 + reserveBuoyancyDelta, 0.4, 2.0));
+            R.BreadthPow = prof.BreadthPow;
+            R.TransomK = prof.TransomK;
+            R.HeaveZeta = Clamp(prof.HeaveZeta + dampingDelta, 0.35, 1.5);
+            R.HeaveCv = prof.HeaveCv;
+            R.SurfK = prof.SurfK;
+            R.DynLift = 0.0;
+            R.SquatK = Math.Max(0.0, prof.SquatK + squatDelta);
+            R.TransomDragCd = prof.TransomDragCd;
+            R.DeckCd = prof.DeckCd;
+            return true;
+        }
+
+        static double Clamp(double v, double lo, double hi) => v < lo ? lo : v > hi ? hi : v;
+    }
+}

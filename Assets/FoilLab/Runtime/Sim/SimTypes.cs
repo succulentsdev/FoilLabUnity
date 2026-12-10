@@ -29,32 +29,36 @@ namespace FoilLab.Sim
         public bool AutoRake = false;                 // crew trims rake in flight (demo / course / app set it)
         public double? JibHold = null;                // deg past the wind the backed jib is held (null: Hydro.JibHoldDeg)
         public double? HullLatK = null;               // override of Hydro.HullLatK
+        public bool SmallCatRealistic = false;        // opt-in realistic displacement & squat for small beach cats
+        public double? CrewMassOverride = null;       // optional live crew mass (kg) for small beach cats
 
         public SimControls Clone() => (SimControls)MemberwiseClone();
 
         public bool SameAs(SimControls o) =>
             o != null && Tws == o.Tws && Twa == o.Twa && MainSheet == o.MainSheet && JibSheet == o.JibSheet && JibFurl == o.JibFurl && CrewX == o.CrewX
             && CrewMode == o.CrewMode && Rake == o.Rake && Foil == o.Foil && Yaw == o.Yaw && Helm == o.Helm && Rudder == o.Rudder && AutoEase == o.AutoEase
-            && Gust == o.Gust && Shift == o.Shift && WindSeed == o.WindSeed && AutoRake == o.AutoRake && JibHold == o.JibHold && HullLatK == o.HullLatK;
+            && Gust == o.Gust && Shift == o.Shift && WindSeed == o.WindSeed && AutoRake == o.AutoRake && JibHold == o.JibHold && HullLatK == o.HullLatK
+            && SmallCatRealistic == o.SmallCatRealistic && CrewMassOverride == o.CrewMassOverride;
     }
 
     /// <summary>A partial control update (physics.js setControls({...})): only the non-null fields are applied.</summary>
     public sealed class ControlPatch
     {
-        public double? Tws, Twa, MainSheet, JibSheet, JibFurl, CrewX, Rake, Rudder, Gust, Shift, WindSeed, JibHold, HullLatK;
+        public double? Tws, Twa, MainSheet, JibSheet, JibFurl, CrewX, Rake, Rudder, Gust, Shift, WindSeed, JibHold, HullLatK, CrewMassOverride;
         public CrewMode? CrewMode;
         public FoilType? Foil;
         public YawMode? Yaw;
         public HelmMode? Helm;
         public AutoEase? AutoEase;
-        public bool? AutoRake;
+        public bool? AutoRake, SmallCatRealistic;
 
         /// <summary>Every field of a full control set (createSim's initial controls, demo start).</summary>
         public static ControlPatch From(SimControls c) => new ControlPatch
         {
             Tws = c.Tws, Twa = c.Twa, MainSheet = c.MainSheet, JibSheet = c.JibSheet, JibFurl = c.JibFurl, CrewX = c.CrewX, Rake = c.Rake,
             Rudder = c.Rudder, Gust = c.Gust, Shift = c.Shift, WindSeed = c.WindSeed, JibHold = c.JibHold, HullLatK = c.HullLatK,
-            CrewMode = c.CrewMode, Foil = c.Foil, Yaw = c.Yaw, Helm = c.Helm, AutoEase = c.AutoEase, AutoRake = c.AutoRake,
+            CrewMassOverride = c.CrewMassOverride, CrewMode = c.CrewMode, Foil = c.Foil, Yaw = c.Yaw, Helm = c.Helm,
+            AutoEase = c.AutoEase, AutoRake = c.AutoRake, SmallCatRealistic = c.SmallCatRealistic,
         };
 
         public void ApplyTo(SimControls c)
@@ -64,8 +68,10 @@ namespace FoilLab.Sim
             if (JibFurl.HasValue) c.JibFurl = JibFurl.Value; if (CrewX.HasValue) c.CrewX = CrewX.Value; if (Rake.HasValue) c.Rake = Rake.Value;
             if (Rudder.HasValue) c.Rudder = Rudder.Value; if (Gust.HasValue) c.Gust = Gust.Value; if (Shift.HasValue) c.Shift = Shift.Value;
             if (WindSeed.HasValue) c.WindSeed = WindSeed.Value; if (JibHold.HasValue) c.JibHold = JibHold.Value; if (HullLatK.HasValue) c.HullLatK = HullLatK.Value;
+            if (CrewMassOverride.HasValue) c.CrewMassOverride = CrewMassOverride.Value;
             if (CrewMode.HasValue) c.CrewMode = CrewMode.Value; if (Foil.HasValue) c.Foil = Foil.Value; if (Yaw.HasValue) c.Yaw = Yaw.Value;
             if (Helm.HasValue) c.Helm = Helm.Value; if (AutoEase.HasValue) c.AutoEase = AutoEase.Value; if (AutoRake.HasValue) c.AutoRake = AutoRake.Value;
+            if (SmallCatRealistic.HasValue) c.SmallCatRealistic = SmallCatRealistic.Value;
         }
     }
 
@@ -86,6 +92,18 @@ namespace FoilLab.Sim
     }
 
     public struct CrewPos { public double x, y, z, lever; }
+
+    /// <summary>Direct boat-local crew override fed by CatamaranCrewController / CatamaranCrewModel (alloc-free).</summary>
+    public struct DirectCrewInput
+    {
+        public bool Active;
+        public double X, Y, Z, Lever;
+        public int Side;
+        public CrewMode Mode;
+        public int Stance;
+        public double ForeAftNorm, LateralNorm, WireExtension;
+        public bool TrapezeHooked;
+    }
 
     /// <summary>Integrator and controller state (physics.js st). Public so tools and tests can read or pose it.</summary>
     public sealed class SimState
@@ -125,6 +143,9 @@ namespace FoilLab.Sim
         public readonly List<Piercing> Piercings = new List<Piercing>(16);
         public double Flight, HullDepthMax;
         public double CrewX, CrewY, CrewLever; public int CrewSide; public CrewMode CrewMode;
+        public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension;
+        public int CrewStance; public bool TrapezeHooked, SmallCatRealisticActive;
+        public double BowImmersion, SternImmersion;
         public double WindKt, WindShiftDeg, Puff, RudderDeg, YawRate, TwaTrue, Myaw;
         public bool Capsized;
         public FoilType Foil; public string BoatClass;

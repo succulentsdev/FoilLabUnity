@@ -99,6 +99,8 @@ namespace FoilLab
             ("Power (Full) · sheets in / out (Sport, Sim)", "W / S", "Left stick ↑ ↓"),
             ("Helm trim", "Q / E", "LB / RB"),
             ("Crew out / in (Sim)", "R / V", "D-pad ↑ ↓"),
+            ("Small-cat crew trim · cross tramp", "I / K · J / L · Space", "—"),
+            ("Small-cat trapeze hook / unhook", "T", "—"),
             ("Foil rake down / up (Sim)", "Z / X", "D-pad ← →"),
             ("Autopilot on / off", "P", "X / Square"),
             ("Gybe now (autopilot course)", "G", "A / Cross"),

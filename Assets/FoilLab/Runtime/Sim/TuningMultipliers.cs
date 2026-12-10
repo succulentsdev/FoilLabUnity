@@ -21,6 +21,10 @@ namespace FoilLab.Sim
         public double Residuary = 1, FormFactor = 1, Surf = 1, PlaneWet = 1;
         public double SailLift = 1, LiftLag = 1, Shear = 1, StallHyst = 1, Flatten = 1, RigLeadOffset;
         public double CrewReaction = 1;
+        // small-cat realistic mode (all defaults neutral so existing assets stay bit-identical)
+        public bool SmallCatRealisticMode = false;
+        public double DryBoatMassOverride = 0, CrewMassOverride = 0;
+        public double SmallCatSquatDelta = 0, SmallCatDampingDelta = 0, SmallCatReserveBuoyancyDelta = 0;
         // sea
         public double WaveAmplitude = 1;
 
@@ -79,6 +83,20 @@ namespace FoilLab.Sim
             R.FlatK = bR.FlatK * Flatten;
             R.RigLeadX = bR.RigLeadX + RigLeadOffset;
             R.CrewTau = bR.CrewTau * CrewReaction;
+
+            if (SmallCatRealisticMode && SmallCatBuoyancy.IsSmallCat(boat.Id))
+            {
+                double? dryOv = DryBoatMassOverride > 0 ? DryBoatMassOverride * TotalMass : (double?)null;
+                double? crewOv = CrewMassOverride > 0 ? CrewMassOverride * TotalMass : (double?)null;
+                SmallCatBuoyancy.ApplyTo(boat, dryOv, crewOv, SmallCatSquatDelta, SmallCatDampingDelta, SmallCatReserveBuoyancyDelta);
+                R.HeaveZeta *= HeaveDamping;
+            }
+            else if (DryBoatMassOverride > 0 || CrewMassOverride > 0)
+            {
+                double dry = DryBoatMassOverride > 0 ? DryBoatMassOverride * TotalMass : b.Mass.DryMass * TotalMass;
+                double crew = CrewMassOverride > 0 ? CrewMassOverride * TotalMass : b.Mass.Crew * TotalMass;
+                boat.Mass.SetMassSplit(dry, crew);
+            }
 
             waves?.SetAmpScale(WaveAmplitude);
         }
