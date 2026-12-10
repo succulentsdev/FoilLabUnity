@@ -191,7 +191,7 @@ namespace SailingSim.UI
 
         public static LayoutElement Size(RectTransform rt, float w = -1, float h = -1)
         {
-            var le = rt.GetComponent<LayoutElement>() ?? rt.gameObject.AddComponent<LayoutElement>();
+            var le = rt.GetComponent<LayoutElement>(); if (le == null) le = rt.gameObject.AddComponent<LayoutElement>();
             if (w >= 0) { le.minWidth = w; le.preferredWidth = w; }
             if (h >= 0) { le.minHeight = h; le.preferredHeight = h; }
             return le;
