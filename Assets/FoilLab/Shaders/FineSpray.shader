@@ -9,7 +9,7 @@ Shader "FoilLab/FineSpray"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+11" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+11" "IgnoreProjector" = "True" }
         Pass
         {
             Name "FoilLabFineSpray"
@@ -22,8 +22,7 @@ Shader "FoilLab/FineSpray"
             #pragma vertex FL_FineVert
             #pragma fragment FL_FineFrag
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/FineVaryings.hlsl"
 

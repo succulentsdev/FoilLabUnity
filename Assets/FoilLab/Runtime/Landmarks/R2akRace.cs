@@ -124,17 +124,17 @@ namespace FoilLab
 
         static Material Lit(Color c, Color emission)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Standard");
             var m = new Material(sh) { color = c };
             m.SetFloat("_Smoothness", 0.5f);
-            if (emission.maxColorComponent > 0) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emission); }
+            if (emission.maxColorComponent > 0) m.SetColor("_EmissionColor", emission);
             return m;
         }
 
         void BuildGates()
         {
             _poleMat = Lit(Orange, Color.black); _hotMat = Lit(Orange, new Color(1f, 0.353f, 0f) * 1.4f); _doneMat = Lit(Done, Color.black);
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            var unlit = Shader.Find("FoilLab/UnlitAdditive") ?? Shader.Find("Unlit/Color");
             _beamMat = new Material(unlit) { color = new Color(1f, 0.63f, 0.25f, 0.22f) };
             _beamMat.SetFloat("_Surface", 1); _beamMat.SetFloat("_Blend", 2);   // URP Unlit: transparent, additive
             _beamMat.SetOverrideTag("RenderType", "Transparent"); _beamMat.renderQueue = 3000;

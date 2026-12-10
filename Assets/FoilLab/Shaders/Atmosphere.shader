@@ -10,7 +10,7 @@ Shader "FoilLab/Atmosphere"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
 
         Pass
         {
@@ -32,8 +32,7 @@ Shader "FoilLab/Atmosphere"
                 #define ATM_CLOUD_OCT 5
             #endif
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/AtmSkyVaryings.hlsl"
 

@@ -1,0 +1,19 @@
+// GerstnerParity.compute — runs Include/FoilLabGerstner.hlsl exactly as WaterRealistic's vertex stage does, for
+// GerstnerGpuParityTests: each undisplaced point p -> (displaced x, height, displaced z, attenuation), web frame.
+#pragma kernel Displace
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "../Include/FoilLabGerstner.hlsl"
+
+StructuredBuffer<float2> _In;
+RWStructuredBuffer<float4> _Out;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void Displace(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    float2 p = _In[id];
+    float k = FL_WaveAtten(p);
+    float3 d = FL_WaveDisp(p, 0.0) * k;
+    _Out[id] = float4(p.x + d.x, d.y, p.y + d.z, k);
+}

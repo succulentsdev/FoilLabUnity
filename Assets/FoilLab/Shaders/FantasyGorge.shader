@@ -13,11 +13,11 @@ Shader "FoilLab/FantasyGorge"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "FantasyGorge"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Cull Off
             HLSLPROGRAM
             #pragma target 3.5
@@ -25,8 +25,7 @@ Shader "FoilLab/FantasyGorge"
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FantasyFogCommon.hlsl"
 

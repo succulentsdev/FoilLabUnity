@@ -168,6 +168,7 @@ namespace FoilLab.Sim
         public V3 A, B, N, Span, A0, B0, N0;
         public double Chord, LenFull, RollSgn;
         public double MaFull;   // Realism: added mass of the whole segment immersed, normal to its plane (kg)
+        public double ClLag = double.NaN;   // Realism: lagged section CL (NaN: take the quasi-steady value next step)
         public FoilKind Kind;
         public bool IsWing, Flat, Rudder, Elevator, Flap;
         public int Side;   // 0 port, 1 starboard

@@ -61,6 +61,9 @@ namespace FoilLab
         FoamSprayView _fx;
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
+        System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
+        FoilLab.Sim.ShelterGrid _shelter;
+        readonly WaveFieldUpload _waveUpload = new WaveFieldUpload();
         TerrainGroundView _ground;
         public ShoreField Shore => _shore;
         bool _appliedDay;
@@ -119,6 +122,7 @@ namespace FoilLab
             {
                 _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
                 _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
+                _shelterTask = ShelterGridBuilder.BuildAsync(_shore, -System.Math.PI / 2);   // the physics' and shader's shore attenuation
                 _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
             }
             byte[] groundBytes = terrainGround != null ? terrainGround.bytes : (FoilLabBakedStream.TryGet(activeGroundPath, out var gb) ? gb : null);
@@ -295,7 +299,7 @@ namespace FoilLab
                     mainLight.color = new Color(sc[0], sc[1], sc[2]).gamma;
                     mainLight.intensity = EnvLookData.AtmSunIntensity / Mathf.PI;   // three's BRDF_Lambert has the 1/pi, URP's doesn't
                 }
-                DynamicGI.UpdateEnvironment();                          // re-render the skybox into the environment probe
+                FoilLabPipelineGlobals.RequestEnvironmentBake();        // re-render the skybox into the environment cube (HDRP: FoilLabPipelineGlobals)
             }
             else
             {
@@ -360,6 +364,15 @@ namespace FoilLab
                 if (tv != null && tv.Queries != null) _driver.IsWater = tv.Queries.IsWater;
             }
             _optics?.Update();
+            if (_shelterTask != null && _shelterTask.IsCompleted)
+            {
+                if (_shelterTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) _shelter = _shelterTask.Result;
+                else Debug.LogException(_shelterTask.Exception);
+                _shelterTask = null;
+            }
+            if (_shelter != null && runner.Waves != null && !ReferenceEquals(runner.Waves.Shelter, _shelter)) runner.Waves.SetShelter(_shelter);
+            if (runner.Sim != null && !ReferenceEquals(runner.Sim.Seabed, _shelter)) runner.Sim.Seabed = _shelter;   // grounding (Realism)
+            _waveUpload.Push(runner.Waves != null ? runner.Waves.Shelter : null);
             _driver.Update(runner.Sim, runner.Waves, camWeb);
             var d = _driver;
             if (d.Reset) _wake.Clear();
@@ -439,6 +452,7 @@ namespace FoilLab
             _ground?.Dispose();
             _optics?.Dispose();
             if (_shoreTex != null) Destroy(_shoreTex);
+            _waveUpload.Dispose();
             if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);

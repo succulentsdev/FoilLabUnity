@@ -17,7 +17,7 @@ namespace FoilLab.EditorTools
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var lg = new GameObject("sun").AddComponent<Light>(); lg.type = LightType.Directional; lg.intensity = 1.2f; lg.transform.rotation = Quaternion.Euler(40, -50, 0);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.45f, 0.5f, 0.6f);
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Standard");
             var cam = new GameObject("cam").AddComponent<Camera>(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.7f, 0.85f); cam.farClipPlane = 4000; cam.fieldOfView = 70;
             foreach (int k in reaches)
             {
@@ -61,7 +61,7 @@ namespace FoilLab.EditorTools
             Shader.SetGlobalFloat("uFogDen", 0.0009f); Shader.SetGlobalFloat("uFogHeight", 0f); Shader.SetGlobalFloat("toneMappingExposure", 1f);
             var cam = new GameObject("cam").AddComponent<Camera>(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.7f, 0.85f); cam.farClipPlane = 5000; cam.fieldOfView = 70;
             var sheetSh = Shader.Find("FoilLab/FantasySheet"); var spraySh = Shader.Find("FoilLab/FantasySpray"); var billowSh = Shader.Find("FoilLab/FantasyBillow");
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var lit = Shader.Find("FoilLab/BoatLit");
             foreach (int k in reaches)
             {
                 var root = new GameObject("ww"); var ww = FantasyWaterworks.Build(k);
@@ -95,7 +95,7 @@ namespace FoilLab.EditorTools
             Shader.SetGlobalFloat("uTime", 6f); Shader.SetGlobalVector("uSunDir", new Vector4(0.4f, 0.8f, 0.3f, 0)); Shader.SetGlobalVector("uSunCol", new Vector4(1.1f, 1.0f, 0.85f, 0)); Shader.SetGlobalVector("uAmbSky", new Vector4(0.45f, 0.55f, 0.7f, 0)); Shader.SetGlobalVector("uAmbGround", new Vector4(0.25f, 0.22f, 0.2f, 0));
             Shader.SetGlobalVector("uFogCol", new Vector4(0.6f, 0.75f, 0.9f, 0)); Shader.SetGlobalVector("uFogSun", new Vector4(0.3f, 0.25f, 0.15f, 0)); Shader.SetGlobalFloat("uFogDen", 0.0007f); Shader.SetGlobalFloat("uFogHeight", 0f); Shader.SetGlobalFloat("toneMappingExposure", 1f);
             var cam = new GameObject("cam").AddComponent<Camera>(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.7f, 0.85f); cam.farClipPlane = 5000; cam.fieldOfView = 70;
-            var gsh = Shader.Find("FoilLab/FantasyGorge"); var fsh = Shader.Find("FoilLab/FantasyFall"); var fx = Shader.Find("FoilLab/FantasyFx"); var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var gsh = Shader.Find("FoilLab/FantasyGorge"); var fsh = Shader.Find("FoilLab/FantasyFall"); var fx = Shader.Find("FoilLab/FantasyFx"); var lit = Shader.Find("FoilLab/BoatLit");
             var styles = new System.Collections.Generic.Dictionary<string, (int, int, int, int, float)> { ["hero"] = (0x3a3634, 0x1c1a1c, 0x3f6a2c, 0x000000, 0f), ["abyss"] = (0x15161c, 0x07080b, 0x1b2a2a, 0x37e6ff, 1.2f), ["ice"] = (0xb9d4e6, 0x6f93ad, 0xf2f8ff, 0x9fd8ff, 0.15f) };
             Vector4 C(int h) { var c = new Color(((h >> 16) & 255) / 255f, ((h >> 8) & 255) / 255f, (h & 255) / 255f).linear; return new Vector4(c.r, c.g, c.b, 1); }
             foreach (int k in reaches)

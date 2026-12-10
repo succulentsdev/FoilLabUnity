@@ -240,7 +240,7 @@ namespace SailingSim.UI
             Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(transform, false); go.transform.localScale = new Vector3(120, 1, 120);
             var r = go.GetComponent<Renderer>();
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Standard");
             if (sh != null) { r.material = new Material(sh); r.material.SetFloat("_Smoothness", 0.9f); }
             return r;
         }

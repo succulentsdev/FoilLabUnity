@@ -35,6 +35,7 @@ namespace FoilLab.Sim
             _rz = true;
             _clampHits = 0;
             if (!(dt > 0)) { _substeps = 1; return StepCore(dt); }
+            if (!StateFinite()) Restore();   // poisoned between steps (a tool or test wrote the state): back to the last good one
             int n = (int)Math.Ceiling(dt * St.OmegaMax / SubstepPhase);
             double lk = _outValid ? Out.LiftVert : 0;
             if (_outValid && Math.Abs(lk - St.LiftVertPrev) > 0.5 * Boat.Mass.Total * G) n = Math.Max(n, 2);   // foil load spike
@@ -42,8 +43,13 @@ namespace FoilLab.Sim
             _substeps = n;
             double h = dt / n;
             SimOutput o = Out;
-            for (int i = 0; i < n; i++) o = StepCore(h);
+            for (int i = 0; i < n; i++)
+            {
+                o = StepCore(h);
+                if (!StateFinite()) { Restore(); _substeps = 1; o = StepCore(0); break; }   // NaN / runaway: roll back, recompute the outputs
+            }
             St.LiftVertPrev = lk;
+            if (StateFinite()) Snapshot();
             return o;
         }
 
@@ -240,7 +246,7 @@ namespace FoilLab.Sim
             if (!dyn) Mx += H.TurnHeelGain * m * u * OrElse(st.R, 0) * st.CgB.y;
             // slam: water entrained as a hull re-enters pushes back (−dM_A/dt·v), entry only
             double dA = st.MaHeave - heave0;
-            if (dA > 0 && vy < 0) Fy += Math.Min(dA / dt * -vy, 3 * m * G);
+            if (dA > 0 && vy < 0) { double fs = Math.Min(dA / dt * -vy, 3 * m * G); Fy += fs; _slamF = Math.Max(_slamF, fs); }
 
             double u1 = u + dt * Fx / mx;
             double vy1 = (vy + dt * (Fy + _cHeave * vy) / my) / (1 + dt * _cHeave / my);
@@ -303,7 +309,7 @@ namespace FoilLab.Sim
             o.Substeps = _substeps; o.ClampHits = _clampHits;
             o.ResidDrag = _residDrag; o.CeHeight = _ceForce > 1e-6 ? _ceMoment / _ceForce : 0; o.FrictionDrag = _fricDrag; o.WetArea = wetArea;
             o.CeX = Math.Abs(_ceXF) > 1 ? _ceXM / _ceXF : 0; o.ClrX = Math.Abs(_clrF) > 1 ? _clrM / _clrF : 0;   // centres of pressure of the side forces (0 when there is none)
-            o.Gz = _gzM * Math.Sign(st.Ph) / (Boat.Mass.Total * G); o.RudderStall = _rudStall;
+            o.Gz = _gzM * (st.Ph > 0 ? 1 : st.Ph < 0 ? -1 : 0) / (Boat.Mass.Total * G); o.RudderStall = _rudStall;
             o.Regime = o.Flight > 0.5 ? 3 : o.PlaneLift > 0.3 * Boat.Mass.Total * G ? 2 : o.Fr > 0.4 ? 1 : 0;
         }
 

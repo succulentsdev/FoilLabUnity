@@ -15,7 +15,6 @@
 //  - Clouds: clouds.js CLOUD_U from the Firewatch layer's cloud field (by day, when it is on).
 // Everything is computed in the web frame and handed to the shader in Unity's (z mirrored).
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
 namespace FoilLab
 {
@@ -111,8 +110,7 @@ namespace FoilLab
             Shader.SetGlobalVector("_GrBoxDir", dir.U());
             Shader.SetGlobalVector("_GrLight", L.U());
             Shader.SetGlobalVector("_GrDepthRange", new Vector4((float)near, (float)far, 0, 0));
-            var asset = UniversalRenderPipeline.asset;
-            int cascades = asset != null ? asset.shadowCascadeCount : 1;
+            const int cascades = 1;   // HDRP port: the shader's shadow term is FoilLabHDRP.hlsl's FL_MainLightShadow
             Shader.SetGlobalVector("_GrP0", new Vector4(density, maxDensity, DistanceAttenuation, (float)(2 * Half / MapSize)));
             Shader.SetGlobalVector("_GrP1", new Vector4(StepSize, MinSteps, MaxSteps, cascades));
             Shader.SetGlobalVector("_GrPhase", new Vector4(PhasePower, PhaseFloor, HeightFalloff, 0));

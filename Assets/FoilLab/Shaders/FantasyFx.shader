@@ -31,11 +31,11 @@ Shader "FoilLab/FantasyFx"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "FantasyFx"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
             Cull [_Cull]
@@ -47,8 +47,7 @@ Shader "FoilLab/FantasyFx"
             // the Ultra look and the Stylized look (which rides on Ultra's shading, as materials.js): global keywords, FantasyMapView toggles them
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabDataTex.hlsl"
 
@@ -94,7 +93,7 @@ Shader "FoilLab/FantasyFx"
             Varyings Vert(Attributes IN)
             {
                 Varyings o;
-                float4x4 M = UNITY_MATRIX_M; float3 ic = 1; float seed = 0;
+                float4x4 M = FL_MATRIX_M_ABS; float3 ic = 1; float seed = 0;
                 #if defined(_FL_INSTANCED)
                     M = FL_LOAD_MATRIX(_FlInstMatrix, IN.instanceID); ic = FL_LOAD_F4(_FlInstColor, IN.instanceID).rgb;
                     seed = frac(sin(dot(float2(M._m03, -M._m23), float2(12.9898, 78.233))) * 43758.5453);   // web instanceMatrix[3].xz
@@ -126,7 +125,7 @@ Shader "FoilLab/FantasyFx"
                     }
                     w.z += uTileZ; w.y += uTileY;
                 #endif
-                o.positionCS = mul(UNITY_MATRIX_VP, float4(w.x, w.y, -w.z, 1));
+                o.positionCS = FL_WorldAbsToHClip(float3(w.x, w.y, -w.z));
                 o.w = w; o.n = n; o.l = pl; o.uv = IN.uv; o.ic = ic; o.seed = seed;
                 return o;
             }

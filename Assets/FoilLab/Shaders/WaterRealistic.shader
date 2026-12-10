@@ -1,9 +1,8 @@
-// WaterRealistic.shader — a clean, physically-motivated URP water surface that is a DROP-IN for FoilLab/Water.
+// WaterRealistic.shader — a clean, physically-motivated HDRP (forward, hand-written) water surface that is a DROP-IN for FoilLab/Water.
 //
-// Physics sync: the vertex stage reads the very same uWaveA / uWaveB / uTime / uGridOffset uniforms that
-// EnvironmentView feeds from WaveModel.FillUniforms, and evaluates the identical Gerstner sum (waveDisp below is
-// a line-for-line copy of WaterVS.hlsl), including the shore depth fade, so the boat and foils ride exactly the
-// surface that is drawn. Do not change waveDisp without changing WaveModel.Disp.
+// Physics sync: the vertex stage evaluates Include/FoilLabGerstner.hlsl, the one GPU copy of WaveModel (uniforms from
+// WaveModel.FillUniforms, shore attenuation from the physics' ShelterGrid), so the boat and foils ride exactly the
+// surface that is drawn (GerstnerGpuParityTests holds the two within 2 cm).
 //
 // Look: Beer-Lambert absorption from the scene depth, Schlick Fresnel with probe + planar reflections, GGX sun glints,
 // backlit crest subsurface scatter, Jacobian whitecaps, depth-intersection foam, two scrolling world-space detail
@@ -54,7 +53,7 @@ Shader "FoilLab/WaterRealistic"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
 
         Pass
         {
@@ -69,18 +68,12 @@ Shader "FoilLab/WaterRealistic"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fog
             #pragma shader_feature_local _ _FL_WAKE
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #if defined(_FL_REFR)
-                #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-                #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #endif
 
             // ---- artist properties ------------------------------------------------------------------------------
@@ -91,11 +84,7 @@ Shader "FoilLab/WaterRealistic"
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
-            #define NW 14
-            uniform float4 uWaveA[NW];   // (dir.x, dir.z, k, omega)
-            uniform float4 uWaveB[NW];   // (amp, horizontal amp, phase, wavelength)
-            uniform float uTime;
-            uniform float2 uGridOffset;
+            #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
             uniform float2 uWindDir;
             uniform float uWindSpeed;    // knots
             uniform float uCrest;
@@ -117,24 +106,8 @@ Shader "FoilLab/WaterRealistic"
             // web frame (the sim's frame, z mirrored) <-> Unity world
             float3 ToWeb(float3 p) { return float3(p.x, p.y, -p.z); }
 
-            // ---- shared wave model: IDENTICAL to WaterVS.hlsl waveDisp / WaveModel.Disp ---------------------------
-            float3 waveDisp(float2 p, float spacing)
-            {
-                float3 d = 0;
-                [loop] for (int i = 0; i < NW; i++)
-                {
-                    float4 A = uWaveA[i];
-                    float4 B = uWaveB[i];
-                    float f = 1.0 - smoothstep(0.22 * B.w, 0.45 * B.w, spacing);
-                    float th = A.z * dot(A.xy, p) - A.w * uTime + B.z;
-                    float s = sin(th);
-                    float c = cos(th);
-                    d.x -= f * B.y * A.x * s;
-                    d.z -= f * B.y * A.y * s;
-                    d.y += f * B.x * c;
-                }
-                return d;
-            }
+            // ---- shared wave model: Include/FoilLabGerstner.hlsl (the physics' WaveModel.SampleWave mirrors it) ---------------
+            float3 waveDisp(float2 p, float spacing) { return FL_WaveDisp(p, spacing); }
 
             // shore depth fade: copy of WaterVS.hlsl (BC_3ZONE bathymetry), keeps the surface flat where the web build does
             float bathyCurve(float d)
@@ -147,6 +120,7 @@ Shader "FoilLab/WaterRealistic"
             }
             float shoreK(float2 q)
             {
+                if (uWaveAttenOn > 0.5) return FL_WaveAtten(q);   // the physics' shelter grid: the boat rides this exact fade
                 if (uShoreOn < 0.5) return 1.0;
                 float2 suv = (q - uShoreXf.xy) / uShoreXf.z + 0.5;
                 float2 se = min(suv, 1.0 - suv);

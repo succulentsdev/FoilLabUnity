@@ -7,8 +7,9 @@ Shader "FoilLab/BoatLit"
 {
     Properties
     {
-        _BaseColor ("Colour (linear)", Color) = (1, 1, 1, 1)
-        _BaseMap ("Albedo (sRGB)", 2D) = "white" {}
+        [MainColor] _BaseColor ("Colour (linear)", Color) = (1, 1, 1, 1)
+        [MainTexture] _BaseMap ("Albedo (sRGB)", 2D) = "white" {}
+        [HDR] _EmissionColor ("Emission (linear, added before tone mapping)", Color) = (0, 0, 0, 0)
         _Roughness ("Roughness (three)", Range(0, 1)) = 0.5
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 1
@@ -18,26 +19,23 @@ Shader "FoilLab/BoatLit"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Cull [_Cull]
 
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -78,12 +76,11 @@ Shader "FoilLab/BoatLit"
                 float wk; float3 dif = albedo * (1.0 - _Metalness), spc = lerp(0.04.xxx, albedo, _Metalness);
                 c += BoatPatchAdd(i.positionWS, n, d.viewDirectionWS, dif, spc, _Wet.xy, wk);   // boat.js patchBounce
                 c *= wk;
+                c += _EmissionColor.rgb;
                 return float4(toneMapping(c), 1.0);
             }
             ENDHLSL
         }
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
     }
     Fallback Off
 }

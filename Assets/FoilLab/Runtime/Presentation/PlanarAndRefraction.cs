@@ -1,7 +1,7 @@
 // PlanarAndRefraction.cs — the water's two scene inputs from env.js, for Water.shader's _FL_REFR / _FL_PLANAR:
-//   refraction (env.js refraction pre-pass -> uSceneTex / uSceneDepth): URP's opaque and depth textures, bound in the
+//   refraction (env.js refraction pre-pass -> uSceneTex / uSceneDepth): FoilLabCustomPasses' opaque colour / depth copies, bound in the
 //     shader by name; here uBufSize, uCamNF (swapped to (far, near) on reversed-Z platforms: dwLinZ of a raw reversed
-//     depth is then exact) and uRefrOn. Needs Opaque Texture (no downsampling) and Depth Texture on the URP asset.
+//     depth is then exact) and uRefrOn. 
 //   planar reflection (pass 4 "RTX on"): a half-res HDR mirror of the scene across y = 0 with mips, drawn before the main
 //     camera by a camera at the mirrored eye looking at the mirrored target with the mirrored up (env.js's construction:
 //     a real camera, so no winding flip), its near plane made oblique on y = -0.02 so nothing below the surface is
@@ -10,7 +10,7 @@
 //     the web-frame water positions project into it. Off when the eye is below 0.02 m, as env.js.
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace FoilLab
 {
@@ -26,7 +26,6 @@ namespace FoilLab
         Camera _refl;
         RenderTexture _rt;
         bool _rendering;
-        UniversalAdditionalCameraData _mainData;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
         static readonly Matrix4x4 Bias = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
@@ -36,13 +35,6 @@ namespace FoilLab
             _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer;
             if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 1); }
             else { water.DisableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 0); }
-            // Only refraction reads the opaque / depth copies (the godrays feature requests its own depth input), so a camera
-            // without refraction opts out of the URP asset's always-on Opaque + Depth Texture instead of paying for them.
-            if (main != null && main.TryGetComponent(out _mainData))
-            {
-                var opt = refraction ? CameraOverrideOption.UsePipelineSettings : CameraOverrideOption.Off;
-                _mainData.requiresColorOption = opt; _mainData.requiresDepthOption = opt;
-            }
             if (planar)
             {
                 var go = new GameObject("FoilLab Planar Reflection Camera") { hideFlags = HideFlags.HideAndDontSave };
@@ -51,13 +43,11 @@ namespace FoilLab
                 _refl.clearFlags = CameraClearFlags.SolidColor;
                 _refl.backgroundColor = new Color(0, 0, 0, 0);
                 _refl.allowHDR = true; _refl.allowMSAA = false;
-                var data = go.AddComponent<UniversalAdditionalCameraData>();
-                data.renderShadows = false;                     // env.js: shadow maps are not redrawn for the mirror
-                data.requiresColorOption = CameraOverrideOption.Off;
-                data.requiresDepthOption = CameraOverrideOption.Off;
-                data.renderPostProcessing = false;
+                var data = go.AddComponent<HDAdditionalCameraData>();
+                data.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
+                data.backgroundColorHDR = new Color(0, 0, 0, 0);   // alpha 0 = coverage
+                HdrpCameraSetup.StripForCapture(data);              // env.js: no shadow redraw, no post for the mirror
                 water.EnableKeyword("_FL_PLANAR");
-                RenderPipelineManager.beginCameraRendering += OnBeginCamera;
             }
             else { water.DisableKeyword("_FL_PLANAR"); water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); }
         }
@@ -66,15 +56,15 @@ namespace FoilLab
         public void Update()
         {
             if (_main == null) return;
-            float scale = UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.renderScale : 1f;
-            _water.SetVector(PlanarAndRefractionIds.uBufSize, new Vector4(_main.pixelWidth * scale, _main.pixelHeight * scale, 0, 0));
+            _water.SetVector(PlanarAndRefractionIds.uBufSize, new Vector4(_main.pixelWidth, _main.pixelHeight, 0, 0));
             float n = _main.nearClipPlane, f = _main.farClipPlane;
             _water.SetVector(PlanarAndRefractionIds.uCamNF, SystemInfo.usesReversedZBuffer ? new Vector4(f, n, 0, 0) : new Vector4(n, f, 0, 0));
+            if (_refl != null) RenderMirror(_main);   // HDRP: captures are submitted outside its render loop, after the camera moved
         }
 
-        void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
+        void RenderMirror(Camera cam)
         {
-            if (_rendering || cam != _main || _refl == null) return;
+            if (_rendering) return;
             var eye = cam.transform.position;
             if (eye.y <= 0.02f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
 
@@ -108,7 +98,7 @@ namespace FoilLab
             _rendering = true;
             try
             {
-                var req = new UniversalRenderPipeline.SingleCameraRequest { destination = _rt };
+                var req = new RenderPipeline.StandardRequest { destination = _rt };
                 if (RenderPipeline.SupportsRenderRequest(_refl, req)) RenderPipeline.SubmitRenderRequest(_refl, req);
             }
             finally { _rendering = false; }
@@ -118,8 +108,6 @@ namespace FoilLab
 
         public void Dispose()
         {
-            RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
-            if (_mainData != null) _mainData.requiresColorOption = _mainData.requiresDepthOption = CameraOverrideOption.UsePipelineSettings;
             if (_refl != null) Object.Destroy(_refl.gameObject);
             if (_rt != null) _rt.Release();
         }

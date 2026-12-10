@@ -4,11 +4,11 @@ Shader "Hidden/FoilLab/Trip"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" }
         ZTest Always ZWrite Off Cull Off
         HLSLINCLUDE
         #pragma target 3.5
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Include/FoilLabHDRP.hlsl"
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
         TEXTURE2D(_TripPrev); SAMPLER(sampler_TripPrev);
         float _TripAmt, _TripTime; float3 _TripShadow, _TripHigh; float4 _TripRes;

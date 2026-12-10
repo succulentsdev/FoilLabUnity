@@ -13,11 +13,11 @@ Shader "FoilLab/LandmarkGlows"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" }
         Pass
         {
             Name "FoilLabLandmarkGlows"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Blend SrcAlpha One
             ZWrite Off
             Cull Off
@@ -26,7 +26,7 @@ Shader "FoilLab/LandmarkGlows"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping()
             #include "Include/FoilLabDataTex.hlsl"
 

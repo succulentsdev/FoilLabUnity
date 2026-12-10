@@ -15,7 +15,7 @@
 // on the web unless ?gradesun=1), ShaftsPass (?shafts=1).
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace FoilLab
 {

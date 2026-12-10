@@ -16,12 +16,12 @@ Shader "FoilLab/Water"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
 
         Pass
         {
             Name "FoilLabWater"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Blend One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
@@ -31,15 +31,13 @@ Shader "FoilLab/Water"
             #pragma target 3.5
             #pragma vertex FL_WaterVert
             #pragma fragment FL_WaterFrag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma shader_feature_local _ _FL_WATER_LITE
             #pragma shader_feature_local _ _FL_WAKE
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #define FL_NO_SCENE_DECL   // the generated fragment code declares uSceneTex / uSceneDepth itself
+            #include "Include/FoilLabHDRP.hlsl"
 
             #define WATER_SUNSHADOW
             #define USE_ATM_ENV
@@ -48,10 +46,10 @@ Shader "FoilLab/Water"
             #endif
             #if defined(_FL_REFR)
                 #define USE_REFR
-                #define uSceneTex _CameraOpaqueTexture          // URP's copy of the opaques (env.js's pre-pass colour)
-                #define sampler_uSceneTex sampler_CameraOpaqueTexture
-                #define uSceneDepth _CameraDepthTexture         // ... and its depth
-                #define sampler_uSceneDepth sampler_CameraDepthTexture
+                #define uSceneTex _FlSceneColor                 // FoilLabCustomPasses' copy of the opaques (env.js's pre-pass colour)
+                #define sampler_uSceneTex sampler_FlSceneColor
+                #define uSceneDepth _FlSceneDepth               // ... and its depth
+                #define sampler_uSceneDepth sampler_FlSceneDepth
             #endif
             #if defined(_FL_PLANAR)
                 #define USE_PLANAR

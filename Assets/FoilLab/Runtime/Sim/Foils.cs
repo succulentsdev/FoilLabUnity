@@ -43,6 +43,8 @@ namespace FoilLab.Sim
     {
         public double Target, Kp, Kd, Ki = 0, Kh = 0, Max, Rake0 = 2, HeelT = 0;
         public double Kr = 0.02, Krd = 0.01, Kri = 0.01, RollMax = 0.20, PitchT = 0.8, KpP = 1.0, KdP = 0.4, ElevMax = 0.07;
+        // Realism: the gains above hold at TuneKt; elsewhere they scale by q(TuneKt)/q. Flap slew limit (deg/s), actuator lag (s).
+        public double TuneKt = 30, RateMaxDeg = 30, ActuatorTau = 0.12;
         public RideCtlParams Clone() => (RideCtlParams)MemberwiseClone();
     }
 

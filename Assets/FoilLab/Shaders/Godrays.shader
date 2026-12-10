@@ -16,9 +16,7 @@ Shader "Hidden/FoilLab/Godrays"
 {
     HLSLINCLUDE
     #pragma target 3.5
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+    #include "Include/FoilLabHDRP.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
     #define CLOUD_MAX 32
@@ -50,13 +48,13 @@ Shader "Hidden/FoilLab/Godrays"
         #else
             float depth = lerp(UNITY_NEAR_CLIP_VALUE, 1, SampleSceneDepth(uv));
         #endif
-        return ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP);
+        return GetAbsolutePositionWS(ComputeWorldSpacePosition(uv, depth, UNITY_MATRIX_I_VP));
     }
     ENDHLSL
 
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" }
         ZWrite Off ZTest Always Blend Off Cull Off
 
         Pass
@@ -96,13 +94,7 @@ Shader "Hidden/FoilLab/Godrays"
                 float edgeD = min(min(uvz.x, 1.0 - uvz.x), min(uvz.y, 1.0 - uvz.y));
                 float edgeFade = smoothstep(0.0, 0.06, edgeD);
                 // URP's main-light map in place of the wide cascade's (hard compare, as the web's single tap)
-                int ci = _GrP1.w > 1.5 ? (int)ComputeCascadeIndex(p) : 0;
-                float lit = 1.0;
-                if (ci < 4)
-                {
-                    float4 sc = mul(_MainLightWorldToShadow[ci], float4(p, 1.0));
-                    if (sc.z > 0.0 && sc.z < 1.0) lit = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, sc.xyz);
-                }
+                float lit = FL_MainLightShadow(p);
                 return float3(1.0 - lit, lightDist, edgeFade);
             }
 

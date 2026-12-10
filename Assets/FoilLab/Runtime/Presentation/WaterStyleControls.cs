@@ -154,7 +154,7 @@ namespace FoilLab
         {
             // One material, two passes: no shader swap, so the look uniforms the drivers set are never discarded.
             bool real = style != Style.OriginalFoilLab;
-            m.SetShaderPassEnabled("UniversalForward", !real);
+            m.SetShaderPassEnabled("ForwardOnly", !real);
             m.SetShaderPassEnabled("SRPDefaultUnlit", real);
             if (real)
             {

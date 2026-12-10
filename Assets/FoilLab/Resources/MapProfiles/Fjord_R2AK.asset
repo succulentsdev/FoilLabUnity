@@ -38,6 +38,8 @@ MonoBehaviour:
   foamThreshold: 0.36
   foamDepth: 0.6
   waveMode: 1
+  fetchKm: 60
+  waterDepthM: 150
   overrideFog: 1
   fogDensityScale: 1.5
   fogTint: {r: 0.7, g: 0.76, b: 0.8, a: 1}

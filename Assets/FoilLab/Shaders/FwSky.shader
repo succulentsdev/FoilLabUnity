@@ -6,11 +6,11 @@ Shader "FoilLab/FwSky"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
         Pass
         {
             Name "FoilLabFwSky"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             ZWrite Off
             Cull Front
 
@@ -18,7 +18,7 @@ Shader "FoilLab/FwSky"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
 
             float3 uFwSunDir;
             float3 uP_skyZenith, uP_skyMid, uP_skyHorizon, uP_skyBelow, uP_sunColor, uP_sunGlow, uP_fogHorizon, uP_cloudLit;

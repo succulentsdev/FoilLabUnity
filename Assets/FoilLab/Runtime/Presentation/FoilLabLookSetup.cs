@@ -3,7 +3,7 @@
 // (enabling ACES on top of FwGrade would tonemap twice). Add it to a scene to A/B the stock URP path.
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace FoilLab
 {

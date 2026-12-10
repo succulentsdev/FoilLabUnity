@@ -328,6 +328,7 @@ namespace FoilLab.Sim
             BuildHull();
             ResetAero();
             st.MaSurge = st.MaHeave = st.MaSway = st.MaRoll = st.MaYaw = st.MaPitch = st.MaSwayRoll = 0; st.OmegaMax = 0; st.LiftVertPrev = 0;
+            ResetGuard();
             Step(0);
         }
 
@@ -366,6 +367,7 @@ namespace FoilLab.Sim
         {
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var mass = Boat.Mass;
             double m = mass.Total;
+            _dtStep = dt;
             UpdateCant(dt);
             // dinghy auto-hike: hike out while she heels past the target, come in when she heels to windward
             var AH = Boat.Crew.AutoHike;
@@ -523,9 +525,18 @@ namespace FoilLab.Sim
                 {
                     rideTarget = rc.Target + Clamp((Ctl.Rake - 4) * 0.15, -0.4, 0.5);
                     double e = rideTarget.Value - originY;
-                    if (flightPrev > 0.5) st.FlapI = Clamp(st.FlapI + dt * rc.Ki * e, -rc.Max, rc.Max);
-                    double tgt = Clamp(rc.Kp * e - rc.Kd * st.Vy + st.FlapI - OrElse(rc.Kh, 0) * Math.Max(0, st.Ph * st.TackSide), -rc.Max, rc.Max);
-                    st.Flap += (tgt - st.Flap) * (1 - Math.Exp(-dt / 0.12));
+                    double heelFf = -OrElse(rc.Kh, 0) * Math.Max(0, st.Ph * st.TackSide);
+                    if (_rz)
+                    {   // gain-scheduled by 1/q, anti-windup, slew-limited (Hydro/LiftingSurface.cs RideHeightPid)
+                        double vt = rc.TuneKt * KT, sched = RideHeightPid.Schedule(0.5 * RHO_WATER * st.U * st.U, 0.5 * RHO_WATER * vt * vt);
+                        st.Flap = RideHeightPid.Step(e, -st.Vy, heelFf, rc.Kp, rc.Ki, rc.Kd, rc.Max, rc.RateMaxDeg * D2R, rc.ActuatorTau, sched, dt, flightPrev > 0.5, st.Flap, ref st.FlapI);
+                    }
+                    else
+                    {
+                        if (flightPrev > 0.5) st.FlapI = Clamp(st.FlapI + dt * rc.Ki * e, -rc.Max, rc.Max);
+                        double tgt = Clamp(rc.Kp * e - rc.Kd * st.Vy + st.FlapI + heelFf, -rc.Max, rc.Max);
+                        st.Flap += (tgt - st.Flap) * (1 - Math.Exp(-dt / 0.12));
+                    }
                     double hl = -st.Ph * st.TackSide * R2D, hr = -st.P * st.TackSide * R2D;
                     bool flying = flightPrev > 0.3;
                     st.RollI = flying ? Clamp(OrElse(st.RollI, 0) + dt * rc.Kri * (rc.HeelT - hl), 0, rc.RollMax) : 0;
@@ -648,7 +659,8 @@ namespace FoilLab.Sim
             double crewLever = Math.Abs(st.Crew.z);
             double Iroll = mass.Iroll + mass.Crew * crewLever * crewLever * 0.8;
             double Ipitch = mass.Ipitch;
-            if (_rz) { if (Math.Abs(st.Ph) > 45 * D2R) RigImmersion(); if (dt > 0) IntegrateRealism(dt, dyn, m, wetArea); }
+            if (_rz) ApplyGrounding(contacts, ci, m);
+            if (_rz) { if (Math.Abs(st.Ph) > 45 * D2R) RigImmersion(); if (dt > 0) { IntegrateRealism(dt, dyn, m, wetArea); EmitEvents(contacts, ci, m); } }
             else if (dt > 0 && !st.Capsized)
             {
                 // Kirchhoff form with per-axis added masses: mx·u̇ = Fx − mz·r·w, mz·ẇ = Fz + mx·r·u (Munk yaw moment left out)
@@ -788,14 +800,14 @@ namespace FoilLab.Sim
             double ta = 0, tb = 1;   // immersed parameter range
             double sa = Surf(aL), sb = Surf(bL);
             double ya = aL.y - sa, yb = bL.y - sb;   // heights above the local wave surface
-            if (ya >= 0 && yb >= 0) return;
+            if (ya >= 0 && yb >= 0) { s.ClLag = 0; return; }   // dry: lift rebuilds from nothing on re-entry (Wagner)
             if (ya < 0 && yb >= 0) { tb = ya / (ya - yb); Out.Piercings.Add(new Piercing { Local = s.A + (s.B - s.A) * tb, Seg = s }); }
             else if (ya >= 0 && yb < 0) { ta = ya / (ya - yb); Out.Piercings.Add(new Piercing { Local = s.A + (s.B - s.A) * ta, Seg = s }); }
             var pa = s.A + (s.B - s.A) * ta; var pb = s.A + (s.B - s.A) * tb;
             var mid = (pa + pb) * 0.5;
             var midL = ToLevel(mid);
             double area = (pb - pa).Length * s.Chord;
-            if (area < 1e-5) return;
+            if (area < 1e-5) { s.ClLag = 0; return; }
             if (_rz) AccSegment(s, (pb - pa).Length, midL);
             var vB = V3.RotT(RelVel(midL), _cth, _sth, _cph, _sph);   // boat-frame velocity of the section through the water
             double ux = vB.x;
@@ -807,6 +819,7 @@ namespace FoilLab.Sim
                 var fBr = new V3(-k * cx * vB.x * Math.Abs(vB.x) - k * 1.1 * vn * Math.Abs(vn) * nn.x, -k * 1.1 * vn * Math.Abs(vn) * nn.y, -k * 1.1 * vn * Math.Abs(vn) * nn.z);
                 var fLr = V3.Rot(fBr, _cth, _sth, _cph, _sph);
                 ApplyAt(midL, fLr); _foilDrag += -fLr.x;
+                s.ClLag = 0;
                 return;
             }
             double wn = -V3.Dot(vB, s.N);   // water velocity along the normal
@@ -825,6 +838,7 @@ namespace FoilLab.Sim
             double depthTop = -Math.Max(ya + (yb - ya) * ta, ya + (yb - ya) * tb);
             double fac = 1 - 0.35 * Math.Exp(-Math.Max(0, depthMid) / (s.Chord * 1.2));   // free-surface loss
             // ventilation
+            double ventK = 0, cdVent = 1;
             if (s.IsWing && !s.Rudder)
             {
                 var v = st.Vent[s.Side];
@@ -832,6 +846,7 @@ namespace FoilLab.Sim
                 {
                     double enter = Ctl.Foil == FoilType.T || hasRideCtl ? H.VentEnterDepth * s.Chord : 0.005;
                     if (depthTop < enter) { if (!v.On) { v.On = true; v.T = 0; v.Kind = VentKind.Flat; } }
+                    ventK = v.K;
                     fac *= 1 - (1 - H.VentLiftFactor) * v.K;
                 }
                 else if (ta > 0 || tb < 1)
@@ -845,13 +860,21 @@ namespace FoilLab.Sim
             if (s.Rudder && s.Elevator)
             {
                 var v = st.VentRud[s.Side];
+                ventK = v.K;
                 if (depthTop < H.VentEnterDepth * s.Chord) { if (!v.On) { v.On = true; v.T = 0; } }
                 fac *= 1 - (1 - H.VentLiftFactor) * v.K;
             }
             CL *= fac;
-            if (_rz) CL *= Cavitation(CL, depthMid, ux * ux + wn * wn);
+            if (_rz)
+            {
+                CL *= Cavitation(CL, depthMid, ux * ux + wn * wn);
+                // unsteady lift: the circulation needs a few chords of travel to follow a change in incidence or immersion
+                s.ClLag = LiftingSurface.Lag(double.IsNaN(s.ClLag) ? CL : s.ClLag, CL, _dtStep, LiftingSurface.LagTau(s.Chord, ux));
+                CL = LiftingSurface.Wagner(CL, s.ClLag);
+                if (ventK > 1e-3) CL = LiftingSurface.Ventilated(CL, slope * stall, ventK, out cdVent);
+            }
             double q = 0.5 * RHO_WATER * (ux * ux + wn * wn);
-            double CD = H.Cd0 + H.KInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);
+            double CD = H.Cd0 * cdVent + H.KInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);   // ventilated: profile drag ×(1 + 2k) (Legacy: cdVent = 1)
             if (s.Rudder && !s.Elevator && Math.Abs(alpha) > stall)
             {
                 _rudStall = true;

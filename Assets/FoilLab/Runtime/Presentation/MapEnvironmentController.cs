@@ -11,7 +11,7 @@
 // Fantasy maps (FoilLabLaunch.Game == "fantasy") are skipped.
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace FoilLab
 {
@@ -91,6 +91,8 @@ namespace FoilLab
             if (w == null) { WavesInSync = false; return; }
             w.SetAmpScale(p.waveAmplitude);
             w.SetLengthScale(p.wavelengthScale);
+            var sea = w.Conditions; sea.FetchM = p.fetchKm * 1000.0; sea.DepthM = p.waterDepthM;
+            w.SetSea(sea);
             w.SetMode(p.waveMode);
             // the boat's sampler and the shader's uniforms must be the same object
             WavesInSync = ReferenceEquals(runner.Sim != null ? runner.Sim.Waves : null, w);

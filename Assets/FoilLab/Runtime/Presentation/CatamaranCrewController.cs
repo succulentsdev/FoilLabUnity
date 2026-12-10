@@ -435,7 +435,7 @@ namespace FoilLab
         {
             if (_visRoot != null) return;
             _visRoot = new GameObject("CatCrewVisual").transform;
-            var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Standard");
             _suitMat = MakeMat(sh, new Color(0.12f, 0.16f, 0.22f));
             _vestMat = MakeMat(sh, new Color(0.95f, 0.38f, 0.14f));
             _wireMat = MakeMat(sh, new Color(0.70f, 0.76f, 0.82f));

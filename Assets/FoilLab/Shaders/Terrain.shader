@@ -59,7 +59,7 @@ Shader "FoilLab/Terrain"
     }
 
     HLSLINCLUDE
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "Include/FoilLabHDRP.hlsl"
     #include "Include/FoilLabDataTex.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
@@ -97,7 +97,7 @@ Shader "FoilLab/Terrain"
         #if defined(_FL_INSTANCED)
             return FL_LOAD_MATRIX(_FlInstMatrix, id);
         #else
-            return UNITY_MATRIX_M;
+            return FL_MATRIX_M_ABS;
         #endif
     }
 
@@ -122,12 +122,12 @@ Shader "FoilLab/Terrain"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
 
         Pass
         {
             Name "FoilLabTerrainLit"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -137,12 +137,7 @@ Shader "FoilLab/Terrain"
             #pragma multi_compile_local _ _FL_INSTANCED
             #pragma multi_compile_local _ _FL_FLAT
             #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _FORWARD_PLUS
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(), cameraPosition (web), FL_ToWeb
 
             // terrain.js varyings used by the converted haze / fog (web frame)
@@ -359,43 +354,6 @@ Shader "FoilLab/Terrain"
             ENDHLSL
         }
 
-        Pass
-        {
-            Name "ShadowCaster"
-            Tags { "LightMode" = "ShadowCaster" }
-            ZWrite On ZTest LEqual ColorMask 0
-            Cull Off   // terrain.js treeMat.shadowSide = DoubleSide (crowns are open shells)
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex VertShadow
-            #pragma fragment FragNull
-            #pragma multi_compile_local _ _FL_INSTANCED
-            #pragma multi_compile_local _ _FL_KELP
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-            float3 _LightDirection, _LightPosition;
-
-            float4 VertShadow(FL_TerrainAttributes IN) : SV_POSITION
-            {
-                float3 posWS, nrmWS;
-                FL_TerrainWorld(IN, posWS, nrmWS);
-                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
-                    float3 L = normalize(_LightPosition - posWS);
-                #else
-                    float3 L = _LightDirection;
-                #endif
-                float4 p = TransformWorldToHClip(ApplyShadowBias(posWS, nrmWS, L));
-                #if UNITY_REVERSED_Z
-                    p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
-                #else
-                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE);
-                #endif
-                return p;
-            }
-            half4 FragNull() : SV_Target { return 0; }
-            ENDHLSL
-        }
 
         Pass
         {

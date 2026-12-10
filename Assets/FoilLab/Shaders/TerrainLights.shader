@@ -6,7 +6,7 @@ Shader "FoilLab/TerrainLights"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+5" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+5" "IgnoreProjector" = "True" }
         Pass
         {
             Name "FoilLabTerrainLights"
@@ -18,7 +18,7 @@ Shader "FoilLab/TerrainLights"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabDataTex.hlsl"
 
             TEXTURE2D(_FlLights);

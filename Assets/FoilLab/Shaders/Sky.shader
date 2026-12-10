@@ -4,12 +4,12 @@ Shader "FoilLab/Sky"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
 
         Pass
         {
             Name "FoilLabSky"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "ForwardOnly" }
             ZWrite Off
             Cull Off
 
@@ -18,8 +18,7 @@ Shader "FoilLab/Sky"
             #pragma vertex FL_SkyVert
             #pragma fragment FL_SkyFrag
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/SkyVaryings.hlsl"
 

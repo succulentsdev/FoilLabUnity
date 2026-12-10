@@ -45,6 +45,8 @@ namespace FoilLab
         [Range(0f, 4f), Tooltip("WaveModel amplitude scale. Lakes low and short, ocean high.")] public float waveAmplitude = 1f;
         [Range(0.4f, 3f), Tooltip("Wavelength multiplier on every wave component. <1 short lake chop, >1 long swell.")] public float wavelengthScale = 1f;
         public WaveMode waveMode = WaveMode.Chop;
+        [Range(0.5f, 1000f), Tooltip("Sea spectrum: open-water fetch (km) the wind works over. Sets the JONSWAP peak and height.")] public float fetchKm = 8f;
+        [Range(1f, 4000f), Tooltip("Sea spectrum: reference water depth (m) for dispersion and depth-limited waves.")] public float waterDepthM = 30f;
 
         [Header("Atmosphere (relative to the look EnvironmentView produces)")]
         public bool overrideFog = true;

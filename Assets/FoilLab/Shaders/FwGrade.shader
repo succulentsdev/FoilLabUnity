@@ -13,7 +13,7 @@ Shader "FoilLab/FwGrade"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
+        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" }
         ZWrite Off ZTest Always Blend Off Cull Off
         Pass
         {
@@ -22,7 +22,7 @@ Shader "FoilLab/FwGrade"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Include/FoilLabHDRP.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             float uFwGrade, uFwTime, uFwCssVignette;
