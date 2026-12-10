@@ -8,20 +8,32 @@ namespace FoilLab.Sim
 
     public struct CatamaranCrewCommand
     {
-        /// <summary>+1 forward toward bow, -1 aft toward stern.</summary>
+        /// <summary>+1 forward toward bow (W) on tramp/hike, or pull-in (+W) / lean-out (-S) when RailRelativeTrapeze is set.</summary>
         public double ForeAftInput;
-        /// <summary>+1 starboard, -1 port.</summary>
+        /// <summary>+1 starboard (D), -1 port (A) on tramp/hike; or facing-inboard rail walk (+D/-A) when RailRelativeTrapeze is set.</summary>
         public double LateralInput;
+        /// <summary>Legacy direct toggle (hooks windward wire regardless of rail distance).</summary>
         public bool ToggleTrapeze;
+        /// <summary>Contextual interact button (E): hooks when near a hull rail/wire, or unhooks when trapezed.</summary>
+        public bool InteractTrapeze;
+        /// <summary>Held crouch input (Ctrl): lowers crew on tramp/hike and pulls in from trapeze to unhook.</summary>
+        public bool CrouchHeld;
+        /// <summary>Single-frame crouch press (Ctrl down): starts pulling in off trapeze until unhooked or cancelled.</summary>
+        public bool CrouchPressed;
+        /// <summary>True to use facing-inboard A/D rail walk and W/S wire lean while trapezed.</summary>
+        public bool RailRelativeTrapeze;
         public bool CrossTrampoline;
         public bool AutoCrossOnTack;
     }
 
     public sealed class CatamaranCrewModel
     {
+        public const double WireHookLateralThreshold = 0.45;
+
         public double ForeAftSpeed { get; set; } = 1.35;
         public double LateralSpeed { get; set; } = 1.65;
         public double WireExtendSpeed { get; set; } = 1.35;
+        public double WireRetractSpeed { get; set; } = 2.60;
         public double OmegaLat { get; set; } = 6.5;
         public double OmegaFore { get; set; } = 7.0;
         public double MaxSpeedLat { get; set; } = 2.6;
@@ -33,19 +45,26 @@ namespace FoilLab.Sim
         public double LateralNorm { get; private set; }        // [-1 port rail, +1 starboard rail]
         public double TrapezeExtension { get; private set; }   // [0 crouched at rail, 1 full outboard wire]
         public double WireBlend { get; private set; }          // [0 stowed, 1 hooked on active trapeze wire]
+        public double CrouchBlend { get; private set; }        // [0 upright, 1 crouched]
+        public bool IsCrouching => CrouchBlend > 0.2;
         public bool IsCrossing { get; private set; }
+        public bool CanHookTrapeze { get; private set; }
+        public int PromptWireSide { get; private set; }        // +1 starboard wire, -1 port wire, 0 hidden
+        public bool WirePromptVisible => PromptWireSide != 0;
 
         public V3 Pos { get; private set; }
         public V3 Vel { get; private set; }
         public V3 FeetLocal { get; private set; }
         public V3 HarnessHookLocal { get; private set; }
         public V3 HoundsLocal { get; private set; }
+        public V3 PromptAnchorLocal { get; private set; }
 
         double _px, _py, _pz, _vx, _vy, _vz;
         double _edgeHoldT, _inboardHoldT;
         int _lastSimTackSide = 1;
         int _crossTargetSide = 1;
         bool _crossReengage;
+        bool _pullingInFromTrapeze;
         CatamaranCrewStance _crossResumeStance = CatamaranCrewStance.Hiking;
 
         public void Reset(BoatParams boat, int tackSide, CrewMode initialMode = CrewMode.Tramp, double initialCrewX = -0.6)
@@ -54,6 +73,8 @@ namespace FoilLab.Sim
             _lastSimTackSide = ActiveSide;
             ForeAftNorm = Clamp(Finite(initialCrewX, -0.6), -1.0, 1.0);
             IsCrossing = false;
+            _pullingInFromTrapeze = false;
+            CrouchBlend = 0.0;
             _edgeHoldT = 0.0;
             _inboardHoldT = 0.0;
 
@@ -91,6 +112,7 @@ namespace FoilLab.Sim
         public void SetStance(CatamaranCrewStance stance, int? side = null)
         {
             IsCrossing = false;
+            _pullingInFromTrapeze = false;
             if (side.HasValue && side.Value != 0) ActiveSide = side.Value < 0 ? -1 : 1;
             Stance = stance;
             if (stance == CatamaranCrewStance.Trapeze)
@@ -120,6 +142,7 @@ namespace FoilLab.Sim
             _crossTargetSide = tgt;
             _crossReengage = reengageOnOtherSide && Stance != CatamaranCrewStance.OnTrampoline;
             IsCrossing = true;
+            _pullingInFromTrapeze = false;
             if (Stance == CatamaranCrewStance.Trapeze) Stance = CatamaranCrewStance.Hiking;
             _edgeHoldT = 0.0;
             _inboardHoldT = 0.0;
@@ -144,9 +167,41 @@ namespace FoilLab.Sim
 
             double fa = Clamp(Finite(cmd.ForeAftInput, 0.0), -1.0, 1.0);
             double lat = Clamp(Finite(cmd.LateralInput, 0.0), -1.0, 1.0);
+            bool nearWireNow = !IsCrossing && Stance != CatamaranCrewStance.Trapeze
+                && (Stance == CatamaranCrewStance.Hiking || Math.Abs(LateralNorm) >= WireHookLateralThreshold);
 
-            if (cmd.ToggleTrapeze)
+            if (cmd.InteractTrapeze)
             {
+                _pullingInFromTrapeze = false;
+                if (IsCrossing)
+                {
+                    if (_crossReengage || Math.Abs(LateralNorm) >= WireHookLateralThreshold)
+                    {
+                        _crossReengage = !_crossReengage;
+                        _crossResumeStance = _crossReengage ? CatamaranCrewStance.Trapeze : CatamaranCrewStance.Hiking;
+                    }
+                }
+                else if (Stance == CatamaranCrewStance.Trapeze)
+                {
+                    Stance = CatamaranCrewStance.Hiking;
+                    LateralNorm = ActiveSide * 0.85;
+                    TrapezeExtension = 0.0;
+                    _inboardHoldT = 0.0;
+                }
+                else if (nearWireNow)
+                {
+                    int side = Stance == CatamaranCrewStance.Hiking ? ActiveSide : (LateralNorm >= 0.0 ? 1 : -1);
+                    ActiveSide = side;
+                    Stance = CatamaranCrewStance.Trapeze;
+                    LateralNorm = side;
+                    if (TrapezeExtension < 0.25) TrapezeExtension = 0.80;
+                    _edgeHoldT = 0.0;
+                    _inboardHoldT = 0.0;
+                }
+            }
+            else if (cmd.ToggleTrapeze)
+            {
+                _pullingInFromTrapeze = false;
                 if (IsCrossing)
                 {
                     _crossReengage = !_crossReengage;
@@ -173,12 +228,13 @@ namespace FoilLab.Sim
 
             if (dt > 0.0)
             {
-                // Fore/aft walking works continuously in EVERY stance (including while trapezed along the outer rail!)
-                if (Math.Abs(fa) > 1e-3)
+                bool trapRailRelative = Stance == CatamaranCrewStance.Trapeze && !IsCrossing && cmd.RailRelativeTrapeze;
+                if (!trapRailRelative && Math.Abs(fa) > 1e-3)
                     ForeAftNorm = Clamp(ForeAftNorm + fa * ForeAftSpeed * dt, -1.0, 1.0);
 
                 if (IsCrossing)
                 {
+                    _pullingInFromTrapeze = false;
                     double tgtLat = _crossTargetSide * 0.80;
                     double dir = Math.Sign(tgtLat - LateralNorm);
                     double step = LateralSpeed * 1.45 * dt;
@@ -212,10 +268,11 @@ namespace FoilLab.Sim
                     switch (Stance)
                     {
                         case CatamaranCrewStance.OnTrampoline:
+                            _pullingInFromTrapeze = false;
                             if (Math.Abs(lat) > 1e-3)
                                 LateralNorm = Clamp(LateralNorm + lat * LateralSpeed * dt, -1.0, 1.0);
                             if (Math.Abs(LateralNorm) > 0.10) ActiveSide = LateralNorm >= 0 ? 1 : -1;
-                            bool pushingEdge = Math.Abs(lat) > 0.25 && Math.Sign(lat) == Math.Sign(LateralNorm) && Math.Abs(LateralNorm) >= 0.995;
+                            bool pushingEdge = !cmd.CrouchHeld && Math.Abs(lat) > 0.25 && Math.Sign(lat) == Math.Sign(LateralNorm) && Math.Abs(LateralNorm) >= 0.995;
                             if (pushingEdge)
                             {
                                 _edgeHoldT += dt;
@@ -232,6 +289,7 @@ namespace FoilLab.Sim
 
                         case CatamaranCrewStance.Hiking:
                         {
+                            _pullingInFromTrapeze = false;
                             double inb = -ActiveSide * lat;   // positive = pushing inboard toward centerline
                             if (Math.Abs(lat) > 1e-3)
                                 LateralNorm = Clamp(LateralNorm + lat * LateralSpeed * dt, -1.0, 1.0);
@@ -250,20 +308,59 @@ namespace FoilLab.Sim
                         case CatamaranCrewStance.Trapeze:
                         {
                             LateralNorm = ActiveSide;
-                            double outDir = ActiveSide * lat;   // + = further outboard on wire, - = crouch in toward rail
-                            if (Math.Abs(outDir) > 1e-3)
-                                TrapezeExtension = Clamp(TrapezeExtension + outDir * WireExtendSpeed * dt, 0.0, 1.0);
-                            if (outDir < -0.25 && TrapezeExtension <= 0.01)
+                            if (cmd.CrouchPressed || cmd.CrouchHeld) _pullingInFromTrapeze = true;
+
+                            if (trapRailRelative)
                             {
-                                _inboardHoldT += dt;
-                                if (_inboardHoldT >= 0.25)
+                                // Facing inboard across tramp: starboard D (+1) -> bow, A (-1) -> stern; port A (-1) -> bow, D (+1) -> stern
+                                double walkDir = ActiveSide * lat;
+                                if (Math.Abs(walkDir) > 1e-3)
+                                    ForeAftNorm = Clamp(ForeAftNorm + walkDir * ForeAftSpeed * dt, -1.0, 1.0);
+
+                                if (fa < -0.25) _pullingInFromTrapeze = false;
+                            }
+                            else if (ActiveSide * lat > 0.25)
+                            {
+                                _pullingInFromTrapeze = false;
+                            }
+
+                            if (_pullingInFromTrapeze)
+                            {
+                                TrapezeExtension = Clamp(TrapezeExtension - WireRetractSpeed * dt, 0.0, 1.0);
+                                if (TrapezeExtension <= 0.04)
                                 {
-                                    Stance = CatamaranCrewStance.Hiking;
-                                    LateralNorm = ActiveSide * 0.85;
+                                    _pullingInFromTrapeze = false;
+                                    TrapezeExtension = 0.0;
+                                    Stance = CatamaranCrewStance.OnTrampoline;
+                                    LateralNorm = ActiveSide * 0.78;
                                     _inboardHoldT = 0.0;
                                 }
                             }
-                            else _inboardHoldT = 0.0;
+                            else if (trapRailRelative)
+                            {
+                                // W (+1) pulls in toward rail, S (-1) extends out on wire without unhooking
+                                double extDir = -fa;
+                                if (Math.Abs(extDir) > 1e-3)
+                                    TrapezeExtension = Clamp(TrapezeExtension + extDir * WireExtendSpeed * dt, 0.0, 1.0);
+                                _inboardHoldT = 0.0;
+                            }
+                            else
+                            {
+                                double outDir = ActiveSide * lat;
+                                if (Math.Abs(outDir) > 1e-3)
+                                    TrapezeExtension = Clamp(TrapezeExtension + outDir * WireExtendSpeed * dt, 0.0, 1.0);
+                                if (outDir < -0.25 && TrapezeExtension <= 0.01)
+                                {
+                                    _inboardHoldT += dt;
+                                    if (_inboardHoldT >= 0.25)
+                                    {
+                                        Stance = CatamaranCrewStance.Hiking;
+                                        LateralNorm = ActiveSide * 0.85;
+                                        _inboardHoldT = 0.0;
+                                    }
+                                }
+                                else _inboardHoldT = 0.0;
+                            }
                             break;
                         }
                     }
@@ -272,6 +369,10 @@ namespace FoilLab.Sim
                 double wantWire = Stance == CatamaranCrewStance.Trapeze && !IsCrossing ? 1.0 : 0.0;
                 double wk = 1.0 - Math.Exp(-dt / 0.14);
                 WireBlend += (wantWire - WireBlend) * wk;
+
+                double wantCrouch = (cmd.CrouchHeld || _pullingInFromTrapeze) ? 1.0 : 0.0;
+                double ck = 1.0 - Math.Exp(-dt / 0.08);
+                CrouchBlend += (wantCrouch - CrouchBlend) * ck;
             }
 
             UpdateHounds(boat);
@@ -315,8 +416,47 @@ namespace FoilLab.Sim
             ForeAftNorm = ForeAftNorm,
             LateralNorm = LateralNorm,
             WireExtension = TrapezeExtension,
+            Crouch = CrouchBlend,
             TrapezeHooked = Stance == CatamaranCrewStance.Trapeze && !IsCrossing,
+            CanHookTrapeze = CanHookTrapeze,
         };
+
+        public V3 StowedWireRingLocal(BoatParams boat, int side)
+        {
+            UpdateHounds(boat);
+            int s = side < 0 ? -1 : 1;
+            if (string.Equals(boat.Id, "hobie", StringComparison.OrdinalIgnoreCase))
+            {
+                // Matches HobieRig.cs Shroud = { -0.15, 0.47, ±1.16 } and 0.78 lerp
+                const double t = 0.78;
+                double sx = HoundsLocal.x + (-0.15 - HoundsLocal.x) * t;
+                double sy = HoundsLocal.y + (0.47 - HoundsLocal.y) * t;
+                double sz = HoundsLocal.z + (s * 1.16 - HoundsLocal.z) * t - s * 0.04;
+                return new V3(sx, sy, sz);
+            }
+
+            var prof = SmallCatBuoyancy.ProfileFor(boat.Id);
+            double railZ = prof != null ? prof.RailZ : boat.Hull.CentreZ + 0.08;
+            double tramY = boat.Hull.TramY > 0.1 ? boat.Hull.TramY : boat.Hull.DeckY + 0.1;
+            double shX = boat.Rig.MastX - 0.65;
+            double shY = boat.Hull.DeckY + 0.02;
+            double shZ = s * (railZ + 0.04);
+            double x = HoundsLocal.x + (shX - HoundsLocal.x) * 0.78;
+            double y = Clamp(HoundsLocal.y + (shY - HoundsLocal.y) * 0.78, tramY + 0.85, tramY + 1.25);
+            double z = HoundsLocal.z + (shZ - HoundsLocal.z) * 0.78 - s * 0.05;
+            return new V3(x, y, z);
+        }
+
+        public V3 WireRingLocal(BoatParams boat, int side)
+        {
+            int s = side < 0 ? -1 : 1;
+            V3 stowed = StowedWireRingLocal(boat, s);
+            double w = s == ActiveSide ? Clamp(WireBlend, 0.0, 1.0) : 0.0;
+            return new V3(
+                stowed.x + (HarnessHookLocal.x - stowed.x) * w,
+                stowed.y + (HarnessHookLocal.y - stowed.y) * w,
+                stowed.z + (HarnessHookLocal.z - stowed.z) * w);
+        }
 
         void UpdateHounds(BoatParams boat)
         {
@@ -340,20 +480,22 @@ namespace FoilLab.Sim
             if (Stance == CatamaranCrewStance.OnTrampoline || IsCrossing)
             {
                 z = Clamp(LateralNorm, -1.0, 1.0) * trampZ;
-                y = tramY + 0.36 - 0.04 * (1.0 - Math.Abs(Clamp(LateralNorm, -1.0, 1.0)));
+                y = tramY + 0.36 - 0.04 * (1.0 - Math.Abs(Clamp(LateralNorm, -1.0, 1.0))) - 0.18 * CrouchBlend;
             }
             else if (Stance == CatamaranCrewStance.Hiking)
             {
                 double u = Clamp((Math.Abs(LateralNorm) - 0.35) / 0.65, 0.0, 1.0);
-                z = ActiveSide * (trampZ + (hikeZ - trampZ) * u);
-                y = tramY + 0.34 - 0.04 * u;
+                double hz = trampZ + (hikeZ - trampZ) * u;
+                double crouchZ = hz + (trampZ * 0.88 - hz) * CrouchBlend;
+                z = ActiveSide * crouchZ;
+                y = tramY + 0.34 - 0.04 * u - 0.16 * CrouchBlend;
             }
             else
             {
                 double crouchZ = Math.Max(railZ + 0.18, hikeZ + 0.10);
                 double ext = Clamp(TrapezeExtension, 0.0, 1.0);
                 z = ActiveSide * (crouchZ + (trapZ - crouchZ) * ext);
-                y = tramY + 0.38 - 0.16 * ext;
+                y = tramY + 0.38 - 0.16 * ext - 0.10 * CrouchBlend;
             }
         }
 
@@ -373,6 +515,17 @@ namespace FoilLab.Sim
                 FeetLocal = new V3(_px, deckY - 0.04, footZ);
                 HarnessHookLocal = new V3(_px, _py - 0.06, _pz);
             }
+
+            CanHookTrapeze = Stance != CatamaranCrewStance.Trapeze && !IsCrossing
+                && (Stance == CatamaranCrewStance.Hiking || Math.Abs(LateralNorm) >= WireHookLateralThreshold);
+            if (Stance == CatamaranCrewStance.Trapeze && !IsCrossing)
+                PromptWireSide = ActiveSide;
+            else if (CanHookTrapeze)
+                PromptWireSide = Stance == CatamaranCrewStance.Hiking ? ActiveSide : (LateralNorm >= 0.0 ? 1 : -1);
+            else
+                PromptWireSide = 0;
+
+            PromptAnchorLocal = PromptWireSide != 0 ? WireRingLocal(boat, PromptWireSide) : Pos;
         }
 
         static double Clamp(double v, double lo, double hi) => v < lo ? lo : v > hi ? hi : v;

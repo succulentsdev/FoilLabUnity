@@ -46,6 +46,17 @@ namespace FoilLab
         readonly List<Action> _refresh = new List<Action>();
         Slider _tws, _twa, _main, _jib, _crewX, _rake;
 
+        public bool IsPanelVisible
+        {
+            get
+            {
+                var doc = GetComponent<UIDocument>();
+                if (doc == null || doc.rootVisualElement == null || doc.rootVisualElement.style.display == DisplayStyle.None)
+                    return false;
+                return _body == null || _body.style.display != DisplayStyle.None;
+            }
+        }
+
         void OnEnable()
         {
             var root = GetComponent<UIDocument>().rootVisualElement;

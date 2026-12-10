@@ -65,13 +65,21 @@ namespace FoilLab
             _nextRefresh = Time.unscaledTime + RefreshSeconds;
             var o = _o; var c = runner.Settings.controls;
             double heel = -o.Roll * o.CrewSide * SimMath.R2D;
+            bool smallCat = SmallCatBuoyancy.IsSmallCat(o.BoatClass);
             string helmLine;
             if (helm != null && helm.Manual)
             {
                 string lvl = helm.Level == ManualHelm.Assist.Full ? "Full" : helm.Level == ManualHelm.Assist.Sim ? "Sim" : "Sport";
-                string pw = helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · W/S power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · W/S sheets";
-                string steer = c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · Q/E trim" : "A/D steer";
-                helmLine = $"Manual {lvl} · {pw}{(helm.Level == ManualHelm.Assist.Sim ? " · R/V crew · Z/X rake" : " · auto-weight")} · {steer}";
+                string pw = smallCat
+                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · ↑/↓ power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · ↑/↓ sheets")
+                    : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · W/S power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · W/S sheets");
+                string steer = smallCat
+                    ? (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · ←/→ steer · [/] trim" : "←/→ steer")
+                    : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · Q/E trim" : "A/D steer");
+                string extra = smallCat
+                    ? (helm.Level == ManualHelm.Assist.Sim ? " · Z/X rake" : "")
+                    : (helm.Level == ManualHelm.Assist.Sim ? " · R/V crew · Z/X rake" : " · auto-weight");
+                helmLine = $"Manual {lvl} · {pw}{extra} · {steer}";
             }
             else
             {
@@ -80,8 +88,10 @@ namespace FoilLab
                     : $"Autopilot · holding TWA {Mathf.RoundToInt((float)c.Twa)}° · P to take the helm";
             }
             if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
-            string catLine = SmallCatBuoyancy.IsSmallCat(o.BoatClass)
-                ? $"\nCrew: {(CatamaranCrewStance)o.CrewStance} · F/A {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Lat {o.CrewLateralNorm:+0.0;-0.0;0.0}{(o.SmallCatRealisticActive ? " · Realistic" : "")}   I/J/K/L move  T wire  Space cross"
+            string catLine = smallCat
+                ? (o.TrapezeHooked
+                    ? $"\nCrew: Trapeze · Rail {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Wire {o.TrapezeExtension * 100:0} %{(o.SmallCatRealisticActive ? " · Realistic" : "")}   A/D rail walk · W/S wire · E unhook · Ctrl in · Space cross"
+                    : $"\nCrew: {(CatamaranCrewStance)o.CrewStance}{(o.CrewCrouch > 0.2 ? " (Crouch)" : "")} · F/A {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Lat {o.CrewLateralNorm:+0.0;-0.0;0.0}{(o.SmallCatRealisticActive ? " · Realistic" : "")}   WASD move · {(o.CanHookTrapeze ? "E trapeze · " : "")}Ctrl crouch · Space cross")
                 : "";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
                 + $"{helmLine}\nCamera: {(rig != null ? CameraRig.Label(rig.Current) : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu{catLine}";

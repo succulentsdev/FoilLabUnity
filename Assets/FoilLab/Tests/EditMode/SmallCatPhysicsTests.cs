@@ -247,5 +247,139 @@ namespace FoilLab.Tests
                 Assert.AreEqual(a.Out.Px, b.Out.Px, 0.0, $"{id}: Px changed unexpectedly");
             }
         }
+
+        [TestCase("hobie")]
+        [TestCase("hobie16")]
+        [TestCase("nacra17")]
+        public void TrapezeInteractPromptProximityGatesHookAndWireAnchor(string id)
+        {
+            var boat = BoatClasses.Create(id);
+            SmallCatBuoyancy.ApplyTo(boat);
+            var cm = new CatamaranCrewModel();
+            cm.Reset(boat, 1, CrewMode.Tramp, 0.0);
+            cm.SetNormalizedPosition(0.0, 0.0, 0.0);
+            cm.Step(boat, 1, default, 1.0 / 60.0);
+
+            Assert.IsFalse(cm.CanHookTrapeze, $"{id}: centered on tramp must be out of reach of trapeze wire");
+            Assert.IsFalse(cm.WirePromptVisible, $"{id}: [E] prompt must be hidden when centered");
+            Assert.AreEqual(0, cm.PromptWireSide);
+
+            // Pressing E at center must NOT hook onto trapeze
+            cm.Step(boat, 1, new CatamaranCrewCommand { InteractTrapeze = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.OnTrampoline, cm.Stance);
+
+            // Walk to port rail with A (LateralInput = -1): prompt appears on port wire (-1) with stowed wire ring anchor
+            for (int i = 0; i < 60; i++)
+                cm.Step(boat, 1, new CatamaranCrewCommand { LateralInput = -1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.IsTrue(cm.CanHookTrapeze, $"{id}: near port rail must allow E trapeze hook");
+            Assert.IsTrue(cm.WirePromptVisible);
+            Assert.AreEqual(-1, cm.PromptWireSide);
+            Assert.Less(cm.PromptAnchorLocal.z, -0.5, "Port wire prompt anchor must sit outboard on port side");
+            Assert.Greater(cm.PromptAnchorLocal.y, boat.Hull.TramY + 0.5, "Stowed ring must sit up on trapeze wire above tramp");
+
+            // Press E at port wire: hooks onto port trapeze regardless of starboard tack
+            cm.Step(boat, 1, new CatamaranCrewCommand { InteractTrapeze = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            Assert.AreEqual(-1, cm.ActiveSide);
+            Assert.IsTrue(cm.WirePromptVisible, "[E] Unhook prompt stays anchored on active wire");
+            Assert.AreEqual(-1, cm.PromptWireSide);
+
+            // Press E again while trapezed: immediately unhooks back to rail
+            cm.Step(boat, 1, new CatamaranCrewCommand { InteractTrapeze = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreNotEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+        }
+
+        [Test]
+        public void RailRelativeTrapezeMovesForeAftWithADAndLeansWithWS()
+        {
+            var boat = BoatClasses.Create("hobie16");
+            SmallCatBuoyancy.ApplyTo(boat);
+            var cm = new CatamaranCrewModel();
+
+            // Starboard rail: D (+1) walks toward bow (+x), A (-1) walks toward stern (-x)
+            cm.Reset(boat, 1, CrewMode.Trapeze, 0.0);
+            double x0 = cm.ForeAftNorm;
+            for (int i = 0; i < 45; i++)
+                cm.Step(boat, 1, new CatamaranCrewCommand { LateralInput = +1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            Assert.Greater(cm.ForeAftNorm, x0 + 0.5, "On starboard trapeze, D must walk forward toward bow");
+
+            double xBow = cm.ForeAftNorm;
+            for (int i = 0; i < 45; i++)
+                cm.Step(boat, 1, new CatamaranCrewCommand { LateralInput = -1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            Assert.Less(cm.ForeAftNorm, xBow - 0.5, "On starboard trapeze, A must walk aft toward stern");
+
+            // Port rail: mirrored facing inboard (A = bow, D = stern)
+            cm.Reset(boat, -1, CrewMode.Trapeze, 0.0);
+            for (int i = 0; i < 45; i++)
+                cm.Step(boat, -1, new CatamaranCrewCommand { LateralInput = -1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            Assert.Greater(cm.ForeAftNorm, 0.5, "On port trapeze facing inboard, A must walk forward toward bow");
+
+            // W/S pull in / lean out on wire without unhooking
+            double extStart = cm.TrapezeExtension;
+            for (int i = 0; i < 40; i++)
+                cm.Step(boat, -1, new CatamaranCrewCommand { ForeAftInput = +1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance, "W pull-in on wire must not unhook from trapeze");
+            Assert.Less(cm.TrapezeExtension, extStart - 0.5);
+
+            double extCrouched = cm.TrapezeExtension;
+            for (int i = 0; i < 40; i++)
+                cm.Step(boat, -1, new CatamaranCrewCommand { ForeAftInput = -1.0, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            Assert.Greater(cm.TrapezeExtension, extCrouched + 0.5, "S must lean back outboard on wire");
+        }
+
+        [Test]
+        public void CtrlCrouchesOnTrampAndPullsInCleanlyFromTrapezeWithZeroAllocs()
+        {
+            var ctl = new SimControls { Tws = 11, Twa = 95, SmallCatRealistic = true };
+            var sim = new FoilSim("hobie16", ctl, null, new ResetOptions { U0 = 3, Model = PhysicsModel.Realism });
+            var cm = new CatamaranCrewModel();
+
+            // 1) Crouch on trampoline lowers crew height and keeps upright recovery when released
+            cm.Reset(sim.Boat, 1, CrewMode.Tramp, 0.0);
+            cm.SetNormalizedPosition(0.0, 0.0, 0.0);
+            for (int i = 0; i < 45; i++)
+                cm.Step(sim.Boat, 1, new CatamaranCrewCommand { RailRelativeTrapeze = true }, 1.0 / 60.0);
+            double standY = cm.Pos.y;
+
+            for (int i = 0; i < 30; i++)
+                cm.Step(sim.Boat, 1, new CatamaranCrewCommand { CrouchHeld = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.IsTrue(cm.IsCrouching, "Ctrl must engage crouch on trampoline");
+            Assert.Less(cm.Pos.y, standY - 0.10, "Crouching must noticeably lower crew CG");
+
+            // 2) Ctrl while trapezed smoothly pulls crew inboard and unhooks onto trampoline
+            cm.Reset(sim.Boat, 1, CrewMode.Trapeze, -0.3);
+            double prevZ = cm.Pos.z;
+            cm.Step(sim.Boat, 1, new CatamaranCrewCommand { CrouchPressed = true, CrouchHeld = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+            for (int i = 0; i < 75; i++)
+            {
+                cm.Step(sim.Boat, 1, new CatamaranCrewCommand { CrouchHeld = true, RailRelativeTrapeze = true }, 1.0 / 60.0);
+                Assert.Less(Math.Abs(cm.Pos.z - prevZ) / (1.0 / 60.0), 3.0, "Ctrl pull-in velocity must stay physically bounded");
+                prevZ = cm.Pos.z;
+                Assert.IsFalse(double.IsNaN(cm.Pos.x + cm.Pos.y + cm.Pos.z));
+            }
+            Assert.AreEqual(CatamaranCrewStance.OnTrampoline, cm.Stance, "Ctrl must pull in and unhook off trapeze onto trampoline");
+            Assert.IsTrue(cm.IsCrouching, "Holding Ctrl keeps sailor crouched once back on trampoline");
+            Assert.Less(Math.Abs(cm.Pos.z), sim.Boat.Hull.CentreZ, "Crew must settle inboard on trampoline after Ctrl retract");
+
+            // Releasing Ctrl returns crew smoothly upright
+            for (int i = 0; i < 45; i++)
+                cm.Step(sim.Boat, 1, new CatamaranCrewCommand { RailRelativeTrapeze = true }, 1.0 / 60.0);
+            Assert.IsFalse(cm.IsCrouching, "Releasing Ctrl must stand sailor back up smoothly");
+
+            // 3) Zero allocations during combined step loop
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 180; i++)
+            {
+                cm.Step(sim.Boat, sim.St.TackSide, new CatamaranCrewCommand { ForeAftInput = 0.5, LateralInput = 0.5, CrouchHeld = true, RailRelativeTrapeze = true }, H);
+                sim.DirectCrew = cm.ToDirectCrewInput(sim.Boat);
+                sim.Step(H);
+            }
+            long allocs = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(0L, allocs, $"Step loop with CrouchHeld & RailRelativeTrapeze must allocate 0 bytes, allocated {allocs}");
+        }
     }
 }

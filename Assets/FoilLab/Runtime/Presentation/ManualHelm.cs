@@ -7,6 +7,7 @@
 // runner applies them (with the TWA left to the sim while on the tiller). Off = the built-in helmsman holds the TWA.
 using FoilLab.Sim;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace FoilLab
 {
@@ -77,12 +78,22 @@ namespace FoilLab
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
+            bool smallCat = SmallCatBuoyancy.IsSmallCat(sim.Boat.Id);
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            Vector2 ls = pad != null ? pad.leftStick.ReadValue() : Vector2.zero;
+
             int side = st.TackSide < 0 ? -1 : 1;
-            int steer = (FoilLabInput.Held(FoilLabInput.K.A) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.D) ? 1 : 0);   // +1 port
+            int steer = smallCat
+                ? (((kb != null && kb.leftArrowKey.isPressed) || ls.x < -0.4f ? 1 : 0) - ((kb != null && kb.rightArrowKey.isPressed) || ls.x > 0.4f ? 1 : 0))
+                : ((FoilLabInput.Held(FoilLabInput.K.A) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.D) ? 1 : 0));   // +1 port
             if (c.Helm == HelmMode.Rudder)
             {
                 double lim = TillerLimit(kt);
-                int tr = (FoilLabInput.Held(FoilLabInput.K.Q) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.E) ? 1 : 0);
+                int tr = smallCat
+                    ? (((kb != null && kb[Key.LeftBracket].isPressed) || (pad != null && pad.leftShoulder.isPressed) ? 1 : 0)
+                        - ((kb != null && kb[Key.RightBracket].isPressed) || (pad != null && pad.rightShoulder.isPressed) ? 1 : 0))
+                    : ((FoilLabInput.Held(FoilLabInput.K.Q) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.E) ? 1 : 0));
                 if (tr != 0) _trim = Clamp(_trim + tr * TRIM_RATE * dt, -lim / 2, lim / 2);
                 if (steer != 0) _tiller += steer * TILLER_RATE / (1 + kt / 15) * dt;
                 else _tiller += Clamp(_trim - _tiller, -TILLER_RETURN * dt, TILLER_RETURN * dt);
@@ -96,10 +107,12 @@ namespace FoilLab
                 if (steer != 0) { _twa = Clamp(_twa + steer * side * STEER_RATE * dt, TWA_MIN, TWA_MAX); c.Twa = _twa; }
             }
 
-            int pw = (FoilLabInput.Held(FoilLabInput.K.W) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.S) ? 1 : 0);
+            int pw = smallCat
+                ? (((kb != null && kb.upArrowKey.isPressed) || ls.y > 0.4f ? 1 : 0) - ((kb != null && kb.downArrowKey.isPressed) || ls.y < -0.4f ? 1 : 0))
+                : ((FoilLabInput.Held(FoilLabInput.K.W) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.S) ? 1 : 0));
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
-            {   // Sport / Sim: W/S pull the sheets in / ease them, main and jib together
+            {   // Sport / Sim: W/S (or ↑/↓ on small cats) pull the sheets in / ease them, main and jib together
                 _autoTrim = false;
                 double d = pw * SHEET_RATE * dt;
                 c.MainSheet = Clamp(c.MainSheet + d, 0, 100); c.JibSheet = Clamp(c.JibSheet + d, 0, 100);

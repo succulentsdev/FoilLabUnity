@@ -1,6 +1,6 @@
-// CatamaranCrewController.cs — Interactive 2D trampoline, rail-hike, trapeze wire, and fore/aft trim controller
-// scoped exclusively to small beach catamarans ("hobie", "hobie16", "nacra17"). Leaves all other classes untouched.
-// Auto-hooks into scenes with a SimRunner at runtime without modifying FoilLab.unity.
+// CatamaranCrewController.cs — Interactive 2D WASD trampoline, Ctrl crouch, rail-relative A/D trapeze rail-walking,
+// W/S wire extension, and world-anchored [E] interact prompt on the trapeze wire, scoped exclusively to small beach
+// catamarans ("hobie", "hobie16", "nacra17"). Auto-hooks into scenes with SimRunner without modifying FoilLab.unity.
 using FoilLab.Sim;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -18,33 +18,40 @@ namespace FoilLab
         [SerializeField] SimRunner runner;
         [SerializeField] ManualHelm helm;
         [SerializeField] CameraRig cameraRig;
+        [SerializeField] BoatRigView rigView;
 
         [Header("Behavior")]
         [SerializeField] bool manualCrewActive;
         [SerializeField] bool autoCrossOnTack = true;
         [SerializeField] bool showVisualHelperOnClassCats = true;
+        [SerializeField] bool showWirePrompt = true;
 
         [Header("Configurable Controls")]
-        [SerializeField] Key foreKey = Key.I;
-        [SerializeField] Key aftKey = Key.K;
-        [SerializeField] Key altForeKey = Key.UpArrow;
-        [SerializeField] Key altAftKey = Key.DownArrow;
-        [SerializeField] Key portKey = Key.J;
-        [SerializeField] Key starboardKey = Key.L;
-        [SerializeField] Key altPortKey = Key.LeftArrow;
-        [SerializeField] Key altStarboardKey = Key.RightArrow;
-        [SerializeField] Key trapezeToggleKey = Key.T;
+        [SerializeField] Key foreKey = Key.W;
+        [SerializeField] Key aftKey = Key.S;
+        [SerializeField] Key portKey = Key.A;
+        [SerializeField] Key starboardKey = Key.D;
+        [SerializeField] Key trapezeInteractKey = Key.E;
+        [SerializeField] Key crouchKey = Key.LeftCtrl;
+        [SerializeField] Key altCrouchKey = Key.RightCtrl;
         [SerializeField] Key crossTrampolineKey = Key.Space;
 
         readonly CatamaranCrewModel _model = new CatamaranCrewModel();
-        Transform _visRoot, _bodyTr, _legsTr, _headTr;
-        MeshRenderer _bodyMr, _headMr;
-        LineRenderer _wireLr;
-        Material _suitMat, _vestMat, _wireMat;
+        Transform _visRoot, _bodyTr, _legsTr, _headTr, _ringTrStbd, _ringTrPort;
+        MeshRenderer _bodyMr, _headMr, _ringMrStbd, _ringMrPort;
+        LineRenderer _wireLrStbd, _wireLrPort;
+        Material _suitMat, _vestMat, _wireMat, _wireHighlightMat, _ringMat, _ringHighlightMat;
         bool _initializedForBoat;
         string _activeClassId;
-        bool _pendingToggleTrap, _pendingCross;
+        bool _pendingInteractTrap, _pendingCrouchPress, _pendingCross, _heldCrouch;
         float _heldForeAft, _heldLateral;
+
+        bool _promptVisibleThisFrame, _promptTrapezed;
+        Vector3 _promptWorldPosU;
+
+        // Cached OnGUI prompt resources (allocated once on demand, freed in OnDestroy)
+        Texture2D _pillTex, _keyTex, _borderTex;
+        GUIStyle _keyStyle, _labelStyle, _subStyle;
 
         public CatamaranCrewModel Model => _model;
         public bool IsSmallCatActive => runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
@@ -85,6 +92,7 @@ namespace FoilLab
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
             if (helm == null) helm = FindFirstObjectByType<ManualHelm>();
             if (cameraRig == null) cameraRig = FindFirstObjectByType<CameraRig>();
+            if (rigView == null) rigView = FindFirstObjectByType<BoatRigView>();
         }
 
         void OnEnable()
@@ -97,6 +105,7 @@ namespace FoilLab
         void OnDisable()
         {
             if (ActiveInstance == this) ActiveInstance = null;
+            _promptVisibleThisFrame = false;
             if (runner != null)
             {
                 runner.Rebuilt -= OnBoatRebuilt;
@@ -110,12 +119,20 @@ namespace FoilLab
             if (_suitMat != null) Destroy(_suitMat);
             if (_vestMat != null) Destroy(_vestMat);
             if (_wireMat != null) Destroy(_wireMat);
+            if (_wireHighlightMat != null) Destroy(_wireHighlightMat);
+            if (_ringMat != null) Destroy(_ringMat);
+            if (_ringHighlightMat != null) Destroy(_ringHighlightMat);
+            if (_pillTex != null) Destroy(_pillTex);
+            if (_keyTex != null) Destroy(_keyTex);
+            if (_borderTex != null) Destroy(_borderTex);
         }
 
         void OnBoatRebuilt()
         {
-            _pendingToggleTrap = _pendingCross = false;
+            _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
             _heldForeAft = _heldLateral = 0f;
+            _promptVisibleThisFrame = false;
+            if (rigView == null) rigView = FindFirstObjectByType<BoatRigView>();
             if (runner == null || runner.Sim == null) { _initializedForBoat = false; return; }
             string id = runner.Sim.Boat.Id;
             _activeClassId = id;
@@ -134,19 +151,22 @@ namespace FoilLab
             runner.Sim.DirectCrew = manualCrewActive ? _model.ToDirectCrewInput(runner.Sim.Boat) : default;
         }
 
+        static bool KeyHeld(Keyboard kb, Key k) => kb != null && k != Key.None && kb[k].isPressed;
         static bool KeyHeld(Keyboard kb, Key primary, Key alt)
-        {
-            if (kb == null) return false;
-            return (primary != Key.None && kb[primary].isPressed) || (alt != Key.None && kb[alt].isPressed);
-        }
-
+            => kb != null && ((primary != Key.None && kb[primary].isPressed) || (alt != Key.None && kb[alt].isPressed));
         static bool KeyPressed(Keyboard kb, Key k) => kb != null && k != Key.None && kb[k].wasPressedThisFrame;
+
+        bool LiveGameplayActive =>
+            IsSmallCatActive
+            && !(runner != null && runner.Paused)
+            && Time.timeScale > 0.01f
+            && (cameraRig == null || cameraRig.isActiveAndEnabled);
 
         void Update()
         {
-            if (!IsSmallCatActive)
+            if (!LiveGameplayActive)
             {
-                _pendingToggleTrap = _pendingCross = false;
+                _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
                 _heldForeAft = _heldLateral = 0f;
                 return;
             }
@@ -154,17 +174,21 @@ namespace FoilLab
                 OnBoatRebuilt();
 
             var kb = Keyboard.current;
-            float fa = (KeyHeld(kb, foreKey, altForeKey) ? 1f : 0f) - (KeyHeld(kb, aftKey, altAftKey) ? 1f : 0f);
-            float lat = (KeyHeld(kb, starboardKey, altStarboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey, altPortKey) ? 1f : 0f);
-            bool togTrap = KeyPressed(kb, trapezeToggleKey);
+            float fa = (KeyHeld(kb, foreKey) ? 1f : 0f) - (KeyHeld(kb, aftKey) ? 1f : 0f);
+            float lat = (KeyHeld(kb, starboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey) ? 1f : 0f);
+            bool interactE = KeyPressed(kb, trapezeInteractKey);
+            bool crouchHeld = KeyHeld(kb, crouchKey, altCrouchKey);
+            bool crouchPressed = KeyPressed(kb, crouchKey) || KeyPressed(kb, altCrouchKey);
             bool cross = KeyPressed(kb, crossTrampolineKey);
 
             _heldForeAft = fa;
             _heldLateral = lat;
-            if (togTrap) _pendingToggleTrap = true;
+            _heldCrouch = crouchHeld;
+            if (interactE && (manualCrewActive || _model.WirePromptVisible)) _pendingInteractTrap = true;
+            if (crouchPressed) _pendingCrouchPress = true;
             if (cross) _pendingCross = true;
 
-            bool anyCrewInput = fa != 0f || lat != 0f || togTrap || cross;
+            bool anyCrewInput = fa != 0f || lat != 0f || crouchHeld || crouchPressed || cross || (interactE && _model.WirePromptVisible);
             if (anyCrewInput && !manualCrewActive)
                 EnableManualCrew(true);
         }
@@ -178,7 +202,7 @@ namespace FoilLab
 
             if (!manualCrewActive)
             {
-                // Track automatic crew smoothly so pressing a crew key takes over cleanly from current pose
+                _pendingInteractTrap = _pendingCrouchPress = _pendingCross = false;
                 int side = o.CrewSide != 0 ? o.CrewSide : sim.St.TackSide;
                 _model.SetStance((CatamaranCrewStance)Mathf.Clamp((int)o.CrewMode, 0, 2), side);
                 _model.SetNormalizedPosition(sim.Ctl.CrewX, side * 0.85, o.CrewMode == CrewMode.Trapeze ? 0.9 : 0.0);
@@ -191,11 +215,15 @@ namespace FoilLab
             {
                 ForeAftInput = _heldForeAft,
                 LateralInput = _heldLateral,
-                ToggleTrapeze = _pendingToggleTrap,
+                InteractTrapeze = _pendingInteractTrap,
+                CrouchHeld = _heldCrouch,
+                CrouchPressed = _pendingCrouchPress,
+                RailRelativeTrapeze = true,
                 CrossTrampoline = _pendingCross,
                 AutoCrossOnTack = autoCrossOnTack,
             };
-            _pendingToggleTrap = false;
+            _pendingInteractTrap = false;
+            _pendingCrouchPress = false;
             _pendingCross = false;
 
             _model.Step(sim.Boat, sim.St.TackSide, in cmd, dt);
@@ -211,9 +239,34 @@ namespace FoilLab
 
         void LateUpdate()
         {
-            bool showHelper = showVisualHelperOnClassCats && IsSmallCatActive
-                && !string.Equals(runner.Sim.Boat.Id, "hobie", System.StringComparison.OrdinalIgnoreCase);
+            _promptVisibleThisFrame = false;
+            if (!IsSmallCatActive || !_initializedForBoat)
+            {
+                if (_visRoot != null && _visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(false);
+                return;
+            }
 
+            runner.GetInterpolatedPose(out var boatPos, out var boatRot);
+            bool hobie14 = string.Equals(runner.Sim.Boat.Id, "hobie", System.StringComparison.OrdinalIgnoreCase);
+
+            // World-anchored [E] interact prompt on the active/nearest trapeze wire for all small cats
+            if (showWirePrompt && LiveGameplayActive && !_model.IsCrossing && _model.WirePromptVisible)
+            {
+                int side = _model.PromptWireSide;
+                Vector3 anchorWeb;
+                if (hobie14 && rigView != null && rigView.TryGetTrapRing(side, out var rigRingWeb))
+                    anchorWeb = rigRingWeb;
+                else
+                {
+                    var a = _model.PromptAnchorLocal;
+                    anchorWeb = new Vector3((float)a.x, (float)a.y, (float)a.z);
+                }
+                _promptWorldPosU = boatPos + boatRot * SimToUnity.Point(anchorWeb.x, anchorWeb.y, anchorWeb.z);
+                _promptTrapezed = _model.Stance == CatamaranCrewStance.Trapeze;
+                _promptVisibleThisFrame = true;
+            }
+
+            bool showHelper = showVisualHelperOnClassCats && !hobie14;
             if (!showHelper)
             {
                 if (_visRoot != null && _visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(false);
@@ -222,47 +275,122 @@ namespace FoilLab
 
             EnsureVisuals();
             if (!_visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(true);
-
-            runner.GetInterpolatedPose(out var boatPos, out var boatRot);
             _visRoot.SetPositionAndRotation(boatPos, boatRot);
 
+            var boat = runner.Sim.Boat;
             var o = runner.Sim.Out;
             var cgWeb = new Vector3((float)o.CrewX, (float)o.CrewY, (float)o.CrewZ);
-            var feetWeb = _initializedForBoat
-                ? new Vector3((float)_model.FeetLocal.x, (float)_model.FeetLocal.y, (float)_model.FeetLocal.z)
-                : new Vector3((float)o.CrewX, (float)(runner.Sim.Boat.Hull.DeckY), (float)(o.CrewSide * runner.Sim.Boat.Hull.CentreZ));
+            var feetWeb = new Vector3((float)_model.FeetLocal.x, (float)_model.FeetLocal.y, (float)_model.FeetLocal.z);
             var bodyU = SimToUnity.Point(cgWeb.x, cgWeb.y, cgWeb.z);
             var feetU = SimToUnity.Point(feetWeb.x, feetWeb.y, feetWeb.z);
 
             Vector3 lean = bodyU - feetU;
             if (lean.sqrMagnitude < 1e-4f) lean = Vector3.up * 0.45f;
             Vector3 upDir = lean.normalized;
+            float crouch = (float)_model.CrouchBlend;
 
-            _bodyTr.localPosition = feetU + upDir * 0.48f;
+            _bodyTr.localPosition = feetU + upDir * (0.48f - 0.14f * crouch);
             _bodyTr.localRotation = Quaternion.FromToRotation(Vector3.up, upDir);
+            _bodyTr.localScale = new Vector3(0.28f + 0.02f * crouch, 0.28f - 0.04f * crouch, 0.22f);
 
             Vector3 legMid = (feetU + _bodyTr.localPosition) * 0.5f;
             _legsTr.localPosition = legMid;
             _legsTr.localRotation = Quaternion.FromToRotation(Vector3.up, upDir);
-            _legsTr.localScale = new Vector3(0.14f, Mathf.Max(0.18f, lean.magnitude * 0.42f), 0.14f);
+            _legsTr.localScale = new Vector3(0.14f + 0.02f * crouch, Mathf.Max(0.14f, (lean.magnitude - 0.12f * crouch) * 0.42f), 0.14f + 0.02f * crouch);
 
-            _headTr.localPosition = _bodyTr.localPosition + upDir * 0.34f;
+            _headTr.localPosition = _bodyTr.localPosition + upDir * (0.34f - 0.08f * crouch);
             bool fpvHide = cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv;
             if (_bodyMr != null) _bodyMr.enabled = !fpvHide;
             if (_headMr != null) _headMr.enabled = !fpvHide;
 
-            bool showWire = o.TrapezeHooked || (_initializedForBoat && _model.WireBlend > 0.05);
-            if (_wireLr != null)
+            Vector3 houndsU = SimToUnity.Point(_model.HoundsLocal);
+            Vector3 stbdRingU = SimToUnity.Point(_model.WireRingLocal(boat, +1));
+            Vector3 portRingU = SimToUnity.Point(_model.WireRingLocal(boat, -1));
+            int hiSide = _model.PromptWireSide;
+
+            UpdateWireAndRing(_wireLrStbd, _ringTrStbd, _ringMrStbd, houndsU, stbdRingU, hiSide > 0);
+            UpdateWireAndRing(_wireLrPort, _ringTrPort, _ringMrPort, houndsU, portRingU, hiSide < 0);
+        }
+
+        void UpdateWireAndRing(LineRenderer lr, Transform ringTr, MeshRenderer ringMr, Vector3 houndsU, Vector3 ringU, bool highlighted)
+        {
+            if (lr != null)
             {
-                _wireLr.enabled = showWire;
-                if (showWire)
-                {
-                    var houndsW = _initializedForBoat ? _model.HoundsLocal : new V3(runner.Sim.Boat.Rig.MastX, runner.Sim.Boat.Rig.MastTopY * 0.80, 0);
-                    var hookW = _initializedForBoat ? _model.HarnessHookLocal : new V3(cgWeb.x, cgWeb.y - 0.05, cgWeb.z);
-                    _wireLr.SetPosition(0, SimToUnity.Point(houndsW));
-                    _wireLr.SetPosition(1, SimToUnity.Point(hookW));
-                }
+                lr.enabled = true;
+                lr.SetPosition(0, houndsU);
+                lr.SetPosition(1, ringU);
+                float w = highlighted ? 0.016f : 0.011f;
+                lr.startWidth = w;
+                lr.endWidth = w;
+                lr.sharedMaterial = highlighted ? _wireHighlightMat : _wireMat;
             }
+            if (ringTr != null)
+            {
+                ringTr.localPosition = ringU;
+                ringTr.localScale = Vector3.one * (highlighted ? 0.072f : 0.048f);
+            }
+            if (ringMr != null)
+                ringMr.sharedMaterial = highlighted ? _ringHighlightMat : _ringMat;
+        }
+
+        void OnGUI()
+        {
+            if (!_promptVisibleThisFrame) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            Vector3 sp = cam.WorldToScreenPoint(_promptWorldPosU);
+            if (sp.z <= 0.15f) return;
+
+            EnsureGuiResources();
+
+            float w = _promptTrapezed ? 172f : 126f;
+            float h = _promptTrapezed ? 44f : 28f;
+            float x = Mathf.Clamp(sp.x - w * 0.5f, 12f, Screen.width - w - 12f);
+            float y = Mathf.Clamp(Screen.height - sp.y - h - 10f, 12f, Screen.height - h - 12f);
+
+            GUI.DrawTexture(new Rect(x - 1f, y - 1f, w + 2f, h + 2f), _borderTex);
+            GUI.DrawTexture(new Rect(x, y, w, h), _pillTex);
+            GUI.DrawTexture(new Rect(x + 5f, y + 4f, 20f, 20f), _keyTex);
+            GUI.Label(new Rect(x + 5f, y + 4f, 20f, 20f), "E", _keyStyle);
+            GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), _promptTrapezed ? "Unhook wire" : "Trapeze", _labelStyle);
+            if (_promptTrapezed)
+                GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "A/D rail · W/S wire · Ctrl in", _subStyle);
+        }
+
+        void EnsureGuiResources()
+        {
+            if (_pillTex != null) return;
+            _pillTex = MakeSolidTex(new Color(0.05f, 0.09f, 0.14f, 0.88f));
+            _keyTex = MakeSolidTex(new Color(0.98f, 0.66f, 0.16f, 1f));
+            _borderTex = MakeSolidTex(new Color(0.98f, 0.66f, 0.16f, 0.85f));
+            _keyStyle = new GUIStyle
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.06f, 0.08f, 0.12f, 1f) },
+            };
+            _labelStyle = new GUIStyle
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = Color.white },
+            };
+            _subStyle = new GUIStyle
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 10,
+                normal = { textColor = new Color(0.78f, 0.86f, 0.94f, 0.95f) },
+            };
+        }
+
+        static Texture2D MakeSolidTex(Color c)
+        {
+            var t = new Texture2D(1, 1);
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
         }
 
         void EnsureVisuals()
@@ -272,7 +400,10 @@ namespace FoilLab
             var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             _suitMat = MakeMat(sh, new Color(0.12f, 0.16f, 0.22f));
             _vestMat = MakeMat(sh, new Color(0.95f, 0.38f, 0.14f));
-            _wireMat = MakeMat(sh, new Color(0.75f, 0.80f, 0.86f));
+            _wireMat = MakeMat(sh, new Color(0.70f, 0.76f, 0.82f));
+            _wireHighlightMat = MakeMat(sh, new Color(0.98f, 0.74f, 0.22f));
+            _ringMat = MakeMat(sh, new Color(0.80f, 0.84f, 0.88f));
+            _ringHighlightMat = MakeMat(sh, new Color(1.00f, 0.68f, 0.16f));
 
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             Destroy(body.GetComponent<Collider>());
@@ -300,15 +431,37 @@ namespace FoilLab
             _headMr.sharedMaterial = _suitMat;
             _headTr = head.transform;
 
-            var wireGo = new GameObject("TrapezeWire");
-            wireGo.transform.SetParent(_visRoot, false);
-            _wireLr = wireGo.AddComponent<LineRenderer>();
-            _wireLr.useWorldSpace = false;
-            _wireLr.positionCount = 2;
-            _wireLr.startWidth = 0.012f;
-            _wireLr.endWidth = 0.012f;
-            _wireLr.sharedMaterial = _wireMat;
-            _wireLr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _wireLrStbd = MakeWireLr("TrapezeWireStbd");
+            _wireLrPort = MakeWireLr("TrapezeWirePort");
+            (_ringTrStbd, _ringMrStbd) = MakeRing("TrapezeRingStbd");
+            (_ringTrPort, _ringMrPort) = MakeRing("TrapezeRingPort");
+        }
+
+        LineRenderer MakeWireLr(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_visRoot, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.positionCount = 2;
+            lr.startWidth = 0.011f;
+            lr.endWidth = 0.011f;
+            lr.sharedMaterial = _wireMat;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return lr;
+        }
+
+        (Transform tr, MeshRenderer mr) MakeRing(string name)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(go.GetComponent<Collider>());
+            go.name = name;
+            go.transform.SetParent(_visRoot, false);
+            go.transform.localScale = Vector3.one * 0.05f;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = _ringMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return (go.transform, mr);
         }
 
         static Material MakeMat(Shader sh, Color c)

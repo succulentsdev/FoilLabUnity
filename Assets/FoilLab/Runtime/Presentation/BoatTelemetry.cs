@@ -30,6 +30,8 @@ namespace FoilLab
         public float CrewLateral => O != null ? (float)O.CrewLateralNorm : 0f;
         public float TrapezeExtension => O != null ? (float)O.TrapezeExtension : 0f;
         public bool IsTrapezeHooked => O != null && O.TrapezeHooked;
+        public float CrewCrouch => O != null ? (float)O.CrewCrouch : 0f;
+        public bool CanHookTrapeze => O != null && O.CanHookTrapeze;
         public Vector3 CrewLocalPosition => O != null ? new Vector3((float)O.CrewX, (float)O.CrewY, (float)-O.CrewZ) : Vector3.zero;
         public bool IsSmallCatRealisticMode => O != null && O.SmallCatRealisticActive;
         public float BowImmersion => O != null ? (float)O.BowImmersion : 0f;

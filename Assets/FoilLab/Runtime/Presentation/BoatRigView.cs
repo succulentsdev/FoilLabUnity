@@ -45,6 +45,14 @@ namespace FoilLab
             return eyeWeb.sqrMagnitude > 1e-6f;
         }
 
+        public bool TryGetTrapRing(int side, out Vector3 ringWeb)
+        {
+            if (!Active || _rig == null) { ringWeb = default; return false; }
+            var r = _rig.TrapRing[side >= 0 ? 0 : 1];
+            ringWeb = new Vector3((float)r.Item1, (float)r.Item2, (float)r.Item3);
+            return ringWeb.sqrMagnitude > 1e-6f;
+        }
+
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }

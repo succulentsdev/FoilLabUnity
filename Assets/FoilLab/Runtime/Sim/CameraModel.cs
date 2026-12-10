@@ -234,6 +234,9 @@ namespace FoilLab.Sim
         public const int PresetLowWater = 5;
 
         const double D2R = Math.PI / 180.0;
+        public const double HelmMaxYawDeg = 120.0;
+        public const double HelmMinPitchDeg = -70.0;
+        public const double HelmMaxPitchDeg = 60.0;
 
         sealed class HelmSpec
         {
@@ -466,6 +469,22 @@ namespace FoilLab.Sim
                 default:
                     return 50.0;
             }
+        }
+
+        public static void AccumulateHelmLook(ref double yawDeg, ref double pitchDeg, double deltaX, double deltaY, double sensitivity = 0.45, double maxYawDeg = HelmMaxYawDeg, double minPitchDeg = HelmMinPitchDeg, double maxPitchDeg = HelmMaxPitchDeg)
+        {
+            double sens = Finite(sensitivity, 0.45);
+            double maxYaw = Math.Abs(Finite(maxYawDeg, HelmMaxYawDeg));
+            double loPitch = Finite(minPitchDeg, HelmMinPitchDeg);
+            double hiPitch = Finite(maxPitchDeg, HelmMaxPitchDeg);
+            if (loPitch > hiPitch)
+            {
+                double tmp = loPitch;
+                loPitch = hiPitch;
+                hiPitch = tmp;
+            }
+            yawDeg = Clamp(Finite(yawDeg) + Finite(deltaX) * sens, -maxYaw, maxYaw);
+            pitchDeg = Clamp(Finite(pitchDeg) - Finite(deltaY) * sens, loPitch, hiPitch);
         }
 
         public static void CritStep(ref double x, ref double v, double target, double omega, double dt)

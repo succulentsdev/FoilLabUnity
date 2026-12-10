@@ -6,6 +6,7 @@
 using System;
 using FoilLab.Sim;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace FoilLab
 {
@@ -45,6 +46,15 @@ namespace FoilLab
         [SerializeField] bool waveSlamShake = true;
         [SerializeField, Range(0f, 2f)] float shakeIntensity = 1f;
         [SerializeField, Range(0.03f, 0.25f)] float helmNearClip = 0.08f;
+        [Header("Helm Mouse Look")]
+        [Tooltip("Continuously follow mouse movement in Helm view without snapping back.")]
+        [SerializeField] bool helmFollowMouse = true;
+        [Tooltip("Lock and hide cursor while actively looking in Helm view (hold Alt, pause, or open dev panel to free cursor).")]
+        [SerializeField] bool lockCursorInHelm = true;
+        [SerializeField, Range(0.05f, 2f)] float helmLookSensitivity = 0.45f;
+        [SerializeField, Range(45f, 150f)] float helmMaxYawDeg = (float)CameraModel.HelmMaxYawDeg;
+        [SerializeField, Range(-89f, -15f)] float helmMinPitchDeg = (float)CameraModel.HelmMinPitchDeg;
+        [SerializeField, Range(15f, 89f)] float helmMaxPitchDeg = (float)CameraModel.HelmMaxPitchDeg;
 
         struct Cfg { public double omega, hOmega, fov, minY; }
         // Indexed by (int)Preset: Follow(0), Bow(1), Fpv(2), Orbit(3), Intro(4), LowWater(5)
@@ -67,6 +77,7 @@ namespace FoilLab
         BoatCameraProfile _profile;
         BoatRigView _rigView;
         ClassBoatView _classView;
+        FoilLabPanel _devPanel;
         float _defaultNearClip = -1f;
         bool _init;
         double _transitionT = 1e9, _glideOmega = 6 / DefaultGlide, _glideTime = DefaultGlide * 1.35, _prevMinY;
@@ -76,9 +87,10 @@ namespace FoilLab
         Vector3 _curTarget, _lastBoat; bool _haveLastBoat;
         // Free orbit
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
-        // Helm glance with smooth spring-back
-        double _headYaw, _headYawV, _headPitch, _headPitchV;
+        // Helm glance without auto-return (clamped to anatomical head range)
+        double _headYaw, _headPitch;
         bool _fpvHiddenActive;
+        bool _cursorLockedByRig;
         // Horizon leveling & wave-slam micro-shake
         readonly HorizonLeveler _horizon = new HorizonLeveler();
         readonly WaveSlamShake _slam = new WaveSlamShake();
@@ -125,8 +137,35 @@ namespace FoilLab
                 runner.Stepped -= OnStep;
                 runner.Rebuilt -= OnBoatRebuilt;
             }
+            SetHelmCursorLock(false);
             ApplyFirstPersonState(false, Vector3.zero);
             if (cam != null && _defaultNearClip > 0f) cam.nearClipPlane = _defaultNearClip;
+        }
+
+        void OnDestroy() => SetHelmCursorLock(false);
+
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) SetHelmCursorLock(false);
+        }
+
+        void SetHelmCursorLock(bool wantLock)
+        {
+            if (wantLock)
+            {
+                if (!_cursorLockedByRig)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                    _cursorLockedByRig = true;
+                }
+            }
+            else if (_cursorLockedByRig)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                _cursorLockedByRig = false;
+            }
         }
 
         void Start()
@@ -151,6 +190,7 @@ namespace FoilLab
             }
             if (_rigView == null) _rigView = FindFirstObjectByType<BoatRigView>();
             if (_classView == null) _classView = FindFirstObjectByType<ClassBoatView>();
+            if (_devPanel == null) _devPanel = FindFirstObjectByType<FoilLabPanel>();
         }
 
         void OnBoatRebuilt()
@@ -162,7 +202,7 @@ namespace FoilLab
             _slam.Reset();
             _horizon.Reset();
             _haveSimT = false;
-            _headYaw = _headYawV = _headPitch = _headPitchV = 0;
+            _headYaw = _headPitch = 0;
             _init = false;
             ApplyFirstPersonState(false, Vector3.zero);
         }
@@ -344,7 +384,11 @@ namespace FoilLab
             _glideOmega = 6 / dur; _glideTime = dur * 1.35;
             if (p == Preset.Fpv)
             {
-                _headYaw = _headPitch = _headYawV = _headPitchV = 0;
+                _headYaw = _headPitch = 0;
+            }
+            else
+            {
+                SetHelmCursorLock(false);
             }
             if (wasLive && _init && _haveLastBoat)
             {   // the user moved the camera in orbit: restart the springs at rest from where it is
@@ -388,7 +432,11 @@ namespace FoilLab
 
         void LateUpdate()
         {
-            if (runner == null || runner.Sim == null || _o == null || cam == null) return;
+            if (runner == null || runner.Sim == null || _o == null || cam == null)
+            {
+                SetHelmCursorLock(false);
+                return;
+            }
             if (preset != _active) SetPreset(preset);
             double dt = Clamp(Time.deltaTime, 0, 0.1);
             _transitionT += dt;
@@ -418,6 +466,7 @@ namespace FoilLab
             {
                 OrbitLive(boat, cfg, prof, t, dt);
                 _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
+                SetHelmCursorLock(false);
                 ApplyFirstPersonState(false, Vector3.zero);
                 Apply(_active, cfg, prof, o, t, dt);
                 return;
@@ -435,6 +484,7 @@ namespace FoilLab
                 return;
             }
 
+            SetHelmCursorLock(false);
             ApplyFirstPersonState(false, Vector3.zero);
 
             Desired(o, prof, boat, posU, rotU, h, ride, t, out var desPos, out var desTgt);
@@ -476,17 +526,32 @@ namespace FoilLab
 
         void UpdateHelmFpv(SimOutput o, BoatCameraProfile prof, Vector3 boat, Vector3 posU, Quaternion rotU, double t, double dt)
         {
-            if (FoilLabInput.Dragging)
+            var kb = Keyboard.current;
+            bool altHeld = kb != null && (kb[UnityEngine.InputSystem.Key.LeftAlt].isPressed || kb[UnityEngine.InputSystem.Key.RightAlt].isPressed);
+            bool panelOpen = _devPanel != null && _devPanel.IsPanelVisible;
+            bool liveLook = helmFollowMouse
+                && Application.isFocused
+                && Time.timeScale > 0.01f
+                && (runner == null || !runner.Paused)
+                && !altHeld
+                && !panelOpen;
+
+            bool wasLocked = _cursorLockedByRig;
+            SetHelmCursorLock(liveLook && lockCursorInHelm);
+            bool justLocked = !wasLocked && _cursorLockedByRig;
+
+            if ((liveLook && !justLocked) || (!helmFollowMouse && FoilLabInput.Dragging))
             {
                 var md = FoilLabInput.MouseDelta;
-                _headYaw = Clamp(_headYaw + md.x * 0.45, -110.0, 110.0);
-                _headPitch = Clamp(_headPitch - md.y * 0.45, -55.0, 55.0);
-                _headYawV = _headPitchV = 0;
-            }
-            else if (dt > 1e-5)
-            {
-                CritStep(ref _headYaw, ref _headYawV, 0.0, 6.5, dt);
-                CritStep(ref _headPitch, ref _headPitchV, 0.0, 6.5, dt);
+                CameraModel.AccumulateHelmLook(
+                    ref _headYaw,
+                    ref _headPitch,
+                    md.x,
+                    md.y,
+                    helmLookSensitivity,
+                    helmMaxYawDeg,
+                    helmMinPitchDeg,
+                    helmMaxPitchDeg);
             }
 
             var boatDef = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
@@ -499,6 +564,8 @@ namespace FoilLab
             else
                 eyeLocalWeb = new Vector3((float)hr.EyeLocal.x, (float)hr.EyeLocal.y, (float)hr.EyeLocal.z);
 
+            if (o.CrewCrouch > 0.001) eyeLocalWeb.y -= 0.18f * (float)o.CrewCrouch;
+
             Vector3 eyeWeb = BoatToWeb(eyeLocalWeb, posU, rotU);
             double minEyeY = WaterAt(eyeWeb, t) + 0.08;
             if (eyeWeb.y < minEyeY) eyeWeb.y = (float)minEyeY;
@@ -510,8 +577,11 @@ namespace FoilLab
             double effPitch = _horizon.EffectivePitchRad(CameraModel.PresetFpv, prof);
             Quaternion horRotU = SimToUnity.BoatRotation(effRoll, instHeading, effPitch);
 
-            float pitchDeg = (float)(hr.DipDeg + _headPitch);
-            float yawDeg = (float)(-_sideS * hr.LeeDeg + _headYaw);
+            double maxYawTotal = Math.Abs(helmMaxYawDeg) + 5.0;
+            double loPitchTotal = Math.Min(helmMinPitchDeg, helmMaxPitchDeg) - 4.0;
+            double hiPitchTotal = Math.Max(helmMinPitchDeg, helmMaxPitchDeg) + 8.0;
+            float pitchDeg = (float)Clamp(hr.DipDeg + _headPitch, loPitchTotal, hiPitchTotal);
+            float yawDeg = (float)Clamp(-_sideS * hr.LeeDeg + _headYaw, -maxYawTotal, maxYawTotal);
             Quaternion targetRotU = horRotU * Quaternion.LookRotation(Vector3.right, Vector3.up) * Quaternion.Euler(pitchDeg, yawDeg, 0f);
 
             bool shouldCull = _fromPreset == Preset.Fpv || _transitionT >= 0.12;

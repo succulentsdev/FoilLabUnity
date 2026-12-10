@@ -712,6 +712,8 @@ namespace FoilLab.Sim
             o.TrapezeExtension = DirectCrew.Active ? DirectCrew.WireExtension : (Ctl.CrewMode == CrewMode.Trapeze ? 1.0 : 0.0);
             o.TrapezeHooked = DirectCrew.Active ? DirectCrew.TrapezeHooked : (Ctl.CrewMode == CrewMode.Trapeze);
             o.CrewStance = DirectCrew.Active ? DirectCrew.Stance : (int)Ctl.CrewMode;
+            o.CrewCrouch = DirectCrew.Active ? DirectCrew.Crouch : 0.0;
+            o.CanHookTrapeze = DirectCrew.Active && DirectCrew.CanHookTrapeze;
             o.SmallCatRealisticActive = Boat.Realism.SmallCatRealistic;
             o.BowImmersion = _bowImm; o.SternImmersion = _sternImm;
             o.WindKt = st.TwsNow / KT; o.WindShiftDeg = st.ShiftNow * R2D; o.Puff = st.WindN;

@@ -101,8 +101,8 @@ namespace FoilLab.Sim
         public int Side;
         public CrewMode Mode;
         public int Stance;
-        public double ForeAftNorm, LateralNorm, WireExtension;
-        public bool TrapezeHooked;
+        public double ForeAftNorm, LateralNorm, WireExtension, Crouch;
+        public bool TrapezeHooked, CanHookTrapeze;
     }
 
     /// <summary>Integrator and controller state (physics.js st). Public so tools and tests can read or pose it.</summary>
@@ -143,8 +143,8 @@ namespace FoilLab.Sim
         public readonly List<Piercing> Piercings = new List<Piercing>(16);
         public double Flight, HullDepthMax;
         public double CrewX, CrewY, CrewLever; public int CrewSide; public CrewMode CrewMode;
-        public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension;
-        public int CrewStance; public bool TrapezeHooked, SmallCatRealisticActive;
+        public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension, CrewCrouch;
+        public int CrewStance; public bool TrapezeHooked, CanHookTrapeze, SmallCatRealisticActive;
         public double BowImmersion, SternImmersion;
         public double WindKt, WindShiftDeg, Puff, RudderDeg, YawRate, TwaTrue, Myaw;
         public bool Capsized;

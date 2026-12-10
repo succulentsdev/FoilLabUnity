@@ -264,6 +264,40 @@ namespace FoilLab.Tests
             }
         }
 
+        [Test]
+        public void HelmMouseLookFollowsWithoutAutoReturnAndClampsImpossibleAngles()
+        {
+            double yaw = 0.0, pitch = 0.0;
+
+            // Mouse look moves camera continuously along pointer delta
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, 40.0, 20.0, 0.45);
+            Assert.AreEqual(18.0, yaw, 1e-6);
+            Assert.AreEqual(-9.0, pitch, 1e-6);
+
+            // Releasing / stopping mouse movement (zero delta) holds orientation without snapping back
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, 0.0, 0.0, 0.45);
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, 0.0, 0.0, 0.45);
+            Assert.AreEqual(18.0, yaw, 1e-6);
+            Assert.AreEqual(-9.0, pitch, 1e-6);
+
+            // Huge deltas cannot twist the head backwards or flip vertically
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, 5000.0, 5000.0, 0.45);
+            Assert.AreEqual(CameraModel.HelmMaxYawDeg, yaw, 1e-6);
+            Assert.AreEqual(CameraModel.HelmMinPitchDeg, pitch, 1e-6);
+
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, -5000.0, -5000.0, 0.45);
+            Assert.AreEqual(-CameraModel.HelmMaxYawDeg, yaw, 1e-6);
+            Assert.AreEqual(CameraModel.HelmMaxPitchDeg, pitch, 1e-6);
+
+            // Non-finite deltas or sensitivity must never produce NaN/Infinity
+            yaw = 12.0; pitch = -5.0;
+            CameraModel.AccumulateHelmLook(ref yaw, ref pitch, double.NaN, double.PositiveInfinity, 0.45);
+            Assert.IsTrue(!double.IsNaN(yaw) && !double.IsInfinity(yaw));
+            Assert.IsTrue(!double.IsNaN(pitch) && !double.IsInfinity(pitch));
+            Assert.AreEqual(12.0, yaw, 1e-6);
+            Assert.AreEqual(-5.0, pitch, 1e-6);
+        }
+
 #if UNITY_5_3_OR_NEWER
         [Test]
         public void CameraRigPresetEnumValuesAndCycleOrderMatchSceneSerialization()
