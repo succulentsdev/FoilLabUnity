@@ -168,7 +168,7 @@ namespace FoilLab.SailingAudio
             bool pulling = d.SheetingIn && d.SmallCat && !d.Capsized;
             if (pulling && !_hauling && _pull.Src.volume < 0.01f && _pull.Src.clip != null) _pull.Src.timeSamples = 0;
             _hauling = pulling;
-            _pull.Tick(pulling ? 1f : 0f, 1f, 1f, 1f, profile.masterVolume, dt);
+            _pull.Tick(pulling ? 1f : 0f, 1f, 1f, 1f, master, dt);
 
             // ── One-shots ──
             if (!live) return;
