@@ -27,14 +27,19 @@ namespace FoilLab.Tests
         public void LandmarkBakesReadAsWritten(string name, string golden) =>
             Check(Path.Combine("landmarks", name + ".bytes"), golden, name);
 
+        // extract_harbors.mjs: harbors.js landmarks for the harbour / ocean areas (fltb v2)
+        [TestCase("ocean")] [TestCase("sydney")] [TestCase("goldengate")]
+        public void HarborBakesReadAsWritten(string area) =>
+            Check(Path.Combine("landmarks", $"harbor-{area}.bytes"), $"HarborBake-{area}.txt", "harbor-" + area);
+
         // extract_boat.mjs: boat.js's static Hobie geometry (fltb v2), read by BoatBakeView
         [Test]
         public void BoatBakeReadsAsWritten() =>
             Check(Path.Combine("boat", "boat-hobie.bytes"), "BoatBake-hobie.txt", "hobie");
 
-        // extract_class_boats.mjs: classBoats.js's nine models (fltb v2 + node tree and tracks), read by ClassBoatView
+        // extract_class_boats.mjs: classBoats.js's fifteen models (fltb v2 + node tree and tracks), read by ClassBoatView
         [TestCase("hobie16")] [TestCase("nacra17")] [TestCase("ilca")] [TestCase("49er")] [TestCase("skiff18")]
-        [TestCase("imoca")] [TestCase("ac75")] [TestCase("ac50")] [TestCase("jclass")]
+        [TestCase("imoca")] [TestCase("ac75")] [TestCase("ac50")] [TestCase("jclass")] [TestCase("ac40")] [TestCase("f50")] [TestCase("ac72")] [TestCase("persico69f")] [TestCase("gitana17")] [TestCase("corsairF27")]
         public void ClassBakeReadsAsWritten(string id)
         {
             Check(Path.Combine("boat", $"class-{id}.bytes"), $"ClassBake-{id}.txt", id);
@@ -175,7 +180,7 @@ namespace FoilLab.Tests
         }
 
         // ?lake=<id>: the area's own DEMs, no shore field (areas.js non-CdA), same arithmetic as terrain.js
-        [TestCase("tahoe")] [TestCase("sfbay")] [TestCase("garda")] [TestCase("hoodriver")]
+        [TestCase("tahoe")] [TestCase("sfbay")] [TestCase("garda")] [TestCase("hoodriver")] [TestCase("ocean")] [TestCase("sydney")] [TestCase("goldengate")] [TestCase("r2ak")]
         public void LakeQueriesMatchTerrainJs(string lake)
         {
             int Dem(string n, out byte[] rgba) { rgba = EnvironmentView.DecodeShorePng(File.ReadAllBytes(Baked(Path.Combine("areas", $"{lake}-{n}.png.bytes")))); return (int)Math.Round(Math.Sqrt(rgba.Length / 4)); }

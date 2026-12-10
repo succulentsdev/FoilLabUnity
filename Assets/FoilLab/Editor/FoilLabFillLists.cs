@@ -1,5 +1,5 @@
 // FoilLabFillLists.cs — FoilLab > Fill Lake and Map Lists (phase 7d-2e): fills the Inspector lists that take the baked data by hand, from Data/Baked:
-//   Terrain View + Environment View  Lakes   (id, terrain-high-<id>, areas/<id>-near|mid|far.png, terrain-ground-<id>)
+//   Terrain Views + Environment View Lakes   (id, terrain-high-<id>, areas/<id>-near|mid|far.png, terrain-ground-<id>, landmarks/harbor-<id>)
 //   Fantasy Map View                 Maps    (id, fantasy-<id>.bytes / .json / -wind.json / -anim.bytes if there)
 // Entries whose files are missing are left out. Undo-able; run again after a re-bake.
 using System.Collections.Generic;
@@ -11,7 +11,7 @@ namespace FoilLab
     public static class FoilLabFillLists
     {
         const string Root = "Assets/FoilLab/Data/Baked/";
-        static readonly string[] Lakes = { "tahoe", "sfbay", "garda", "hoodriver" };
+        static readonly string[] Lakes = { "tahoe", "sfbay", "garda", "hoodriver", "ocean", "sydney", "goldengate", "r2ak" };
         static readonly string[] Maps =
         {
             "bioluminescent-trench", "sunken-megacity", "cloud-sea", "volcanic-caldera", "antarctic-labyrinth",
@@ -42,13 +42,15 @@ namespace FoilLab
                 var r = new Dictionary<string, TextAsset>
                 {
                     ["bake"] = Ta($"terrain/terrain-high-{id}.bytes"), ["demNear"] = Ta($"areas/{id}-near.png.bytes"), ["demMid"] = Ta($"areas/{id}-mid.png.bytes"),
-                    ["demFar"] = Ta($"areas/{id}-far.png.bytes"), ["ground"] = Ta($"terrain-ground-{id}.bytes"),
+                    ["demFar"] = Ta($"areas/{id}-far.png.bytes"), ["ground"] = Ta($"terrain-ground-{id}.bytes"), ["landmarks"] = Ta($"landmarks/harbor-{id}.bytes"),
                 };
                 if (r["bake"] == null || r["demNear"] == null) continue;
                 rows.Add(r); ids.Add(id);
             }
             int n = 0;
-            foreach (var o in new Object[] { Object.FindFirstObjectByType<TerrainView>(FindObjectsInactive.Include), Object.FindFirstObjectByType<EnvironmentView>(FindObjectsInactive.Include) })
+            var targets = new List<Object>(Object.FindObjectsByType<TerrainView>(FindObjectsInactive.Include, FindObjectsSortMode.None));   // the terrain and the landmarks instances
+            targets.Add(Object.FindFirstObjectByType<EnvironmentView>(FindObjectsInactive.Include));
+            foreach (var o in targets)
                 if (o != null) { Fill(o, "lakes", rows, ids); n++; }
             var mrows = new List<Dictionary<string, TextAsset>>(); var mids = new List<string>();
             foreach (var id in Maps)

@@ -39,13 +39,15 @@ namespace FoilLab
         // menu.js GAMES / LAKE_SUB / GFX; areas.js names; the lakes this port has baked
         static readonly (string id, string name, string sub, string img)[] Games =
         {
-            ("lake", "Lake Sim", "Coeur d'Alene, Tahoe, SF Bay, Garda and the Columbia Gorge, in the Firewatch look.", "lake-cda"),
+            ("lake", "Lake Sim", "Coeur d'Alene, more lakes, three harbours and the open ocean, in the Firewatch look.", "lake-cda"),
             ("fantasy", "Fantasy Voyages", "Ten impossible seas: glowing trenches, sky islands, a caldera.", "fantasy-cover"),
         };
         static readonly (string id, string name, string sub)[] Lakes =
         {
             ("cda", "Lake Coeur d'Alene", "Idaho, home water"), ("tahoe", "Lake Tahoe", "Tahoe City"), ("sfbay", "SF Bay", "Berkeley Circle"),
             ("garda", "Lake Garda", "Riva / Torbole"), ("hoodriver", "Columbia Gorge", "Hood River"),
+            ("ocean", "Open Ocean", "Pacific swell"), ("sydney", "Sydney Harbour", "Opera House & Bridge"), ("goldengate", "San Francisco Bay", "Golden Gate"),
+            ("r2ak", "Race to Alaska", "Port Townsend → Ketchikan"),
         };
         static readonly HashSet<string> Baked = new HashSet<string> { "cda" }, BakedMaps = new HashSet<string>();
         // index.js FANTASY_MAPS (id, name, category)

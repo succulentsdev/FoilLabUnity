@@ -150,5 +150,6 @@ namespace FoilLab.Sim
         public FoilKind Kind;
         public bool IsWing, Flat, Rudder, Elevator, Flap;
         public int Side;   // 0 port, 1 starboard
+        public int Line;   // class main foil: which ClassFoilSpec.Main polyline it came from
     }
 }

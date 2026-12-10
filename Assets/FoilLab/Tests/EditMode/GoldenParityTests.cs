@@ -128,6 +128,12 @@ namespace FoilLab.Tests
             yield return new Scenario { Name = "49er_upwind", Boat = "49er", Ctl = Plain(15, 45), U0 = 3 };
             yield return new Scenario { Name = "skiff18_reach", Boat = "skiff18", Ctl = Plain(15, 100), U0 = 3 };
             yield return new Scenario { Name = "imoca_reach", Boat = "imoca", Ctl = With(Plain(20, 110), c => { c.AutoRake = true; c.Rake = 4; }), U0 = 4 };
+            yield return new Scenario { Name = "ac40_reach", Boat = "ac40", Ctl = AC(), U0 = 6 };
+            yield return new Scenario { Name = "f50_reach", Boat = "f50", Ctl = AC(), U0 = 6 };
+            yield return new Scenario { Name = "ac72_reach", Boat = "ac72", Ctl = AC(), U0 = 6 };
+            yield return new Scenario { Name = "gitana17_reach", Boat = "gitana17", Ctl = AC(), U0 = 6 };
+            yield return new Scenario { Name = "persico69f_reach", Boat = "persico69f", Ctl = AC(), U0 = 6 };
+            yield return new Scenario { Name = "corsairF27_upwind", Boat = "corsairF27", Ctl = With(Plain(12, 45), c => { c.MainSheet = 92; c.JibSheet = 92; c.CrewX = -0.3; }), U0 = 3 };
             yield return new Scenario { Name = "jclass_upwind", Boat = "jclass", Ctl = Plain(15, 45), U0 = 3 };
             yield return new Scenario
             {

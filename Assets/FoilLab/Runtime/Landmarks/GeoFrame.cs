@@ -21,6 +21,10 @@ namespace FoilLab
                 case "sfbay": return new GeoFrame(37.86, -122.345, 100);
                 case "garda": return new GeoFrame(45.845, 10.855, 200);
                 case "hoodriver": return new GeoFrame(45.6760, -121.8960, 60);   // Cascade Locks / Bridge of the Gods
+                case "ocean": return new GeoFrame(36.0, -125.0, 0);
+                case "sydney": return new GeoFrame(-33.8545, 151.2340, 265);
+                case "goldengate": return new GeoFrame(37.8280, -122.4480, 252);
+                case "r2ak": return new GeoFrame(50.1367, -125.3533, 0);
             }
             return null;
         }

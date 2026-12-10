@@ -1,0 +1,152 @@
+# terrain-high-r2ak: createTerrain() bake, 141 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
+# total bytes 29368512 fnv 514565968
+terrain.far 0 | position:0:3:104321:3022365339 normal:0:3:104321:854598690 color:0:3:104321:4159161004 aDetail:0:1:104321:2847630965 | index:605184:2848889303
+terrain.mid 0 | position:0:3:146681:3294406856 normal:0:3:146681:1456108479 color:0:3:146681:1741375986 aDetail:0:1:146681:387756896 | index:839106:3066268210
+terrain.near 0 | position:0:3:67073:3246026917 normal:0:3:67073:3620731522 color:0:3:67073:1862511562 aDetail:0:1:67073:2812718197 | index:262098:1184570551
+terrain.bed 0 | position:0:3:25543:400298294 color:0:3:25543:1243349461 aDetail:0:1:25543:1910851061 normal:0:3:25543:467915877 | index:149022:880583118
+terrain.bedFar 0 | position:0:3:36:1363169229 color:0:3:36:931246573 aDetail:0:1:36:1918644997 normal:0:3:36:3900097451 | index:132:3268353836
+terrain.uwRocks 1 | position:0:3:240:151523985 normal:0:3:240:2329201779 uv:0:2:240:328829610 | index:0:0 | inst:560:732636307:1871746720
+terrain.uwRocks 1 | position:0:3:108:793785305 normal:0:3:108:2234956553 uv:0:2:108:1598731852 | index:0:0 | inst:560:4149893903:268428786
+terrain.uwRocks 1 | position:0:3:96:4263894713 normal:0:3:96:2741243334 uv:0:2:96:3903103973 | index:0:0 | inst:560:2225982961:1962832123
+terrain.uwRockShadows 1 | position:0:3:4:222161397 normal:0:3:4:2562869245 uv:0:2:4:1234234117 | index:6:130077566 | inst:1680:71594922:0
+terrain.uwKelp 1 | position:0:3:70:2527994673 aH:0:1:70:2246976233 normal:0:3:70:3248338797 aKBase:0:3:793:208031451 | index:180:3194034633 | inst:793:1605289241:2623874738
+terrain.uwKelp 1 | position:0:3:84:1203555911 aH:0:1:84:3865360413 normal:0:3:84:653299880 aKBase:0:3:822:1555990483 | index:216:2568034973 | inst:822:194809896:3197273272
+terrain.uwKelp 1 | position:0:3:98:1276757467 aH:0:1:98:1403703185 normal:0:3:98:3703297350 aKBase:0:3:785:873412163 | index:252:781441801 | inst:785:3598440536:2410890912
+terrain.uwBush 1 | position:0:3:90:3630311603 aH:0:1:90:1531388405 normal:0:3:90:2774889923 aKBase:0:3:1500:974172503 | index:216:2556032973 | inst:1500:2171663536:219713438
+terrain.trees.fir0.t0 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:374:3341572937:2962225544
+terrain.trees.fir0.t1 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1119:2531439827:2786097435
+terrain.trees.fir0.t2 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1078:3158878233:1718323649
+terrain.trees.fir0.t3 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:229:3809648167:834827539
+terrain.trees.fir0.t4 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:326:3510944523:889598433
+terrain.trees.fir0.t5 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:302:1809851896:2081754796
+terrain.trees.fir0.t6 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:355:3157221640:1587406439
+terrain.trees.fir0.t7 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:766:1628460109:3622417439
+terrain.trees.fir0.t8 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:366:15276882:4058912460
+terrain.trees.fir0.t9 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1084:681516286:3289237719
+terrain.trees.fir0.t10 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1001:1053180553:4222276222
+terrain.trees.fir0.t11 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:766:263485127:824269341
+terrain.trees.fir0.t12 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:375:587995991:3697783039
+terrain.trees.fir0.t13 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:975:1330038837:4380732
+terrain.trees.fir0.t14 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:895:1222063166:218511862
+terrain.trees.fir0.t15 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:337:909718542:3683040864
+terrain.trees.fir0.t16 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:442:1444431131:1708554527
+terrain.trees.fir0.t17 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:344:2027216499:3307116515
+terrain.trees.fir0.t18 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1069:3873291430:2310320779
+terrain.trees.fir0.t19 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:371:1968857894:3886899175
+terrain.trees.fir0.t20 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:635:3094305382:236585226
+terrain.trees.fir0.t21 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:490:3326589594:921120672
+terrain.trees.fir0.t22 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:308:2065566853:2942657346
+terrain.trees.fir0.t23 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:400:2789847047:2781112932
+terrain.trees.fir0.t24 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:225:2920248542:3083414892
+terrain.trees.fir0.t25 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:1192:3852222960:2549268929
+terrain.trees.fir0.t26 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:944:373428891:1812529156
+terrain.trees.fir0.t27 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:370:3679043404:2906430225
+terrain.trees.fir0.t28 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:393:3821986428:3408974427
+terrain.trees.fir1.t0 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:529:1784054575:221975124
+terrain.trees.fir1.t1 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:698:3842177720:3108954785
+terrain.trees.fir1.t2 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:40:1385635800:1480602366
+terrain.trees.fir1.t3 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:884:14467601:2829180904
+terrain.trees.fir1.t4 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:408:1109050858:1731071247
+terrain.trees.fir1.t5 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:1168:3311065684:2903827946
+terrain.trees.fir1.s6 1 | position:0:3:234:3070674167 normal:0:3:234:3614813615 color:0:3:234:3279881437 | index:0:0 | inst:494:4250828539:3509908266
+terrain.trees.fir2.t0 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:564:3246367661:2875773554
+terrain.trees.fir2.t1 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:726:2861963494:1604914801
+terrain.trees.fir2.t2 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:51:1929114980:2694506447
+terrain.trees.fir2.t3 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:816:357253941:362381950
+terrain.trees.fir2.t4 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:424:2249572511:2894296502
+terrain.trees.fir2.t5 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:1138:310993593:2811123480
+terrain.trees.fir2.s6 1 | position:0:3:270:156902664 normal:0:3:270:1322750922 color:0:3:270:264489442 | index:0:0 | inst:562:2653503743:663558387
+terrain.trees.fir3.s0 1 | position:0:3:522:1768546531 normal:0:3:522:1376772120 color:0:3:522:4034243444 | index:0:0 | inst:131:1361849861:442905647
+terrain.trees.fir4.s0 1 | position:0:3:564:3323071961 normal:0:3:564:3196253283 color:0:3:564:180826060 | index:0:0 | inst:127:1315665515:2950281686
+terrain.trees.ponderosa0.t0 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:517:4214466128:4264354425
+terrain.trees.ponderosa0.t1 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:315:510880665:751428722
+terrain.trees.ponderosa0.t2 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:237:396853687:3970844389
+terrain.trees.ponderosa0.t3 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:419:475783584:2743657273
+terrain.trees.ponderosa0.t4 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:238:2669107881:1338958912
+terrain.trees.ponderosa0.t5 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:459:1691310227:761343602
+terrain.trees.ponderosa0.t6 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:265:3958634797:1582007400
+terrain.trees.ponderosa0.t7 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:342:743566851:1485706980
+terrain.trees.ponderosa0.t8 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:328:998437862:4096494060
+terrain.trees.ponderosa0.t9 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:388:2493161719:3485048752
+terrain.trees.ponderosa0.t10 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:430:2537325308:155270324
+terrain.trees.ponderosa0.t11 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:437:4242667901:3472789215
+terrain.trees.ponderosa0.t12 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:320:1835306306:11037022
+terrain.trees.ponderosa0.t13 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:469:569076482:2462967782
+terrain.trees.ponderosa0.t14 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:1087:428702648:2184455421
+terrain.trees.ponderosa0.t15 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:407:2944975376:4177568700
+terrain.trees.ponderosa0.t16 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:405:1860853257:1343931569
+terrain.trees.ponderosa0.t17 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:361:1979579825:2865339193
+terrain.trees.ponderosa0.t18 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:464:990494040:180093881
+terrain.trees.ponderosa0.t19 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:118:1913702231:3239853404
+terrain.trees.ponderosa0.t20 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:224:2873218614:3582116719
+terrain.trees.ponderosa0.t21 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:265:1062371239:2464081319
+terrain.trees.ponderosa0.t22 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:309:2442154408:4012577554
+terrain.trees.ponderosa0.t23 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:407:917193604:2530146851
+terrain.trees.ponderosa0.t24 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:822:3930437171:3561463671
+terrain.trees.ponderosa0.t25 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:460:2517181386:930507609
+terrain.trees.ponderosa0.t26 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:370:3906269766:2945419038
+terrain.trees.ponderosa0.t27 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:215:4028972035:3381615905
+terrain.trees.ponderosa0.t28 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:457:1388327989:93619478
+terrain.trees.ponderosa0.t29 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:179:278749289:3369997032
+terrain.trees.ponderosa0.t30 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:349:4005171090:1433900246
+terrain.trees.ponderosa0.t31 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:362:68583209:3197757980
+terrain.trees.ponderosa0.t32 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:217:2561912760:2854586858
+terrain.trees.ponderosa0.t33 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:387:1159325137:485202629
+terrain.trees.ponderosa0.t34 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:414:2581897194:411152589
+terrain.trees.ponderosa0.t35 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:577:1739099851:3294514412
+terrain.trees.ponderosa0.t36 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:540:937896174:1011789385
+terrain.trees.ponderosa0.t37 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:216:1362641213:3716371898
+terrain.trees.ponderosa0.t38 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:453:1074151628:1007944618
+terrain.trees.ponderosa0.t39 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:266:1459834871:3096942717
+terrain.trees.ponderosa0.t40 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:320:3489559554:2984733348
+terrain.trees.ponderosa0.t41 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:395:231853473:1948974049
+terrain.trees.ponderosa0.t42 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:872:3856711875:131989371
+terrain.trees.ponderosa0.t43 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:458:1426065908:379938539
+terrain.trees.ponderosa0.t44 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:504:3746612788:3326072969
+terrain.trees.ponderosa0.t45 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:308:4083992708:1003470831
+terrain.trees.ponderosa0.t46 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:302:4038530077:3325433589
+terrain.trees.ponderosa0.t47 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:483:2798798457:2303519540
+terrain.trees.ponderosa0.t48 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:332:3364405185:132579067
+terrain.trees.ponderosa0.t49 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:308:2184814837:3480134382
+terrain.trees.ponderosa0.t50 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:188:1689034303:18885503
+terrain.trees.ponderosa0.t51 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:427:3811483033:691562362
+terrain.trees.ponderosa0.t52 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:306:964714051:332264353
+terrain.trees.ponderosa0.t53 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:388:3563127364:1105564342
+terrain.trees.ponderosa0.t54 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:246:3513014287:1013008819
+terrain.trees.ponderosa0.t55 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:443:3590949746:3401287780
+terrain.trees.ponderosa0.t56 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:421:2893638262:375339617
+terrain.trees.ponderosa1.t0 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:765:603156791:1547201036
+terrain.trees.ponderosa1.t1 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:922:7305910:2519486306
+terrain.trees.ponderosa1.t2 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:47:2311878822:2269741199
+terrain.trees.ponderosa1.t3 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:1117:486249511:139316821
+terrain.trees.ponderosa1.t4 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:582:2661265378:3262768430
+terrain.trees.ponderosa1.t5 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:721:3374897576:3598555402
+terrain.trees.ponderosa1.t6 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:653:4161543550:1522208151
+terrain.trees.ponderosa1.t7 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:64:6856524:2022186058
+terrain.trees.ponderosa1.s8 1 | position:0:3:267:3904067352 normal:0:3:267:3897733118 color:0:3:267:1260354489 | index:0:0 | inst:625:1675932768:3574726944
+terrain.trees.ponderosa2.t0 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:800:262962933:839745472
+terrain.trees.ponderosa2.t1 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:987:2434083827:32487206
+terrain.trees.ponderosa2.t2 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:51:733361114:2084596636
+terrain.trees.ponderosa2.t3 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:1113:2525864616:3395150577
+terrain.trees.ponderosa2.t4 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:555:2516223274:1490025067
+terrain.trees.ponderosa2.t5 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:670:2295588286:641603433
+terrain.trees.ponderosa2.t6 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:656:2592135627:2213925348
+terrain.trees.ponderosa2.t7 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:45:1259180299:1420248501
+terrain.trees.ponderosa2.s8 1 | position:0:3:309:2020585851 normal:0:3:309:372245914 color:0:3:309:2126698819 | index:0:0 | inst:614:397830330:85623760
+terrain.trees.ponderosa3.s0 1 | position:0:3:564:1956843412 normal:0:3:564:3599243474 color:0:3:564:618571461 | index:0:0 | inst:104:961623047:217229388
+terrain.trees.ponderosa4.s0 1 | position:0:3:606:2753429307 normal:0:3:606:3281660870 color:0:3:606:3726223698 | index:0:0 | inst:95:2105350954:3907285061
+terrain.ridgeTrees.s0 1 | position:0:3:54:4226518892 normal:0:3:54:2050199219 color:0:3:54:888667305 | index:0:0 | inst:3827:2616071766:1141737611
+terrain.ridgeTrees.s1 1 | position:0:3:54:4226518892 normal:0:3:54:2050199219 color:0:3:54:888667305 | index:0:0 | inst:9557:1155170845:686222886
+terrain.ridgeTrees.s2 1 | position:0:3:54:4226518892 normal:0:3:54:2050199219 color:0:3:54:888667305 | index:0:0 | inst:15598:183981152:197001001
+terrain.ridgeTrees.s3 1 | position:0:3:54:4226518892 normal:0:3:54:2050199219 color:0:3:54:888667305 | index:0:0 | inst:703:822933253:3386978569
+terrain.ridgeTrees.s5 1 | position:0:3:54:4226518892 normal:0:3:54:2050199219 color:0:3:54:888667305 | index:0:0 | inst:5973:1615254649:1778775459
+terrain.lights 2 | position:0:3:1170:508322456 aColor:0:3:1170:3731094662 aSize:0:1:1170:2429271132 aPhase:0:1:1170:583618867 | index:0:0
+material {"type":"MeshStandardMaterial","name":"","key":"cda-terrain-ground","color":[0.8,0.9,1.05],"roughness":0.96,"metalness":0,"envMapIntensity":0.5,"side":0,"vertexColors":true,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uHazeColor":[0.012,0.02,0.042],"uSkyColor":[0.004,0.008,0.02],"uHazeDensity":0.00010204081632653063,"uHazeTint":[0.45,0.5,0.6],"uHazeH":909.9999999999999,"uHazeAmt":1,"uFogColor":[0.6,0.7,0.8],"uFogDensity":0,"uDayHaze":0,"uLightScale":0.07,"uFogSunDir":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uFogWarm":0.08,"uFwFogOn":0,"uFwFogNear":[0.6,0.7,0.8],"uFwFogMid":[0.5,0.6,0.75],"uFwFogFar":[0.7,0.78,0.88],"uFwFogBands":[950,4200],"uShoreOrigin":[0,0],"uShoreSize":4096,"uGroundFar":900,"uOrthoOn":0,"uOrthoNearHalf":1120,"uOrthoMidHalf":5600,"uFwOrthoAmt":0.82,"uFwOrthoWarm":[1,1,1]}}}
+material {"type":"MeshStandardMaterial","name":"","key":"uwRockMossCau_v2","color":[1,1,1],"roughness":0.9,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":true,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uMossA":[0.13843161502267545,0.22322795730611386,0.031896033067374104],"uMossB":[0.061246054224174035,0.11193242782769693,0.015996293361446288],"uMossCover":0.82,"uMossRamp":[0.3,0.78],"uCauT":[0.68,0.14,0.5],"uCauS":[1.65,6,0.26,14],"uCauClock":0},"caustics":"sunGate"}}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,1,1],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":1,"depthWrite":false,"blending":1}
+material {"type":"MeshStandardMaterial","name":"","key":"uwKelp36","color":[1,1,1],"roughness":0.8,"metalness":0,"envMapIntensity":1,"side":2,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uKelpTime":0},"sway":[0.28,0.2,1.6]}}
+material {"type":"MeshStandardMaterial","name":"","key":"uwKelp36","color":[1,1,1],"roughness":0.8,"metalness":0,"envMapIntensity":1,"side":2,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uKelpTime":0},"sway":[0.28,0.2,1.6]}}
+material {"type":"MeshStandardMaterial","name":"","key":"uwKelp36","color":[1,1,1],"roughness":0.8,"metalness":0,"envMapIntensity":1,"side":2,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uKelpTime":0},"sway":[0.28,0.2,1.6]}}
+material {"type":"MeshStandardMaterial","name":"","key":"uwBush36","color":[1,1,1],"roughness":0.8,"metalness":0,"envMapIntensity":1,"side":2,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uKelpTime":0},"sway":[0.07,0.05,1.3]}}
+material {"type":"MeshStandardMaterial","name":"","key":"cda-terrain-tree|treeLight1","color":[0.8,0.9,1.05],"roughness":0.88,"metalness":0,"envMapIntensity":0.45,"side":0,"vertexColors":true,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uHazeColor":[0.012,0.02,0.042],"uSkyColor":[0.004,0.008,0.02],"uHazeDensity":0.00010204081632653063,"uHazeTint":[0.45,0.5,0.6],"uHazeH":909.9999999999999,"uHazeAmt":1,"uFogColor":[0.6,0.7,0.8],"uFogDensity":0,"uDayHaze":0,"uLightScale":0.07,"uFogSunDir":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uFogWarm":0.08,"uFwFogOn":0,"uFwFogNear":[0.6,0.7,0.8],"uFwFogMid":[0.5,0.6,0.75],"uFwFogFar":[0.7,0.78,0.88],"uFwFogBands":[950,4200],"uShoreOrigin":[0,0],"uShoreSize":4096,"uGroundFar":900,"uOrthoOn":0,"uOrthoNearHalf":1120,"uOrthoMidHalf":5600,"uFwOrthoAmt":0.82,"uFwOrthoWarm":[1,1,1],"uTreeSun":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uTreeRimCol":[0.62,0.34,0.14],"uTreeWrap":0.4,"uTreeGrad":[0.62,0.15,0.45],"uTreeTip":[1.12,1.06,0.9]},"treeLight":true}}
+material {"type":"ShaderMaterial","name":"terrain_lights","key":"","color":[1,1,1],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":1,"depthWrite":false,"blending":2,"uniforms":{"uPxScale":900,"uTime":0,"uHazeDensity":0.00010204081632653063,"uIntensity":1.6}}

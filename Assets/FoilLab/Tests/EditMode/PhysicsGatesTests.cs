@@ -179,13 +179,17 @@ namespace FoilLab.Tests
 
         // ---------------------------------------------------------------- AC50 / AC75
         static SimControls AC(double tws, double twa = 100) => new SimControls { Foil = FoilType.J, Twa = twa, MainSheet = 80, JibSheet = 80, CrewMode = CrewMode.Trapeze, CrewX = -0.3, AutoRake = true, Rake = 4.0, Tws = tws };
-        static readonly Dictionary<string, (double[] kt, double[] ride, double[] pitch, double[] heel, double[] up, double upTwa)> ACG = new Dictionary<string, (double[], double[], double[], double[], double[], double)>
+        static readonly Dictionary<string, (double[] kt, double[] ride, double[] pitch, double[] heel, double[] up, double upTwa, bool upFly)> ACG = new Dictionary<string, (double[], double[], double[], double[], double[], double, bool)>
         {
-            ["ac50"] = (new[] { 34.0, 42 }, new[] { 1.1, 1.45 }, new[] { 0.0, 2 }, new[] { -3.0, 6 }, new[] { 26.0, 33 }, 48),
-            ["ac75"] = (new[] { 38.0, 48 }, new[] { 1.25, 1.65 }, new[] { 0.0, 2 }, new[] { -4.0, 4 }, new[] { 30.0, 37 }, 45),
+            ["ac50"] = (new[] { 34.0, 42 }, new[] { 1.1, 1.45 }, new[] { 0.0, 2 }, new[] { -3.0, 6 }, new[] { 26.0, 33 }, 48, true),
+            ["f50"] = (new[] { 34.0, 43 }, new[] { 1.15, 1.5 }, new[] { 0.0, 2 }, new[] { -3.0, 6 }, new[] { 26.0, 33 }, 48, true),
+            ["ac72"] = (new[] { 36.0, 44 }, new[] { 1.4, 1.8 }, new[] { -0.5, 2 }, new[] { -3.0, 6 }, new[] { 13.0, 30 }, 48, false),
+            ["ac75"] = (new[] { 38.0, 48 }, new[] { 1.25, 1.65 }, new[] { 0.0, 2 }, new[] { -4.0, 4 }, new[] { 30.0, 37 }, 45, true),
+            ["ac40"] = (new[] { 33.0, 42 }, new[] { 0.85, 1.15 }, new[] { -0.5, 2 }, new[] { -4.0, 5 }, new[] { 24.0, 31 }, 46, true),
         };
+        static readonly string[] ACIds = { "ac50", "f50", "ac72", "ac75", "ac40" };
 
-        [TestCase("ac50")] [TestCase("ac75")]
+        [TestCaseSource(nameof(ACIds))]
         public void AC_Reach(string id)
         {
             var g = ACG[id];
@@ -194,15 +198,15 @@ namespace FoilLab.Tests
                 $"{id} 15kt/100: kt/ride/pitch/heel in band, windward board dry: {r}");
         }
 
-        [TestCase("ac50")] [TestCase("ac75")]
+        [TestCaseSource(nameof(ACIds))]
         public void AC_Upwind(string id)
         {
             var g = ACG[id];
             var up = Run(id, AC(15, g.upTwa), u0: 14, initialU0: 14, T: 40);   // bears up from a foiling start
-            Assert.IsTrue(!up.Capsized && up.Flight > 0.99 && InR(up.Kt, g.up[0], g.up[1]), $"{id} upwind {g.upTwa}°/15 kt: foils at {g.up[0]}–{g.up[1]} kt: {up}");
+            Assert.IsTrue(!up.Capsized && (!g.upFly || up.Flight > 0.99) && InR(up.Kt, g.up[0], g.up[1]), $"{id} upwind {g.upTwa}°/15 kt: {(g.upFly ? "foils" : "sails")} at {g.up[0]}–{g.up[1]} kt: {up}");
         }
 
-        [TestCase("ac50")] [TestCase("ac75")]
+        [TestCaseSource(nameof(ACIds))]
         public void AC_LightAndStrong(string id)
         {
             var lo = new[] { 10.0, 18 }.Select(tws => Run(id, AC(tws), u0: 12, initialU0: 12, T: 40)).ToArray();
@@ -210,14 +214,14 @@ namespace FoilLab.Tests
                 $"{id} 10 / 18 kt TWS reach: flies, windward board dry, no capsize: " + string.Join(" | ", lo.Select(o => o.Capsized ? "CAP" : $"{o.Kt}kt ride {o.Ride} heel {o.Heel}")));
         }
 
-        [TestCase("ac50")] [TestCase("ac75")]
+        [TestCaseSource(nameof(ACIds))]
         public void AC_WaveCoupled(string id)
         {
             var wv = Run(id, AC(15), u0: 6, initialU0: 6, T: 40, waves: true);
             Assert.IsTrue(!wv.Capsized && wv.Flight > 0.95, $"{id} wave-coupled 15 kt chop: flies, no capsize: {wv}");
         }
 
-        [TestCase("ac50")] [TestCase("ac75")]
+        [TestCaseSource(nameof(ACIds))]
         public void AC_Boards(string id)
         {
             var sim = Make(id, AC(15), 1, initialU0: 6);
@@ -233,6 +237,65 @@ namespace FoilLab.Tests
             var after = sim.Out.Cant.ToArray(); int ww = sim.St.TackSide > 0 ? 1 : 0;
             Assert.IsTrue(slow[0] == 0 && slow[1] == 0 && flying.Max() > 0.99 && inTack.Max() < 0.6 && after[ww] > 0.99 && after[1 - ww] == 0 && !sim.Out.Capsized,
                 $"{id} boards: both down slow, windward up flying, both down in the tack, new windward up after: slow [{string.Join(", ", slow)}] flying [{string.Join(", ", flying.Select(R2))}] inTack [{string.Join(", ", inTack.Select(R2))}] after [{string.Join(", ", after.Select(R2))}]");
+        }
+
+        // ---------------------------------------------------------------- trimarans and the 69F
+        static SimControls Tr(double tws, double twa, double crewX)
+        {
+            TrimSchedule.TrimFor(twa, out double m, out double j);
+            return new SimControls { Foil = FoilType.J, Tws = tws, Twa = twa, MainSheet = m, JibSheet = j, CrewMode = CrewMode.Trapeze, CrewX = crewX };
+        }
+        static SimControls Up12() => new SimControls { Foil = FoilType.J, Tws = 12, Twa = 45, MainSheet = 92, JibSheet = 92, CrewMode = CrewMode.Trapeze, CrewX = -0.3 };
+
+        [Test]
+        public void F27_Upwind()
+        {
+            if (_model == PhysicsModel.Realism) Assert.Ignore("Realism station hull models one hull or two at ±CentreZ: trimaran floats (SpringPointsY) are not yet modelled");
+            var up = Run("corsairF27", Up12());
+            Assert.IsTrue(!up.Capsized && InR(up.Kt, 6.5, 9) && InR(up.Heel, 3, 12), "F27 upwind 45°/12 kt: 6.5–9 kt, heel 3–12°, no capsize: " + up);
+        }
+
+        [Test]
+        public void F27_Reach()
+        {
+            if (_model == PhysicsModel.Realism) Assert.Ignore("Realism station hull models one hull or two at ±CentreZ: trimaran floats (SpringPointsY) are not yet modelled");
+            var r = Run("corsairF27", Tr(15, 100, -0.6));
+            Assert.IsTrue(!r.Capsized && InR(r.Kt, 10, 14.5) && r.Heel > 2, "F27 reach 100°/15 kt: 10–14.5 kt on the leeward float, no capsize: " + r);
+            var lt = Run("corsairF27", Tr(8, 90, -0.6));
+            Assert.IsTrue(!lt.Capsized && InR(lt.Kt, 5.5, 9), "F27 beam reach 90°/8 kt: 5.5–9 kt: " + lt);
+            var wv = Run("corsairF27", Tr(15, 100, -0.6), waves: true);
+            Assert.IsTrue(!wv.Capsized && wv.Kt > 7, "F27 wave-coupled 15 kt chop: no capsize: " + wv);
+        }
+
+        [Test]
+        public void Gitana17_Flies()
+        {
+            if (_model == PhysicsModel.Realism) Assert.Ignore("Realism station hull models one hull or two at ±CentreZ: trimaran floats (SpringPointsY) are not yet modelled");
+            var r15 = Run("gitana17", AC(15), u0: 6, initialU0: 6, T: 40);
+            Assert.IsTrue(!r15.Capsized && r15.Flight > 0.9 && InR(r15.Kt, 28, 36) && InR(r15.Heel, 3, 10), "Gitana 17 15 kt/100: flies at 28–36 kt, heel 3–10°, no capsize: " + r15);
+            var r18 = Run("gitana17", AC(18), u0: 12, initialU0: 12, T: 40);
+            Assert.IsTrue(!r18.Capsized && r18.Flight > 0.9 && InR(r18.Kt, 31, 40), "Gitana 17 18 kt/100: flies at 31–40 kt: " + r18);
+            var up = Run("gitana17", AC(15, 48), u0: 14, initialU0: 14, T: 40);
+            Assert.IsTrue(!up.Capsized && InR(up.Kt, 20, 31), "Gitana 17 upwind 48°/15 kt: 20–31 kt, no capsize: " + up);
+            var wv = Run("gitana17", AC(15), u0: 6, initialU0: 6, T: 40, waves: true);
+            Assert.IsTrue(!wv.Capsized && wv.Kt > 20, "Gitana 17 wave-coupled 15 kt chop: sails on, no capsize: " + wv);
+            int ww = r15.Sim.St.TackSide > 0 ? 1 : 0;
+            Assert.IsTrue(r15.Sim.Out.Cant[ww] > 0.95 && r15.Sim.Out.Cant[1 - ww] < 0.05,
+                $"Gitana 17 windward float foil raised, leeward down: cant {string.Join(" / ", r15.Sim.Out.Cant.Select(R2))}");
+        }
+
+        [Test]
+        public void Persico69f_Flies()
+        {
+            var r15 = Run("persico69f", AC(15), u0: 6, initialU0: 6, T: 40);
+            double kMin = _model == PhysicsModel.Realism ? 22 : 24;   // Realism: heel-limited ~7 % slower in the same 10 m wind (shear lifts the heeling arm)
+            Assert.IsTrue(!r15.Capsized && r15.Flight > 0.99 && InR(r15.Kt, kMin, 30) && InR(r15.Ride, 0.4, 0.9), $"69F 15 kt/100: flies at {kMin}–30 kt, ride 0.4–0.9, no capsize: " + r15);
+            var r10 = Run("persico69f", AC(10), u0: 12, initialU0: 12, T: 40);
+            Assert.IsTrue(!r10.Capsized && r10.Flight > 0.99 && InR(r10.Kt, 14, 21), "69F 10 kt/100: takes off, 14–21 kt: " + r10);
+            var up = Run("persico69f", Up12());
+            Assert.IsTrue(!up.Capsized && InR(up.Kt, 5, 10) && up.Heel < 15, "69F upwind 45°/12 kt: sails at 5–10 kt, heel under 15°, no capsize: " + up);
+            var wv = Run("persico69f", AC(15), u0: 6, initialU0: 6, T: 40, waves: true);
+            Assert.IsTrue(!wv.Capsized && wv.Flight > 0.9, "69F wave-coupled 15 kt chop: flies, no capsize: " + wv);
         }
 
         // ---------------------------------------------------------------- dynamic yaw

@@ -1,6 +1,6 @@
 # Physics Refactor Plan: per-class weight, inertia and sailing feel
 
-Status: **Phase 1 approved (D1–D5 as recommended). Phases 2–5 done** (see §10–§13). Next: Phase 6 (verification, HUD readouts).
+Status: **Phases 1–6 done** (see §10–§14). The harness passes; the Unity Test Runner and the F3 HUD still need a pass in the Editor.
 Scope read: `Runtime/Sim/{FoilSim,BoatClasses,BoatParams,SimTypes,WaveModel,WindField}.cs`, `Runtime/Presentation/{SimRunner,BoatTuningPreset,BoatDebugHud}.cs`, `Tests/EditMode/*` (golden traces, physics gates, perf/alloc), and the sourced spec comments in the web build's `foil-lab-src/constants.js`.
 
 ---
@@ -287,3 +287,36 @@ Order of work: Phase 2 (mass, added mass, integrator, using the Legacy hull so t
   - `ResiduaryTuning_MovesTheDisplacementWall`;
   - Unity-side: `EveryClassHasANeutralTuningAsset`.
   - Harness total: 123 pass, 2 skipped (24 golden, 39 gates × 2 models, 23 Realism gates).
+
+## 14. Phase 6 log
+
+- **HUD (F3):**
+  - Shows: model; heel; regime and Fr; GZ at the current heel; CE–CLR offset in m and % LWL; CE height; rudder angle with a STALL flag; sway and heave added mass over m; residuary and friction drag; wetted area; substeps and clamp hits; CAPSIZED.
+  - Draws a blue CLR marker at the waterline.
+  - The text is rebuilt at 5 Hz with allocation-free number formatting.
+- **New `SimOutput` fields** (Realism only, zeroed in Legacy):
+  - `CeX` and `ClrX`: the centres of pressure of the sail and hydro side forces, m forward of the CG.
+  - `Gz`: hull buoyancy righting arm, positive when it rights her.
+  - `RudderStall`.
+- **Defect found and fixed: the Hobie 16 pitchpoled.**
+  - She pitchpoled in 15 kt on a flat-water beam reach within 4 s. Legacy hid this with a spring waterplane 4.5× stiffer than real hydrostatics.
+  - The other cats are carried by their foils, and `PhysicsGatesTests` has no H16 band, so nothing caught it.
+  - Cause: rocker (0.18 m) ≥ rest draft (0.179 m) and a parabolic plan shape. The waterline was short and fine-ended, giving 224 N·m/° of pitch stiffness, about a third of a real H16.
+  - Fix, in class data with two new Realism shape parameters: `RockerK` 0.4 (most of the banana rocker sits above the waterline), `BreadthPow` 4 (full-ended waterplane), `TransomK` 0.7, `ChineK` 0.4 with `Flare` 1.5 (the flared bow gains volume as it buries), and `RestDraft` 0.25 m (real hull draft).
+  - Result: 630 N·m/°. 14.4 kt in 15 kt at 90°; 18.8 kt in 20 kt at 120°, no capsize. She rides 7 cm deeper than Legacy, a documented allowance in `FloatsAtItsDesignWaterline`.
+- **Measured:**
+  - Cost per step, Realism vs Legacy (waves on): 0.97–1.63×, total about 1.15×.
+  - J-Class in 25 kt at 110°: 13.5 kt against a 12.7 kt wall; 90 % of speed after 34 s.
+  - 49er and 18ft in 20 kt at 110–130°: 3.7–4.0× hull speed, planing.
+- **New gates:** `BeachCatSailsHardReaching_WithoutPitchpoling`, `JClassMeetsHerWall_AndTakesHerTime`, `SkiffsPlaneOff`, `RealismCostsAtMostTwiceLegacy`, `HudDiagnosticsReadTrue`.
+- **Already covered by earlier gates** (§8 items):
+  - statics and GZ (1); periods (2); inertia (3); added mass (4);
+  - polars under both models (9); helm and tack (10);
+  - gust lag (11, as lift t90 rather than heel-rate peak);
+  - steep sea, clamp count and determinism (12);
+  - zero allocation for all classes with waves, gusts and shifts (13).
+- **Not gated, and why:**
+  - Surfing (7): in the standard JONSWAP chop the waves are short against an IMOCA (+0.2 % mean speed with surf push) and a 49er run is dominated by capsizes. It needs a long-swell sea state.
+  - Pitchpole with the crew forward vs aft (8): in steep seas the H16 goes over either way, and in moderate seas the difference is within run-to-run scatter.
+  - An ILCA with 30° of helm does not stall her rudder in a turn: the yaw rate and stern slip keep the blade under 13°. The stall gate holds her straight instead.
+- **Harness:** 128 pass, 2 skipped (24 golden parity unchanged, 39 gates × 2 models, 28 Realism gates). Unity-side code (HUD, preset, SimRunner, `EveryClassHasANeutralTuningAsset`) compiles only in the Editor: run the Test Runner there.

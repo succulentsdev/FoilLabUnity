@@ -1,0 +1,13 @@
+# harbor-ocean: harbors.js createLandmarks() bake, 5 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
+# total bytes 15997 fnv 4244679282
+ 0 | position:0:3:88:254600961 normal:0:3:88:1954909637 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:88:2656584757 normal:0:3:88:607100989 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:76:1027629029 normal:0:3:76:4062920933 uv:0:2:76:2447827668 | index:144:4113568649 | {}
+ 0 | position:0:3:51:2412197802 normal:0:3:51:268501556 uv:0:2:51:536148060 | index:108:2953194609 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.9046611743890203,0.8796223968851662,0.8227857543924378],"roughness":0.5,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.024157632443547246,0.024157632443547246,0.024157632443547246],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.623960391667596,0.8069522576650873,0.8713671191959567],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":0.55,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5394794890033748,0.04231141061442144,0.025186859622305935],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.8713671191959567,0.43415363616478553],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+root {"lights":[],"points":[{"name":"Lone Rock Light","x":1681.267290865681,"z":837.514429550129}]}

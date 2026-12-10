@@ -1,0 +1,109 @@
+# harbor-goldengate: harbors.js createLandmarks() bake, 74 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
+# total bytes 307004 fnv 3098412127
+ 0 | position:0:3:24:4241168629 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3111985493 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3111985493 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3111985493 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3111985493 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:543414213 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:343:2771060199 normal:0:3:343:4221573256 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:1589898181 normal:0:3:343:2626482908 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:4272704275 normal:0:3:343:1831032328 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:801500524 normal:0:3:343:4221573256 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:2961736406 normal:0:3:343:2626482908 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:567852184 normal:0:3:343:1831032328 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+Golden Gate Bridge.hangers 1 | position:0:3:24:4139129861 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | inst:20:1614778606:0 | {}
+Golden Gate Bridge.hangers 1 | position:0:3:24:4139129861 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | inst:20:2955699182:0 | {}
+ 0 | position:0:3:24:550760821 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3532705989 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3532705989 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3532705989 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3532705989 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1646916229 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:343:2861559650 normal:0:3:343:3951440184 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:3122990322 normal:0:3:343:4059111021 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:645534886 normal:0:3:343:3875571640 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:2697623589 normal:0:3:343:3951440184 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:3350043917 normal:0:3:343:4059111021 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:343:3003342569 normal:0:3:343:3875571640 uv:0:2:343:2385455552 | index:1728:1157832454 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+Bay Bridge.hangers 1 | position:0:3:24:4139129861 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | inst:20:564875696:0 | {}
+Bay Bridge.hangers 1 | position:0:3:24:4139129861 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | inst:20:2614119344:0 | {}
+ 0 | position:0:3:24:370996677 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:3929547829 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:64:3778601781 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:3778601781 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:3778601781 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:3778601781 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:76:3405637693 normal:0:3:76:416813905 uv:0:2:76:2447827668 | index:144:4113568649 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+ 0 | position:0:3:24:4092954117 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:190631765 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:64:492589709 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:492589709 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:492589709 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:64:492589709 normal:0:3:64:1732247005 uv:0:2:64:1489616968 | index:120:978643339 | {}
+ 0 | position:0:3:100:1199211677 normal:0:3:100:1028431913 uv:0:2:100:280870000 | index:192:1218528277 | {}
+ 0 | position:0:3:100:1439222253 normal:0:3:100:3624349605 uv:0:2:100:280870000 | index:192:1218528277 | {}
+ 0 | position:0:3:19:1591394834 normal:0:3:19:1825756832 uv:0:2:19:3397238152 | index:36:1731245097 | {}
+ 0 | position:0:3:24:5983429 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:5983429 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:24:1739080069 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | {}
+ 0 | position:0:3:28:3126139961 normal:0:3:28:1526402177 uv:0:2:28:3246871688 | index:48:2510312753 | {}
+Financial District 1 | position:0:3:24:4139129861 normal:0:3:24:3203633669 uv:0:2:24:3505445445 | index:36:3067861605 | inst:80:3867671598:2936336496 | {}
+ 0 | position:0:3:88:4197753185 normal:0:3:88:1508896721 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:88:1598952349 normal:0:3:88:607100989 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:76:1293615973 normal:0:3:76:4062920933 uv:0:2:76:2447827668 | index:144:4113568649 | {}
+ 0 | position:0:3:51:4239691927 normal:0:3:51:268501556 uv:0:2:51:536148060 | index:108:2953194609 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+ 0 | position:0:3:88:941926137 normal:0:3:88:2168029861 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:88:731357661 normal:0:3:88:607100989 uv:0:2:88:2109778944 | index:168:2218091647 | {}
+ 0 | position:0:3:76:933594773 normal:0:3:76:4062920933 uv:0:2:76:2447827668 | index:144:4113568649 | {}
+ 0 | position:0:3:51:2400415092 normal:0:3:51:268501556 uv:0:2:51:536148060 | index:108:2953194609 | {}
+ 0 | position:0:3:63:3964144292 normal:0:3:63:2171213036 uv:0:2:63:3497430236 | index:240:4157052429 | {}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5271151256969157,0.036889450395083165,0.013702083043526807],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.02955683443236377,0.02955683443236377],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.02955683443236377,0.02955683443236377],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5271151256969157,0.036889450395083165,0.013702083043526807],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5271151256969157,0.036889450395083165,0.013702083043526807],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2663556047920505,0.3231432091022285,0.36130677977297226],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.02955683443236377,0.02955683443236377],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.02955683443236377,0.02955683443236377],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2663556047920505,0.3231432091022285,0.36130677977297226],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2663556047920505,0.3231432091022285,0.36130677977297226],"roughness":0.6,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.4793201830913402,0.4452011945063733,0.36130677977297226],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2746773120495699,0.22322795730611386,0.13843161502267545],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.775822218312646,0.7379104087672317,0.6444796819634361],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.8713671191959567,0.43415363616478553],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2541520943200296,0.06847816983662762,0.036889450395083165],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.2746773120495699,0.22322795730611386,0.13843161502267545],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.8069522576650873,0.76052450467022,0.6583748172725346],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.4793201830913402,0.4178850708380236,0.3139887133649649],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.7912979403281551,0.7912979403281551,0.7454042095350284],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.6866853124288864,0.623960391667596,0.4793201830913402],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.15592646369776456,0.14412847084818123,0.11193242782769693],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.34670405634441115,0.3813260114221238,0.4178850708380236],"roughness":0.55,"metalness":0.2,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[1,0.5775804404214573,0.21586050010324417],"emissiveIntensity":1,"emissiveIntensityNight":0.55}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.9046611743890203,0.8796223968851662,0.8227857543924378],"roughness":0.5,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.024157632443547246,0.024157632443547246,0.024157632443547246],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.623960391667596,0.8069522576650873,0.8713671191959567],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":0.55,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5394794890033748,0.04231141061442144,0.025186859622305935],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.8713671191959567,0.43415363616478553],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.9046611743890203,0.8796223968851662,0.8227857543924378],"roughness":0.5,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.024157632443547246,0.024157632443547246,0.024157632443547246],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.623960391667596,0.8069522576650873,0.8713671191959567],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":0.55,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshStandardMaterial","name":"","key":"","color":[0.5394794890033748,0.04231141061442144,0.025186859622305935],"roughness":0.78,"metalness":0.05,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"emissive":[0,0,0],"emissiveIntensity":1,"emissiveIntensityNight":1}
+material {"type":"MeshBasicMaterial","name":"","key":"","color":[1,0.8713671191959567,0.43415363616478553],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1}
+root {"lights":[],"points":[{"name":"Golden Gate Bridge","x":1966.4841995531249,"z":-23.971443182150153},{"name":"Bay Bridge","x":-3388.561429567805,"z":-3597.1939558424697},{"name":"Alcatraz","x":-1430.494281345076,"z":-571.1904784108606},{"name":"Fort Point","x":2116.5687115301585,"z":-744.5216321417975},{"name":"Coit Tower","x":-1851.7044726013166,"z":-2696.8126416461655},{"name":"Transamerica Pyramid","x":-1853.9359658995177,"z":-3286.8007128347936},{"name":"Ferry Building","x":-2393.2334979923094,"z":-3437.476477514211},{"name":"Financial District","x":-2023.2077991488784,"z":-3521.8530534114216},{"name":"Point Bonita Light","x":5061.196322380464,"z":637.8247209079476},{"name":"Lime Point Light","x":1909.5013456558513,"z":350.35571528213853}]}

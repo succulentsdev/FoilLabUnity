@@ -16,6 +16,7 @@ namespace FoilLab.Sim
         public FoilKind Kind;
         public bool Elevator;   // rudder T elevator
         public bool Flap;       // class main wings: the ride-height flap acts on them
+        public int Line;        // class main foil: index of its ClassFoilSpec.Main polyline
         public FoilSegDef(V3 a, V3 b, double chord, FoilKind kind, bool elevator = false, bool flap = false)
         { A = a; B = b; Chord = chord; Kind = kind; Elevator = elevator; Flap = flap; }
     }
@@ -32,6 +33,7 @@ namespace FoilLab.Sim
     {
         public bool Arms;       // false: 'retract' (slides YOffset up its case); true: 'arms' (swings about Pivot)
         public double YOffset = 2.4, UpKt = 12, DownKt = 8, Travel = 1.5, BothDownT = 1.0, ArmMass = 0;
+        public int[] FixedLines;                  // main lines that never cant (CantSpec.FixedLines)
         public double PivotZ, PivotY, Raise;      // arms only
         public double ArmCgZ, ArmCgY;             // arms only
     }
@@ -72,6 +74,7 @@ namespace FoilLab.Sim
     {
         public bool Arms;
         public double? YOffset, UpKt, DownKt, Travel, BothDownT, ArmMass;
+        public int[] FixedLines;   // main lines that stay down on both sides (a centreline board split into half-struts, Gitana 17)
     }
 
     public static class Foils
@@ -177,7 +180,7 @@ namespace FoilLab.Sim
         public static IEnumerable<FoilSegDef> SideSegments(FoilDef foil, int sign)
         {
             foreach (var g in foil.Segments)
-                yield return new FoilSegDef(new V3(g.A.x, g.A.y, g.A.z * sign), new V3(g.B.x, g.B.y, g.B.z * sign), g.Chord, g.Kind, g.Elevator, g.Flap);
+                yield return new FoilSegDef(new V3(g.A.x, g.A.y, g.A.z * sign), new V3(g.B.x, g.B.y, g.B.z * sign), g.Chord, g.Kind, g.Elevator, g.Flap) { Line = g.Line };
         }
 
         /// <summary>foils.js classFoil: a class's appendages in segment form, with the cant and ride-control defaults filled in.</summary>
@@ -192,7 +195,7 @@ namespace FoilLab.Sim
                 {
                     var kind = F.Kinds[li][i];
                     main.Segments.Add(new FoilSegDef(new V3(F.X, line[i][1], line[i][0]), new V3(F.X, line[i + 1][1], line[i + 1][0]),
-                        F.Chords[li][i], kind, flap: kind == FoilKind.Wing));
+                        F.Chords[li][i], kind, flap: kind == FoilKind.Wing) { Line = li });
                 }
             }
             var rud = new FoilDef { Id = "rudder", Centre = F.RudderZ == 0 };
@@ -211,7 +214,7 @@ namespace FoilLab.Sim
                 {
                     Arms = c.Arms,
                     YOffset = c.YOffset ?? 2.4, UpKt = c.UpKt ?? 12, DownKt = c.DownKt ?? 8, Travel = c.Travel ?? 1.5,
-                    BothDownT = c.BothDownT ?? 1.0, ArmMass = c.ArmMass ?? 0,
+                    BothDownT = c.BothDownT ?? 1.0, ArmMass = c.ArmMass ?? 0, FixedLines = c.FixedLines,
                 };
                 if (cant.Arms)
                 {

@@ -36,6 +36,7 @@ namespace FoilLab.Sim
         public double WaterplaneStiffness = 17658; // N/m, all hulls
         public double[] SpringPointsX = { 1.5, 0.0, -1.5 };
         public double[] SpringPointsZ = null;      // monohulls: lateral buoyancy points (null: the two hull centrelines)
+        public double[] SpringPointsY = null;      // trimarans: per lateral point, the keel line's height above the main hull's (the floats)
         public double[] SpringWeightsZ = null;     // share of the stiffness per lateral point (null: equal)
     }
 

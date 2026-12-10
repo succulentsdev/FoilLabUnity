@@ -91,7 +91,7 @@ namespace FoilLab.Sim
         void AddSide(FoilDef f, int sign, int side, bool rudder, List<FoilSegment> into)
         {
             foreach (var g in Foils.SideSegments(f, sign))
-                into.Add(new FoilSegment { A = g.A, B = g.B, Chord = g.Chord, Kind = g.Kind, Elevator = g.Elevator, Flap = g.Flap, Side = side, Rudder = rudder });
+                into.Add(new FoilSegment { A = g.A, B = g.B, Chord = g.Chord, Kind = g.Kind, Elevator = g.Elevator, Flap = g.Flap, Side = side, Rudder = rudder, Line = g.Line });
         }
         void Both(FoilDef g, bool rudder, List<FoilSegment> into)
         {
@@ -166,6 +166,7 @@ namespace FoilLab.Sim
             }
             foreach (var s in _segsMain)
             {
+                if (C.FixedLines != null && Array.IndexOf(C.FixedLines, s.Line) >= 0) continue;   // centreline board halves stay down
                 double c = St.Cant[s.Side];
                 s.A = CantPose(C, s.Side, c, s.A0); s.B = CantPose(C, s.Side, c, s.B0);
                 if (C.Arms)
@@ -390,11 +391,12 @@ namespace FoilLab.Sim
             {
                 double zw = ZWeight(iz, nZ);
                 double kPt = kSt * zw, dmp = H.BuoyDamp;
+                double yOff = hull.SpringPointsY != null ? hull.SpringPointsY[iz] : 0;   // trimaran floats: their keel sits above the main hull's
                 for (int ix = 0; ix < nX; ix++)
                 {
                     double x = hull.SpringPointsX[ix];
                     double xr = x / hull.HalfLength, kx = xr > 0.2 ? 1.45 : xr < -0.2 ? 1.15 : 0.4;
-                    var pB = new V3(x, KeelY(x), zs[iz]);
+                    var pB = new V3(x, KeelY(x) + yOff, zs[iz]);
                     var pL = ToLevel(pB);
                     double depth = Surf(pL) - pL.y;
                     _contacts[ci++] = new Contact { Local = pB, Depth = depth };

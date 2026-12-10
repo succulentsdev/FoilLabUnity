@@ -47,8 +47,19 @@ namespace FoilLab
             P("RiverGorge_HoodRiver", MapArchetype.RiverGorge, new[] { "hoodriver" }, p =>
             { p.shallowTint = C(.25f, .45f, .38f); p.deepTint = C(.04f, .09f, .09f); p.clarity = 3f; p.absorbRGB = new Vector3(1.7f, .7f, .6f);
               p.sssColor = C(.15f, .40f, .30f); p.sssIntensity = .7f; p.glintIntensity = 1.2f; p.foamAmount = 1.3f; p.waveAmplitude = 1.2f; p.fogDensityScale = .7f; });
-            // Ready for a future ocean map: no mapIds, so it is never picked until one is added.
-            P("OpenOcean_Template", MapArchetype.OpenOcean, new string[0], p =>
+            P("Coastal_Sydney", MapArchetype.CoastalBay, new[] { "sydney" }, p =>
+            { p.shallowTint = C(.08f, .55f, .58f); p.deepTint = C(.01f, .07f, .14f); p.clarity = 9; p.absorbRGB = new Vector3(1.7f, .4f, .25f);
+              p.sssColor = C(.03f, .50f, .50f); p.sssIntensity = 1.1f; p.glintIntensity = 1.4f; p.glintSharpness = .85f; p.foamAmount = 1.1f;
+              p.waveAmplitude = 1f; p.fogDensityScale = .9f; p.fogTint = C(.82f, .84f, .86f); p.fogTintAmount = .12f; });
+            P("Coastal_GoldenGate", MapArchetype.CoastalBay, new[] { "goldengate" }, p =>
+            { p.shallowTint = C(.20f, .50f, .46f); p.deepTint = C(.03f, .09f, .10f); p.clarity = 4f; p.absorbRGB = new Vector3(1.8f, .6f, .5f);
+              p.sssColor = C(.10f, .45f, .35f); p.sssIntensity = .8f; p.glintIntensity = .7f; p.glintSharpness = .7f; p.foamAmount = 1.3f;
+              p.waveAmplitude = 1.3f; p.fogDensityScale = 1.9f; p.fogTint = C(.74f, .79f, .82f); p.fogTintAmount = .32f; });
+            P("Fjord_R2AK", MapArchetype.CoastalBay, new[] { "r2ak" }, p =>
+            { p.shallowTint = C(.12f, .40f, .38f); p.deepTint = C(.01f, .06f, .08f); p.clarity = 7; p.absorbRGB = new Vector3(1.8f, .5f, .35f);
+              p.sssColor = C(.06f, .38f, .32f); p.sssIntensity = .8f; p.glintIntensity = .8f; p.foamAmount = 1f; p.waveAmplitude = .9f;
+              p.fogDensityScale = 1.5f; p.fogTint = C(.70f, .76f, .80f); p.fogTintAmount = .3f; });
+            P("OpenOcean_Template", MapArchetype.OpenOcean, new[] { "ocean" }, p =>
             { p.shallowTint = C(.05f, .30f, .45f); p.deepTint = C(.002f, .02f, .08f); p.clarity = 28; p.absorbRGB = new Vector3(1.8f, .35f, .10f);
               p.sssColor = C(.02f, .35f, .55f); p.sssIntensity = 1.2f; p.glintIntensity = 1.2f; p.foamAmount = 1.8f; p.waveAmplitude = 2f;
               p.fogDensityScale = 1.4f; p.fogTint = C(.70f, .76f, .82f); p.fogTintAmount = .3f; });

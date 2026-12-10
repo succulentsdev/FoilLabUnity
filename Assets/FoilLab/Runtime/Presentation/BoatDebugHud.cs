@@ -75,34 +75,22 @@ namespace FoilLab
             var o = sim.Out; var b = sim.Boat; var sb = _sb.Clear();
             sb.Append("Map profile: ");
             if (env != null && env.Active != null) sb.Append(env.Active.name).Append(" (").Append(env.Active.archetype.ToString()).Append(')'); else sb.Append("none");
-            sb.Append("   model ").Append(o.Model == PhysicsModel.Realism ? "Realism" : "Legacy").Append('
-');
-            sb.Append("Speed "); F(o.SpeedKt, 1); sb.Append(" kt   leeway "); F(o.LeewayDeg, 1); sb.Append("°   heel "); F(-o.Roll * o.CrewSide * SimMath.R2D, 1); sb.Append("°
-");
-            sb.Append("Apparent wind "); F(o.Aws / SimMath.KT, 1); sb.Append(" kt @ "); F(o.Awa * SimMath.R2D, 0); sb.Append("°  (true "); F(o.WindKt, 1); sb.Append(" kt)
-");
-            sb.Append("Drive "); F(o.Drive, 0); sb.Append(" N  side "); F(o.SideF, 0); sb.Append(" N
-");
-            sb.Append("Foil lift "); F(o.LiftVert, 0); sb.Append(" N  foil drag "); F(o.FoilDrag, 0); sb.Append(" N  wave drag "); F(o.WaveDrag, 0); sb.Append(" N
-");
-            sb.Append("Ride "); F(o.Ride * 100, 0); sb.Append(" cm   flight "); F(o.Flight, 2); sb.Append('
-');
+            sb.Append("   model ").Append(o.Model == PhysicsModel.Realism ? "Realism" : "Legacy").Append('\n');
+            sb.Append("Speed "); F(o.SpeedKt, 1); sb.Append(" kt   leeway "); F(o.LeewayDeg, 1); sb.Append("°   heel "); F(-o.Roll * o.CrewSide * SimMath.R2D, 1); sb.Append("°\n");
+            sb.Append("Apparent wind "); F(o.Aws / SimMath.KT, 1); sb.Append(" kt @ "); F(o.Awa * SimMath.R2D, 0); sb.Append("°  (true "); F(o.WindKt, 1); sb.Append(" kt)\n");
+            sb.Append("Drive "); F(o.Drive, 0); sb.Append(" N  side "); F(o.SideF, 0); sb.Append(" N\n");
+            sb.Append("Foil lift "); F(o.LiftVert, 0); sb.Append(" N  foil drag "); F(o.FoilDrag, 0); sb.Append(" N  wave drag "); F(o.WaveDrag, 0); sb.Append(" N\n");
+            sb.Append("Ride "); F(o.Ride * 100, 0); sb.Append(" cm   flight "); F(o.Flight, 2); sb.Append('\n');
             if (o.Model == PhysicsModel.Realism)
             {
-                sb.Append("Regime ").Append(RegimeName[Mathf.Clamp(o.Regime, 0, 3)]).Append("   Fr "); F(o.Fr, 2); sb.Append("   GZ "); F(o.Gz, 2); sb.Append(" m
-");
+                sb.Append("Regime ").Append(RegimeName[Mathf.Clamp(o.Regime, 0, 3)]).Append("   Fr "); F(o.Fr, 2); sb.Append("   GZ "); F(o.Gz, 2); sb.Append(" m\n");
                 double off = o.CeX - o.ClrX, lwl = b.Hull.Length;
-                sb.Append("CE–CLR "); F(off, 2); sb.Append(" m ("); F(100 * off / lwl, 1); sb.Append("% LWL)   CE height "); F(o.CeHeight, 1); sb.Append(" m
-");
-                sb.Append("Rudder "); F(o.RudderDeg, 1); sb.Append('°'); if (o.RudderStall) sb.Append("  STALL"); sb.Append('
-');
+                sb.Append("CE–CLR "); F(off, 2); sb.Append(" m ("); F(100 * off / lwl, 1); sb.Append("% LWL)   CE height "); F(o.CeHeight, 1); sb.Append(" m\n");
+                sb.Append("Rudder "); F(o.RudderDeg, 1); sb.Append('°'); if (o.RudderStall) sb.Append("  STALL"); sb.Append('\n');
                 double m = b.Mass.Total;
-                sb.Append("Added mass / m: sway "); F(o.AddedSway / m, 2); sb.Append("  heave "); F(o.AddedHeave / m, 2); sb.Append('
-');
-                sb.Append("Hull drag: resid "); F(o.ResidDrag, 0); sb.Append(" N  friction "); F(o.FrictionDrag, 0); sb.Append(" N  wet "); F(o.WetArea, 1); sb.Append(" m²
-");
-                sb.Append("Substeps ").Append(o.Substeps).Append("   clamp hits ").Append(o.ClampHits); if (o.Capsized) sb.Append("   CAPSIZED"); sb.Append('
-');
+                sb.Append("Added mass / m: sway "); F(o.AddedSway / m, 2); sb.Append("  heave "); F(o.AddedHeave / m, 2); sb.Append('\n');
+                sb.Append("Hull drag: resid "); F(o.ResidDrag, 0); sb.Append(" N  friction "); F(o.FrictionDrag, 0); sb.Append(" N  wet "); F(o.WetArea, 1); sb.Append(" m²\n");
+                sb.Append("Substeps ").Append(o.Substeps).Append("   clamp hits ").Append(o.ClampHits); if (o.Capsized) sb.Append("   CAPSIZED"); sb.Append('\n');
             }
             sb.Append("Yellow = CoM   Cyan = sail CoE").Append(o.Model == PhysicsModel.Realism ? "   Blue = CLR" : "").Append("   F3 toggles");
             return sb.ToString();

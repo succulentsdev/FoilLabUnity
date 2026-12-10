@@ -25,6 +25,7 @@ namespace FoilLab
     {
         public string id;
         public TextAsset bake, demNear, demMid, demFar, ground;
+        [Tooltip("Harbour areas: Data/Baked/landmarks/harbor-<id>.bytes (harbors.js, unity/tools/extract_harbors.mjs), drawn by the landmarks instance")] public TextAsset landmarks;
         public static LakeAssets Find(LakeAssets[] a, string id)
         {
             if (a != null && id != null && id != "cda") foreach (var l in a) if (l != null && l.id == id && l.bake != null && l.demNear != null) return l;
@@ -80,8 +81,12 @@ namespace FoilLab
 
         void Awake()
         {
-            if (demNear == null && FoilLabLaunch.Lake != "cda") return;   // the landmarks instance (no DEMs): CdA's resort has no place on another lake
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
+            if (demNear == null && FoilLabLaunch.Lake != "cda")   // the landmarks instance (no DEMs): CdA's resort has no place on another lake
+            {
+                if (lk == null || lk.landmarks == null) return;   // a harbour area brings its own (harbors.js)
+                bake = lk.landmarks; lk = null;
+            }
             if (lk != null) { bake = lk.bake ?? bake; demNear = lk.demNear; demMid = lk.demMid; demFar = lk.demFar; shoreFieldPng = null; shoreSdf = null; }
             if (demNear != null && demMid != null && demFar != null)
             {

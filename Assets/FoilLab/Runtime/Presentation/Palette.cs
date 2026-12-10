@@ -21,7 +21,7 @@ namespace FoilLab
         public readonly byte[] Ramp = new byte[RampW * 4];
         public double TimeOfDay;
         public string Lut = "", Preset;
-        public bool FwWater = true;                                  // the water toggle (firewatch / classic); not a preset key
+        public bool FwWater = false;                                 // the water toggle (firewatch / classic, the default as on the web); not a preset key
 
         Dictionary<string, int> _wc = new Dictionary<string, int>();     // setWaterLook colour overrides (hex)
         Dictionary<string, double> _wn = new Dictionary<string, double>();

@@ -7,7 +7,7 @@ namespace FoilLab.Sim
 {
     public static class BoatClasses
     {
-        public static readonly string[] Ids = { "hobie", "hobie16", "nacra17", "ilca", "49er", "skiff18", "imoca", "ac75", "ac50", "jclass" };
+        public static readonly string[] Ids = { "hobie", "hobie16", "corsairF27", "nacra17", "ilca", "49er", "skiff18", "persico69f", "imoca", "gitana17", "ac75", "ac40", "ac50", "f50", "ac72", "jclass" };
 
         /// <summary>A complete parameter set for a class id (unknown ids fall back to the Hobie, as setBoatClass does).</summary>
         public static BoatParams Create(string id)
@@ -24,6 +24,12 @@ namespace FoilLab.Sim
                 case "49er": p = FortyNiner(); break;
                 case "skiff18": p = Skiff18(); break;
                 case "jclass": p = JClass(); break;
+                case "ac40": p = Ac40(); break;
+                case "f50": p = F50(); break;
+                case "ac72": p = Ac72(); break;
+                case "corsairF27": p = CorsairF27(); break;
+                case "gitana17": p = Gitana17(); break;
+                case "persico69f": p = Persico69f(); break;
                 default: p = new BoatParams(); p.Realism.RigLeadX = 0.15; break;   // Hobie 14: CE a little ahead of Legacy's (CeAftX 0.25 aft)
             }
             // scaling rule: heave damping per buoyancy point from the point stiffness and the mass it carries (ζ ≈ 0.5)
@@ -138,6 +144,166 @@ namespace FoilLab.Sim
                 RudderX = -7.2, RudderZ = 3.9, RudderYTop = 0.3, RudderTipY = -2.2, RudderChord = 0.3, ElevSpan = 1.2, ElevChord = 0.22,
             });
             p.Realism = new RealismParams { FHull = 0.50, FPlatform = 0.16, FMast = 0.14, FSail = 0.06, FAppend = 0.14, HeaveCv = 0.7, SailClK = 1.0, HalfBeam = 0.90, RestDraft = 0.274 };   // mast + sail = the wing
+            return p;
+        }
+
+        // AC40: the AC75 scaled to 11.8 m for four crew; canting T-foil arms on battery hydraulics, flap ride controller (constants.js for sources)
+        static BoatParams Ac40()
+        {
+            var p = new BoatParams { Id = "ac40", Name = "AC40", Short = "AC40", Sub = "Four-crew foiling mono", Mode = "active-foil" };
+            p.Mass.Total = 2350; p.Mass.Crew = 340; p.Mass.Ipitch = 26500; p.Mass.Iroll = 14800;
+            var h = p.Hull; h.Count = 1; h.Length = 11.8; h.HalfLength = 5.9; h.CentreZ = 0; h.BeamOverall = 3.38; h.Depth = 1.56; h.DeckY = 1.56; h.TramY = 1.6;
+            h.RockerBow = 0.52; h.RockerStern = 0.07; h.WaterplaneStiffness = 116000; h.SpringPointsX = new[] { 4.0, 0.0, -4.3 };
+            h.SpringPointsZ = new[] { -1.18, 0, 1.18 }; h.SpringWeightsZ = new[] { 0.15, 0.70, 0.15 };
+            var r = p.Rig; r.Type = "double-wing"; r.Trim = SailTrim.Awa; r.MainArea = 63; r.JibArea = 32; r.MainCE = new V3(-0.6, 8.4, 0); r.JibCE = new V3(3.5, 6.1, 0);
+            r.MastX = 0.4; r.MastTopY = 19.1; r.CeAftX = 0;
+            r.Polar = new SailPolar { ClMax = 1.65, AlphaPeak = 0.28, Cd0 = 0.028, KInduced = 0.048, LuffAlpha = 0.03 };
+            var c = p.Crew; c.LeverTramp = 1.0; c.LeverHike = 1.0; c.LeverTrapeze = 1.0; c.XMin = -2.0; c.XMax = 0.6; c.CgBoatX = -0.4; c.CgBoatY = 1.0;
+            var u = p.Rudder; u.X = -6.02; u.Z = 0; u.TipY = -2.4; u.ElevatorSpan = 1.3; u.ElevatorChord = 0.15; u.ElevatorRake = 0;
+            var y = p.Hydro; y.HullLatK = 1.0;
+            y.WaveHump = 0.02; y.WaveHumpFr = 0.55; y.WaveHumpW = 0.20; y.WaveBase = 0.0; y.HullWetAreaPt = 2.2; y.RefDraft = 0.2; y.BuoyZeta = 0.5;
+            y.PlatformCdA = 1.7; y.Cd0 = 0.0045; y.KInduced = 0.045; y.WingCL0 = 0.25; y.AutoEaseStartDeg = 3.5; y.AutoEaseDispDeg = 16; y.TwistCE = 0.6; y.YawRateMax = 0.25; y.TurnHeelGain = 0.3;
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                X = -0.05,
+                Cant = new CantSpec { Arms = true, UpKt = 12, DownKt = 8, Travel = 1.5, BothDownT = 2.0, ArmMass = 400 },
+                RideCtl = new RideCtlParams { Target = 1.0, Kp = 0.10, Kd = 0.08, Ki = 0.04, Kh = 0, Max = 0.14, Rake0 = 2, HeelT = 0, PitchT = 0.8 },
+                Main = new[] { ZY(P(1.172, 0.56), P(1.62, -0.75), P(2.07, -2.05), P(2.518, -3.35)), ZY(P(1.27, -3.35), P(2.518, -3.35), P(3.77, -3.35)) },
+                Chords = new[] { new[] { 0.6, 0.57, 0.53 }, new[] { 0.34, 0.34 } }, Kinds = new[] { new[] { S, S, S }, new[] { W, W } },
+                RudderX = -6.02, RudderZ = 0, RudderYTop = 0.7, RudderTipY = -2.4, RudderChord = 0.3, ElevSpan = 1.3, ElevChord = 0.15,
+            });
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.14, FMast = 0.10, FSail = 0.06, FAppend = 0.08, HeaveCv = 0.9, HalfBeam = 1.5, SectionQ = 0.4, ChineK = 0.4, Flare = 0.1, TransomK = 0.7, RestDraft = 0.324 };   // arms: Cant.ArmMass
+            return p;
+        }
+
+        // F50 (SailGP, T-foil era): the AC50 as a strict one-design, T-foil boards that retract, flap ride controller
+        static BoatParams F50()
+        {
+            var p = new BoatParams { Id = "f50", Name = "F50 (SailGP)", Short = "F50", Sub = "T-foil wing cat", Mode = "active-foil" };
+            p.Mass.Total = 2840; p.Mass.Crew = 438; p.Mass.Ipitch = 49700; p.Mass.Iroll = 33100;
+            var h = p.Hull; h.Count = 2; h.Length = 15.0; h.HalfLength = 7.5; h.CentreZ = 3.94; h.BeamOverall = 8.8; h.Depth = 1.38; h.DeckY = 1.38; h.TramY = 1.45;
+            h.RockerBow = 0.5; h.RockerStern = 0.1; h.WaterplaneStiffness = 170000; h.SpringPointsX = new[] { 5.2, 0.0, -5.4 };
+            var r = p.Rig; r.Type = "wing"; r.Trim = SailTrim.Awa; r.MainArea = 100; r.JibArea = 28; r.MainCE = new V3(-0.5, 11.8, 0); r.JibCE = new V3(3.9, 8.0, 0);
+            r.MastX = 0.55; r.MastTopY = 25.4; r.CeAftX = 0;
+            r.Polar = new SailPolar { ClMax = 1.75, AlphaPeak = 0.28, Cd0 = 0.025, KInduced = 0.045, LuffAlpha = 0.02 };
+            var c = p.Crew; c.LeverTramp = 3.7; c.LeverHike = 3.95; c.LeverTrapeze = 4.15; c.XMin = -2.5; c.XMax = 1.0; c.CgBoatX = -0.4; c.CgBoatY = 1.25;
+            var u = p.Rudder; u.X = -7.7; u.Z = 3.94; u.TipY = -2.05; u.ElevatorSpan = 1.5; u.ElevatorChord = 0.27; u.ElevatorRake = 0;
+            var y = p.Hydro; y.WaveHump = 0.02; y.WaveHumpFr = 0.60; y.WaveHumpW = 0.18; y.WaveBase = 0.0; y.HullWetAreaPt = 9; y.RefDraft = 0.25; y.BuoyZeta = 0.5;
+            y.PlatformCdA = 3.2; y.Cd0 = 0.0045; y.KInduced = 0.045; y.WingCL0 = 0.22; y.AutoEaseStartDeg = 5; y.AutoEaseDispDeg = 9; y.TwistCE = 0.6; y.YawRateMax = 0.25; y.TurnHeelGain = 0.3;
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                X = 1.55,
+                Cant = new CantSpec { Arms = false, YOffset = 2.4, UpKt = 12, DownKt = 9, Travel = 1.5, BothDownT = 1.0 },
+                RideCtl = new RideCtlParams { Target = 1.3, Kp = 0.12, Kd = 0.08, Ki = 0.05, Kh = 0, Max = 0.14, Rake0 = 2, HeelT = 2, PitchT = 0.8 },
+                Main = new[] { ZY(P(3.84, 0.6), P(3.84, -0.98), P(3.84, -2.55)), ZY(P(5.02, -2.55), P(3.84, -2.55), P(2.66, -2.55)) },
+                Chords = new[] { new[] { 0.55, 0.52 }, new[] { 0.47, 0.47 } }, Kinds = new[] { new[] { S, S }, new[] { W, W } },
+                RudderX = -7.7, RudderZ = 3.94, RudderYTop = 0.3, RudderTipY = -2.05, RudderChord = 0.37, ElevSpan = 1.5, ElevChord = 0.27,
+            });
+            p.Realism = new RealismParams { FHull = 0.50, FPlatform = 0.16, FMast = 0.14, FSail = 0.06, FAppend = 0.14, HeaveCv = 0.7, SailClK = 1.0, HalfBeam = 0.90, RestDraft = 0.295 };   // as the AC50
+            return p;
+        }
+
+        // AC72 (34th America's Cup, 2013): box-rule wing cat, L boards on manual hydraulic rake (the ride controller stands in for the crew)
+        static BoatParams Ac72()
+        {
+            var p = new BoatParams { Id = "ac72", Name = "AC72", Short = "AC72", Sub = "2013 Cup wing cat", Mode = "active-foil" };
+            p.Mass.Total = 6900; p.Mass.Crew = 990; p.Mass.Ipitch = 260000; p.Mass.Iroll = 210000;
+            var h = p.Hull; h.Count = 2; h.Length = 22.0; h.HalfLength = 11.0; h.CentreZ = 6.3; h.BeamOverall = 14.0; h.Depth = 2.06; h.DeckY = 2.06; h.TramY = 2.1; h.GlbWaterlineY = 0.42;
+            h.RockerBow = 0.7; h.RockerStern = 0.15; h.WaterplaneStiffness = 356000; h.SpringPointsX = new[] { 7.6, 0.0, -7.9 };
+            var r = p.Rig; r.Type = "wing"; r.Trim = SailTrim.Awa; r.MainArea = 260; r.JibArea = 90; r.MainCE = new V3(-1.0, 19.5, 0); r.JibCE = new V3(6.8, 13.0, 0);
+            r.MastX = 0.7; r.MastTopY = 40.3; r.CeAftX = 0;
+            r.Polar = new SailPolar { ClMax = 1.75, AlphaPeak = 0.28, Cd0 = 0.025, KInduced = 0.045, LuffAlpha = 0.02 };
+            var c = p.Crew; c.LeverTramp = 5.9; c.LeverHike = 6.3; c.LeverTrapeze = 6.5; c.XMin = -4.0; c.XMax = 1.5; c.CgBoatX = -0.6; c.CgBoatY = 1.8;
+            var u = p.Rudder; u.X = -11.3; u.Z = 6.3; u.TipY = -2.63; u.ElevatorSpan = 1.9; u.ElevatorChord = 0.3; u.ElevatorRake = 0;
+            var y = p.Hydro; y.WaveHump = 0.02; y.WaveHumpFr = 0.60; y.WaveHumpW = 0.18; y.WaveBase = 0.0; y.HullWetAreaPt = 14; y.RefDraft = 0.35; y.BuoyZeta = 0.5;
+            y.PlatformCdA = 6.0; y.Cd0 = 0.0045; y.KInduced = 0.045; y.WingCL0 = 0.22; y.AutoEaseStartDeg = 5; y.AutoEaseDispDeg = 9; y.TwistCE = 0.6; y.YawRateMax = 0.2; y.TurnHeelGain = 0.3;
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                X = -0.75,
+                Cant = new CantSpec { Arms = false, YOffset = 3.5, UpKt = 12, DownKt = 9, Travel = 2.0, BothDownT = 1.5 },
+                RideCtl = new RideCtlParams { Target = 1.6, Kp = 0.10, Kd = 0.08, Ki = 0.04, Kh = 0, Max = 0.14, Rake0 = 2, HeelT = 2, PitchT = 0.8 },
+                Main = new[] { ZY(P(6.02, 1.0), P(6.07, -1.54), P(6.12, -4.08)), ZY(P(6.12, -4.08), P(4.69, -3.88), P(3.25, -3.68)) },
+                Chords = new[] { new[] { 1.0, 0.98 }, new[] { 0.82, 0.58 } }, Kinds = new[] { new[] { S, S }, new[] { W, W } },
+                RudderX = -11.3, RudderZ = 6.3, RudderYTop = 0.4, RudderTipY = -2.63, RudderChord = 0.37, ElevSpan = 1.9, ElevChord = 0.3,
+            });
+            p.Realism = new RealismParams { FHull = 0.50, FPlatform = 0.16, FMast = 0.14, FSail = 0.06, FAppend = 0.14, HeaveCv = 0.7, SailClK = 1.0, HalfBeam = 1.3, RestDraft = 0.374 };
+            return p;
+        }
+
+        // Corsair F27 (Farrier 1985): folding displacement trimaran; the floats' keel sits 0.33 m above the main hull's
+        static BoatParams CorsairF27()
+        {
+            var p = new BoatParams { Id = "corsairF27", Name = "Corsair F27", Short = "F27", Sub = "Folding trimaran", Mode = "displacement" };
+            p.Mass.Total = 1400; p.Mass.Crew = 225; p.Mass.Ipitch = 3800; p.Mass.Iroll = 3200;
+            var h = p.Hull; h.Count = 1; h.Length = 8.0; h.HalfLength = 4.0; h.CentreZ = 0; h.BeamOverall = 5.82; h.Depth = 1.1; h.DeckY = 1.1; h.TramY = 1.0; h.GlbWaterlineY = 0.36;
+            h.RockerBow = 0.3; h.RockerStern = 0.1; h.WaterplaneStiffness = 76000; h.SpringPointsX = new[] { 2.6, 0.0, -2.8 };
+            h.SpringPointsZ = new[] { -2.655, 0, 2.655 }; h.SpringPointsY = new[] { 0.33, 0, 0.33 }; h.SpringWeightsZ = new[] { 0.25, 0.5, 0.25 };
+            var r = p.Rig; r.Type = "soft"; r.MainArea = 24.45; r.JibArea = 17.18; r.MainCE = new V3(0.3, 5.6, 0); r.JibCE = new V3(2.9, 4.3, 0); r.MastX = 1.62; r.MastBaseY = 1.74; r.MastTopY = 12.74; r.CeAftX = 0;
+            var c = p.Crew; c.LeverTramp = 1.0; c.LeverHike = 2.0; c.LeverTrapeze = 2.5; c.XMin = -3.0; c.XMax = 0.5; c.CgBoatX = -0.3; c.CgBoatY = 0.6;   // sitting out on the windward net
+            c.AutoHike = new AutoHikeParams { UpwindDeg = 10, ReachDeg = 6, Rate = 0.2, Min = 0.2 };
+            var u = p.Rudder; u.X = -4.15; u.Z = 0; u.TipY = -0.46; u.ElevatorSpan = 0; u.ElevatorChord = 0.1; u.ElevatorRake = 0;
+            var y = p.Hydro; y.HullWetAreaPt = 1.0; y.PlatformCdA = 1.8; y.AutoEaseStartDeg = 10; y.YawRateMax = 0.4; y.TurnHeelGain = 0.3;   // slender hulls: the cats' wave drag
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                Centre = true, X = 1.12, Main = new[] { ZY(P(0, 0.4), P(0, -1.14)) }, Chords = new[] { new[] { 0.34 } }, Kinds = new[] { new[] { S } },
+                RudderX = -4.15, RudderZ = 0, RudderYTop = 0.6, RudderTipY = -0.46, RudderChord = 0.28, ElevSpan = 0, ElevChord = 0,
+            });
+            p.Realism = new RealismParams { FHull = 0.60, FPlatform = 0.16, FMast = 0.08, FSail = 0.05, FAppend = 0.11, HeaveCv = 0.8, RestDraft = 0.404 };
+            return p;
+        }
+
+        // Gitana 17 (Ultim, Verdier 2017): 16 t flying trimaran; float L foils (windward raised), centreboard halves that stay down, float T rudders
+        static BoatParams Gitana17()
+        {
+            var p = new BoatParams { Id = "gitana17", Name = "Gitana 17 (Ultim)", Short = "G17", Sub = "Flying offshore trimaran", Mode = "active-foil" };
+            p.Mass.Total = 16000; p.Mass.Crew = 500; p.Mass.Ipitch = 1.28e6; p.Mass.Iroll = 1.32e6;
+            var h = p.Hull; h.Count = 1; h.Length = 32.0; h.HalfLength = 16.0; h.CentreZ = 0; h.BeamOverall = 22.8; h.Depth = 3.2; h.DeckY = 3.2; h.TramY = 3.3; h.GlbWaterlineY = 0.78;
+            h.RockerBow = 1.6; h.RockerStern = 0.3; h.WaterplaneStiffness = 4.0e5; h.SpringPointsX = new[] { 10.0, 0.0, -11.0 };
+            h.SpringPointsZ = new[] { -10.35, 0, 10.35 }; h.SpringPointsY = new[] { 0.5, 0, 0.5 }; h.SpringWeightsZ = new[] { 0.25, 0.5, 0.25 };
+            var r = p.Rig; r.Type = "double-wing"; r.Trim = SailTrim.Awa; r.MainArea = 280; r.JibArea = 170; r.MainCE = new V3(-0.3, 15.5, 0); r.JibCE = new V3(9.5, 12.0, 0);
+            r.MastX = 4.2; r.MastBaseY = 3.52; r.MastTopY = 38.5; r.CeAftX = 0;
+            r.Polar = new SailPolar { ClMax = 1.5, AlphaPeak = 0.28, Cd0 = 0.04, KInduced = 0.05, LuffAlpha = 0.03 };   // wing mast + main: a draggier AC75 polar
+            var c = p.Crew; c.LeverTramp = 0.5; c.LeverHike = 1.0; c.LeverTrapeze = 1.0; c.XMin = -4.0; c.XMax = 1.0; c.CgBoatX = -0.5; c.CgBoatY = 2.5;
+            var u = p.Rudder; u.X = -14.5; u.Z = 10.35; u.TipY = -1.65; u.ElevatorSpan = 1.7; u.ElevatorChord = 0.3; u.ElevatorRake = 0;
+            var y = p.Hydro; y.WaveHump = 0.03; y.WaveHumpFr = 0.55; y.WaveHumpW = 0.18; y.WaveBase = 0.0; y.HullWetAreaPt = 8; y.RefDraft = 0.5; y.BuoyZeta = 0.5;
+            y.PlatformCdA = 10; y.Cd0 = 0.006; y.KInduced = 0.045; y.WingCL0 = 0.22; y.AutoEaseStartDeg = 6; y.AutoEaseDispDeg = 12; y.TwistCE = 0.6; y.YawRateMax = 0.1; y.TurnHeelGain = 0.3; y.HullCf = 0.003;
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                X = 2.9,
+                Cant = new CantSpec { Arms = false, YOffset = 2.5, UpKt = 14, DownKt = 10, Travel = 4.0, BothDownT = 3.0, FixedLines = new[] { 2 } },
+                RideCtl = new RideCtlParams { Target = 1.8, Kp = 0.08, Kd = 0.08, Ki = 0.03, Kh = 0, Max = 0.12, Rake0 = 2, HeelT = 2, PitchT = 0.8 },
+                Main = new[] { ZY(P(10.1, 3.0), P(10.1, 0.6), P(10.1, -1.07), P(9.94, -1.46), P(9.55, -1.62)), ZY(P(9.55, -1.62), P(8.33, -1.53), P(7.1, -1.45)),
+                    ZY(P(0.02, 0.6), P(0.02, -3.72), P(1.3, -3.84)) },
+                Chords = new[] { new[] { 0.9, 0.9, 0.88, 0.86 }, new[] { 0.77, 0.6 }, new[] { 0.5, 0.6 } }, Kinds = new[] { new[] { S, S, S, S }, new[] { W, W }, new[] { S, W } },
+                RudderX = -14.5, RudderZ = 10.35, RudderYTop = 2.5, RudderTipY = -1.65, RudderChord = 0.3, ElevSpan = 1.7, ElevChord = 0.3,
+            });
+            p.Realism = new RealismParams { FHull = 0.60, FPlatform = 0.16, FMast = 0.10, FSail = 0.05, FAppend = 0.09, HeaveCv = 0.8, SailClK = 1.0, RestDraft = 0.987 };
+            return p;
+        }
+
+        // Persico 69F: one-design foiling mono; fixed V foils (the flap sets the ride), crew on the racks, T rudder
+        static BoatParams Persico69f()
+        {
+            var p = new BoatParams { Id = "persico69f", Name = "Persico 69F", Short = "69F", Sub = "Foiling one-design mono", Mode = "foil" };
+            p.Mass.Total = 650; p.Mass.Crew = 270; p.Mass.Ipitch = 2600; p.Mass.Iroll = 700;
+            var h = p.Hull; h.Count = 1; h.Length = 6.9; h.HalfLength = 3.45; h.CentreZ = 0; h.BeamOverall = 2.1; h.Depth = 0.72; h.DeckY = 0.6; h.TramY = 0.65; h.GlbWaterlineY = 0.15;
+            h.RockerBow = 0.15; h.RockerStern = 0.04; h.WaterplaneStiffness = 41000; h.SpringPointsX = new[] { 2.1, 0.0, -2.3 };
+            h.SpringPointsZ = new[] { -0.74, 0, 0.74 }; h.SpringWeightsZ = new[] { 0.16, 0.68, 0.16 };
+            var r = p.Rig; r.Type = "soft"; r.MainArea = 25.5; r.JibArea = 14.0; r.MainCE = new V3(-0.6, 4.7, 0); r.JibCE = new V3(1.7, 3.4, 0); r.MastX = 0.27; r.MastBaseY = 0.56; r.MastTopY = 11.55; r.CeAftX = 0;
+            var c = p.Crew; c.LeverTramp = 0.9; c.LeverHike = 1.75; c.LeverTrapeze = 2.0; c.XMin = -2.0; c.XMax = 0.3; c.CgBoatX = -0.5; c.CgBoatY = 0.75;   // trapeze = full hike out on the racks
+            c.AutoHike = new AutoHikeParams { UpwindDeg = 8, ReachDeg = 4, Rate = 0.25, Min = 0 };
+            var u = p.Rudder; u.X = -3.48; u.Z = 0; u.TipY = -1.13; u.ElevatorSpan = 1.13; u.ElevatorChord = 0.13; u.ElevatorRake = -2 * Math.PI / 180;
+            var y = p.Hydro; y.HullWetAreaPt = 0.55; y.RefDraft = 0.08; y.PlatformCdA = 1.8; y.AutoEaseStartDeg = 9; y.YawRateMax = 0.5; y.TurnHeelGain = 0.4;
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                X = -0.07,
+                Main = new[] { ZY(P(0.52, 0.87), P(0.70, 0.56), P(0.93, 0.17), P(1.20, -0.25), P(1.43, -0.57), P(1.60, -0.77), P(1.85, -0.91), P(2.11, -0.79), P(2.40, -0.55), P(2.72, -0.29)),
+                    ZY(P(0.02, 0.0), P(0.02, -1.55)) },
+                Chords = new[] { new[] { 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.21, 0.19, 0.16 }, new[] { 0.11 } },
+                Kinds = new[] { new[] { S, S, S, W, W, W, W, W, W }, new[] { S } },
+                RudderX = -3.48, RudderZ = 0, RudderYTop = 0.3, RudderTipY = -1.13, RudderChord = 0.2, ElevSpan = 1.13, ElevChord = 0.13,
+            });
+            p.Realism = new RealismParams { FHull = 0.55, FPlatform = 0.10, FMast = 0.10, FSail = 0.07, FAppend = 0.18, HeaveCv = 0.9, HalfBeam = 0.95, SectionQ = 0.4, ChineK = 0.4, RestDraft = 0.194 };
             return p;
         }
 
