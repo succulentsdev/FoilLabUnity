@@ -193,7 +193,7 @@ namespace FoilLab
                     float dw = texel * texel / Mathf.Pow(1f + u * u + v * v, 1.5f);   // solid angle of the texel
                     int i = (y * n + x) * 4;
                     var c = new Color(Mathf.HalfToFloat(data[i]), Mathf.HalfToFloat(data[i + 1]), Mathf.HalfToFloat(data[i + 2]));
-                    sh.AddDirectionalLight(dir.normalized, c, dw / Mathf.PI);   // SampleSH(n) = irradiance / π, as Unity's ambient probe
+                    sh.AddDirectionalLight(dir.normalized, c, dw / Mathf.PI * (17f / 32f));   // SampleSH(n) = irradiance / π, as Unity's ambient probe: AddDirectionalLight's DC term carries 32/17 (a uniform sky of 1 must evaluate to 1, as AddAmbientLight(1) does)
                 }
             }
             _sh = sh; _haveSh = true;

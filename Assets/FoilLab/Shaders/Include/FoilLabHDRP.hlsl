@@ -36,10 +36,13 @@ float4x4 FL_ViewAbs()
 float3 FL_ObjectToWorldAbs(float3 positionOS) { return GetAbsolutePositionWS(TransformObjectToWorld(positionOS)); }
 float4 FL_WorldAbsToHClip(float3 positionWS) { return mul(UNITY_MATRIX_VP, float4(GetCameraRelativePositionWS(positionWS), 1.0)); }
 float3 FL_ViewDirAbs(float3 positionWS) { return normalize(_WorldSpaceCameraPos - positionWS); }
+float3 FL_WorldAbsToView(float3 positionWS) { return TransformWorldToView(GetCameraRelativePositionWS(positionWS)); }
 
 // From here on the URP names mean absolute world positions.
 #define TransformObjectToWorld(p) FL_ObjectToWorldAbs(p)
 #define TransformWorldToHClip(p) FL_WorldAbsToHClip(p)
+#define TransformWorldToView(p) FL_WorldAbsToView(p)   // HDRP's view matrix is camera-relative: without this, drawn geometry
+                                                     // is shifted by the camera's world position (and misses its depth pass)
 #define GetWorldSpaceNormalizeViewDir(p) FL_ViewDirAbs(p)
 #define GetWorldSpaceViewDir(p) (_WorldSpaceCameraPos - (p))
 
