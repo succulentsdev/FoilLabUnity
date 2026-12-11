@@ -140,6 +140,106 @@ namespace FoilLab.Tests
             Assert.That(e, Is.LessThan(Tolerance), worst);
         }
 
+        // ---- the spectral FFT ocean (WaveModel.SetSpectral): FftOceanUpload's textures + uFft, kernel DisplaceFft ----------
+        static WaveModel Fft(SeaRegime r, double windKt, ShelterGrid grid = null)
+        {
+            var w = Sea(r, windKt, grid);
+            w.SetSpectral(true, synchronous: true);
+            return w;
+        }
+
+        /// <summary>Largest |CPU − GPU| height (m) for the spectral ocean, as SeaMaxError.</summary>
+        static double FftMaxError(WaveModel w, double t, int n, double cx, double cz, double radius, double ox, double oz, out string worst)
+        {
+            var cs = Cs(); int kernel = cs.FindKernel("DisplaceFft");
+            var up = new FftOceanUpload();
+            Texture2D tex;
+            var g = w.Shelter;
+            if (g != null)
+            {
+                var rgba = new float[g.N * g.N * 4]; WaveFieldUpload.Pack(g, rgba);
+                tex = new Texture2D(g.N, g.N, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point };
+                tex.SetPixelData(rgba, 0); tex.Apply(false, false);
+                cs.SetVector("uWaveAttenXf", new Vector4((float)g.X0, (float)g.Z0, (float)g.Cell, g.N)); cs.SetFloat("uWaveAttenOn", 1);
+            }
+            else
+            {
+                tex = new Texture2D(2, 2, TextureFormat.RGBAFloat, false, true);
+                cs.SetVector("uWaveAttenXf", new Vector4(0, 0, 1, 2)); cs.SetFloat("uWaveAttenOn", 0);
+            }
+            cs.SetTexture(kernel, "uWaveAtten", tex);
+            cs.SetVector("_Origin", new Vector4((float)ox, (float)oz, 0, 0));
+            var rnd = new System.Random(4321);
+            var pts = new Vector2[n];
+            for (int i = 0; i < n; i++) pts[i] = new Vector2((float)(cx - ox + (rnd.NextDouble() * 2 - 1) * radius), (float)(cz - oz + (rnd.NextDouble() * 2 - 1) * radius));
+            var inBuf = new ComputeBuffer(n, 8); var outBuf = new ComputeBuffer(n, 16);
+            var res = new Vector4[n];
+            try
+            {
+                up.Prepare(w.Ocean, t, ox, oz);
+                up.Apply(cs, kernel);
+                inBuf.SetData(pts);
+                cs.SetBuffer(kernel, "_In", inBuf); cs.SetBuffer(kernel, "_Out", outBuf); cs.SetInt("_Count", n);
+                cs.Dispatch(kernel, (n + 63) / 64, 1, 1);
+                outBuf.GetData(res);
+            }
+            finally { inBuf.Release(); outBuf.Release(); UnityEngine.Object.DestroyImmediate(tex); up.Dispose(); }
+
+            double max = 0; worst = "";
+            for (int i = 0; i < n; i++)
+            {
+                double x = ox + res[i].x, z = oz + res[i].z;
+                w.SampleWave(x, z, t, true, out var s);
+                double e = Math.Abs(s.Height - res[i].y);
+                if (e > max) { max = e; worst = $"local=({pts[i].x:F2},{pts[i].y:F2}) gpu=({x:F3},{res[i].y:F4},{z:F3}) cpu h={s.Height:F4} src=({s.SourceX:F2},{s.SourceZ:F2}) f1 gpu {res[i].w:F3} cpu {s.Attenuation:F3}"; }
+            }
+            return max;
+        }
+
+        [TestCase(SeaRegime.Lake, 8)]
+        [TestCase(SeaRegime.Lake, 30)]
+        [TestCase(SeaRegime.Bay, 12)]
+        [TestCase(SeaRegime.Bay, 30)]
+        [TestCase(SeaRegime.Ocean, 10)]
+        [TestCase(SeaRegime.Ocean, 30)]
+        public void SpectralOcean_CpuQueryMatchesGpuSurface(SeaRegime r, double windKt)
+        {
+            var w = Fft(r, windKt);
+            try
+            {
+                foreach (double t in new[] { 0.0, 37.25, 611.517, 3600.125, 14399.5 })
+                {
+                    // mesh origin far from 0: the textures' origin in grid cells must carry it exactly
+                    double e = FftMaxError(w, t, 2048, 40 + t, -25, 120, 32 + t, -64, out string worst);
+                    TestContext.WriteLine($"FFT {r} {windKt} kt, t {t}: max |cpu-gpu| {e * 100:F3} cm; Hs {w.Hs():F2} m");
+                    Assert.That(e, Is.LessThan(Tolerance), worst);
+                }
+            }
+            finally { w.SetSpectral(false); }
+        }
+
+        [TestCase(SeaRegime.Bay)]
+        [TestCase(SeaRegime.Ocean)]
+        public void SpectralOcean_ShoreGrid_MatchesGpu(SeaRegime r)
+        {
+            var g = new ShelterGrid(128, -200, -200, 400.0 / 128, 32);
+            for (int j = 0; j < 128; j++)
+            for (int i = 0; i < 128; i++)
+            {
+                double x = -200 + (i + 0.5) * g.Cell, z = -200 + (j + 0.5) * g.Cell;
+                double land = -80 + 40 * Math.Sin(z / 60);
+                g.Depth[j * 128 + i] = x < land ? 0f : (float)Math.Min(25, (x - land) * 0.15);
+            }
+            g.ComputeFetch(2000);
+            var w = Fft(r, 22, g);
+            try
+            {
+                double e = FftMaxError(w, 20, 4096, -60, 0, 140, 0, 0, out string worst);
+                Assert.That(e, Is.LessThan(Tolerance), worst);
+            }
+            finally { w.SetSpectral(false); }
+        }
+
         /// <summary>Largest |CPU − GPU| height (m) over n points; also returns the worst point's description.</summary>
         static double LegacyMaxError(WaveModel w, double t, int n, double cx, double cz, double radius, out string worst)
         {

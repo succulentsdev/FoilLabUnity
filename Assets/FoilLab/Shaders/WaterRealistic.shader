@@ -83,7 +83,7 @@ Shader "FoilLab/WaterRealistic"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma shader_feature_local _ _FL_WAKE
+            #pragma multi_compile_local _ _FL_WAKE   // set from code at runtime: shader_feature would be stripped from player builds
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
@@ -102,6 +102,7 @@ Shader "FoilLab/WaterRealistic"
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
             #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
+            #include "Include/FoilLabFft.hlsl"        // uFft, the spectral ocean's grids (FftOceanUpload), FL_FftDisp / FL_FftShade
             uniform float2 uWindDir;
             uniform float uWindSpeed;    // knots
             uniform float uCrest;
@@ -157,6 +158,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 p : TEXCOORD1;           // xy = undisplaced web-frame xz, z = grid spacing
                 float4 shoreAndFog : TEXCOORD2; // x = shore flatten k, y = fog factor, z = wave height
                 float4 sea : TEXCOORD3;         // xy = p − sea origin (small, exact phases), z = swell factor, w = depth (m)
+                                                // FFT ocean: xy = mesh-local position, z = cascade-0 factor (x of shoreAndFog = cascade 1's)
             };
 
             V2F Vert(Attr v)
@@ -167,7 +169,13 @@ Shader "FoilLab/WaterRealistic"
                 float2 local = pw.xz + (uGridOffset - uSeaCfg2.xy);
                 float k, fs = 1.0, depth = uSeaCfg0.z;
                 float3 d;
-                if (FL_SeaOn())
+                bool fft = FL_FftOn();
+                if (fft)
+                {   // SpectralOcean: the surface the boat rides (the same grids, the same blend, the same factors)
+                    FL_FftFactors(p, fs, k, depth);
+                    d = FL_FftDisp(pw.xz, fs, k, v.uv.x);
+                }
+                else if (FL_SeaOn())
                 {   // SeaField: the surface the boat rides (per-band factors at the undisplaced point, as the CPU)
                     FL_SeaFactors(p, k, fs, depth);
                     d = FL_SeaDispF(local, k, fs, v.uv.x);
@@ -192,7 +200,7 @@ Shader "FoilLab/WaterRealistic"
                 o.positionCS = TransformWorldToHClip(ws);
                 o.p = float3(p, v.uv.x);
                 o.shoreAndFog = float4(k, ComputeFogFactor(o.positionCS.z), height, 0);
-                o.sea = float4(local, fs, depth);
+                o.sea = float4(fft ? pw.xz : local, fs, depth);
                 return o;
             }
 
@@ -353,14 +361,16 @@ Shader "FoilLab/WaterRealistic"
                 // geometry: displaced-wave normal (web frame) + two world-space detail layers
                 float3 nWeb; float jac;
                 float2 wd = dot(uWindDir, uWindDir) > 1e-4 ? normalize(uWindDir) : float2(0.707, 0.707);
-                bool sea = FL_SeaOn();
+                bool fft = FL_FftOn();
+                bool sea = fft || FL_SeaOn();
                 // cat's-paws / gusts: patches of ripples drifting downwind; in light air the ripples live only in them
                 float2 pq = float2(dot(p, wd), dot(p, float2(-wd.y, wd.x))) * 0.035 - float2(_Time.y * (0.25 + 0.02 * uWindSpeed), 0);
                 float paws = smoothstep(0.42, 0.78, noised(pq).x * 0.65 + noised(pq * 2.3 + 5.1).x * 0.35);
                 float lightAir = 1.0 - saturate((uWindSpeed - 3.0) / 9.0);
                 float detailK = _SeaDetail * lerp(1.0, 0.12 + 1.5 * paws, saturate(lightAir * _CatsPaws));
                 float slopeVar = 0;
-                if (sea) seaShade(i.sea.xy, ddx(p), ddy(p), i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
+                if (fft) FL_FftShade(i.sea.xy, ddx(p), ddy(p), i.sea.z, i.shoreAndFog.x, detailK, nWeb, jac, slopeVar);
+                else if (sea) seaShade(i.sea.xy, ddx(p), ddy(p), i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
                 else waveShade(p, footprint, 1.0, nWeb, jac);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0)) * (sea ? lerp(1.0, 0.25 + 1.2 * paws, saturate(lightAir * _CatsPaws)) : 1.0);
                 float detailFade = 1.0 - smoothstep(0.35 * _DetailFadeDist, _DetailFadeDist, dist);
@@ -479,7 +489,6 @@ Shader "FoilLab/WaterRealistic"
                 }
                 else if (uAtmEnvOn > 0.5 && dot(reflProbe, 1.0) > 1e-3)
                     reflTone = ToneMap(min(reflProbe, uReflClamp > 0.0 ? uReflClamp : 1e4));
-                reflTone *= _ReflStrength;
                 #if defined(_FL_PLANAR)
                 if (uPlanarOn > 0.5)
                 {
@@ -569,7 +578,7 @@ Shader "FoilLab/WaterRealistic"
                 // the opaque texture already holds display-referred colour, so the bed is blended in display space
                 float3 inscTone = ToneMap(inscatter);
                 float3 bodyTone = haveScene ? sceneCol * Tr + inscTone * (1.0 - Tr) : inscTone;
-                float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));
+                float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));   // the one place _ReflStrength applies (probe and planar alike)
                 col *= 1.0 - 0.07 * gust;   // a gust patch reads darker: its ripples mirror less of the bright sky
                 col += Disp(ToneMap(glint + 1e-5)) * step(0.0001, spec);
                 float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12 * floorLight);

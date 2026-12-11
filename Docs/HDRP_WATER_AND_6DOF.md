@@ -195,3 +195,24 @@ rescaled so the patch variance is the target exactly), `SpectralOcean` (timeline
   and ridden surfaces.
 - Measured: spectrum Hs = targets for Lake / Bay / Ocean at 10 / 20 / 30 kt; the sampled surface 2–7 % under them (the
   bilinear grid smooths each cascade's shortest waves, as the shader will). Choppiness 1.0 (the fold guard never binds).
+
+### Phase 2: the shader draws the FFT ocean (Dec 11 2026, not yet run in Unity)
+
+- `FoilLabSimSettings.spectralOcean` (default on): `SimRunner.Build` calls `WaveModel.SetSpectral(true)` for the Sea spectrum,
+  so the drawn and ridden surface is the spectral ocean. Off = the Gerstner SeaField as before.
+- `FftOceanUpload` (Presentation): per ridden cascade two RGBAFloat displacement textures (Dx, Dy, Dz, Jxz; grids n and n+1 of
+  the render time) and two RGBAHalf normal mip chains (Sx, Sz, Jxx, Jzz); the detail cascade two RGHalf mip chains. Only the
+  newly needed grid is packed and uploaded when the render time crosses a grid step (~0.9 MB at 30 Hz); no allocation per
+  frame. `SpectralOcean.PackGrid` packs (box-filtered mips, IEEE half), `FillGpu` fills `uFft[7]`.
+- `Include/FoilLabFft.hlsl`: `FL_FftFactors` / `FL_FftDisp` mirror `SpectralOcean.Factors` / `DispJ` (Load, exact bilinear
+  weights, grids blended first); `FL_FftShade` filters the normals by the pixel footprint (mips + aniso 4) and sends the
+  filtered-away slope variance to the roughness. Whitecaps: the FFT Jacobian + the existing crest-patch FBM.
+- Quality tiers: `EnvironmentView` sets `DetailEnabled` from the resolved mesh tier: Ultra / High draw the 64² detail
+  cascade; Medium / Steam Deck drop it and keep the procedural ripple normals.
+- Parity: `GerstnerParity.compute` kernel `DisplaceFft` + `GerstnerGpuParityTests.SpectralOcean_*` (Unity, GPU). Outside
+  Unity, `SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery` runs the same maths in float over the packed
+  grids and uniforms: worst gap 0.002 cm.
+- Not converted: the legacy `FoilLab/Water` pass and `FantasyWater` still draw SeaField's slots (their styles would not match
+  the ridden FFT sea), and the HDRP Water Master Stack spike reads the SeaField globals.
+- Audit fixes folded in: the 8 WaterRealistic properties `Water.shader` lacked are declared; `_ReflStrength` applies once
+  (the Fresnel mix), not also to the reflected colour; `_FL_WAKE` / `_FL_WATER_LITE` are `multi_compile_local`.

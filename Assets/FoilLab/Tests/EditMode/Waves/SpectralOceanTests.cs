@@ -219,5 +219,108 @@ namespace FoilLab.Tests
             Assert.That(w.Ocean, Is.Null);
             Assert.That(w.HeightAt(12, 7, 30), Is.EqualTo(g));
         }
+
+        static float HalfToFloat(ushort h)
+        {
+            int sign = (h >> 15) & 1, exp = (h >> 10) & 0x1f, mant = h & 0x3ff;
+            double v = exp == 0 ? mant / 1024.0 * Math.Pow(2, -14) : exp == 31 ? double.PositiveInfinity : (1 + mant / 1024.0) * Math.Pow(2, exp - 15);
+            return (float)(sign == 1 ? -v : v);
+        }
+
+        [Test]
+        public void Half_RoundsToNearest()
+        {
+            foreach (float v in new[] { 0f, 1f, -2.5f, 0.1f, 1e-5f, 3e-7f, 65504f, -0.333333f, 1234.567f })
+            {
+                float back = HalfToFloat(SpectralOcean.Half(v));
+                float tol = Math.Max(Math.Abs(v) * 0.0005f, 6e-8f);
+                Assert.That(back, Is.EqualTo(v).Within(tol), $"{v}");
+            }
+            Assert.That(float.IsPositiveInfinity(HalfToFloat(SpectralOcean.Half(1e6f))), Is.True);
+        }
+
+        /// <summary>FoilLabFft.hlsl in float on the CPU: FL_FftFactors (open water) + FL_FftDisp over the packed grids and the
+        /// FillGpu uniforms, at a mesh origin far from 0, blended between textures holding grids n and n+1. The displaced point's
+        /// CPU height must match within 2 cm: the packing, the uniform layout, the origin wrap and the blend are what the GPU
+        /// draws (GerstnerGpuParityTests runs the real shader in Unity).</summary>
+        [TestCase(SeaRegime.Lake, 20)]
+        [TestCase(SeaRegime.Bay, 25)]
+        [TestCase(SeaRegime.Ocean, 30)]
+        public void GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(SeaRegime r, double kt)
+        {
+            using var o = new SpectralOcean(SeaStateParams.For(r), true);
+            o.Rebuild(Cond(r, kt), -Math.PI / 2 + 0.3);
+            var cfg = new float[SpectralOcean.GpuFloats];
+            var d = new float[2][][];
+            var nrm = new ushort[SpectralOcean.MipChainLength(128, 4)];
+            var rnd = new Random(9);
+            double worst = 0;
+            foreach (double t in new[] { 1.0, 333.37, 7201.9 })
+            {
+                double ox = 5123.5 + t, oz = -2210.25 - t;
+                long nA = SpectralOcean.GridIndex(t, out float w);
+                for (int g = 0; g < 2; g++)
+                {
+                    d[g] = new float[2][];
+                    for (int c = 0; c < 2; c++) { d[g][c] = new float[128 * 128 * 4]; o.PackGrid(nA + g, c, d[g][c], nrm); }
+                }
+                o.FillGpu(nA, ox, oz, cfg);
+                // FL_FftFactors, open water: a = 1, hs = ref depth
+                float refD = cfg[3], cap = cfg[2] * refD;
+                var f = new float[2];
+                for (int c = 0; c < 2; c++)
+                    f[c] = (float)Math.Min(SimMath.Clamp(SeaSpectrum.Shoaling(cfg[16 + 4 * c], refD) * cfg[17 + 4 * c], 0, 2), cap);
+                for (int i = 0; i < 300; i++)
+                {
+                    float lx = (float)(rnd.NextDouble() * 600 - 300), lz = (float)(rnd.NextDouble() * 600 - 300);
+                    float dx = 0, dy = 0, dz = 0;
+                    for (int c = 0; c < 2; c++)
+                    {
+                        int o4 = 4 + 4 * c, n = (int)cfg[o4 + 3], msk = n - 1;
+                        float gx = lx * cfg[o4] + cfg[o4 + 1], gz = lz * cfg[o4] + cfg[o4 + 2];
+                        float fx0 = (float)Math.Floor(gx), fz0 = (float)Math.Floor(gz), fx = gx - fx0, fz = gz - fz0;
+                        int i0 = (int)fx0 & msk, j0 = (int)fz0 & msk, i1 = (i0 + 1) & msk, j1 = (j0 + 1) & msk;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float L(int ii, int jj) { float a = d[0][c][(jj * n + ii) * 4 + k], b = d[1][c][(jj * n + ii) * 4 + k]; return a + (b - a) * w; }
+                            float r0 = L(i0, j0) + (L(i1, j0) - L(i0, j0)) * fx, r1 = L(i0, j1) + (L(i1, j1) - L(i0, j1)) * fx;
+                            float v = f[c] * (r0 + (r1 - r0) * fz);
+                            if (k == 0) dx += v; else if (k == 1) dy += v; else dz += v;
+                        }
+                    }
+                    double X = ox + lx + dx, Z = oz + lz + dz;
+                    double h = o.HeightAt(X, Z, t);
+                    worst = Math.Max(worst, Math.Abs(h - dy));
+                }
+            }
+            TestContext.WriteLine($"{r} {kt} kt: worst |cpu − gpu mirror| {worst * 100:F3} cm");
+            Assert.That(worst, Is.LessThan(0.02));
+        }
+
+        [Test]
+        public void PackGrid_NormalMips_AreTheBoxAverages()
+        {
+            using var o = new SpectralOcean(SeaStateParams.For(SeaRegime.Bay), true);
+            o.Rebuild(Cond(SeaRegime.Bay, 20), 0);
+            var d = new float[128 * 128 * 4];
+            var nrm = new ushort[SpectralOcean.MipChainLength(128, 4)];
+            o.PackGrid(30, 1, d, nrm);
+            var det = new ushort[SpectralOcean.MipChainLength(64, 2)];
+            o.PackGrid(30, 2, d, det);
+            // level 1 texel (3, 5) = mean of level 0's 2×2 block; the last level = the mean of all (slopes average to ~0)
+            int l1 = SpectralOcean.MipOffset(128, 4, 1);
+            for (int k = 0; k < 4; k++)
+            {
+                float m = 0;
+                for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) m += HalfToFloat(nrm[((10 + dy) * 128 + 6 + dx) * 4 + k]);
+                Assert.That(HalfToFloat(nrm[l1 + (5 * 64 + 3) * 4 + k]), Is.EqualTo(m / 4).Within(2e-3 + Math.Abs(m) * 2e-3));
+            }
+            int top = SpectralOcean.MipOffset(128, 4, 7);
+            Assert.That(top + 4, Is.EqualTo(nrm.Length));
+            Assert.That(Math.Abs(HalfToFloat(nrm[top])), Is.LessThan(1e-3), "mean x slope");
+            Assert.That(SpectralOcean.MipOffset(64, 2, 6) + 2, Is.EqualTo(det.Length));
+            float sMax = 0; for (int i = 0; i < 64 * 64 * 2; i++) sMax = Math.Max(sMax, Math.Abs(HalfToFloat(det[i])));
+            Assert.That(sMax, Is.GreaterThan(0.01), "the detail cascade carries slopes");
+        }
     }
 }

@@ -1,0 +1,119 @@
+// FoilLabFft.hlsl — the GPU copy of SpectralOcean (the multi-cascade FFT sea the physics rides). Web frame, +y up.
+// FftOceanUpload fills, per ridden cascade c (0, 1), two displacement textures _FftDc_0 / _FftDc_1 (RGBA float: Dx, Dy, Dz,
+// Jxz; grids n and n+1) and two normal mip chains _FftNc_0 / _FftNc_1 (RGBA half: Sx, Sz, Jxx, Jzz); the detail cascade
+// two RG half mip chains _FftS2_0 / _FftS2_1 (Sx, Sz). uFft (SpectralOcean.FillGpu):
+//   [0] (on, blend weight texture 0 → 1, breaking cap coefficient, reference depth)
+//   [1..3] per cascade (N / L, origin in grid cells x, z, N): grid coordinate = (mesh-local position) · N / L + origin
+//   [4..5] per ridden cascade (mean k, 1 / Ks(ref), swell share, slope variance)
+//   [6] (detail slope variance, detail on, 0, 0)
+// FL_FftFactors / FL_FftDisp mirror SpectralOcean.Factors / DispJ term for term: periodic bilinear with exact weights from
+// Load, the two grids blended first, as the CPU. GerstnerGpuParityTests runs them in a compute shader against
+// WaveModel.SampleWave. Include after FoilLabGerstner.hlsl (FL_ShelterFields, FL_Shoal).
+#ifndef FOILLAB_FFT_INCLUDED
+#define FOILLAB_FFT_INCLUDED
+
+uniform float4 uFft[7];
+TEXTURE2D_FLOAT(_FftD0_0); TEXTURE2D_FLOAT(_FftD0_1);
+TEXTURE2D_FLOAT(_FftD1_0); TEXTURE2D_FLOAT(_FftD1_1);
+TEXTURE2D(_FftN0_0); TEXTURE2D(_FftN0_1);
+TEXTURE2D(_FftN1_0); TEXTURE2D(_FftN1_1);
+TEXTURE2D(_FftS2_0); TEXTURE2D(_FftS2_1);
+SAMPLER(sampler_FftN0_0);   // trilinear, repeat, aniso 4: shared by every FFT texture (one sampler slot)
+
+bool FL_FftOn() { return uFft[0].x > 0.5; }
+
+// SpectralOcean.Factor: the cascade's blend of wind-sea and swell attenuation × shoaling at its mean k, under the cap
+float FL_FftFactor(int c, float aw, float asw, float hs, float cap)
+{
+    float4 s = uFft[4 + c];
+    float a = aw + (asw - aw) * s.z;
+    return a * min(clamp(FL_Shoal(s.x, hs) * s.y, 0.0, 2.0), cap);
+}
+
+// SpectralOcean.Factors at the undisplaced point p (web frame, absolute)
+void FL_FftFactors(float2 p, out float f0, out float f1, out float depth)
+{
+    float aw, asw;
+    FL_ShelterFields(p, uFft[0].w, aw, asw, depth);
+    float hs = min(max(depth, 0.0), uFft[0].w), cap = uFft[0].z * hs;
+    f0 = FL_FftFactor(0, aw, asw, hs, cap);
+    f1 = FL_FftFactor(1, aw, asw, hs, cap);
+}
+
+// SpectralOcean.Sample: grids blended (a + (b − a)·w), then bilinear with exact weights; periodic
+float4 FL_FftBilerp(TEXTURE2D(a), TEXTURE2D(b), float2 g, int n, float w)
+{
+    float2 gf = floor(g), fr = g - gf;
+    int msk = n - 1;
+    int2 i0 = int2(gf) & msk, i1 = (i0 + 1) & msk;
+    float4 a00 = LOAD_TEXTURE2D(a, i0), a10 = LOAD_TEXTURE2D(a, int2(i1.x, i0.y));
+    float4 a01 = LOAD_TEXTURE2D(a, int2(i0.x, i1.y)), a11 = LOAD_TEXTURE2D(a, i1);
+    float4 b00 = LOAD_TEXTURE2D(b, i0), b10 = LOAD_TEXTURE2D(b, int2(i1.x, i0.y));
+    float4 b01 = LOAD_TEXTURE2D(b, int2(i0.x, i1.y)), b11 = LOAD_TEXTURE2D(b, i1);
+    float4 v00 = a00 + (b00 - a00) * w, v10 = a10 + (b10 - a10) * w;
+    float4 v01 = a01 + (b01 - a01) * w, v11 = a11 + (b11 - a11) * w;
+    float4 r0 = v00 + (v10 - v00) * fr.x, r1 = v01 + (v11 - v01) * fr.x;
+    return r0 + (r1 - r0) * fr.y;
+}
+
+float2 FL_FftGrid(int c, float2 lm) { float4 cc = uFft[1 + c]; return lm * cc.x + cc.yz; }
+
+// SpectralOcean.DispJ (displacement only) at mesh-local lm with factors f0 / f1. spacing: the mesh's cell size there; a
+// cascade fades out where the mesh cannot carry its shortest waves (4 cells), 0 = all (the physics / the parity test)
+float3 FL_FftDisp(float2 lm, float f0, float f1, float spacing)
+{
+    float w = uFft[0].y;
+    float k0 = f0 * (1.0 - smoothstep(1.5 / uFft[1].x, 4.0 / uFft[1].x, spacing));
+    float k1 = f1 * (1.0 - smoothstep(1.5 / uFft[2].x, 4.0 / uFft[2].x, spacing));
+    float3 d = 0;
+    if (k0 != 0) d += k0 * FL_FftBilerp(_FftD0_0, _FftD0_1, FL_FftGrid(0, lm), (int)uFft[1].w, w).xyz;
+    if (k1 != 0) d += k1 * FL_FftBilerp(_FftD1_0, _FftD1_1, FL_FftGrid(1, lm), (int)uFft[2].w, w).xyz;
+    return d;
+}
+
+// one ridden cascade's slope / Jacobian terms, filtered by the pixel's footprint (mips + aniso), and the slope variance
+// the filter removed (it goes to the roughness so far water stays a rough sea, not a mirror)
+void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d1), int c, float2 lm, float2 dpx, float2 dpy,
+                        float f, float w, inout float4 acc, inout float jxz, inout float slopeVar)
+{
+    float4 cc = uFft[1 + c];
+    float2 uv = (FL_FftGrid(c, lm) + 0.5) / cc.w;
+    float2 gx = dpx * (cc.x / cc.w), gy = dpy * (cc.x / cc.w);
+    float rho = max(length(dpx), length(dpy)) * cc.x;   // grid cells per pixel
+    float lost = smoothstep(0.7, 3.0, rho);
+    float4 nA = SAMPLE_TEXTURE2D_GRAD(n0, sampler_FftN0_0, uv, gx, gy), nB = SAMPLE_TEXTURE2D_GRAD(n1, sampler_FftN0_0, uv, gx, gy);
+    acc += f * (nA + (nB - nA) * w);
+    float jA = SAMPLE_TEXTURE2D_LOD(d0, sampler_FftN0_0, uv, 0.0).w, jB = SAMPLE_TEXTURE2D_LOD(d1, sampler_FftN0_0, uv, 0.0).w;
+    jxz += f * (jA + (jB - jA) * w) * (1.0 - lost);
+    slopeVar += f * f * uFft[4 + c].w * lost;
+}
+
+// normal (web frame), Jacobian and unresolved slope variance at mesh-local lm; detailK scales the normal-only cascade
+// (with the cascade-1 factor). dpx / dpy: ddx / ddy of the position.
+void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float jac, out float slopeVar)
+{
+    float w = uFft[0].y;
+    float4 acc = 0;   // (Sx, Sz, Jxx, Jzz)
+    float jxz = 0;
+    slopeVar = 0;
+    FL_FftCascadeShade(_FftN0_0, _FftN0_1, _FftD0_0, _FftD0_1, 0, lm, dpx, dpy, f0, w, acc, jxz, slopeVar);
+    FL_FftCascadeShade(_FftN1_0, _FftN1_1, _FftD1_0, _FftD1_1, 1, lm, dpx, dpy, f1, w, acc, jxz, slopeVar);
+    if (uFft[6].y > 0.5)
+    {
+        float4 cc = uFft[3];
+        float2 uv = (FL_FftGrid(2, lm) + 0.5) / cc.w;
+        float2 gx = dpx * (cc.x / cc.w), gy = dpy * (cc.x / cc.w);
+        float lost = smoothstep(0.7, 3.0, max(length(dpx), length(dpy)) * cc.x);
+        float2 sA = SAMPLE_TEXTURE2D_GRAD(_FftS2_0, sampler_FftN0_0, uv, gx, gy).xy, sB = SAMPLE_TEXTURE2D_GRAD(_FftS2_1, sampler_FftN0_0, uv, gx, gy).xy;
+        float fd = f1 * detailK;
+        acc.xy += fd * (sA + (sB - sA) * w);
+        slopeVar += fd * fd * uFft[6].x * lost;
+    }
+    // SpectralOcean.Sample: tangents (1 + Jxx, Sx, Jxz) and (Jxz, Sz, 1 + Jzz)
+    float3 T = float3(1 + acc.z, acc.x, jxz);
+    float3 Bv = float3(jxz, acc.y, 1 + acc.w);
+    nWeb = normalize(cross(Bv, T));
+    jac = (1 + acc.z) * (1 + acc.w) - jxz * jxz;
+}
+
+#endif

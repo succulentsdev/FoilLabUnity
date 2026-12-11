@@ -25,6 +25,8 @@ namespace FoilLab
         [Header("Sea")]
         public bool waves = true;
         public WaveSpectrum spectrum = WaveSpectrum.Sea;   // SeaSpectrum: 8 physics + 6 visual waves from wind / fetch / depth
+        [Tooltip("Sea spectrum: the multi-cascade FFT ocean (SpectralOcean) as the drawn and ridden surface, instead of the Gerstner slots.")]
+        public bool spectralOcean = true;
         public WaveMode waveMode = WaveMode.Calm;
         [Range(0, 4)] public float waveAmplitude = 1f;
 

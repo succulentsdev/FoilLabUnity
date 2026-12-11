@@ -74,6 +74,8 @@ namespace FoilLab
         FoilLab.Sim.ShelterGrid _shelter;
         bool _terrainShelterStarted;
         readonly WaveFieldUpload _waveUpload = new WaveFieldUpload();
+        FftOceanUpload _fftUpload;
+        WaterMeshTier _tier = WaterMeshTier.Auto;   // resolved once (ResolveMeshTier reads SystemInfo)   // the spectral ocean's grids (made on first use: 10 textures)
         TerrainGroundView _ground;
         public ShoreField Shore => _shore;
         bool _appliedDay, _appliedExternal;
@@ -468,6 +470,16 @@ namespace FoilLab
             w.SetVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
             for (int e = 0; e < SeaField.EnvTerms; e++) { int o = 12 + 4 * e; _seaEnv[e] = new Vector4(sc[o], sc[o + 1], sc[o + 2], sc[o + 3]); }
             w.SetVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
+            var ocean = runner.Waves != null ? runner.Waves.Ocean : null;
+            if (ocean != null)
+            {
+                // quality tier hook: the 64² detail cascade on Ultra / High; Medium and Steam Deck keep the procedural ripples
+                if (_tier == WaterMeshTier.Auto) _tier = ResolveMeshTier(meshTier);
+                var tier = _tier;
+                ocean.DetailEnabled = tier == WaterMeshTier.Ultra || tier == WaterMeshTier.High;
+                if (_fftUpload == null) _fftUpload = new FftOceanUpload();
+            }
+            _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             if (PublishSeaGlobals)
             {   // HDRP Water Master Stack test (HdrpWaterGraphSpike): the same sea for a WaterSurface material
                 Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaA, _seaA); Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaB, _seaB);
@@ -546,6 +558,7 @@ namespace FoilLab
             _under?.Dispose();
             if (_shoreTex != null) Destroy(_shoreTex);
             _waveUpload.Dispose();
+            _fftUpload?.Dispose();
             if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);

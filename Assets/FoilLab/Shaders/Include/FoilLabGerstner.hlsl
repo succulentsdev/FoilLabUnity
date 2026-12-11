@@ -75,9 +75,10 @@ float FL_Shoal(float k0, float h)
 }
 
 // ShelterGrid.Fields: the three fields, manual bilinear in the CPU's blend order; open water (1, 1, ref depth) off the grid
-void FL_SeaFields(float2 p, out float wind, out float swell, out float depth)
+// refDepth: the depth reported off the grid (ShelterGrid.Fields' refDepth argument)
+void FL_ShelterFields(float2 p, float refDepth, out float wind, out float swell, out float depth)
 {
-    wind = 1.0; swell = 1.0; depth = uSeaCfg0.z;
+    wind = 1.0; swell = 1.0; depth = refDepth;
     float n = uWaveAttenXf.w, size = n * uWaveAttenXf.z;
     if (uWaveAttenOn < 0.5 || p.x < uWaveAttenXf.x || p.y < uWaveAttenXf.y || p.x > uWaveAttenXf.x + size || p.y > uWaveAttenXf.y + size) return;
     float2 g = (p - uWaveAttenXf.xy) / uWaveAttenXf.z - 0.5;
@@ -89,6 +90,8 @@ void FL_SeaFields(float2 p, out float wind, out float swell, out float depth)
     float3 r = r0 + (r1 - r0) * fr.y;
     wind = r.x; swell = r.y; depth = r.z;
 }
+
+void FL_SeaFields(float2 p, out float wind, out float swell, out float depth) { FL_ShelterFields(p, uSeaCfg0.z, wind, swell, depth); }
 
 // SeaField.GroupFactors: E = N + a·N·cos θ0 + a·N·cos θ1 with N = sqrt(1 − (a·N)²) = 1 / sqrt(1 + a²), θ = k·local + φ'
 float FL_SeaGroup(float2 local, int e)

@@ -21,6 +21,7 @@
 // the surface field decaying as e^{k̄y} (cascade 0). Bilinear sampling with exact weights (the shader uses Load, not the
 // filtering hardware). Queries allocate nothing.
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace FoilLab.Sim
@@ -40,8 +41,14 @@ namespace FoilLab.Sim
         public SeaStateParams Params { get; private set; }
         /// <summary>Quality tier: the 64² normal-only detail cascade (off on Low / Steam Deck: the shader keeps its procedural
         /// ripple normals). Takes effect with the next spectrum.</summary>
-        public bool DetailEnabled { get => _detail; set { if (_detail != value) { _detail = value; _dirty = true; } } }
+        public bool DetailEnabled
+        {
+            get => _detail;
+            set { if (_detail != value) { _detail = value; _dirty = true; Rebuild(_cond, _wind, _amp, _len); } }   // main thread
+        }
         public int Revision { get; private set; }
+        /// <summary>Bumped by Configure only (new patches and random fields): every grid uploaded before it is void.</summary>
+        public int LayoutRevision { get; private set; }
         public double SwellToward { get; private set; }
 
         // ---- spectra: three buffers (in force, pending, spare); refs = grids computing from it
@@ -134,7 +141,7 @@ namespace FoilLab.Sim
                 _spec[0].Build(Cascades, p, _cond, _wind, SwellToward, _amp, _detail);
                 _maxN = long.MinValue;
                 _dirty = true;
-                Revision++;
+                Revision++; LayoutRevision++;
                 Monitor.PulseAll(_gate);
             }
         }
@@ -172,6 +179,20 @@ namespace FoilLab.Sim
             if (!change) return;
             lock (_gate)
             {
+                if (_maxN == long.MinValue)
+                {   // nothing queried yet: no grid to keep consistent, so the change takes effect at once and replaces any queued
+                    // one (else a change made right after construction, e.g. the quality tier, would hold the real conditions back)
+                    while (AnyComputing() || _building) Monitor.Wait(_gate);
+                    var c0 = c; c0.WindMs = U;
+                    _cond = c0; _wind = windToward; _amp = ampScale; _dirty = false;
+                    SwellToward = double.IsNaN(p.SwellTowardRad) ? windToward + p.SwellAngleFromWindDeg * SimMath.D2R : p.SwellTowardRad;
+                    _pending = -1; _pendingBuilt = false;
+                    for (int i = 0; i < SlotCount; i++) { _slots[i].State = 0; _slots[i].N = long.MinValue; _slots[i].Spec = -1; }
+                    _spec[_active].Build(Cascades, p, c0, windToward, SwellToward, ampScale, _detail);
+                    Revision++;
+                    Monitor.PulseAll(_gate);
+                    return;
+                }
                 if (_pending >= 0) return;   // one change in flight; the next call retries
                 int b = -1;
                 for (int i = 0; i < 3; i++) if (i != _active && _specRefs[i] == 0) { b = i; break; }
@@ -560,5 +581,128 @@ namespace FoilLab.Sim
 
         /// <summary>The highest crest to expect (about 1.6 × Hs/2 + the swell), for shading scales.</summary>
         public double Crest() => 0.8 * HsTotal;
+
+        // ------------------------------------------------------------------------------------------------ GPU
+        // The shader draws the same grids: per ridden cascade c a displacement texture D (RGBA float: Dx, Dy, Dz, Jxz; read
+        // with Load and exact bilinear weights in the vertex stage, as Sample reads the arrays) and a normal texture (RGBA half
+        // mip chain: Sx, Sz, Jxx, Jzz; filtered in the fragment stage); the detail cascade one RG half mip chain (Sx, Sz).
+        // Two of each (grids n and n+1), blended by the same weight as a query at the render time.
+        /// <summary>Floats in FillGpu's uniform block (7 float4):
+        ///   [0] (1 = on, blend weight, cap coefficient, reference depth)
+        ///   [1..3] per cascade (N / L, origin grid x, origin grid z, N)
+        ///   [4..5] per ridden cascade (mean k, 1/Ks_ref, swell share, slope variance)
+        ///   [6] (detail slope variance, 1 = detail on, 0, 0)</summary>
+        public const int GpuFloats = 28;
+
+        /// <summary>The grid index at or before t and the blend weight toward the next.</summary>
+        public static long GridIndex(double t, out float w)
+        {
+            double u = t / Step;
+            long n = (long)Math.Floor(u);
+            w = (float)(u - n);
+            return n;
+        }
+
+        /// <summary>The uniforms for drawing the grids (nA, nA + 1) with the mesh origin (ox, oz) (web frame). The blend weight
+        /// (cfg[1]) is the caller's: it knows which texture holds which grid. Main thread.</summary>
+        public void FillGpu(long nA, double ox, double oz, float[] cfg)
+        {
+            int a = Need(nA, -1);
+            OceanSpectrum sp;
+            lock (_gate) { _pinA = a; sp = _spec[_slots[a].Spec]; }
+            cfg[0] = 1; cfg[1] = 0; cfg[2] = (float)sp.CapCoef; cfg[3] = (float)sp.RefDepth;
+            for (int c = 0; c < Cascades.Length; c++)
+            {
+                var cc = Cascades[c];
+                double nl = cc.N / cc.L, gx = ox * nl, gz = oz * nl;
+                gx -= cc.N * Math.Floor(gx / cc.N); gz -= cc.N * Math.Floor(gz / cc.N);
+                int o = 4 + 4 * c;
+                cfg[o] = (float)nl; cfg[o + 1] = (float)gx; cfg[o + 2] = (float)gz; cfg[o + 3] = cc.N;
+            }
+            for (int c = 0; c < 2; c++)
+            {
+                int o = 16 + 4 * c;
+                cfg[o] = (float)sp.KMean[c]; cfg[o + 1] = (float)sp.InvKsRef[c]; cfg[o + 2] = (float)sp.SwellShare[c]; cfg[o + 3] = (float)sp.SlopeVar[c];
+            }
+            cfg[24] = (float)sp.SlopeVar[2]; cfg[25] = _detail ? 1 : 0; cfg[26] = 0; cfg[27] = 0;
+        }
+
+        /// <summary>Length of a mip chain of an n² texture with `ch` channels (elements).</summary>
+        public static int MipChainLength(int n, int ch) { int t = 0; for (int s = n; s >= 1; s >>= 1) t += s * s * ch; return t; }
+        /// <summary>Offset of mip `level` in such a chain.</summary>
+        public static int MipOffset(int n, int ch, int level) { int t = 0, s = n; for (int l = 0; l < level; l++, s >>= 1) t += s * s * ch; return t; }
+
+        float[] _mipF;
+
+        /// <summary>Pack grid n of cascade c for upload. Ridden cascades: d = N²·4 floats (Dx, Dy, Dz, Jxz) and nrm = the half
+        /// mip chain of (Sx, Sz, Jxx, Jzz); the detail cascade: nrm = the half mip chain of (Sx, Sz), d unused. Main thread.</summary>
+        public void PackGrid(long n, int c, float[] d, ushort[] nrm)
+        {
+            int si = Need(n, -1);
+            lock (_gate) _pinA = si;
+            var f = _slots[si].F[c];
+            var cc = Cascades[c];
+            int nn = cc.N, m = nn * nn, ch = cc.Ridden ? 4 : 2;
+            if (_mipF == null || _mipF.Length < m * 4) _mipF = new float[m * 4];   // once, at the largest cascade
+            var mf = _mipF;
+            if (cc.Ridden)
+            {
+                float[] dx = f[OceanCascade.FDx], dy = f[OceanCascade.FDy], dz = f[OceanCascade.FDz], jxz = f[OceanCascade.FJxz];
+                float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz], jxx = f[OceanCascade.FJxx], jzz = f[OceanCascade.FJzz];
+                for (int i = 0; i < m; i++)
+                {
+                    int o = 4 * i;
+                    d[o] = dx[i]; d[o + 1] = dy[i]; d[o + 2] = dz[i]; d[o + 3] = jxz[i];
+                    mf[o] = sx[i]; mf[o + 1] = sz[i]; mf[o + 2] = jxx[i]; mf[o + 3] = jzz[i];
+                }
+            }
+            else
+            {
+                float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz];
+                bool on = _detail;
+                for (int i = 0; i < m; i++) { mf[2 * i] = on ? sx[i] : 0; mf[2 * i + 1] = on ? sz[i] : 0; }
+            }
+            // level 0, then box-filtered levels (the float averages are kept in place at the head of mf)
+            for (int i = 0; i < m * ch; i++) nrm[i] = Half(mf[i]);
+            int size = nn, off = m * ch;
+            while (size > 1)
+            {
+                int h = size >> 1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < h; x++)
+                        for (int k = 0; k < ch; k++)
+                        {
+                            float v = 0.25f * (mf[((2 * y) * size + 2 * x) * ch + k] + mf[((2 * y) * size + 2 * x + 1) * ch + k]
+                                             + mf[((2 * y + 1) * size + 2 * x) * ch + k] + mf[((2 * y + 1) * size + 2 * x + 1) * ch + k]);
+                            mf[(y * h + x) * ch + k] = v;   // reads stay ahead of writes (row 2y ≥ y)
+                            nrm[off + (y * h + x) * ch + k] = Half(v);
+                        }
+                off += h * h * ch;
+                size = h;
+            }
+        }
+
+        [StructLayout(LayoutKind.Explicit)] struct Bits { [FieldOffset(0)] public float F; [FieldOffset(0)] public uint U; }
+
+        /// <summary>IEEE half (round to nearest; overflow → ±inf, NaN not expected).</summary>
+        public static ushort Half(float v)
+        {
+            var b = new Bits { F = v };
+            uint u = b.U, sign = (u >> 16) & 0x8000u, mant = u & 0x7fffffu;
+            int exp = (int)((u >> 23) & 0xff) - 127 + 15;
+            if (exp <= 0)
+            {
+                if (exp < -10) return (ushort)sign;
+                mant |= 0x800000u;
+                int shift = 14 - exp;
+                uint h = mant >> shift;
+                if (((mant >> (shift - 1)) & 1u) != 0) h++;
+                return (ushort)(sign | h);
+            }
+            if (exp >= 31) return (ushort)(sign | 0x7c00u);
+            uint hm = mant >> 13;
+            if ((mant & 0x1000u) != 0) { hm++; if (hm == 0x400u) { hm = 0; exp++; if (exp >= 31) return (ushort)(sign | 0x7c00u); } }
+            return (ushort)(sign | ((uint)exp << 10) | hm);
+        }
     }
 }

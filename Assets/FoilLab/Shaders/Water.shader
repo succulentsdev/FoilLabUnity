@@ -64,6 +64,14 @@ Shader "FoilLab/Water"
         _StreakAmount ("Wind streaks (open ocean)", Range(0, 2)) = 0
         _CatsPaws ("Cat's-paws and gust patches", Range(0, 2)) = 1
         _SeaDetail ("Sea detail band strength", Range(0, 2)) = 1
+        _Turbidity ("Turbidity: extinction per m on every colour (murky bay ~1.8, clear lake ~0.3)", Range(0, 4)) = 0.9
+        _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
+        _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
+        _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
+        _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
+        _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
+        _WakeFoam ("Wake, bow wave and foil foam (GPU wake field)", Range(0, 3)) = 1.2
+        _ContactFoam ("Foam collar where hulls and foils pierce the surface", Range(0, 3)) = 1
         [Toggle] _ToneMap ("Tone-map in shader (project default)", Float) = 1
         _Brightness ("Brightness", Range(0.3, 2)) = 1
     }
@@ -85,8 +93,8 @@ Shader "FoilLab/Water"
             #pragma target 4.5
             #pragma vertex FL_WaterVert
             #pragma fragment FL_WaterFrag
-            #pragma shader_feature_local _ _FL_WATER_LITE
-            #pragma shader_feature_local _ _FL_WAKE
+            #pragma multi_compile_local _ _FL_WATER_LITE   // both set from code at runtime: shader_feature would be stripped
+            #pragma multi_compile_local _ _FL_WAKE         // from player builds
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 

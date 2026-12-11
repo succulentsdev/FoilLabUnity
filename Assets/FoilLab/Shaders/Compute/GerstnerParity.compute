@@ -2,10 +2,13 @@
 // GerstnerGpuParityTests: each undisplaced point p -> (displaced x, height, displaced z, attenuation), web frame.
 //   Displace     the legacy 14-slot spectra (uWaveA / uWaveB / uTime), one attenuation
 //   DisplaceSea  the Sea spectrum (uSeaA / uSeaB / uSeaCfg*), per-band factors; w = the wind-sea band's factor
+//   DisplaceFft  the spectral ocean (uFft + FftOceanUpload's textures), per-cascade factors; w = cascade 1's factor
 #pragma kernel Displace
 #pragma kernel DisplaceSea
+#pragma kernel DisplaceFft
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 #include "../Include/FoilLabGerstner.hlsl"
+#include "../Include/FoilLabFft.hlsl"
 
 StructuredBuffer<float2> _In;
 RWStructuredBuffer<float4> _Out;
@@ -32,4 +35,17 @@ void DisplaceSea(uint id : SV_DispatchThreadID)
     FL_SeaFactors(p, fw, fs, h);
     float3 d = FL_SeaDispF(local, fw, fs, 0.0);
     _Out[id] = float4(local.x + d.x, d.y, local.y + d.z, fw);
+}
+
+// _In holds the mesh-local position (p − uGridOffset, as the vertex stage has it); _Origin the mesh origin (web frame)
+float2 _Origin;
+[numthreads(64, 1, 1)]
+void DisplaceFft(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    float2 lm = _In[id];
+    float f0, f1, h;
+    FL_FftFactors(lm + _Origin, f0, f1, h);
+    float3 d = FL_FftDisp(lm, f0, f1, 0.0);
+    _Out[id] = float4(lm.x + d.x, d.y, lm.y + d.z, f1);
 }

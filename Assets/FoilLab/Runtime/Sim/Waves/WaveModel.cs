@@ -580,6 +580,7 @@ namespace FoilLab.Sim
         public void FillSea(double t, double originX, double originZ, float[] a, float[] b, float[] cfg)
         {
             if (_sea) _field.FillGpu(t, originX, originZ, a, b, cfg);
+            if (_ocean != null) cfg[10] = (float)_ocean.HsTotal;   // uSeaCfg2.z: the shore-break scale follows the drawn sea
         }
 
         /// <summary>The boat's spatial filter follows its length (PHYS_L ≈ 0.6 × LOA); FoilSim calls this per class.

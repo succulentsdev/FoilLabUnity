@@ -60,9 +60,11 @@ namespace FoilLab
         public void Build(string boatClass = null)
         {
             var s = settings;
+            Waves?.SetSpectral(false);   // stops the old sea's background thread
             if (s.waves)
             {
                 Waves = new WaveModel(s.spectrum);
+                if (s.spectralOcean) Waves.SetSpectral(true);
                 Waves.SetMode(s.waveMode);
                 Waves.SetAmpScale(s.waveAmplitude);
             }

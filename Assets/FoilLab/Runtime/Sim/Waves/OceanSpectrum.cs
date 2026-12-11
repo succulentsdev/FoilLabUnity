@@ -26,13 +26,15 @@ namespace FoilLab.Sim
         /// <summary>Per cascade: energy-weighted mean wavenumber (the shoaling k0 and the deep velocity decay), 1/Ks(k0, h_ref),
         /// and the swell share of its energy (which blends the ShelterGrid's wind and swell attenuation).</summary>
         public readonly double[] KMean, InvKsRef, SwellShare;
+        /// <summary>Per cascade: the slope variance it carries (Σ k²a²/2): the roughness a pixel adds for what it cannot resolve.</summary>
+        public readonly double[] SlopeVar;
         public double HsWind, HsSwell, HsTotal, Chop = 1, RefDepth = 30, CapCoef = 1e6, VelDepth = OceanCascade.VelDepth;
 
         public OceanSpectrum(OceanCascade[] cs)
         {
             Bands = new Band[cs.Length];
             for (int i = 0; i < cs.Length; i++) Bands[i] = new Band(cs[i].N);
-            KMean = new double[cs.Length]; InvKsRef = new double[cs.Length]; SwellShare = new double[cs.Length];
+            KMean = new double[cs.Length]; InvKsRef = new double[cs.Length]; SwellShare = new double[cs.Length]; SlopeVar = new double[cs.Length];
         }
 
         const double G = SimMath.G, TwoPi = 2 * Math.PI;
@@ -103,7 +105,7 @@ namespace FoilLab.Sim
             for (int ci = 0; ci < cs.Length; ci++)
             {
                 var cc = cs[ci]; var b = Bands[ci];
-                double sk = 0, s0 = 0, sSw = 0;
+                double sk = 0, s0 = 0, sSw = 0, sv = 0;
                 for (int m = 0; m < cc.N * cc.N; m++)
                 {
                     double eW = b.Cr[m], eS = b.Ci[m];
@@ -119,6 +121,7 @@ namespace FoilLab.Sim
                     double e = (wind + sw) * a2 * cf * cf;          // a²/2
                     double amp = Math.Sqrt(2 * e) / Math.Sqrt(2);  // a/√2 (ξ0, ξ1 are standard normals)
                     b.Cr[m] = (float)(amp * cc.Xi0[m]); b.Ci[m] = (float)(amp * cc.Xi1[m]);
+                    sv += e * k * k;
                     if (cc.Ridden)
                     {
                         double fw = wind + sw > 0 ? wind / (wind + sw) : 1;
@@ -127,6 +130,7 @@ namespace FoilLab.Sim
                     }
                 }
                 KMean[ci] = s0 > 0 ? sk / s0 : 0.5 * (cc.KLo + cc.KHi);
+                SlopeVar[ci] = sv;
                 SwellShare[ci] = s0 > 0 ? sSw / s0 : 0;
                 InvKsRef[ci] = 1 / SeaSpectrum.Shoaling(KMean[ci], h);
             }
@@ -147,6 +151,7 @@ namespace FoilLab.Sim
                     if (!cs[ci].Ridden) continue;
                     var b = Bands[ci];
                     for (int m = 0; m < b.Cr.Length; m++) { b.Cr[m] *= g; b.Ci[m] *= g; }
+                    SlopeVar[ci] *= (double)g * g;
                 }
             }
             HsWind = 4 * Math.Sqrt(vW); HsSwell = 4 * Math.Sqrt(vS); HsTotal = 4 * Math.Sqrt(vW + vS);
