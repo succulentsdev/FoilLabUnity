@@ -182,7 +182,7 @@ namespace FoilLab
         static void InitLayer(UnityEngine.Rendering.HighDefinition.CloudLayer.CloudMap m, bool red)
         {
             m.opacityR.Override(red ? 1f : 0f); m.opacityG.Override(red ? 0f : 1f); m.opacityB.Override(0f); m.opacityA.Override(0f);
-            m.distortionMode.Override(CloudDistortionMode.Static);   // the bake moves the pattern with the deck
+            m.distortionMode.Override(CloudDistortionMode.None);   // the bake moves the pattern with the deck
             m.lighting.Override(true);
             m.thickness.Override(red ? 0.45f : 0.15f);
             m.castShadows.Override(false);

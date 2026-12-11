@@ -82,7 +82,7 @@ Shader "FoilLab/Water"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex FL_WaterVert
             #pragma fragment FL_WaterFrag
             #pragma shader_feature_local _ _FL_WATER_LITE

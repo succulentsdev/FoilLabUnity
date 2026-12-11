@@ -20,7 +20,7 @@ Shader "FoilLab/FantasyGorge"
             Tags { "LightMode" = "ForwardOnly" }
             Cull Off
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA

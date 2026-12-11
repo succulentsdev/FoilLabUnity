@@ -72,7 +72,7 @@ Shader "FoilLab/WaterRealistic"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma shader_feature_local _ _FL_WAKE
@@ -128,7 +128,8 @@ Shader "FoilLab/WaterRealistic"
             }
             float shoreK(float2 q)
             {
-                if (uWaveAttenOn > 0.5) return FL_WaveAtten(q);   // the physics' shelter grid: the boat rides this exact fade
+                float wa = FL_WaveAtten(q);   // outside the branch: FXC overflows its stack on this call under an early return
+                if (uWaveAttenOn > 0.5) return wa;   // the physics' shelter grid: the boat rides this exact fade
                 if (uShoreOn < 0.5) return 1.0;
                 float2 suv = (q - uShoreXf.xy) / uShoreXf.z + 0.5;
                 float2 se = min(suv, 1.0 - suv);

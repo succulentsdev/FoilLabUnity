@@ -15,7 +15,7 @@
 Shader "Hidden/FoilLab/Godrays"
 {
     HLSLINCLUDE
-    #pragma target 3.5
+    #pragma target 4.5
     #include "Include/FoilLabHDRP.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 

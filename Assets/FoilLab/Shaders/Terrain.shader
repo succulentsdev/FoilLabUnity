@@ -132,7 +132,7 @@ Shader "FoilLab/Terrain"
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
@@ -366,7 +366,7 @@ Shader "FoilLab/Terrain"
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex VertDepth
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED

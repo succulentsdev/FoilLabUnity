@@ -14,7 +14,7 @@ Shader "Hidden/FoilLab/WakeSim"
             ZTest Always ZWrite Off Cull Off Blend Off
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex FL_WakeVert
             #pragma fragment FL_WakeFrag
 

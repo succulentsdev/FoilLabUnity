@@ -19,7 +19,7 @@ Shader "FoilLab/FwGrade"
         {
             Name "FoilLabFwGrade"
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Include/FoilLabHDRP.hlsl"

@@ -17,7 +17,7 @@ Shader "FoilLab/FoamTrails"
             Offset -2, -4
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex FL_TrailVert
             #pragma fragment FL_TrailFrag
 
