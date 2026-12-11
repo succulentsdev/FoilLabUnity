@@ -23,6 +23,9 @@ namespace FoilLab
         [Range(0.5f, 40f), Tooltip("Metres to 1/e extinction scale. Bigger = clearer.")] public float clarity = 7f;
         [Tooltip("Per-metre absorption of R,G,B at clarity 1 (Beer-Lambert). Turbid water absorbs green and blue sooner.")]
         public Vector3 absorbRGB = new Vector3(1.6f, 0.32f, 0.2f);
+        [Range(0f, 4f), Tooltip("Extinction per metre on every colour from suspended sediment and plankton (WaterRealistic _Turbidity). "
+            + "Sets how fast a submerged foil fades into the water colour: murky bay ~1.8, coastal ~0.9, clear lake ~0.3, open ocean ~0.2.")]
+        public float turbidity = 0.9f;
         public Color sssColor = new Color(0.02f, 0.62f, 0.45f);
         [Range(0f, 4f)] public float sssIntensity = 1.2f;
         [Range(0f, 4f)] public float glintIntensity = 1f;

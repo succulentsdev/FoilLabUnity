@@ -48,7 +48,8 @@ namespace FoilLab
             Refract = Shader.PropertyToID("_RefractStrength"), Refl = Shader.PropertyToID("_ReflStrength"),
             DetailStr = Shader.PropertyToID("_DetailStrength"), DetailFade = Shader.PropertyToID("_DetailFadeDist"),
             CapOnset = Shader.PropertyToID("_WhitecapOnsetKt"), ShoreFoam = Shader.PropertyToID("_ShoreFoam"), Streaks = Shader.PropertyToID("_StreakAmount"),
-            CatsPaws = Shader.PropertyToID("_CatsPaws"), SeaDetail = Shader.PropertyToID("_SeaDetail");
+            CatsPaws = Shader.PropertyToID("_CatsPaws"), SeaDetail = Shader.PropertyToID("_SeaDetail"),
+            Turbidity = Shader.PropertyToID("_Turbidity");
 
         /// <summary>The regime's surface character in WaterRealistic: whitecap onset (kt), shore-break foam, open-ocean wind streaks,
         /// cat's-paws / gust patches and the capillary detail band.</summary>
@@ -186,6 +187,7 @@ namespace FoilLab
                 m.SetFloat(Refract, p.refractStrength); m.SetFloat(Refl, p.reflStrength);
                 m.SetFloat(DetailStr, p.detailStrength); m.SetFloat(DetailFade, p.detailFadeDist);
                 m.SetVector(Absorb, new Vector4(p.absorbRGB.x, p.absorbRGB.y, p.absorbRGB.z, 0));
+                m.SetFloat(Turbidity, p.turbidity);
                 RegimeLook(p.seaRegime, out float capOn, out float shore, out float streak, out float paws, out float det);
                 m.SetFloat(CapOnset, capOn); m.SetFloat(ShoreFoam, shore); m.SetFloat(Streaks, streak); m.SetFloat(CatsPaws, paws); m.SetFloat(SeaDetail, det);
             }

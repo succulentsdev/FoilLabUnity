@@ -155,8 +155,10 @@ namespace FoilLab
             // cloud, so each one came out as its cloud-map footprint pushed straight up (flat walls, flat tops). A 6 km
             // shape tile and a 450 m erosion tile break each cloud into turrets and ragged edges.
             _vc.shapeFactor.Override(0.9f); _vc.shapeScale.Override(16f);
-            _vc.erosionFactor.Override(0.8f); _vc.erosionScale.Override(220f);
-            _vc.multiScattering.Override(0.5f); _vc.powderEffectIntensity.Override(0.25f);
+            // erosion 0.9 (was 0.8) carves the edges harder, so a cloud reads as a crisp silhouette, not a soft blob; more
+            // multiple scattering and powder light the sunward edges and darken the cores, which is what reads as volume
+            _vc.erosionFactor.Override(0.9f); _vc.erosionScale.Override(220f);
+            _vc.multiScattering.Override(0.65f); _vc.powderEffectIntensity.Override(0.4f);
             _vc.scatteringTint.Override(new Color(0f, 0f, 0f));
             _vc.altitudeDistortion.Override(0.25f);
             _vc.shadowDistance.Override(8000f);
@@ -211,10 +213,11 @@ namespace FoilLab
         void BuildBakes(SkyQualityTier tier)
         {
             bool hi = tier == SkyQualityTier.HighPC;
-            // cloud map: one 40.96 km cumulus period, so 512 texels is 80 m each (a fair-weather cumulus spans 10-15 of
-            // them; at 256 it was 5-7 and HDRP's bilinear lookup drew them as blurry diamonds). Rows per frame keep the
-            // per-frame cost where it was at 256 / 128; a full rebake takes about 2 s.
-            int mapRes = hi ? 512 : 256, shadowRes = hi ? 128 : 96, skyW = hi ? 256 : 128, skyH = hi ? 64 : 32;
+            // cloud map: one 40.96 km cumulus period. The map is the sim's thresholded fbm sampled at texel centres with no
+            // prefilter, so its finest octaves alias into texel-sized steps that HDRP's bilinear lookup draws as crosses and
+            // diamonds. 768 texels (53 m) on High and 384 (107 m) on Mid keep a fair-weather cumulus 20-30 / 10-15 texels
+            // wide. A full rebake takes about 3 s on High (192 frames of 4 rows) and 2 s on Mid.
+            int mapRes = hi ? 768 : 384, shadowRes = hi ? 128 : 96, skyW = hi ? 256 : 128, skyH = hi ? 64 : 32;
             _rowsPerFrame = hi ? 8 : 6;
             _mapRowsPerFrame = hi ? 4 : 3;
             _shadowExtent = hi ? 4000f : 3000f;
@@ -245,10 +248,13 @@ namespace FoilLab
                 _haveSky = false; _skyRow = -1;
             }
             // HDRP-side quality
-            _vc.numPrimarySteps.Override(hi ? 64 : 32);
-            _vc.numLightSteps.Override(hi ? 8 : 4);
-            _vc.microErosion.Override(hi);
-            _vc.microErosionScale.Override(600f); _vc.microErosionFactor.Override(0.5f);
+            // raymarch: 32 primary steps (HDRP's minimum) stepped through a 1-2 km cumulus in 60 m slices, which showed as
+            // vertical banding; 96 / 48 and more light steps give the self-shadowed cores their gradient
+            _vc.numPrimarySteps.Override(hi ? 96 : 48);
+            _vc.numLightSteps.Override(hi ? 10 : 6);
+            // micro erosion: the high-frequency wisps on the edges, on both tiers (lighter on Mid)
+            _vc.microErosion.Override(true);
+            _vc.microErosionScale.Override(hi ? 600f : 450f); _vc.microErosionFactor.Override(hi ? 0.6f : 0.45f);
             // less history than HDRP's 0.95: the follow camera moves with the boat, and long history smeared the clouds
             _vc.temporalAccumulationFactor.Override(hi ? 0.85f : 0.9f);
             _vc.ghostingReduction.Override(true);
@@ -557,7 +563,8 @@ namespace FoilLab
             _vc.bottomAltitude.Override((float)_slabBottom);
             _vc.altitudeRange.Override((float)(_slabTop - _slabBottom));
             double dens = System.Math.Max(cu.Density * (cu.Coverage > 0.01 ? 1 : 0), st.Density * (st.Coverage > 0.01 ? 1 : 0));
-            _vc.densityMultiplier.Override(Mathf.Clamp((float)(0.2 + 0.45 * dens), 0.05f, 1f));
+            // denser than before (0.2 + 0.45 d): a thin deck let the sky through every cloud, which read as airbrushed
+            _vc.densityMultiplier.Override(Mathf.Clamp((float)(0.3 + 0.55 * dens), 0.05f, 1f));
             // one period of the sim's field per uv unit, placed under the drifted deck (see CloudSystemState.HdrpCloudMapPlacement)
             cl.HdrpCloudMapPlacement(CloudSystemState.HdrpNormalization(_slabBottom, _slabTop), out double tx, out double ty, out double ox, out double oy);
             _vc.cloudTiling.Override(new Vector2((float)tx, (float)ty));

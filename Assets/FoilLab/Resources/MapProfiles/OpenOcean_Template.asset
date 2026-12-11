@@ -16,9 +16,10 @@ MonoBehaviour:
   - ocean
   archetype: 2
   shallowTint: {r: 0.05, g: 0.3, b: 0.45, a: 1}
-  deepTint: {r: 0.002, g: 0.02, b: 0.08, a: 1}
+  deepTint: {r: 0.004, g: 0.03, b: 0.13, a: 1}
   clarity: 28
   absorbRGB: {x: 1.8, y: 0.35, z: 0.1}
+  turbidity: 0.2
   sssColor: {r: 0.02, g: 0.35, b: 0.55, a: 1}
   sssIntensity: 1.2
   glintIntensity: 1.2

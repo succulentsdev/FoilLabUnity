@@ -19,6 +19,7 @@ MonoBehaviour:
   deepTint: {r: 0.04, g: 0.09, b: 0.09, a: 1}
   clarity: 3
   absorbRGB: {x: 1.7, y: 0.7, z: 0.6}
+  turbidity: 1.9
   sssColor: {r: 0.15, g: 0.4, b: 0.3, a: 1}
   sssIntensity: 0.7
   glintIntensity: 1.2

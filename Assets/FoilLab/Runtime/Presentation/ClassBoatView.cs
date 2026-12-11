@@ -21,6 +21,14 @@ namespace FoilLab
         [Tooltip("Data/Baked/boat/class-<id>.bytes for each class (unity/tools/extract_class_boats.mjs); matched by file name")] [SerializeField] TextAsset[] bakes;
         [SerializeField] SimRunner runner;
         [SerializeField] Shader boatShader;
+        [Header("Sail cloth")]
+        [Tooltip("Fraction of the chord kept clear at the luff and at the leech: the baked cloth (lettering included) is drawn inside it, "
+            + "so a sail number or name drawn close to the edge (the IMOCA's FOIL LAB) never runs into the mast or off the leech.")]
+        [Range(0f, 0.15f)] [SerializeField] float sailEdgeInset = 0.06f;
+        [Tooltip("Woven cloth on the sails (BoatLit _Cloth): weave cycles per m, roughness floor (no plastic sheen), backlit translucency.")]
+        [SerializeField] Vector3 sailCloth = new Vector3(90f, 0.6f, 0.25f);
+        [Tooltip("Batten pockets drawn across the tallest sail of each boat (0 = none).")]
+        [SerializeField] int mainBattens = 5;
 
         [Serializable] sealed class NodeInfo { public string name; public int parent; public float[] rest; }
         [Serializable] sealed class TrackInfo { public int node; public string driver; public float[] xs; public float[][] ms; }
@@ -28,7 +36,7 @@ namespace FoilLab
         [Serializable] sealed class Extra { public int node; public int face = -1; public int swapAt = -1; }
         [Serializable] sealed class MapInfo { public int map = -1; }
         // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
-        sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; }
+        sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; public float Height; }
 
         struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
         sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
@@ -151,6 +159,7 @@ namespace FoilLab
                     if (ex != null && ex.face >= 0)
                     {   // the sail's two faces (front, back) come as two entries on the same node; pair them up by node
                         var sf = m.Sails.Find(q => q.Node == ex.node) ?? AddSail(m, ex);
+                        sf.Height = Mathf.Max(sf.Height, go.GetComponent<MeshFilter>().sharedMesh.bounds.size.y);
                         if (ex.face == 0) { sf.Front = mr.sharedMaterial; sf.A = MapOf(e.Material); } else { sf.Back = mr.sharedMaterial; sf.B = MapOf(e.Material); }
                     }
                     mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -158,9 +167,34 @@ namespace FoilLab
                     m.BakedRenderers.Add(mr);
                 }
                 for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
+                SetupSailCloth(m);
                 SetTack(m);
                 m.Root.gameObject.SetActive(false);
                 _models[id] = m;
+            }
+        }
+
+        /// <summary>Sail materials: the cloth inset at luff and leech (the bake's u runs 0 at the luff to 1 at the leech on every row, so
+        /// the inset is a u scale and offset with the edge texels clamped) and BoatLit's woven cloth, battens on the tallest sail.</summary>
+        void SetupSailCloth(Model m)
+        {
+            float tallest = 0f;
+            foreach (var sf in m.Sails) tallest = Mathf.Max(tallest, sf.Height);
+            float k = 1f / (1f - 2f * sailEdgeInset);
+            var st = new Vector4(k, 1f, -sailEdgeInset * k, 0f);
+            foreach (var sf in m.Sails)
+            {
+                if (sf.A != null) sf.A.wrapModeU = TextureWrapMode.Clamp;
+                if (sf.B != null) sf.B.wrapModeU = TextureWrapMode.Clamp;
+                var cloth = new Vector4(1f, sailCloth.x, sailCloth.y, sailCloth.z);
+                var clothB = new Vector4(sf.Height >= tallest - 0.01f ? mainBattens : 0f, 1f, 0f, 0f);
+                foreach (var mat in new[] { sf.Front, sf.Back })
+                {
+                    if (mat == null) continue;
+                    mat.SetVector("_BaseMap_ST", st);
+                    mat.SetVector("_Cloth", cloth);
+                    mat.SetVector("_ClothB", clothB);
+                }
             }
         }
 

@@ -125,6 +125,12 @@ namespace FoilLab
 
         struct Pierce { public V3 pos; public double s, lz; public char side, station; public int keyN, keyPlus; }
         struct HullE { public V3 pos; public double depth, lx; public bool set; }
+        HullE _bowP, _bowS;   // this frame's bow-most wet hull point per side (bow spray)
+
+        /// <summary>Bow spray from the hull's bow-most wet point per side, through the foil spray's droplets (so it scales with speed
+        /// the same way: from ~10 kt, full by 24 kt) and with how deep the bow is in, fading out as the boat flies. Not in the web
+        /// build: 0 gives back its spray exactly.</summary>
+        public double BowSprayGain = 0.5;
         readonly List<Pierce> _pierce = new List<Pierce>(16);
         readonly double[] _ax = new double[NW], _az = new double[NW], _ak = new double[NW], _aom = new double[NW];
         readonly double[] _ba = new double[NW], _bha = new double[NW], _bph = new double[NW], _blam = new double[NW];
@@ -247,6 +253,7 @@ namespace FoilLab
                 else { if (!pBow.set || e.lx > pBow.lx) pBow = e; if (!pStern.set || e.lx < pStern.lx) pStern = e; }
             }
 
+            _bowP = pBow; _bowS = sBow;
             _list.Clear();
             foreach (var p in _pierce) _list.Add((p.pos.x, p.pos.z, 0.35 + 0.45 * p.s, 0.55 * p.s));
             AddHull(pBow, pStern, speed);
@@ -324,6 +331,7 @@ namespace FoilLab
                 Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
                 foreach (var p in _pierce)
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
+                if (BowSprayGain > 0) { BowSpray(0, _bowP, flight); BowSpray(1, _bowS, flight); }
                 Spray.End();
             }
         }
@@ -374,6 +382,14 @@ namespace FoilLab
         {
             if (WakeCount >= WakeSources.Length) return;
             WakeSources[WakeCount++] = new WakeSource { Id = key, Phase = phase, X = x, Z = z, R = r, Push = push, Foam = foam, Bub = bub, Osc = osc };
+        }
+
+        void BowSpray(int side, HullE e, double flight)
+        {
+            if (!e.set) return;
+            // Pierce weighs a source by 0.35 + 0.65 flight (struts spray most when flying); a bow sprays most when it is in the water
+            double s = SimMath.Clamp(e.depth * 4, 0, 1) * (1 - flight) * BowSprayGain / (0.35 + 0.65 * flight);
+            if (s > 1e-3) Spray.Pierce((2 << 24) | side, e.pos, s, false, 0);
         }
 
         static int KeyOfPierce(Pierce p) => (1 << 24) | ((p.side == 'S' ? 1 : 0) << 23) | ((p.station == 'R' ? 1 : 0) << 22) | ((p.keyN & 0x3FFF) << 8) | (p.keyPlus & 0xFF);
