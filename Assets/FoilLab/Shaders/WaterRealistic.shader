@@ -221,7 +221,11 @@ Shader "FoilLab/WaterRealistic"
             // ---- the same for the Sea: displaced bands (normal + Jacobian) and the normal-only detail band ------------
             // slopeVar: the slope variance of the waves the pixel cannot resolve. They are not drawn as normals (that aliases), but
             // their energy goes to the reflection / glint roughness, so far water stays a rough sea instead of turning to a mirror.
-            void seaShade(float2 local, float footprint, float fw, float fs, float detailK, out float3 nWeb, out float jac, out float slopeVar)
+            // Each wave is filtered by the footprint along its own direction (how far its phase moves across one pixel), not by
+            // the pixel's longest axis: at a grazing view a pixel is metres deep but centimetres wide, so waves running across the
+            // view stay resolved out to the horizon (the streaky far sea) while waves running toward the camera are averaged away
+            // into roughness. The isotropic footprint flattened every wave past ~60 m into a mirror.
+            void seaShade(float2 local, float2 dpx, float2 dpy, float fw, float fs, float detailK, out float3 nWeb, out float jac, out float slopeVar)
             {
                 float dxx = 0, dxz = 0, dzx = 0, dzz = 0, dyx = 0, dyz = 0;
                 slopeVar = 0;
@@ -232,7 +236,8 @@ Shader "FoilLab/WaterRealistic"
                     float4 B = uSeaB[i];
                     bool detail = i >= nd;
                     float band = detail ? fw * detailK : (A.w > 0.5 ? fs : fw);
-                    float keep = 1.0 - smoothstep(0.12 * B.w, 0.4 * B.w, footprint);
+                    float fpw = max(abs(dot(dpx, A.xy)), abs(dot(dpy, A.xy)));
+                    float keep = 1.0 - smoothstep(0.12 * B.w, 0.4 * B.w, fpw);
                     float f = band * keep;
                     float ka = band * B.x * A.z;
                     slopeVar += (1.0 - keep) * 0.5 * ka * ka;
@@ -326,6 +331,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 V = toCam / max(dist, 1e-4);
                 float2 p = i.p.xy;
                 float footprint = max(length(ddx(p)), length(ddy(p)));
+                float fpNarrow = min(length(ddx(p)), length(ddy(p)));   // the pixel's width; its depth is handled per wave (slopeVar)
 
                 // geometry: displaced-wave normal (web frame) + two world-space detail layers
                 float3 nWeb; float jac;
@@ -337,7 +343,7 @@ Shader "FoilLab/WaterRealistic"
                 float lightAir = 1.0 - saturate((uWindSpeed - 3.0) / 9.0);
                 float detailK = _SeaDetail * lerp(1.0, 0.12 + 1.5 * paws, saturate(lightAir * _CatsPaws));
                 float slopeVar = 0;
-                if (sea) seaShade(i.sea.xy, footprint, i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
+                if (sea) seaShade(i.sea.xy, ddx(p), ddy(p), i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
                 else waveShade(p, footprint, 1.0, nWeb, jac);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0)) * (sea ? lerp(1.0, 0.25 + 1.2 * paws, saturate(lightAir * _CatsPaws)) : 1.0);
                 float detailFade = 1.0 - smoothstep(0.35 * _DetailFadeDist, _DetailFadeDist, dist);
@@ -421,7 +427,7 @@ Shader "FoilLab/WaterRealistic"
 
                 // ---- Fresnel reflection -----
                 float gust = sea ? paws * saturate(_CatsPaws) * (1.0 - lightAir) * saturate(uWindSpeed / 10.0) : 0.0;   // gusts roughen the patch
-                float rough = clamp(sqrt(0.0009 + footprint * footprint * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
+                float rough = clamp(sqrt(0.0009 + fpNarrow * fpNarrow * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
                 float varAlpha = sqrt(2.0 * slopeVar) * _SubPixelRough;   // GGX alpha of the unresolved waves (alpha² = 2σ²)
                 rough = clamp(sqrt(rough * rough + varAlpha), 0.03, 0.65);
                 float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower);
@@ -442,7 +448,7 @@ Shader "FoilLab/WaterRealistic"
                     float4 pc = mul(uPlanarMat, float4(posWS.x, 0.0, -posWS.z, 1.0));
                     float2 uv = pc.xy / max(pc.w, 1e-4);
                     float3 nv = mul((float3x3)UNITY_MATRIX_V, float3(N.x, 0, N.z));
-                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * (1.0 + 1.5 * capK) * saturate(1.0 - dist / 200.0);
+                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * (1.0 + 1.5 * capK) * (1.0 - smoothstep(300.0, 1500.0, dist));
                     float2 e = min(uv, 1.0 - uv);
                     float edge = smoothstep(0.0, 0.03, min(e.x, e.y));
                     float4 r = SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv, 0.002, 0.998), saturate(rough + 0.04 * capK) * 7.0);
@@ -458,7 +464,7 @@ Shader "FoilLab/WaterRealistic"
 
                 // ---- GGX sun glint -----
                 float rs = lerp(0.2, 0.012, _GlintSharpness);
-                rs = clamp(sqrt(rs * rs + footprint * footprint * 0.15), 0.01, 0.5);
+                rs = clamp(sqrt(rs * rs + fpNarrow * fpNarrow * 0.15), 0.01, 0.5);
                 float a2 = pow(rs, 4.0) + varAlpha * varAlpha;
                 float3 H = normalize(L + V);
                 float NdotL = saturate(dot(N, L));

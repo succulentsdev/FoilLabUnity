@@ -111,6 +111,10 @@ Added here:
   against tide steepens, wind with tide lays down; drawn and ridden surfaces share it). The foam trails and the wake field
   drift with it. Set: Hood River 1.2 kt, SF Bay 1.5 kt, Golden Gate 2.5 kt, all toward 180° (against the sim's wind, which
   blows toward −z); check each against its channel. Zero current leaves every result bit for bit (golden traces pass).
+- Far-water normals are filtered per wave along its own direction (anisotropic footprint): at grazing views waves
+  running across the view stay resolved to the horizon, waves running toward the camera become roughness. Reflection and
+  glint roughness use the pixel's narrow axis, and the planar reflection keeps its wave distortion to 300 m (was a mirror
+  past ~60 m and an undistorted mirror past 200 m).
 - Per-map water optics were already split (`absorbRGB`, `clarity`, `turbidity`, shallow / deep / SSS tints,
   `refractStrength`); the underwater pass reuses them.
 - Underwater (`UnderwaterPass`, `Shaders/Underwater.shader`): a near-plane quad when the lens is within 0.6 m of the surface
