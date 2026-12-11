@@ -15,8 +15,11 @@ namespace FoilLab.Sim
         public double Depth;
         /// <summary>0 (lee of land) .. 1 (open fetch) for the current wind direction.</summary>
         public double Shelter;
-        /// <summary>The amplitude factor applied at the solved point: depth fade × shelter (1 in open, deep water).</summary>
+        /// <summary>The amplitude factor applied at the solved point: depth fade × shelter (1 in open, deep water). For the Sea
+        /// spectrum this is the wind-sea band's factor (fetch shelter, shoaling and the breaking cap).</summary>
         public double Attenuation;
+        /// <summary>Sea spectrum: the swell band's factor at the solved point (swell shadow, shoaling, breaking cap); else 0.</summary>
+        public double SwellAttenuation;
         /// <summary>The undisplaced surface point (x, z) the fixed-point solve converged on.</summary>
         public double SourceX, SourceZ;
     }

@@ -130,6 +130,20 @@ namespace FoilLab
             return !double.IsNaN(s) && !double.IsInfinity(s);   // any NaN/Inf term poisons the sum
         }
 
+        /// <summary>The sim time GetInterpolatedPose draws the boat at (between the last two fixed steps). The water is drawn at
+        /// this same instant (WaterUniformDriver.SeaTime), so the drawn hull and the drawn waves never sit a step apart.</summary>
+        public double RenderTime
+        {
+            get
+            {
+                if (Sim == null) return 0;
+                double T = Sim.Out.T;
+                if (paused) return T;
+                double a = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+                return T - (1 - a) * H;
+            }
+        }
+
         /// <summary>Boat pose between the last two fixed steps, for smooth rendering at any frame rate.</summary>
         public void GetInterpolatedPose(out Vector3 position, out Quaternion rotation)
         {

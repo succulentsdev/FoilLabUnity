@@ -2,7 +2,8 @@
 // lift / drag figures, and draws CoM / sail CoE markers plus drive and side-force rays in the Game view (Debug.Draw).
 // Under PhysicsModel.Realism it adds the regime, righting arm, CE–CLR balance, rudder stall, added-mass ratios and integrator
 // health. The text is rebuilt at 5 Hz with allocation-free number formatting, so the HUD does not churn the GC.
-// Self-installs; hidden until toggled.
+// The sea panel under it hot-swaps the sea state (Map / Lake / Bay / Ocean, with that regime's water look) and scrubs the true
+// wind 0–30 kt, with the wave heights the sim is riding. Self-installs; hidden until toggled.
 using System.Text;
 using FoilLab.Sim;
 using UnityEngine;
@@ -24,6 +25,8 @@ namespace FoilLab
         string _text = "";
         float _nextText;
         static readonly string[] RegimeName = { "displacement", "semi-planing", "planing", "foiling" };
+        static readonly string[] SeaButtons = { "Map", "Lake", "Bay", "Ocean" };
+        const float SeaPanelH = 74;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -63,11 +66,52 @@ namespace FoilLab
         {
             if (!visible || runner == null || runner.Sim == null) return;
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false };
-            if (Time.unscaledTime >= _nextText) { _nextText = Time.unscaledTime + 0.2f; _text = Build(runner.Sim); }
+            if (Time.unscaledTime >= _nextText) { _nextText = Time.unscaledTime + 0.2f; _text = Build(runner.Sim); BuildSea(); }
             bool rz = runner.Sim.Out.Model == PhysicsModel.Realism;
             float h = rz ? 262 : 150;
             GUI.Box(new Rect(12, 12, 480, h), GUIContent.none);
             GUI.Label(new Rect(20, 16, 470, h - 4), _text, _style);
+            SeaPanel(12, 16 + h);
+        }
+
+        // Sea state: regime switch (null = the map's own) and a true-wind scrub, straight into the sim's controls
+        void SeaPanel(float x, float y)
+        {
+            GUI.Box(new Rect(x, y, 480, SeaPanelH), GUIContent.none);
+            int cur = env == null || !env.RegimeOverride.HasValue ? 0 : 1 + (int)env.RegimeOverride.Value;
+            int pick = GUI.Toolbar(new Rect(x + 8, y + 6, 300, 22), cur, SeaButtons);
+            if (pick != cur && env != null) env.SetRegimeOverride(pick == 0 ? (SeaRegime?)null : (SeaRegime)(pick - 1));
+            var ctl = runner.Sim.Ctl;
+            GUI.Label(new Rect(x + 8, y + 34, 90, 20), "Wind (kt)", _style);
+            float tws = GUI.HorizontalSlider(new Rect(x + 90, y + 40, 300, 16), (float)ctl.Tws, 0f, 30f);
+            tws = Mathf.Round(tws * 2f) / 2f;
+            if (Mathf.Abs(tws - (float)ctl.Tws) > 0.01f)
+            {
+                runner.Sim.SetControls(new ControlPatch { Tws = tws });
+                if (runner.Settings != null) runner.Settings.controls.Tws = tws;   // so the live-controls sync keeps it
+            }
+            GUI.Label(new Rect(x + 398, y + 34, 80, 20), _seaText, _style);
+            GUI.Label(new Rect(x + 8, y + 54, 470, 20), _seaLine, _style);
+        }
+
+        string _seaText = "", _seaLine = "";
+
+        void BuildSea()
+        {
+            var sb = _sb.Clear();
+            F(runner.Sim.Ctl.Tws, 1); _seaText = sb.ToString();
+            sb.Clear();
+            var w = runner.Waves;
+            if (w == null) { _seaLine = "No waves"; return; }
+            if (w.Spectrum == WaveSpectrum.Sea)
+            {
+                var f = w.Sea;
+                sb.Append(env != null && env.Look != null ? env.Look.seaRegime.ToString() : "Lake").Append(": Hs "); F(f.HsTotal, 2);
+                sb.Append(" m  (wind sea "); F(f.HsWind, 2); sb.Append(", swell "); F(f.HsSwell, 2); sb.Append(")  ");
+                sb.Append(f.Displaced).Append(" ridden + ").Append(f.Count - f.Displaced).Append(" detail waves");
+            }
+            else { sb.Append(w.Spectrum.ToString()).Append(": Hs "); F(w.Hs(), 2); sb.Append(" m"); }
+            _seaLine = sb.ToString();
         }
 
         string Build(FoilSim sim)

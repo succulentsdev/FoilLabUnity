@@ -42,8 +42,14 @@ namespace FoilLab
         [Range(0.05f, 2f), Tooltip("Depth band (m) of hull / shore intersection foam.")] public float foamDepth = 0.45f;
 
         [Header("Sea state (CPU physics and GPU vertex read the same WaveModel)")]
-        [Range(0f, 4f), Tooltip("WaveModel amplitude scale. Lakes low and short, ocean high.")] public float waveAmplitude = 1f;
-        [Range(0.4f, 3f), Tooltip("Wavelength multiplier on every wave component. <1 short lake chop, >1 long swell.")] public float wavelengthScale = 1f;
+        [Tooltip("Sea spectrum: the band layout (Lake = wind chop only, Bay = chop + short swell, Ocean = chop + long swell). Wind, fetch and depth size it.")]
+        public SeaRegime seaRegime = SeaRegime.Lake;
+        [Range(-1f, 4f), Tooltip("Sea spectrum: swell height Hs (m); -1 = the regime's own (Bay 0.5, Ocean 1.6).")] public float swellHsOverride = -1f;
+        [Range(-1f, 20f), Tooltip("Sea spectrum: swell peak period (s); -1 = the regime's own (Bay 5.2, Ocean 11).")] public float swellTpOverride = -1f;
+        [Tooltip("Sea spectrum: also apply waveAmplitude / wavelengthScale (debug only: the drawn and ridden surface still match, but Hs no longer follows the wind law).")]
+        public bool seaDebugScales;
+        [Range(0f, 4f), Tooltip("WaveModel amplitude scale. Legacy spectra; the Sea spectrum only with seaDebugScales.")] public float waveAmplitude = 1f;
+        [Range(0.4f, 3f), Tooltip("Wavelength multiplier. Legacy spectra; the Sea spectrum only with seaDebugScales.")] public float wavelengthScale = 1f;
         public WaveMode waveMode = WaveMode.Chop;
         [Range(0.5f, 1000f), Tooltip("Sea spectrum: open-water fetch (km) the wind works over. Sets the JONSWAP peak and height.")] public float fetchKm = 8f;
         [Range(1f, 4000f), Tooltip("Sea spectrum: reference water depth (m) for dispersion and depth-limited waves.")] public float waterDepthM = 30f;
@@ -69,6 +75,15 @@ namespace FoilLab
         public bool overrideBloom = true;
         [Range(1f, 3f), Tooltip("Above 1.0 so only sun glints on wave facets bloom.")] public float bloomThreshold = 1.2f;
         [Range(0f, 2f)] public float bloomIntensity = 0.4f;
+
+        /// <summary>The Sea spectrum's band layout for this map: the regime preset with the profile's swell overrides.</summary>
+        public SeaStateParams SeaState()
+        {
+            var p = SeaStateParams.For(seaRegime);
+            if (p.SwellSlots > 0 && swellHsOverride >= 0) p.SwellHs = swellHsOverride;
+            if (p.SwellSlots > 0 && swellTpOverride > 0) p.SwellTp = swellTpOverride;
+            return p;
+        }
 
         public bool Serves(string id)
         {

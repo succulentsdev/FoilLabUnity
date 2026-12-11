@@ -9,6 +9,7 @@
 // The water material is a "FoilLab/Water" material whose realistic pass is "UsePass"-ed, so its properties are not declared on
 // the host shader (Material.HasProperty is false for them). They are set unconditionally; the original pass ignores them.
 // Fantasy maps (FoilLabLaunch.Game == "fantasy") are skipped.
+using FoilLab.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -26,6 +27,11 @@ namespace FoilLab
         public MapEnvironmentProfile profileOverride;
 
         public MapEnvironmentProfile Active { get; private set; }
+        /// <summary>The profile whose sea state and water look are applied: Active, or under the F3 regime switch the first profile
+        /// of that regime (its optics, fetch and depth), on the current venue's shore.</summary>
+        public MapEnvironmentProfile Look { get; private set; }
+        /// <summary>F3's sea-state switch: null = the map's own regime.</summary>
+        public SeaRegime? RegimeOverride { get; private set; }
         /// <summary>True when the water the shader draws and the waves the boat rides are the same WaveModel instance.</summary>
         public bool WavesInSync { get; private set; }
 
@@ -40,7 +46,45 @@ namespace FoilLab
             GlintI = Shader.PropertyToID("_GlintIntensity"), GlintS = Shader.PropertyToID("_GlintSharpness"),
             FoamAmt = Shader.PropertyToID("_FoamAmount"), FoamCol = Shader.PropertyToID("_FoamColor"), FoamThr = Shader.PropertyToID("_FoamThreshold"), FoamDepth = Shader.PropertyToID("_FoamDepth"),
             Refract = Shader.PropertyToID("_RefractStrength"), Refl = Shader.PropertyToID("_ReflStrength"),
-            DetailStr = Shader.PropertyToID("_DetailStrength"), DetailFade = Shader.PropertyToID("_DetailFadeDist");
+            DetailStr = Shader.PropertyToID("_DetailStrength"), DetailFade = Shader.PropertyToID("_DetailFadeDist"),
+            CapOnset = Shader.PropertyToID("_WhitecapOnsetKt"), ShoreFoam = Shader.PropertyToID("_ShoreFoam"), Streaks = Shader.PropertyToID("_StreakAmount"),
+            CatsPaws = Shader.PropertyToID("_CatsPaws"), SeaDetail = Shader.PropertyToID("_SeaDetail");
+
+        /// <summary>The regime's surface character in WaterRealistic: whitecap onset (kt), shore-break foam, open-ocean wind streaks,
+        /// cat's-paws / gust patches and the capillary detail band.</summary>
+        public static void RegimeLook(SeaRegime r, out float capOnsetKt, out float shoreFoam, out float streaks, out float catsPaws, out float detail)
+        {
+            switch (r)
+            {
+                case SeaRegime.Ocean: capOnsetKt = 8f; shoreFoam = 1.3f; streaks = 1f; catsPaws = 0.3f; detail = 0.8f; break;
+                case SeaRegime.Bay: capOnsetKt = 9f; shoreFoam = 1f; streaks = 0.3f; catsPaws = 0.7f; detail = 1f; break;
+                default: capOnsetKt = 11f; shoreFoam = 0.6f; streaks = 0f; catsPaws = 1.2f; detail = 1.1f; break;
+            }
+        }
+
+        /// <summary>F3: hot-swap the sea state (and its water look) on the current venue; null goes back to the map's own.</summary>
+        public void SetRegimeOverride(SeaRegime? r)
+        {
+            RegimeOverride = r;
+            if (Active == null) return;
+            Look = LookFor(Active);
+            ApplySea(Look);
+        }
+
+        MapEnvironmentProfile LookFor(MapEnvironmentProfile a)
+        {
+            if (!RegimeOverride.HasValue || a.seaRegime == RegimeOverride.Value || _all == null) return a;
+            var want = RegimeOverride.Value;
+            var arch = want == SeaRegime.Ocean ? MapArchetype.OpenOcean : want == SeaRegime.Bay ? MapArchetype.CoastalBay : MapArchetype.AlpineLake;
+            MapEnvironmentProfile any = null;
+            foreach (var p in _all)
+            {
+                if (p == null || p.seaRegime != want) continue;
+                if (p.archetype == arch) return p;
+                if (any == null) any = p;
+            }
+            return any ?? a;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -62,7 +106,7 @@ namespace FoilLab
         void OnDestroy() { if (runner != null) runner.Rebuilt -= OnRebuilt; }
 
         // a new boat class / reset builds a new WaveModel and FoilSim: put the sea back
-        void OnRebuilt() { if (Active != null) ApplySea(Active); }
+        void OnRebuilt() { if (Look != null) ApplySea(Look); }
 
         string Key() => FoilLabLaunch.Lake + "|" + FoilLabLaunch.Game + "|" + (profileOverride != null ? profileOverride.name : "");
 
@@ -79,8 +123,9 @@ namespace FoilLab
             Active = Pick();
             _loadedFor = Key();
             _lastDensity = -1f;
-            if (Active == null) return;
-            ApplySea(Active);
+            if (Active == null) { Look = null; return; }
+            Look = LookFor(Active);
+            ApplySea(Look);
             ApplyOnce(Active);
             Debug.Log($"[FoilLab] Map profile: {Active.name} ({Active.archetype}), waves in sync: {WavesInSync}");
         }
@@ -89,8 +134,10 @@ namespace FoilLab
         {
             var w = runner != null ? runner.Waves : null;
             if (w == null) { WavesInSync = false; return; }
-            w.SetAmpScale(p.waveAmplitude);
-            w.SetLengthScale(p.wavelengthScale);
+            bool seaSpec = w.Spectrum == WaveSpectrum.Sea;
+            if (seaSpec) w.SetSeaState(p.SeaState());
+            w.SetAmpScale(!seaSpec || p.seaDebugScales ? p.waveAmplitude : 1f);     // the Sea spectrum sizes itself from wind / fetch / depth
+            w.SetLengthScale(!seaSpec || p.seaDebugScales ? p.wavelengthScale : 1f);
             var sea = w.Conditions; sea.FetchM = p.fetchKm * 1000.0; sea.DepthM = p.waterDepthM;
             w.SetSea(sea);
             w.SetMode(p.waveMode);
@@ -125,7 +172,7 @@ namespace FoilLab
         {
             if (_all == null) return;
             if (_loadedFor != Key()) Select();
-            var p = Active;
+            var p = Look;
             if (p == null) return;
 
             var m = environment != null ? environment.WaterMaterial : null;
@@ -139,6 +186,8 @@ namespace FoilLab
                 m.SetFloat(Refract, p.refractStrength); m.SetFloat(Refl, p.reflStrength);
                 m.SetFloat(DetailStr, p.detailStrength); m.SetFloat(DetailFade, p.detailFadeDist);
                 m.SetVector(Absorb, new Vector4(p.absorbRGB.x, p.absorbRGB.y, p.absorbRGB.z, 0));
+                RegimeLook(p.seaRegime, out float capOn, out float shore, out float streak, out float paws, out float det);
+                m.SetFloat(CapOnset, capOn); m.SetFloat(ShoreFoam, shore); m.SetFloat(Streaks, streak); m.SetFloat(CatsPaws, paws); m.SetFloat(SeaDetail, det);
             }
 
             if (p.overrideFog && RenderSettings.fog)

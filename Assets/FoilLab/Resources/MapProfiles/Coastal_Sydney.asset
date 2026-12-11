@@ -25,6 +25,10 @@ MonoBehaviour:
   glintSharpness: 0.85
   foamAmount: 1.1
   foamColor: {r: 0.93, g: 0.96, b: 0.97, a: 1}
+  seaRegime: 1
+  swellHsOverride: -1
+  swellTpOverride: -1
+  seaDebugScales: 0
   waveAmplitude: 1
   wavelengthScale: 1.2
   useRealisticWater: 1

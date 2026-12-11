@@ -1,0 +1,94 @@
+// SeaState.cs — the three sea states (Lake, Bay, Open Ocean) as pure data. A SeaStateParams says which wave bands a sea has
+// (local wind sea, remote swell, normal-only detail), the wavelength range each band's slots span, the swell's height, period
+// and heading, and the directional spread. The amplitudes are not here: SeaField integrates them from the spectra for the
+// live wind speed, fetch and depth (SeaConditions), so wind, fetch and depth drive every regime.
+//
+//   Lake   fetch-limited JONSWAP chop only, λ 1.5–18 m, narrow-ish spread, capillary detail (cat's-paws in the shader)
+//   Bay    bimodal: a refracted swell (λ 20–60 m) at an angle to the wind chop (λ 2–15 m); shoals on the bay's depth
+//   Ocean  fully developed JONSWAP / Pierson-Moskowitz wind sea (λ 3–150 m, wide spread) plus a long swell (λ 60–260 m)
+//
+// Slot wavelengths are fixed per regime (geometric between the band limits), so a change of wind only changes amplitudes and
+// never makes the waves jump. Pure C#, no UnityEngine.
+using System;
+
+namespace FoilLab.Sim
+{
+    public enum SeaRegime { Lake = 0, Bay = 1, Ocean = 2 }
+
+    public struct SeaStateParams
+    {
+        public SeaRegime Regime;
+
+        /// <summary>Local wind sea: slot count, wavelength range (m), JONSWAP peak enhancement, ± directional spread (deg).</summary>
+        public int WindSlots;
+        public double WindLamMin, WindLamMax, WindGamma, WindSpreadDeg;
+
+        /// <summary>Remote swell (0 slots = none): wavelength range (m), significant height (m), peak period (s), peak
+        /// enhancement, ± spread (deg), and its heading as an angle from the wind's (deg) unless SwellTowardRad is set.</summary>
+        public int SwellSlots;
+        public double SwellLamMin, SwellLamMax, SwellHs, SwellTp, SwellGamma, SwellSpreadDeg, SwellAngleFromWindDeg;
+        /// <summary>World angle (atan2(z, x), web frame) the swell travels toward; NaN = follow the wind at SwellAngleFromWindDeg.</summary>
+        public double SwellTowardRad;
+
+        /// <summary>Normal-only detail (capillary ripples and short chop the mesh cannot carry): never displaces the surface, so it
+        /// cannot open a gap between the drawn and the ridden waterline. DetailMinWindMs keeps light-air ripples alive.</summary>
+        public int DetailSlots;
+        public double DetailLamMin, DetailLamMax, DetailMinWindMs;
+
+        /// <summary>Horizontal (Gerstner) amplitude over vertical, and the cap on Σ k·ha over the displaced slots.</summary>
+        public double Choppiness, MaxKH;
+
+        public int Displaced => WindSlots + SwellSlots;
+        public int Total => WindSlots + SwellSlots + DetailSlots;
+
+        public static SeaStateParams Lake() => new SeaStateParams
+        {
+            Regime = SeaRegime.Lake,
+            WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 38,
+            SwellSlots = 0, SwellTowardRad = double.NaN,
+            DetailSlots = 8, DetailLamMin = 0.08, DetailLamMax = 1.4, DetailMinWindMs = 1.2,
+            Choppiness = 0.9, MaxKH = 0.7,
+        };
+
+        public static SeaStateParams Bay() => new SeaStateParams
+        {
+            Regime = SeaRegime.Bay,
+            WindSlots = 16, WindLamMin = 2, WindLamMax = 15, WindGamma = 3.3, WindSpreadDeg = 42,
+            SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 12,
+            SwellAngleFromWindDeg = 55, SwellTowardRad = double.NaN,
+            DetailSlots = 8, DetailLamMin = 0.1, DetailLamMax = 1.8, DetailMinWindMs = 1.5,
+            Choppiness = 0.9, MaxKH = 0.7,
+        };
+
+        public static SeaStateParams Ocean() => new SeaStateParams
+        {
+            Regime = SeaRegime.Ocean,
+            WindSlots = 18, WindLamMin = 3, WindLamMax = 150, WindGamma = 2, WindSpreadDeg = 60,
+            SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 15,
+            SwellAngleFromWindDeg = 25, SwellTowardRad = double.NaN,
+            DetailSlots = 8, DetailLamMin = 0.15, DetailLamMax = 2.6, DetailMinWindMs = 2,
+            Choppiness = 0.85, MaxKH = 0.7,
+        };
+
+        public static SeaStateParams For(SeaRegime r) => r == SeaRegime.Bay ? Bay() : r == SeaRegime.Ocean ? Ocean() : Lake();
+
+        /// <summary>Clamp the slot counts to what SeaField and the shader hold, and every range to sane values.</summary>
+        public SeaStateParams Sanitized()
+        {
+            var p = this;
+            p.SwellSlots = Math.Max(0, Math.Min(p.SwellSlots, SeaField.MaxSwell));
+            p.WindSlots = Math.Max(2, Math.Min(p.WindSlots, SeaField.MaxDisplaced - p.SwellSlots));
+            p.DetailSlots = Math.Max(0, Math.Min(p.DetailSlots, SeaField.MaxSlots - p.WindSlots - p.SwellSlots));
+            p.WindLamMin = Math.Max(0.5, Num(p.WindLamMin, 1.5)); p.WindLamMax = Math.Max(p.WindLamMin * 1.01, Num(p.WindLamMax, 18));
+            p.SwellLamMin = Math.Max(1, Num(p.SwellLamMin, 20)); p.SwellLamMax = Math.Max(p.SwellLamMin * 1.01, Num(p.SwellLamMax, 60));
+            p.DetailLamMin = Math.Max(0.02, Num(p.DetailLamMin, 0.1)); p.DetailLamMax = Math.Max(p.DetailLamMin * 1.01, Num(p.DetailLamMax, 1.4));
+            p.SwellHs = Math.Max(0, Num(p.SwellHs, 0)); p.SwellTp = Math.Max(1, Num(p.SwellTp, 8));
+            p.WindGamma = Math.Max(1, Num(p.WindGamma, 3.3)); p.SwellGamma = Math.Max(1, Num(p.SwellGamma, 3.3));
+            p.Choppiness = SimMath.Clamp(Num(p.Choppiness, 0.9), 0, 1.5); p.MaxKH = SimMath.Clamp(Num(p.MaxKH, 0.7), 0.05, 0.95);
+            p.DetailMinWindMs = Math.Max(0, Num(p.DetailMinWindMs, 0));
+            return p;
+        }
+
+        static double Num(double v, double fallback) => double.IsNaN(v) || double.IsInfinity(v) ? fallback : v;
+    }
+}

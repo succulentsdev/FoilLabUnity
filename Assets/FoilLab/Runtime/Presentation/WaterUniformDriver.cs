@@ -22,6 +22,12 @@ namespace FoilLab
 
         // uniform values (web frame), refreshed by Update
         public readonly float[] WaveA = new float[NW * 4], WaveB = new float[NW * 4];
+        /// <summary>The Sea spectrum's uniforms (SeaField.FillGpu): uSeaA / uSeaB (NS float4 each) and uSeaCfg0..2. SeaCfg[11] is
+        /// 0 when the spectrum is not Sea (the shader then draws the legacy 14 slots).</summary>
+        public const int NS = SeaField.MaxSlots;
+        public readonly float[] SeaA = new float[NS * 4], SeaB = new float[NS * 4], SeaCfg = new float[SeaField.GpuConfig];
+        /// <summary>The time the water is drawn at: the interpolated render time of the boat's pose (SimRunner.RenderTime).</summary>
+        public double SeaTime;
         public readonly float[] MicroA = new float[NM * 4], MicroB = new float[NM * 4];
         public readonly float[] Contacts = new float[NC * 4];
         public double Time, WindKt = 14, RippleTime, WindDirX = 1, WindDirZ, Crest = 0.12, BaseVar = 0.0126, NoiseAmp = 1, NoiseVar = 0.011;
@@ -125,7 +131,10 @@ namespace FoilLab
         readonly List<(double x, double z, double r, double k)> _list = new List<(double, double, double, double)>(16);
 
         /// <summary>One frame. camWeb: camera position in the web frame (SimToUnity.ToSim of the Unity position).</summary>
-        public void Update(FoilSim sim, WaveModel waves, V3 camWeb)
+        public void Update(FoilSim sim, WaveModel waves, V3 camWeb) => Update(sim, waves, camWeb, double.NaN);
+
+        /// <summary>renderTime: the sim time the boat is drawn at (between the last two fixed steps); NaN = the sim's time.</summary>
+        public void Update(FoilSim sim, WaveModel waves, V3 camWeb, double renderTime)
         {
             var o = sim.Out;
             double t = o.T;
@@ -177,6 +186,11 @@ namespace FoilLab
 
             // water grid follows the camera in whole cells
             GridOffX = Math.Round(camWeb.x / GridH0) * GridH0; GridOffZ = Math.Round(camWeb.z / GridH0) * GridH0;
+
+            // Sea: phases in double at the render time, relative to the grid's own origin (the shader's local coordinates)
+            SeaTime = double.IsNaN(renderTime) ? t : renderTime;
+            if (waves != null && waves.Sea != null) waves.FillSea(SeaTime, GridOffX, GridOffZ, SeaA, SeaB, SeaCfg);
+            else SeaCfg[11] = 0;
 
             // boat frame
             double roll = o.Roll, heading = o.Heading, pitch = o.Pitch;
@@ -402,8 +416,15 @@ namespace FoilLab
 
         /// <summary>The web build's water grid (env.js waterGeo): vertex coordinate per index, and the spacing at it.</summary>
         public static void GridAxis(bool low, double extent, out double[] coord, out double[] spacing)
+            => GridAxis(low ? 0.18 : 0.25, low ? 24 : 48, low ? 90 : 191, extent, out coord, out spacing);
+
+        /// <summary>The HDRP build's water grid: 0.25 m cells out to 28 m from the camera (the web grid's stop at 12 m), so the
+        /// boat in a chase view sits on mesh fine enough to carry the shortest ridden wave (1.5 m) and the drawn waterline stays
+        /// within the 2 cm sync; then the same quartic stretch to the extent. 481 vertices per axis.</summary>
+        public static void GridAxisDense(double extent, out double[] coord, out double[] spacing) => GridAxis(0.25, 112, 240, extent, out coord, out spacing);
+
+        static void GridAxis(double H0, int I0, int HALF, double extent, out double[] coord, out double[] spacing)
         {
-            double H0 = low ? 0.18 : 0.25; int I0 = low ? 24 : 48, HALF = low ? 90 : 191;
             double A = (extent - H0 * HALF) / Math.Pow(HALF - I0, 4);
             var X = new double[HALF + 1];
             for (int i = 0; i <= HALF; i++) X[i] = H0 * i + (i > I0 ? A * Math.Pow(i - I0, 4) : 0);

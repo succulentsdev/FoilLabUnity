@@ -5,9 +5,11 @@
 //   Depth[j·n + i]            water depth (m), 0 on land (fine grid, n²)
 //   Fetch[(j·m + i)·8 + d]    open-water distance (m) upwind along compass direction d (d·45°, angle atan2(z, x)) before land,
 //                             on a coarse m² grid over the same square (fetch varies slowly; marching it at full res is costly)
-// For the current wind, Rebuild() folds them into Atten[] = DepthFade(depth) × Shelter(fetch): one float per texel.
-// The CPU (Attenuation) and the shader (FoilLabGerstner.hlsl, which loads the 4 texels and blends them in the same order)
-// both bilinearly interpolate that one array, so the two agree to float rounding.
+// For the current wind, Rebuild() folds them into Atten[] = DepthFade(depth) × Shelter(fetch): the wind sea's factor, one float
+// per texel; and, for the swell's heading, SwellAtten[] = DepthFade(depth) × SwellShelter(open water toward where the swell comes
+// from): headlands and the bay's mouth cast a swell shadow that energy only partly refracts and diffracts into.
+// The CPU (Attenuation, SwellAttenuation, DepthAt) and the shader (FoilLabGerstner.hlsl, which loads the 4 texels and blends
+// them in the same order) bilinearly interpolate the same arrays, so the two agree to float rounding.
 using System;
 
 namespace FoilLab.Sim
@@ -19,11 +21,13 @@ namespace FoilLab.Sim
         public double FullFetchM = 600;
         /// <summary>Shelter floor right at a lee shore (some wave energy wraps around points and refracts in).</summary>
         public double MinShelter = 0.12;
+        /// <summary>Open water (m) toward the swell's source at which the swell is unblocked, and the floor in its shadow.</summary>
+        public double FullSwellFetchM = 3000, MinSwellShelter = 0.06;
 
         public readonly int N, M;
         public readonly double X0, Z0, Cell, FetchCell;
-        public readonly float[] Depth, Fetch, Atten;
-        double _builtToward = double.NaN;
+        public readonly float[] Depth, Fetch, Atten, SwellAtten;
+        double _builtToward = double.NaN, _builtSwell = double.NaN;
         /// <summary>Bumped by every Rebuild that changed Atten (the GPU upload watches it).</summary>
         public int Version { get; private set; }
 
@@ -31,33 +35,44 @@ namespace FoilLab.Sim
         {
             if (n < 2 || fetchN < 2) throw new ArgumentOutOfRangeException(nameof(n));
             N = n; M = fetchN; X0 = x0; Z0 = z0; Cell = cell; FetchCell = cell * n / fetchN;
-            Depth = new float[n * n]; Fetch = new float[fetchN * fetchN * Dirs]; Atten = new float[n * n];
-            for (int i = 0; i < Atten.Length; i++) Atten[i] = 1;
+            Depth = new float[n * n]; Fetch = new float[fetchN * fetchN * Dirs]; Atten = new float[n * n]; SwellAtten = new float[n * n];
+            for (int i = 0; i < Atten.Length; i++) { Atten[i] = 1; SwellAtten[i] = 1; }
         }
 
         public double Size => N * Cell;
 
-        /// <summary>Recompute Atten for wind blowing toward `toward` (rad). Skips the work for changes under ~1°. Allocates nothing.</summary>
-        public bool Rebuild(double toward, bool force = false)
+        /// <summary>Recompute Atten for wind blowing toward `toward` (rad), and SwellAtten for a swell travelling toward `swellToward`
+        /// (NaN = same as the wind). Skips the work for changes under ~1°. Allocates nothing.</summary>
+        public bool Rebuild(double toward, bool force = false) => Rebuild(toward, double.NaN, force);
+
+        public bool Rebuild(double toward, double swellToward, bool force)
         {
-            if (!force && !double.IsNaN(_builtToward) && Math.Abs(Math.Atan2(Math.Sin(toward - _builtToward), Math.Cos(toward - _builtToward))) < 0.0175) return false;
-            _builtToward = toward;
-            // upwind = where the wind comes FROM
-            double from = toward + Math.PI;
-            double u = from / (2 * Math.PI / Dirs);
-            u -= Math.Floor(u / Dirs) * Dirs;
-            int d0 = (int)Math.Floor(u) % Dirs, d1 = (d0 + 1) % Dirs; double fu = u - Math.Floor(u);
+            if (double.IsNaN(swellToward)) swellToward = toward;
+            if (!force && Near(toward, _builtToward) && Near(swellToward, _builtSwell)) return false;
+            _builtToward = toward; _builtSwell = swellToward;
+            Dir(toward + Math.PI, out int d0, out int d1, out double fu);          // upwind = where the wind comes FROM
+            Dir(swellToward + Math.PI, out int s0, out int s1, out double su);     // where the swell comes from
             for (int j = 0; j < N; j++)
             for (int i = 0; i < N; i++)
             {
                 int c = j * N + i;
                 double depth = Depth[c];
-                if (depth <= 0) { Atten[c] = 0; continue; }
-                double fetch = FetchAt(X0 + (i + 0.5) * Cell, Z0 + (j + 0.5) * Cell, d0, d1, fu);
-                Atten[c] = (float)(WaveModel.DepthFadeOf(depth) * ShelterOf(fetch));
+                if (depth <= 0) { Atten[c] = 0; SwellAtten[c] = 0; continue; }
+                double x = X0 + (i + 0.5) * Cell, z = Z0 + (j + 0.5) * Cell, df = WaveModel.DepthFadeOf(depth);
+                Atten[c] = (float)(df * ShelterOf(FetchAt(x, z, d0, d1, fu)));
+                SwellAtten[c] = (float)(df * SwellShelterOf(FetchAt(x, z, s0, s1, su)));
             }
             Version++;
             return true;
+        }
+
+        static bool Near(double a, double b) => !double.IsNaN(b) && Math.Abs(Math.Atan2(Math.Sin(a - b), Math.Cos(a - b))) < 0.0175;
+
+        static void Dir(double from, out int d0, out int d1, out double fu)
+        {
+            double u = from / (2 * Math.PI / Dirs);
+            u -= Math.Floor(u / Dirs) * Dirs;
+            d0 = (int)Math.Floor(u) % Dirs; d1 = (d0 + 1) % Dirs; fu = u - Math.Floor(u);
         }
 
         double FetchAt(double x, double z, int d0, int d1, double fu)
@@ -77,8 +92,40 @@ namespace FoilLab.Sim
             return MinShelter + (1 - MinShelter) * s;
         }
 
-        /// <summary>Bilinear attenuation at web-frame (x, z): 1 outside the grid (open lake), as the shader.</summary>
+        public double SwellShelterOf(double fetchM)
+        {
+            double t = SimMath.Clamp(fetchM / Math.Max(FullSwellFetchM, 1e-3), 0, 1);
+            double s = t * t * (3 - 2 * t);
+            return MinSwellShelter + (1 - MinSwellShelter) * s;
+        }
+
+        /// <summary>Bilinear (wind-sea) attenuation at web-frame (x, z): 1 outside the grid (open lake), as the shader.</summary>
         public double Attenuation(double x, double z) => Bilinear(Atten, x, z, 1);
+
+        /// <summary>Bilinear swell attenuation at (x, z): 1 outside the grid.</summary>
+        public double SwellAttenuation(double x, double z) => Bilinear(SwellAtten, x, z, 1);
+
+        /// <summary>All three fields at once (one texel lookup): wind-sea and swell attenuation, and depth (`outside` off the grid).</summary>
+        public void Fields(double x, double z, double outside, out double wind, out double swell, out double depth)
+        {
+            if (x < X0 || z < Z0 || x > X0 + Size || z > Z0 + Size) { wind = 1; swell = 1; depth = outside; return; }
+            double gx = (x - X0) / Cell - 0.5, gz = (z - Z0) / Cell - 0.5;
+            int i0 = (int)Math.Floor(gx), j0 = (int)Math.Floor(gz);
+            double fx = gx - i0, fz = gz - j0;
+            int i1 = Math.Min(N - 1, Math.Max(0, i0 + 1)), j1 = Math.Min(N - 1, Math.Max(0, j0 + 1));
+            i0 = Math.Min(N - 1, Math.Max(0, i0)); j0 = Math.Min(N - 1, Math.Max(0, j0));
+            int c00 = j0 * N + i0, c10 = j0 * N + i1, c01 = j1 * N + i0, c11 = j1 * N + i1;
+            wind = Lerp2(Atten[c00], Atten[c10], Atten[c01], Atten[c11], fx, fz);
+            swell = Lerp2(SwellAtten[c00], SwellAtten[c10], SwellAtten[c01], SwellAtten[c11], fx, fz);
+            depth = Lerp2(Depth[c00], Depth[c10], Depth[c01], Depth[c11], fx, fz);
+        }
+
+        // same blend order as FoilLabGerstner.hlsl
+        static double Lerp2(double a00, double a10, double a01, double a11, double fx, double fz)
+        {
+            double r0 = a00 + (a10 - a00) * fx, r1 = a01 + (a11 - a01) * fx;
+            return r0 + (r1 - r0) * fz;
+        }
 
         /// <summary>Bilinear depth at (x, z) (m); `outside` beyond the grid.</summary>
         public double DepthAt(double x, double z, double outside) => Bilinear(Depth, x, z, outside);
@@ -87,8 +134,7 @@ namespace FoilLab.Sim
         public double ShelterAt(double x, double z)
         {
             if (double.IsNaN(_builtToward) || x < X0 || z < Z0 || x > X0 + Size || z > Z0 + Size) return 1;
-            double from = _builtToward + Math.PI, u = from / (2 * Math.PI / Dirs); u -= Math.Floor(u / Dirs) * Dirs;
-            int d0 = (int)Math.Floor(u) % Dirs, d1 = (d0 + 1) % Dirs; double fu = u - Math.Floor(u);
+            Dir(_builtToward + Math.PI, out int d0, out int d1, out double fu);
             return ShelterOf(FetchAt(x, z, d0, d1, fu));
         }
 
@@ -102,8 +148,7 @@ namespace FoilLab.Sim
             i0 = Math.Min(N - 1, Math.Max(0, i0)); j0 = Math.Min(N - 1, Math.Max(0, j0));
             // same blend order as FoilLabGerstner.hlsl FL_WaveAtten
             double a00 = a[j0 * N + i0], a10 = a[j0 * N + i1], a01 = a[j1 * N + i0], a11 = a[j1 * N + i1];
-            double r0 = a00 + (a10 - a00) * fx, r1 = a01 + (a11 - a01) * fx;
-            return r0 + (r1 - r0) * fz;
+            return Lerp2(a00, a10, a01, a11, fx, fz);
         }
 
         /// <summary>Fill Fetch by marching upwind on the coarse grid from every water cell (a cell is water when the fine Depth at its
@@ -134,7 +179,7 @@ namespace FoilLab.Sim
                     Fetch[c * Dirs + d] = (float)Math.Min(maxM, k * FetchCell);
                 }
             }
-            _builtToward = double.NaN;
+            _builtToward = double.NaN; _builtSwell = double.NaN;
         }
 
         /// <summary>A grid with no land: depth `depth` everywhere and full fetch (tests, open lakes).</summary>

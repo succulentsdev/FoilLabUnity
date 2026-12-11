@@ -1,53 +1,63 @@
-// SeaSpectrum.cs — WaveSpectrum.Sea: a wind / fetch / depth-driven Gerstner sea in WaveModel's 14 shader slots.
-//   slots 0..7   PHYSICS waves, wavelengths 90 m .. 2.2 m (geometric): the hull, the foils and the shader all see them
-//   slots 8..13  VISUAL-ONLY chop, 2.0 m .. 0.5 m: drawn by the shader, excluded from the physics view (phys = true)
-// Amplitudes: the JONSWAP spectrum for wind U10 and fetch F (Hasselmann et al. 1973: α = 0.076·X^-0.22,
-// ωp = 22·(g/U)·X^-0.33, γ = 3.3, X = gF/U²), integrated over each component's frequency band, times the
-// Kitaigorodskii depth factor φ(ωh) (TMA) for the reference depth, capped at the breaking limit H/λ = 1/7.
-// Dispersion includes the depth term ω² = g·k·tanh(k·h). Total steepness Σ k·ha is capped at MaxKH as WaveModel does.
-// Directions and phases are fixed per slot (seeded), spread about the wind, wider for shorter waves. Allocates nothing.
+// SeaSpectrum.cs — the ocean-wave formulas behind WaveSpectrum.Sea (SeaField), in one place:
+//   dispersion        ω² = g·k·tanh(k·h)
+//   wind sea          JONSWAP for wind U10 and fetch F (Hasselmann et al. 1973: α = 0.076·X^-0.22, ωp = 22·(g/U)·X^-0.33,
+//                     X = gF/U², capped at the fully developed X = 2.17e4, where it matches Pierson-Moskowitz)
+//   wind-sea height   fetch-limited growth Hs = 0.0016·sqrt(X)·U²/g (JONSWAP), capped at the fully developed
+//                     Hs∞ = 0.214·U²/g (≈ 2.3 m at 20 kt); the spectrum's shape sets how that energy spreads over the slots
+//   swell             the JONSWAP shape about a given peak period, scaled to a given significant height
+//   finite depth      Kitaigorodskii's depth factor φ(ωh) (the TMA spectrum) for the reference depth
+//   shoaling          Green's-law amplitude factor Ks = 1/sqrt(2·n·tanh(kh)) from deep-water k0 (Eckart's explicit kh)
+// Allocates nothing.
 using System;
 
 namespace FoilLab.Sim
 {
     public static class SeaSpectrum
     {
-        public const int PhysN = 8, VisN = 6, N = PhysN + VisN;
-        public const double LamPhysMax = 90, LamPhysMin = 2.2, LamVisMax = 2.0, LamVisMin = 0.5;
-        public const double Gamma = 3.3, Choppiness = 0.9, MaxKH = 0.7, BreakingAmpOverLam = 1.0 / 14;
+        public const double Gamma = 3.3;
+        /// <summary>Fully developed sea: the JONSWAP fetch parameter X stops growing here (PM limit).</summary>
+        public const double XMax = 2.17e4;
         const double G = SimMath.G;
 
-        public static readonly double[] Lam = new double[N], DirOff = new double[N], Phase = new double[N];
-
-        static SeaSpectrum()
-        {
-            for (int i = 0; i < PhysN; i++) Lam[i] = LamPhysMax * Math.Pow(LamPhysMin / LamPhysMax, i / (double)(PhysN - 1));
-            for (int i = 0; i < VisN; i++) Lam[PhysN + i] = LamVisMax * Math.Pow(LamVisMin / LamVisMax, i / (double)(VisN - 1));
-            uint seed = 0x5eau;
-            for (int i = 0; i < N; i++)
-            {
-                double r1 = Rnd(ref seed), r2 = Rnd(ref seed);
-                double spread = (8 + 47 * i / (double)(N - 1)) * SimMath.D2R;   // long swell near the wind, short chop wide
-                DirOff[i] = (i % 2 == 0 ? 1 : -1) * spread * (0.35 + 0.65 * r1);
-                Phase[i] = r2 * 2 * Math.PI;
-            }
-        }
-
-        static double Rnd(ref uint s) { unchecked { s = s * 1664525u + 1013904223u; } return (s + 0.5) / 4294967296.0; }
-
-        /// <summary>Wavenumber → angular frequency with the finite-depth term.</summary>
+        /// <summary>Wavenumber → angular frequency with the finite-depth term (depth ≤ 0 or huge = deep water).</summary>
         public static double Omega(double k, double depth) => Math.Sqrt(G * k * (depth > 0 && k * depth < 20 ? Math.Tanh(k * depth) : 1));
 
+        /// <summary>JONSWAP peak frequency (rad/s) for wind U (m/s) over fetch F (m).</summary>
+        public static double PeakOmega(double U, double F)
+        {
+            U = Math.Max(U, 0.5);
+            double X = Math.Min(G * Math.Max(F, 10) / (U * U), XMax);
+            return 22 * (G / U) * Math.Pow(X, -0.33);
+        }
+
+        /// <summary>Fully developed wind-sea Hs over U²/g (Pierson-Moskowitz, U10): 2.3 m at 20 kt.</summary>
+        public const double FullyDevelopedHs = 0.214;
+
+        /// <summary>Significant height (m) of the wind sea for wind U (m/s) at 10 m over fetch F (m).</summary>
+        public static double WindSeaHs(double U, double F)
+        {
+            if (!(U > 0.05)) return 0;
+            double X = G * Math.Max(F, 10) / (U * U);
+            return Math.Min(0.0016 * Math.Sqrt(X), FullyDevelopedHs) * U * U / G;
+        }
+
         /// <summary>JONSWAP spectral density S(ω) (m²·s) for wind U (m/s) at 10 m over fetch F (m).</summary>
-        public static double Jonswap(double w, double U, double F)
+        public static double Jonswap(double w, double U, double F, double gamma = Gamma)
+        {
+            if (w <= 0 || !(U > 0.05)) return 0;
+            U = Math.Max(U, 0.5);
+            double X = Math.Min(G * Math.Max(F, 10) / (U * U), XMax);
+            double alpha = 0.076 * Math.Pow(X, -0.22), wp = 22 * (G / U) * Math.Pow(X, -0.33);
+            return alpha * G * G * Shape(w, wp, gamma);
+        }
+
+        /// <summary>The JONSWAP shape ω^-5·exp(-1.25(ωp/ω)^4)·γ^r without α·g² (the swell spectrum is scaled to its Hs instead).</summary>
+        public static double Shape(double w, double wp, double gamma)
         {
             if (w <= 0) return 0;
-            U = Math.Max(U, 0.5);
-            double X = Math.Min(G * Math.Max(F, 10) / (U * U), 2.17e4);
-            double alpha = 0.076 * Math.Pow(X, -0.22), wp = 22 * (G / U) * Math.Pow(X, -0.33);
             double sg = w <= wp ? 0.07 : 0.09, dd = w - wp, r = Math.Exp(-(dd * dd) / (2 * sg * sg * wp * wp));
-            double w2 = w * w;
-            return alpha * G * G / (w2 * w2 * w) * Math.Exp(-1.25 * Math.Pow(wp / w, 4)) * Math.Pow(Gamma, r);
+            double w2 = w * w, q = wp / w, q2 = q * q;
+            return 1 / (w2 * w2 * w) * Math.Exp(-1.25 * q2 * q2) * Math.Pow(gamma, r);
         }
 
         /// <summary>Kitaigorodskii depth factor φ(ωh), ωh = ω·sqrt(h/g): 1 in deep water, → 0 for long waves in shallow water.</summary>
@@ -60,24 +70,29 @@ namespace FoilLab.Sim
             return 1;
         }
 
-        /// <summary>Fill one slot's wavenumber, frequency and amplitudes for these conditions. ha before the steepness cap.</summary>
-        public static void Component(int i, in SeaConditions c, out double k, out double om, out double a, out double ha)
+        /// <summary>Green's-law shoaling coefficient for a wave of deep-water wavenumber k0 in depth h (1 in deep water, dips to
+        /// ~0.91 at k0·h ≈ 0.8, then grows as the water shoals). Eckart's kh ≈ k0h/sqrt(tanh k0h). Mirrored in FoilLabGerstner.hlsl.</summary>
+        public static double Shoaling(double k0, double h)
         {
-            double lam = Lam[i];
-            k = 2 * Math.PI / lam;
-            om = Omega(k, c.DepthM);
-            // band edges halfway (geometrically) to the neighbouring components within the same group
-            int lo = i < PhysN ? 0 : PhysN, hi = i < PhysN ? PhysN - 1 : N - 1;
-            double wPrev = i > lo ? Omega(2 * Math.PI / Lam[i - 1], c.DepthM) : om * om / Omega(2 * Math.PI / Lam[i + 1], c.DepthM);
-            double wNext = i < hi ? Omega(2 * Math.PI / Lam[i + 1], c.DepthM) : om * om / wPrev;
-            double w0 = Math.Sqrt(wPrev * om), w1 = Math.Sqrt(om * wNext);
-            const int S = 24;   // Simpson
-            double h = (w1 - w0) / S, e = Jonswap(w0, c.WindMs, c.FetchM) + Jonswap(w1, c.WindMs, c.FetchM);
-            for (int j = 1; j < S; j++) e += (j % 2 == 1 ? 4 : 2) * Jonswap(w0 + j * h, c.WindMs, c.FetchM);
-            e *= h / 3;
-            a = Math.Sqrt(2 * Math.Max(e, 0)) * Math.Sqrt(DepthFactor(om, c.DepthM));
-            a = Math.Min(a, BreakingAmpOverLam * lam);
-            ha = Choppiness * a;
+            double x = k0 * h;
+            if (x >= 10) return 1;
+            if (!(x > 1e-6)) return 1e6;
+            double kh = x / Math.Sqrt(Math.Tanh(x));
+            double n = 0.5 + kh / Math.Sinh(2 * kh);
+            return 1 / Math.Sqrt(2 * n * Math.Tanh(kh));
         }
+
+        /// <summary>∫ f(ω) dω over [w0, w1] by Simpson's rule (n even). `kind` 0 = JONSWAP(U, F, gamma), 1 = Shape(wp, gamma).</summary>
+        public static double Integrate(int kind, double w0, double w1, double U, double F, double wp, double gamma, int n = 16)
+        {
+            if (!(w1 > w0)) return 0;
+            if ((n & 1) == 1) n++;
+            double h = (w1 - w0) / n;
+            double e = F_(kind, w0, U, F, wp, gamma) + F_(kind, w1, U, F, wp, gamma);
+            for (int j = 1; j < n; j++) e += (j % 2 == 1 ? 4 : 2) * F_(kind, w0 + j * h, U, F, wp, gamma);
+            return Math.Max(0, e * h / 3);
+        }
+
+        static double F_(int kind, double w, double U, double F, double wp, double gamma) => kind == 0 ? Jonswap(w, U, F, gamma) : Shape(w, wp, gamma);
     }
 }

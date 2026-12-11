@@ -33,7 +33,7 @@ MonoBehaviour:
     AutoRake: 1
   startSpeed: 3
   waves: 1
-  spectrum: 0
+  spectrum: 3
   waveMode: 0
   waveAmplitude: 1
   takeoffDemo: 0

@@ -109,6 +109,45 @@ namespace FoilLab.Tests
             Assert.That(topLift, Is.GreaterThan(80), $"not foil-borne at {topKt} kt");
         }
 
+        /// <summary>The same tow, flying, through each sea state (the boat rides SeaField's one surface, the one the water draws):
+        /// a 15 kt wind's sea on the Lake, Bay and Ocean regimes, open water. Written to Logs/tow-sweep-waves-&lt;class&gt;.csv; the
+        /// figures are the baseline in Docs/HDRP_WATER_AND_6DOF.md.</summary>
+        [TestCase("ac50", 30.0)]
+        [TestCase("persico69f", 26.0)]
+        public void TowSweep_InEachSeaState(string id, double towKt)
+        {
+            var c = Calm(); c.AutoRake = true; c.Rake = 4;
+            var sb = new StringBuilder();
+            foreach (var r in new[] { SeaRegime.Lake, SeaRegime.Bay, SeaRegime.Ocean })
+            foreach (double windKt in new[] { 8.0, 15.0 })
+            {
+                var waves = FoilLab.Tests.SeaSpectrumTests.Make(r, windKt);
+                double u = towKt * SimMath.KT;
+                var s = Make(id, c, u, waves);
+                double ride = 0, flight = 0, lift = 0, fd = 0, pitchRms = 0, heaveRms = 0, minLift = 1e9; int n = 0;
+                for (int i = 0; i < 40 / H; i++)
+                {
+                    s.St.U = u;
+                    waves.Update(H, windKt * SimMath.KT, -Math.PI / 2);
+                    s.Step(H);
+                    AssertFinite(s, $"{id} {r} {windKt} kt");
+                    if (i * H < 10) continue;
+                    var o = s.Out; n++;
+                    ride += o.Ride; flight += o.Flight; lift += o.LiftPct; fd += o.FoilDrag; pitchRms += o.Pitch * o.Pitch; heaveRms += s.St.Vy * s.St.Vy;
+                    minLift = Math.Min(minLift, o.LiftPct);
+                }
+                ride /= n; flight /= n; lift /= n; fd /= n; pitchRms = Math.Sqrt(pitchRms / n); heaveRms = Math.Sqrt(heaveRms / n);
+                sb.AppendLine(string.Join(",", id, r.ToString(), windKt.ToString(Inv), towKt.ToString(Inv), waves.Hs().ToString("F2", Inv), ride.ToString("F3", Inv), flight.ToString("F3", Inv),
+                    lift.ToString("F1", Inv), minLift.ToString("F1", Inv), fd.ToString("F1", Inv), (pitchRms * SimMath.R2D).ToString("F2", Inv), heaveRms.ToString("F3", Inv)));
+                Assert.That(s.Out.Capsized, Is.False, $"{id} {r} {windKt} kt capsized");
+            }
+            string dir = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "Logs"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, $"tow-sweep-waves-{id}.csv");
+            File.WriteAllText(path, "class,sea,wind_kt,tow_kt,hs_m,ride_m,flight,lift_pct,min_lift_pct,foil_drag_N,pitch_rms_deg,heave_rms_ms\n" + sb);
+            TestContext.WriteLine($"{id} towed at {towKt} kt through the sea states; CSV {path}\n{sb}");
+        }
+
         // ------------------------------------------------------------------ NaN fuzzing
         [TestCaseSource(typeof(BoatClasses), nameof(BoatClasses.Ids))]
         public void Fuzz_RandomControlsAndKicks_StayFinite(string id)

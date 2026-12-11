@@ -19,21 +19,51 @@ Branch `hdrp-migration` (worktree `FoilLab-hdrp`). Unity 6000.3.30f1, HDRP 17.3.
   - HDRP Bloom intensity is clamped to 0..1.
   - No WebGL or mobile builds.
 
-## Water: custom Gerstner, not the HDRP Water System
-HDRP Water renders FFT bands and has its own CPU height query. It can't be driven by the 8-wave array the physics integrates, so the boat would ride a different sea than the one drawn. Its `supportWater` is off.
+## Water: one sea, ridden and drawn
+The boat rides exactly the surface that is drawn. WaterRealistic (hand-lit, custom HDRP shader) is the shipping path. HDRP's
+own Water System renders FFT bands with its own CPU query, so it can't take our wave array as is. A timeboxed test that
+drives HDRP's Water Master Stack with our waves is in `HDRP_WATER_GRAPH_SPIKE.md`; WaterRealistic stays unless it passes.
 
-The custom path works like this:
-- `WaveModel` (`WaveSpectrum.Sea`) builds 8 physics waves (λ 90 → 2.2 m) and 6 visual-only waves (λ 2.0 → 0.5 m).
-  - Amplitudes come from JONSWAP for wind and fetch, with a TMA depth factor and depth dispersion.
-  - Σ k·a is capped at 0.7.
-- `ShelterGrid` holds 512² of depth and 128² × 8 of fetch. It bakes `Atten = depthFade · shelter(fetch upwind)` and rebuilds when the wind turns.
-  - `ShelterGridBuilder` makes it from the baked shore field (CdA).
-  - `WaveFieldUpload` puts it on the GPU as `uWaveAtten`.
-- `Shaders/Include/FoilLabGerstner.hlsl` is the single GPU copy of the wave sum and attenuation. WaterRealistic uses it, and so does `Compute/GerstnerParity.compute`.
-- `WaveModel.SampleWave(x, z, t)` returns a `WaveSample`: height, analytic normal, orbital velocity, crest factor, depth, shelter and source point.
-  - It uses Newton iteration on the horizontal displacement and makes no allocations.
-- Parity: `GerstnerGpuParityTests` measures a worst case of 0.017 cm against the 2 cm budget.
-- Per-map settings: `MapEnvironmentProfile.fetchKm` and `waterDepthM`.
+### The sea core (pure C#, `Runtime/Sim/Waves`, no UnityEngine)
+- `SimSettings.asset` now runs `spectrum: Sea` (it was the legacy Jonswap). Legacy spectra still work and keep their tests.
+- `SeaState.cs`: three regimes, each its own band layout. 32 slots: displaced (ridden) slots, then normal-only detail.
+  - **Lake**: wind sea only (short fetch chop).
+  - **Bay**: wind sea plus a short swell (Hs 0.5 m, Tp 5.2 s).
+  - **Ocean**: wind sea plus a long swell (Hs 1.6 m, Tp 11 s).
+  - Maps pick one with `MapEnvironmentProfile.seaRegime`; `swellHsOverride` / `swellTpOverride` tune the swell.
+- `SeaSpectrum.cs`: the wind sea follows the fetch-limited growth law Hs = 0.0016·√X·U²/g, capped at fully developed
+  0.214·U²/g (**2.31 m at 20 kt**), JONSWAP shape, TMA depth factor, dispersion ω² = gk·tanh(kh), per-slot a ≤ λ/14 and
+  Σk·a ≤ 0.7.
+- `SeaField.cs`: per-point band factors from the shelter grid. Wind sea × wind attenuation, swell × swell attenuation, both ×
+  Green's-law shoaling, capped by the breaking limit 0.78·h. Deeper than the reference depth = factor 1.
+- `WaveModel.SampleWave` (height, analytic normal, orbital velocity, source point by Newton inversion) and `Disp` both read
+  SeaField. Zero allocation per query and per tick.
+- `waveAmplitude` / `wavelengthScale` on a profile apply to the legacy spectra only (or to Sea with `seaDebugScales`, which
+  keeps sync but breaks the wind law).
+
+### Shore and fetch damping on every map with land
+- `ShelterGrid`: 512² of depth and 128² × 8 of upwind fetch; wind-sea and swell attenuation baked per wind direction.
+- `ShelterGridBuilder`: CdA from its baked shore field; Tahoe, SF Bay, Garda and Hood River from the DEMs through
+  `TerrainQueries.DistanceToShore` (6144 m square, 12 m cells, round the start). Ocean, Golden Gate, Sydney and R2AK have no
+  terrain, so they are open water. Fantasy maps don't use EnvironmentView.
+- The same grid is `FoilSim.Seabed`, so Realism grounding now works on the DEM lakes too.
+- `WaveFieldUpload` puts it on the GPU as `uWaveAtten` (RGBAFloat: r wind-sea attenuation, g swell attenuation, b depth),
+  copied bit for bit.
+
+### The GPU copy
+- `Shaders/Include/FoilLabGerstner.hlsl`: `FL_SeaFactors` / `FL_SeaDispF` mirror `SeaField.BandFactors` / `DispJ` term for term.
+  WaterRealistic, `Compute/GerstnerParity.compute` (DisplaceSea kernel) and the HDRP test graph all use it.
+- Phases are evaluated in double on the CPU at `SimRunner.RenderTime` and re-based on the grid origin, so the shader sees no
+  large floats (checked to four hours of sim time).
+- The near water grid is denser (`WaterUniformDriver.GridAxisDense`) so the mesh carries every ridden wave near the boat.
+- Parity: the float shader mirror is within **0.012 cm** of the CPU (worst case, Ocean 30 kt, t = 7697 s). Mesh chord error
+  under the boat is under 1.2 cm worst case and under 0.5 cm RSS.
+
+### Look per regime and the F3 panel
+- `MapEnvironmentController.RegimeLook`: whitecap onset (Ocean 8 kt, Bay 9, Lake 11), shore-break foam, open-ocean wind
+  streaks, cat's-paws and the capillary detail band, as WaterRealistic floats.
+- F3 sea panel (`BoatDebugHud`): Map / Lake / Bay / Ocean hot-swap (the regime and that regime's optics, on the current
+  venue's shore), a 0–30 kt true-wind slider, and the live Hs (total, wind sea, swell) and wave counts.
 
 ## Physics (PhysicsModel.Realism only; Legacy is unchanged and the golden traces still match)
 Already present before this work:
@@ -53,10 +83,40 @@ Added here:
 - `Sim/Boat/FoilSim.Guard.cs`: snapshots the state each step. On NaN or a runaway it rolls back, zeroes the rates and emits NumericFault.
 
 ## Tests
-- `Tests/EditMode/Waves/`: GPU parity, the spectrum, SampleWave inversion and normals, zero allocation, shelter.
+- `Tests/EditMode/Waves/SeaSpectrumTests.cs` (runs outside Unity too): regime bands, Hs 2.3 m at 20 kt, dispersion depth term,
+  steepness cap 0–40 kt, shore attenuation to 0 at the waterline, lee shore calms the wind sea but not the swell, ridden =
+  drawn surface, normals, shader mirror < 2 cm over four hours, mesh chord error, no NaN 0–40 kt, zero allocation.
+- `Tests/EditMode/Waves/GerstnerGpuParityTests.cs` (needs a GPU): the DisplaceSea compute kernel against `SampleWave` for each
+  regime, winds 0–40 kt, up to four hours, plus a headland shore grid; the legacy kernel keeps its own test.
 - `Tests/EditMode/Physics/HullFoilPhase3Tests.cs`:
   - drop test for every class;
-  - tow/take-off sweep, written to `Logs/tow-sweep-<class>.csv`;
+  - calm tow/take-off sweep, written to `Logs/tow-sweep-<class>.csv` (no waves, unchanged by the sea rebuild);
+  - tow sweep in each sea state, written to `Logs/tow-sweep-waves-<class>.csv` (baselines below);
   - NaN fuzzing and poisoned-state rollback;
   - grounding, events, lift lag, PID and zero GC.
 - `Tests/PlayMode/HdrpRenderSmokeTests.cs`: renders the FoilLab scene under HDRP to `Logs/hdrp-smoke-main.png`.
+
+### Tow-sweep baselines in waves (Dec 11 2026, foils riding the drawn surface)
+40 s tow at a fixed speed, averaged after 10 s; the sea runs at the given true wind on the test's open-water site (no shore grid).
+Hs is the sea's significant height; ride is mean ride height; flight and lift are mean fractions; min lift is the lowest
+instant (negative = a momentary breach); pitch and heave are RMS.
+
+| Class @ tow | Sea, wind | Hs (m) | Ride (m) | Flight | Lift % | Min lift % | Foil drag (N) | Pitch rms (°) | Heave rms (m/s) |
+|---|---|---|---|---|---|---|---|---|---|
+| ac50 @ 30 kt | Lake 8 kt | 0.21 | 1.121 | 0.324 | 91.2 | −1.5 | 6732 | 1.44 | 0.749 |
+| ac50 @ 30 kt | Lake 15 kt | 0.39 | 1.131 | 0.333 | 91.8 | −20.4 | 6712 | 1.43 | 0.765 |
+| ac50 @ 30 kt | Bay 8 kt | 0.48 | 1.105 | 0.326 | 92.1 | −16.6 | 6318 | 1.50 | 0.856 |
+| ac50 @ 30 kt | Bay 15 kt | 0.63 | 1.116 | 0.396 | 92.8 | −23.5 | 5905 | 1.51 | 0.805 |
+| ac50 @ 30 kt | Ocean 8 kt | 1.64 | 1.113 | 0.351 | 92.8 | −11.9 | 6102 | 1.56 | 0.868 |
+| ac50 @ 30 kt | Ocean 15 kt | 2.06 | 1.105 | 0.351 | 88.9 | −11.6 | 5862 | 1.54 | 0.840 |
+| persico69f @ 26 kt | Lake 8 kt | 0.21 | 0.814 | 1.000 | 100.2 | 67.3 | 767.5 | 4.09 | 0.105 |
+| persico69f @ 26 kt | Lake 15 kt | 0.39 | 0.800 | 1.000 | 100.0 | 53.8 | 790.0 | 4.09 | 0.176 |
+| persico69f @ 26 kt | Bay 8 kt | 0.48 | 0.814 | 1.000 | 100.2 | 63.3 | 786.0 | 4.23 | 0.152 |
+| persico69f @ 26 kt | Bay 15 kt | 0.63 | 0.800 | 1.000 | 100.1 | 54.8 | 818.9 | 4.26 | 0.217 |
+| persico69f @ 26 kt | Ocean 8 kt | 1.64 | 0.749 | 1.000 | 100.0 | 40.8 | 829.3 | 4.14 | 0.290 |
+| persico69f @ 26 kt | Ocean 15 kt | 2.06 | 0.722 | 0.997 | 99.6 | −7.9 | 922.0 | 4.35 | 0.522 |
+
+Calm reference (unchanged): ac50 takes off at 10 kt; at 30 kt ride 1.131 m, flight 0.319, lift 88.9 %, total drag 7188 N.
+Reading it: the persico69f stays foiling in every sea and only touches down for an instant in the 2 m Ocean sea at 15 kt;
+its heave and drag climb with Hs as expected. The ac50 flies about a third of the time at 30 kt in calm and in waves alike,
+so its flight fraction is set by its controller, not the sea; its momentary breaches grow with Hs.

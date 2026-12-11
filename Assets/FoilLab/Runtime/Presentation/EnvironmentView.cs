@@ -63,11 +63,13 @@ namespace FoilLab
         Texture2D _shoreTex, _shoreFarTex;
         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
         FoilLab.Sim.ShelterGrid _shelter;
+        bool _terrainShelterStarted;
         readonly WaveFieldUpload _waveUpload = new WaveFieldUpload();
         TerrainGroundView _ground;
         public ShoreField Shore => _shore;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
+        readonly Vector4[] _seaA = new Vector4[WaterUniformDriver.NS], _seaB = new Vector4[WaterUniformDriver.NS];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
 
@@ -77,6 +79,8 @@ namespace FoilLab
         /// <summary>The Firewatch layer, if any (terrain fog, the matte sweep).</summary>
         public FirewatchView Firewatch => firewatch;
         public Material WaterMaterial => _water;
+        /// <summary>Also set the sea uniforms as shader globals (the HDRP Water Master Stack test reads them there).</summary>
+        public static bool PublishSeaGlobals;
         public Material SkyMaterial => _sky;
 
         internal void CollectStreamPaths(string lakeId, System.Collections.Generic.List<string> paths)
@@ -198,7 +202,9 @@ namespace FoilLab
         /// <summary>The web build's water grid: positions (x, 0, z) and the local grid spacing in uv.x (env.js aSpacing).</summary>
         public static Mesh BuildWaterGrid(bool low, float extent)
         {
-            WaterUniformDriver.GridAxis(low, extent, out var coord, out var spacing);
+            double[] coord, spacing;
+            if (low) WaterUniformDriver.GridAxis(true, extent, out coord, out spacing);
+            else WaterUniformDriver.GridAxisDense(extent, out coord, out spacing);   // fine mesh under the boat (wave sync)
             int n = coord.Length;
             var pos = new Vector3[n * n];
             var uv = new Vector2[n * n];
@@ -364,6 +370,18 @@ namespace FoilLab
                 if (tv != null && tv.Queries != null) _driver.IsWater = tv.Queries.IsWater;
             }
             _optics?.Update();
+            if (_shore == null && _shelter == null && _shelterTask == null && !_terrainShelterStarted && (Time.frameCount & 31) == 0)
+            {   // venues with DEMs but no baked shore field: the shore and fetch damping from the terrain queries, round the start
+                var tv = FindFirstObjectByType<TerrainView>();
+                if (tv != null && tv.Queries != null)
+                {
+                    var st = GeoFrame.StartFor(FoilLabLaunch.Lake);
+                    double cx = st.HasValue ? st.Value.x : 0, cz = st.HasValue ? st.Value.y : 0;
+                    double toward = runner.Waves != null ? runner.Waves.Base : -System.Math.PI / 2;
+                    _shelterTask = ShelterGridBuilder.BuildAsync(tv.Queries, cx, cz, toward);
+                    _terrainShelterStarted = true;
+                }
+            }
             if (_shelterTask != null && _shelterTask.IsCompleted)
             {
                 if (_shelterTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) _shelter = _shelterTask.Result;
@@ -373,7 +391,7 @@ namespace FoilLab
             if (_shelter != null && runner.Waves != null && !ReferenceEquals(runner.Waves.Shelter, _shelter)) runner.Waves.SetShelter(_shelter);
             if (runner.Sim != null && !ReferenceEquals(runner.Sim.Seabed, _shelter)) runner.Sim.Seabed = _shelter;   // grounding (Realism)
             _waveUpload.Push(runner.Waves != null ? runner.Waves.Shelter : null);
-            _driver.Update(runner.Sim, runner.Waves, camWeb);
+            _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;
             if (d.Reset) _wake.Clear();
             _wake.Step(d);
@@ -382,6 +400,11 @@ namespace FoilLab
             {
                 _waveA[i] = new Vector4(d.WaveA[i * 4], d.WaveA[i * 4 + 1], d.WaveA[i * 4 + 2], d.WaveA[i * 4 + 3]);
                 _waveB[i] = new Vector4(d.WaveB[i * 4], d.WaveB[i * 4 + 1], d.WaveB[i * 4 + 2], d.WaveB[i * 4 + 3]);
+            }
+            for (int i = 0; i < WaterUniformDriver.NS; i++)
+            {
+                _seaA[i] = new Vector4(d.SeaA[i * 4], d.SeaA[i * 4 + 1], d.SeaA[i * 4 + 2], d.SeaA[i * 4 + 3]);
+                _seaB[i] = new Vector4(d.SeaB[i * 4], d.SeaB[i * 4 + 1], d.SeaB[i * 4 + 2], d.SeaB[i * 4 + 3]);
             }
             for (int i = 0; i < WaterUniformDriver.NM; i++)
             {
@@ -394,6 +417,18 @@ namespace FoilLab
             var w = _water;
             w.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
             w.SetVectorArray(EnvironmentViewIds.uWaveA, _waveA); w.SetVectorArray(EnvironmentViewIds.uWaveB, _waveB);
+            w.SetVectorArray(EnvironmentViewIds.uSeaA, _seaA); w.SetVectorArray(EnvironmentViewIds.uSeaB, _seaB);
+            var sc = d.SeaCfg;
+            w.SetVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
+            w.SetVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
+            w.SetVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
+            if (PublishSeaGlobals)
+            {   // HDRP Water Master Stack test (HdrpWaterGraphSpike): the same sea for a WaterSurface material
+                Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaA, _seaA); Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaB, _seaB);
+                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
+                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
+                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
+            }
             _fx.Push(d, _waveA, _waveB, viewCamera);
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
@@ -467,6 +502,8 @@ namespace FoilLab
         public static readonly int FL_ToneMapKind = Shader.PropertyToID("FL_ToneMapKind");
         public static readonly int toneMappingExposure = Shader.PropertyToID("toneMappingExposure");
         public static readonly int uBaseVar = Shader.PropertyToID("uBaseVar");
+        public static readonly int uSeaA = Shader.PropertyToID("uSeaA"), uSeaB = Shader.PropertyToID("uSeaB");
+        public static readonly int uSeaCfg0 = Shader.PropertyToID("uSeaCfg0"), uSeaCfg1 = Shader.PropertyToID("uSeaCfg1"), uSeaCfg2 = Shader.PropertyToID("uSeaCfg2");
         public static readonly int uBoatFwd = Shader.PropertyToID("uBoatFwd");
         public static readonly int uBoatPos = Shader.PropertyToID("uBoatPos");
         public static readonly int uCamUnder = Shader.PropertyToID("uCamUnder");
