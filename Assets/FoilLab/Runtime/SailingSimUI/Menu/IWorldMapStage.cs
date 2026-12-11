@@ -21,5 +21,7 @@ namespace SailingSim.UI
         bool ShowModel(string id);
         /// <summary>Kilometres across a place's model (0: none).</summary>
         float ModelSpanKm(string id);
+        /// <summary>The highest ground in a place's model, metres (0: none).</summary>
+        float ModelPeakM(string id);
     }
 }

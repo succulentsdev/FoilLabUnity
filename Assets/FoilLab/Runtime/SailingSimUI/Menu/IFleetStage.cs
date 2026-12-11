@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace SailingSim.UI
 {
+    /// <summary>One boat of the row: class id, name, subtitle, length overall and beam (m). The row runs in list order.</summary>
+    public struct FleetEntry { public string Id, Name, Sub; public float Loa, Beam; }
+
     public interface IFleetStage
     {
         /// <summary>The rendered row (null until the first frame).</summary>
@@ -16,7 +19,7 @@ namespace SailingSim.UI
         void LookAt(float index, bool instant);
         /// <summary>The boat under a point of the texture (0..1 uv), or -1.</summary>
         int Pick(Vector2 uv);
-        /// <summary>Texture pixels per boat at the current framing, for converting a drag into an index change.</summary>
-        float PixelsPerBoat { get; }
+        /// <summary>The boat whose index the camera is nearest (the caption's).</summary>
+        float Position { get; }
     }
 }

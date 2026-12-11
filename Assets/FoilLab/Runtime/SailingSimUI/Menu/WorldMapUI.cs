@@ -1,7 +1,9 @@
-// WorldMapUI.cs - the venue tab's world map (foil-lab worldMap.js) over an IWorldMapStage: standing pins for every real
-// place, merged into numbered bubbles when closer than 30 px (a bubble click zooms to fit its places, pushing the view
-// on a stack; "World" pops it), labels right of a pin, else left, else hidden (the picked one always shows), and the
-// card: the picked place's turning terrain model, name, subtitle and position. Drag pans, the wheel zooms.
+// WorldMapUI.cs - foil-lab's world map (worldMap.js / worldMap.css) over an IWorldMapStage: the tilted chart in a 2:1
+// box with darker edges, a "N places to sail" chip, a north mark, standing ring pins (the picked one orange with a
+// pulsing ring) that merge into numbered bubbles closer than 30 px (a bubble zooms to fit its places, pushing the view
+// on a stack; "World" pops it), labels right of a pin, else left, else hidden (the picked one always shows); under it a
+// row of place chips that fly to each place, and the card: the place's turning terrain model, kind, name, subtitle,
+// size and peak, position. Drag pans, the wheel zooms. Lays itself out from the top of its root at the given width.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -14,43 +16,55 @@ namespace SailingSim.UI
 {
     public sealed class WorldMapUI : MonoBehaviour, IDragHandler, IBeginDragHandler, IEndDragHandler, IScrollHandler
     {
-        const float Merge = 30f, MinW = 2.4f;
+        const float Merge = 30f, MinW = 2.4f, ModelW = 180, ModelH = 116;
         static readonly Vector3 World = new Vector3(500, 470, 1000);
-        static readonly Color PinInk = UIKit.Hex("#EDE8DC"), PinAccent = UIKit.Hex("#E67E22"), PinRing = new Color(0.031f, 0.071f, 0.125f, 0.85f);
+        static readonly Color LabelBg = new Color(8 / 255f, 18 / 255f, 32 / 255f, 0.8f), Halo = new Color(8 / 255f, 18 / 255f, 32 / 255f, 0.85f);
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        static readonly Dictionary<string, string> Kind = new Dictionary<string, string>
+        { { "cda", "Lake" }, { "tahoe", "Lake" }, { "garda", "Lake" }, { "sfbay", "Bay" }, { "goldengate", "Bay" }, { "sydney", "Harbour" }, { "hoodriver", "River gorge" }, { "ocean", "Open ocean" }, { "r2ak", "Race route" } };
 
-        sealed class Place { public int Venue; public VenueProfileSO V; public Vector2 M; public RectTransform Pin; public Image Dot, Glow; public TMP_Text Label; public RectTransform LabelRt; }
-        sealed class Group { public List<Place> Members = new List<Place>(); public RectTransform Bubble; public TMP_Text Count; public Image Fill, Glow; public TMP_Text Label; public RectTransform LabelRt; }
+        sealed class Place { public int Venue; public VenueProfileSO V; public Vector2 M; public RectTransform Pin, Ping; public Image Ring, Core, Glow, Stem; public TMP_Text Label; public Image LabelBox; public Image Chip; public TMP_Text ChipText; }
+        sealed class Group { public List<Place> Members = new List<Place>(); public RectTransform Bubble; public Image Fill, Glow; public TMP_Text Label; public Image LabelBox; }
 
-        public CanvasGroup CanvasGroup { get; private set; }
-        /// <summary>The tab's group: the map renders only while it shows.</summary>
+        /// <summary>The section's group: the map renders only while it shows.</summary>
         public CanvasGroup Gate;
+        public float Height { get; private set; }
         IWorldMapStage _stage; Action<int> _pick;
-        RawImage _chart, _modelImg; RectTransform _view, _pins, _bubbles, _card;
-        TMP_Text _cardName, _cardSub, _cardGeo; UIButtonFx _out;
+        RawImage _chart, _modelImg; RectTransform _view, _pins, _bubbles, _card, _cardText, _chipsContent, _facts; ScrollRect _chips;
+        TMP_Text _kind, _cardName, _cardSub, _cardGeo; GameObject _out, _count;
         readonly List<Place> _places = new List<Place>();
         List<Group> _groups = new List<Group>();
         readonly List<Vector3> _stack = new List<Vector3>();
         Vector3 _vNow = World, _vFrom = World, _vTo = World; float _vT = 1f, _vDur = 0.6f;
         int _sel = -1; Canvas _canvas; Vector2 _px; bool _sized;
 
-        public static WorldMapUI Build(RectTransform root, IWorldMapStage stage, VenueProfileSO[] venues, Action<int> pick)
+        public static WorldMapUI Build(RectTransform root, float width, IWorldMapStage stage, VenueProfileSO[] venues, Action<int> pick)
         {
             var ui = root.gameObject.AddComponent<WorldMapUI>();
-            ui._stage = stage; ui._pick = pick; ui.CanvasGroup = UIKit.Group(root);
-            ui.Make(root, venues);
+            ui._stage = stage; ui._pick = pick;
+            ui.Make(root, width, venues);
             return ui;
         }
 
         static float X(float lon) => (lon + 180f) / 360f * 1000f;
         static float Y(float lat) { float p = lat * Mathf.Deg2Rad; return 1000f / (2 * Mathf.PI) * (Mathf.PI - Mathf.Log(Mathf.Tan(Mathf.PI / 4 + p / 2))); }
 
-        void Make(RectTransform root, VenueProfileSO[] venues)
+        void Make(RectTransform root, float W, VenueProfileSO[] venues)
         {
-            var panel = UIKit.Panel(root, "MapPanel", 22, UIKit.GlassSolid); UIKit.Stretch(panel);
-            _view = UIKit.Rect("Chart", panel); UIKit.Stretch(_view, 3, 3, 3, 3);
-            _view.gameObject.AddComponent<RectMask2D>();
+            float hs = Mathf.Min(W / 2f, 460f);
+            // .wm-stage: rounded, hairline border, chart inside
+            var box = SiteKit.Box(root, "Stage", 18, UIKit.Hex("#081220"), SiteKit.Line2);
+            SiteKit.At(box.rectTransform, 0, 0, W, hs);
+            box.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            SiteKit.Fill(box.transform, "Bg", SiteKit.Gradient("wm-bg", 128, 64, (u, v) => SiteKit.Stops(SiteKit.Radial(u, v, 0.9f, 0.7f, 0.5f, 1f, 1f), (0f, UIKit.Hex("#13253d")), (0.55f, UIKit.Hex("#081220")), (1f, UIKit.Hex("#040a14")))));
+            _view = UIKit.Rect("Chart", box.transform); UIKit.Stretch(_view);
             _chart = _view.gameObject.AddComponent<RawImage>(); _chart.raycastTarget = true;
+            SiteKit.Fill(_view, "Shade", SiteKit.Gradient("wm-shade", 128, 64, (u, v) =>
+            {
+                float a1 = Mathf.Lerp(0.75f, 0f, Mathf.Clamp01(v / 0.26f));
+                float r = SiteKit.Radial(u, v, 1.2f, 0.9f, 0.5f, 0.6f, 1f), a2 = Mathf.Lerp(0f, 0.55f, Mathf.Clamp01((r - 0.55f) / 0.45f));
+                return new Color(4 / 255f, 10 / 255f, 20 / 255f, 1 - (1 - a1) * (1 - a2));
+            }));
             _pins = UIKit.Rect("Pins", _view); UIKit.Stretch(_pins);
             _bubbles = UIKit.Rect("Bubbles", _view); UIKit.Stretch(_bubbles);
 
@@ -60,57 +74,100 @@ namespace SailingSim.UI
                 if (v == null || v.isFantasy || !v.hasGeo) continue;
                 var p = new Place { Venue = i, V = v, M = new Vector2(X(v.longitude), Y(v.latitude)) };
                 int vi = i;
-                p.Pin = MakeMarker(_pins, "Pin_" + v.id, () => _pick(vi), 14, out p.Dot, out p.Glow, out _, null);
-                (p.Label, p.LabelRt) = MakeLabel(p.Pin, v.DisplayName);
-                if (!v.available) p.Dot.color = new Color(PinInk.r, PinInk.g, PinInk.b, 0.45f);
+                MakePin(p, () => _pick(vi));
+                (p.Label, p.LabelBox) = MakeLabel(p.Pin, v.DisplayName);
                 _places.Add(p);
             }
 
-            var outFx = UIKit.Button(panel, "World", "‹  WORLD", BtnStyle.Secondary, new Vector2(120, 38), () => ZoomTo(_stack.Count > 0 ? _stack[_stack.Count - 1] : World, false), 14, 19);
-            UIKit.Place((RectTransform)outFx.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(14, -14), new Vector2(120, 38));
-            _out = outFx; _out.gameObject.SetActive(false);
+            // .wm-count, .wm-north, .wm-out
+            var count = SiteKit.Box(box.transform, "Count", 15, new Color(8 / 255f, 18 / 255f, 32 / 255f, 0.7f), SiteKit.Line2);
+            var ct = SiteKit.Caps(count.transform, _places.Count + " places to sail", 10.5f, SiteKit.Ink2, 0.1f);
+            SiteKit.At(count.rectTransform, 12, 12, ct.GetPreferredValues().x + 22, 30); UIKit.Stretch(ct.rectTransform, 11, 0, 11, 0);
+            _count = count.gameObject;
+            var north = UIKit.Rect("North", box.transform); north.anchorMin = north.anchorMax = north.pivot = new Vector2(1, 1); north.anchoredPosition = new Vector2(-12, -10); north.sizeDelta = new Vector2(16, 26);
+            var tri = UIKit.Img(north, "Arrow", UIKit.Triangle(), SiteKit.Accent); UIKit.Place(tri.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(10, 11));
+            var nt = SiteKit.Text(north, "N", 10, SiteKit.Muted, false, TextAlignmentOptions.Center); UIKit.Place(nt.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(16, 13));
+            var outB = SiteKit.Box(box.transform, "World", 17, new Color(8 / 255f, 18 / 255f, 32 / 255f, 0.78f), SiteKit.Line2, true);
+            SiteKit.At(outB.rectTransform, 10, 10, 96, 34);
+            var ot = SiteKit.Text(outB.transform, "‹  World", 12.5f, SiteKit.Ink, true, TextAlignmentOptions.Center); UIKit.Stretch(ot.rectTransform);
+            SiteKit.Clickable(outB.gameObject, () => ZoomTo(_stack.Count > 0 ? _stack[_stack.Count - 1] : World, false));
+            _out = outB.gameObject; _out.SetActive(false);
 
-            // the card, bottom left over the chart
-            _card = UIKit.Panel(panel, "Card", 16, UIKit.A(UIKit.Hex("#081220"), 0.86f));
-            UIKit.Place(_card, new Vector2(0, 0), new Vector2(0, 0), new Vector2(14, 14), new Vector2(560, 152));
-            var mv = UIKit.Rect("Model", _card); UIKit.Place(mv, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(198, 132));
+            // .wm-list: the place chips
+            float y = hs + 10;
+            var list = UIKit.Rect("Chips", root); SiteKit.At(list, 0, y, W, 36);
+            list.gameObject.AddComponent<RectMask2D>();
+            var hit = list.gameObject.AddComponent<Image>(); hit.color = UIKit.Clear;
+            _chipsContent = UIKit.Rect("Content", list); _chipsContent.anchorMin = _chipsContent.anchorMax = _chipsContent.pivot = new Vector2(0, 1);
+            _chips = list.gameObject.AddComponent<ScrollRect>(); _chips.horizontal = true; _chips.vertical = false; _chips.content = _chipsContent; _chips.movementType = ScrollRect.MovementType.Clamped; _chips.scrollSensitivity = 30;
+            float cx = 1;
+            foreach (var p in _places)
+            {
+                var chip = SiteKit.Box(_chipsContent, "Chip_" + p.V.id, 17, SiteKit.A(SiteKit.Ink, 0.04f), SiteKit.Line, true);
+                var t = SiteKit.Text(chip.transform, p.V.DisplayName, 13, SiteKit.Ink2, true, TextAlignmentOptions.Center);
+                float w = t.GetPreferredValues().x + 26;
+                SiteKit.At(chip.rectTransform, cx, 1, w, 34); UIKit.Stretch(t.rectTransform);
+                var pp = p; SiteKit.Clickable(chip.gameObject, () => GoTo(pp));
+                p.Chip = chip; p.ChipText = t; cx += w + 6;
+            }
+            _chipsContent.sizeDelta = new Vector2(cx, 36);
+            y += 36 + 8;
+
+            // .wm-card
+            float tw = W - ModelW - 44;
+            _card = SiteKit.Box(root, "Card", 16, SiteKit.A(SiteKit.Ink, 0.04f), SiteKit.Line).rectTransform;
+            SiteKit.At(_card, 0, y, W, ModelH + 20);
+            var thumb = UIKit.Img(_card, "Model", UIKit.RoundRect(10), UIKit.Hex("#0b1a2c"), true);
+            SiteKit.At(thumb.rectTransform, 10, 10, ModelW, ModelH); thumb.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            var mv = UIKit.Rect("Img", thumb.transform); UIKit.Stretch(mv);
             _modelImg = mv.gameObject.AddComponent<RawImage>(); _modelImg.raycastTarget = false;
-            var txt = UIKit.Rect("Text", _card); UIKit.Place(txt, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(222, 0), new Vector2(326, 132));
-            UIKit.VStack(txt, 4, 0, 10, 0, 0, TextAnchor.MiddleLeft);
-            _cardName = UIKit.Label(txt, "", 26, UIKit.Text, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, 0.3f, "Name"); UIKit.Size(_cardName.rectTransform, -1, 34);
-            _cardName.enableAutoSizing = true; _cardName.fontSizeMin = 16; _cardName.fontSizeMax = 26;
-            _cardSub = UIKit.Label(txt, "", 16, UIKit.TextDim, FontStyles.Normal, TextAlignmentOptions.MidlineLeft, 0.2f, "Sub"); UIKit.Size(_cardSub.rectTransform, -1, 42);
-            _cardSub.enableWordWrapping = true;
-            _cardGeo = UIKit.Label(txt, "", 13, UIKit.TextFaint, FontStyles.Normal, TextAlignmentOptions.MidlineLeft, 0.6f, "Geo"); UIKit.Size(_cardGeo.rectTransform, -1, 20);
-            foreach (var t in new[] { _cardName, _cardSub, _cardGeo }) t.raycastTarget = false;
+            _cardText = UIKit.Rect("Text", _card); SiteKit.At(_cardText, 10 + ModelW + 14, 10, tw, ModelH);
+            _kind = SiteKit.Caps(_cardText, "", 10, SiteKit.Accent, 0.12f); SiteKit.At(_kind.rectTransform, 0, 14, tw, 14);
+            _cardName = SiteKit.Text(_cardText, "", 19, SiteKit.Ink, true); SiteKit.At(_cardName.rectTransform, 0, 30, tw, 24);
+            _cardSub = SiteKit.Text(_cardText, "", 13, SiteKit.Ink2); SiteKit.At(_cardSub.rectTransform, 0, 56, tw, 18);
+            _cardSub.overflowMode = TextOverflowModes.Ellipsis;
+            _facts = UIKit.Rect("Facts", _cardText); SiteKit.At(_facts, 0, 79, tw, 22);
+            _cardGeo = SiteKit.Text(_facts, "", 10.5f, SiteKit.Muted, false, TextAlignmentOptions.MidlineLeft, 4f, "Geo");
+
+            Height = y + ModelH + 20;
         }
 
-        RectTransform MakeMarker(Transform parent, string name, UnityEngine.Events.UnityAction click, float dot, out Image fill, out Image glow, out TMP_Text count, string text)
+        void MakePin(Place p, Action click)
         {
-            var rt = UIKit.Rect(name, parent); rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(44, 44);
-            var hit = rt.gameObject.AddComponent<Image>(); hit.color = UIKit.Clear; hit.raycastTarget = true;
-            var btn = rt.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None; btn.onClick.AddListener(click);
-            // standing pin: a short stem from the ground shadow up to the head (the site's 3D pins)
+            var rt = UIKit.Rect("Pin_" + p.V.id, _pins); rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(44, 44);
+            SiteKit.Clickable(rt.gameObject, click);
             var shadow = UIKit.Img(rt, "Shadow", UIKit.Circle(), new Color(0, 0, 0, 0.55f)); UIKit.Place(shadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 4));
-            var stem = UIKit.Img(rt, "Stem", null, new Color(PinInk.r, PinInk.g, PinInk.b, 0.7f)); UIKit.Place(stem.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(2, 16));
-            float lift = text == null ? 16 : 20, w = text == null ? dot : 26;
-            glow = UIKit.Img(rt, "Glow", UIKit.Circle(), new Color(PinAccent.r, PinAccent.g, PinAccent.b, 0.28f)); UIKit.Place(glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, lift), new Vector2(w + 14, (text == null ? dot : 26) + 14));
-            var ring = UIKit.Img(rt, "Ring", text == null ? UIKit.Circle() : UIKit.RoundRect(13), PinRing, text != null); UIKit.Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, lift), new Vector2(w + 6, (text == null ? dot : 26) + 6));
-            fill = UIKit.Img(rt, "Fill", text == null ? UIKit.Circle() : UIKit.RoundRect(13), PinInk, text != null); UIKit.Place(fill.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, lift), new Vector2(w, text == null ? dot : 26));
-            count = null;
-            if (text != null) { count = UIKit.Label(fill.transform, text, 13, UIKit.Hex("#0B1525"), FontStyles.Bold, TextAlignmentOptions.Center, 0f, "Count"); UIKit.Stretch(count.rectTransform); count.raycastTarget = false; }
-            foreach (var g in rt.GetComponentsInChildren<Graphic>()) if (g != hit) g.raycastTarget = false;
+            p.Stem = UIKit.Img(rt, "Stem", UIKit.Fade(true), SiteKit.A(SiteKit.Ink, 0.8f)); UIKit.Place(p.Stem.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(2, 16));
+            p.Glow = UIKit.Img(rt, "Glow", UIKit.Circle(), SiteKit.A(SiteKit.Accent, 0.28f)); UIKit.Place(p.Glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 16), new Vector2(30, 30));
+            var ping = UIKit.Img(rt, "Ping", UIKit.Ring(8), SiteKit.A(SiteKit.Accent, 0.7f)); UIKit.Place(ping.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 16), new Vector2(34, 34)); p.Ping = ping.rectTransform;
+            var halo = UIKit.Img(rt, "Halo", UIKit.Circle(), Halo); UIKit.Place(halo.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 16), new Vector2(16, 16));
+            p.Ring = UIKit.Img(halo.rectTransform, "Ring", UIKit.Circle(), SiteKit.Ink); UIKit.Place(p.Ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(12, 12));
+            p.Core = UIKit.Img(p.Ring.rectTransform, "Core", UIKit.Circle(), SiteKit.Deep); UIKit.Place(p.Core.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(7, 7));
+            p.Pin = rt;
+        }
+
+        RectTransform MakeBubble(Group g, int n)
+        {
+            var rt = UIKit.Rect("Bubble", _bubbles); rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(44, 44);
+            var members = g.Members; SiteKit.Clickable(rt.gameObject, () => ZoomTo(Fit(members), true));
+            var shadow = UIKit.Img(rt, "Shadow", UIKit.Circle(), new Color(0, 0, 0, 0.55f)); UIKit.Place(shadow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 4));
+            var stem = UIKit.Img(rt, "Stem", UIKit.Fade(true), SiteKit.A(SiteKit.Ink, 0.8f)); UIKit.Place(stem.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(2, 20));
+            float w = n >= 10 ? 32 : 26;
+            g.Glow = UIKit.Img(rt, "Glow", UIKit.RoundRect(13), SiteKit.A(SiteKit.Accent, 0.28f), true); UIKit.Place(g.Glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(w + 14, 40));
+            var halo = UIKit.Img(rt, "Halo", UIKit.RoundRect(16), Halo, true); UIKit.Place(halo.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(w + 6, 32));
+            g.Fill = UIKit.Img(rt, "Fill", UIKit.RoundRect(13), SiteKit.Ink, true); UIKit.Place(g.Fill.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(w, 26));
+            var t = SiteKit.Text(g.Fill.transform, n.ToString(Inv), 13, SiteKit.Deep, true, TextAlignmentOptions.Center); UIKit.Stretch(t.rectTransform);
+            (g.Label, g.LabelBox) = MakeLabel(rt, n + " places");
             return rt;
         }
 
-        (TMP_Text, RectTransform) MakeLabel(RectTransform marker, string text)
+        (TMP_Text, Image) MakeLabel(RectTransform marker, string text)
         {
-            var bg = UIKit.Panel(marker, "Label", 7, new Color(0.031f, 0.071f, 0.125f, 0.72f), false, false);
-            var t = UIKit.Label(bg, text, 13, PinInk, FontStyles.Bold, TextAlignmentOptions.Center, 0.1f, "Text"); t.raycastTarget = false;
-            t.enableWordWrapping = false;
-            float w = t.GetPreferredValues(text).x + 16;
+            var bg = SiteKit.Box(marker, "Label", 8, LabelBg, SiteKit.Line);
+            var t = SiteKit.Text(bg.transform, text, 12, SiteKit.Ink, true, TextAlignmentOptions.Center);
+            float w = t.GetPreferredValues(text).x + 18;
             UIKit.Stretch(t.rectTransform);
-            bg.anchorMin = bg.anchorMax = new Vector2(0.5f, 0.5f); bg.sizeDelta = new Vector2(w, 22);
+            bg.rectTransform.anchorMin = bg.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); bg.rectTransform.sizeDelta = new Vector2(w, 22);
             return (t, bg);
         }
 
@@ -130,7 +187,14 @@ namespace SailingSim.UI
             float span = Mathf.Abs(Mathf.Log(_vTo.z / Mathf.Max(_vFrom.z, 1e-3f)));
             _vDur = Mathf.Clamp(0.45f + span * 0.12f, 0.45f, 1.1f);
             Regroup(_vTo);
-            _out.gameObject.SetActive(_stack.Count > 0 || _vTo.z < World.z * 0.95f);
+        }
+
+        void GoTo(Place p)
+        {
+            var px = Px(p);
+            bool inView = p.Pin.gameObject.activeSelf && px.x > 20 && px.x < _px.x - 20 && px.y > 20 && px.y < _px.y - 20;
+            if (!inView && _stack.Count > 0) { _stack.Clear(); ZoomTo(World, null); }
+            _pick(p.Venue);
         }
 
         Vector2 Px(Place p) => _stage.ToPixel(p.M);
@@ -158,34 +222,46 @@ namespace SailingSim.UI
             _groups = new List<Group>();
             foreach (var (m, _) in gs)
             {
-                var g = new Group(); g.Members = m;
+                var g = new Group { Members = m };
                 foreach (var p in m) p.Pin.gameObject.SetActive(m.Count == 1);
-                if (m.Count > 1)
-                {
-                    var members = m;
-                    g.Bubble = MakeMarker(_bubbles, "Bubble", () => ZoomTo(Fit(members), true), 26, out g.Fill, out g.Glow, out g.Count, m.Count.ToString(Inv));
-                    (g.Label, g.LabelRt) = MakeLabel(g.Bubble, m.Count + " places");
-                }
+                if (m.Count > 1) g.Bubble = MakeBubble(g, m.Count);
                 _groups.Add(g);
             }
+            _out.SetActive(_stack.Count > 0);
+            _count.SetActive(_stack.Count == 0);
             Restyle();
         }
 
-        /// <summary>The menu picked a venue: pin colours and the card (zooms to it when it is inside a bubble).</summary>
+        /// <summary>The menu picked a venue: pins, chips and the card (zooms to it when it is inside a bubble).</summary>
         public void Select(int venue, bool instant)
         {
             _sel = venue;
             Place sp = _places.Find(q => q.Venue == venue);
-            if (sp == null) { _card.gameObject.SetActive(false); Restyle(); return; }
-            _card.gameObject.SetActive(true);
+            if (sp == null) { Restyle(); return; }
+            _kind.text = (Kind.TryGetValue(sp.V.id, out var k) ? k : "Water").ToUpperInvariant();
             _cardName.text = sp.V.DisplayName;
             _cardSub.text = string.IsNullOrEmpty(sp.V.mapSub) ? sp.V.location : sp.V.mapSub;
-            float km = _stage.ModelSpanKm(sp.V.id);
-            _cardGeo.text = Deg(sp.V.latitude, "N", "S") + "  ·  " + Deg(sp.V.longitude, "E", "W") + (km > 0 ? "  ·  " + km.ToString("0.#", Inv) + " km shown" : "") + (sp.V.available ? "" : "  ·  not in this build");
-            bool model = _stage.ShowModel(sp.V.id);
-            _modelImg.gameObject.SetActive(model);
-            UIKit.Place((RectTransform)_cardName.transform.parent, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(model ? 222 : 18, 0), new Vector2(model ? 326 : 530, 132));
+            // facts: "N km across", "N m peak" (over 60 m), then the position
+            for (int i = _facts.childCount - 1; i >= 0; i--) { var c = _facts.GetChild(i); if (c != _cardGeo.transform) Destroy(c.gameObject); }
+            float x = 0, km = _stage.ModelSpanKm(sp.V.id), peak = _stage.ModelPeakM(sp.V.id);
+            void Fact(string s)
+            {
+                var f = SiteKit.Box(_facts, "Fact", 10, SiteKit.A(SiteKit.Ink, 0.07f), SiteKit.A(SiteKit.Ink, 0.1f));
+                var t = SiteKit.Text(f.transform, s, 11.5f, SiteKit.Ink2, false, TextAlignmentOptions.Center);
+                float w = t.GetPreferredValues().x + 16; SiteKit.At(f.rectTransform, x, 1, w, 20); UIKit.Stretch(t.rectTransform); x += w + 6;
+            }
+            if (km > 0) Fact(Mathf.RoundToInt(km) + " km across");
+            if (km > 0 && peak > 60) Fact(Mathf.RoundToInt(peak).ToString("#,0", Inv) + " m peak");
+            _cardGeo.text = Deg(sp.V.latitude, "N", "S") + " · " + Deg(sp.V.longitude, "E", "W") + (sp.V.available ? "" : " · not in this build");
+            SiteKit.At(_cardGeo.rectTransform, x + (x > 0 ? 2 : 0), 0, 400, 22);
+            _modelImg.enabled = _stage.ShowModel(sp.V.id);
             if (_sized) { var g = _groups.Find(q => q.Members.Contains(sp)); if (g != null && g.Bubble != null) ZoomTo(Fit(g.Members), true); }
+            // keep the picked chip in view
+            if (sp.Chip != null && _chips != null)
+            {
+                float view = ((RectTransform)_chips.transform).rect.width, full = _chipsContent.sizeDelta.x;
+                if (full > view) { var r = sp.Chip.rectTransform; float c = r.anchoredPosition.x + r.sizeDelta.x / 2; _chips.horizontalNormalizedPosition = Mathf.Clamp01((c - view / 2) / (full - view)); }
+            }
             Restyle();
         }
 
@@ -193,27 +269,38 @@ namespace SailingSim.UI
 
         void Restyle()
         {
+            var sel = _places.Find(q => q.Venue == _sel);
             foreach (var p in _places)
             {
-                bool on = p.Venue == _sel;
-                p.Dot.color = on ? PinAccent : new Color(PinInk.r, PinInk.g, PinInk.b, p.V.available ? 1f : 0.45f);
-                p.Glow.enabled = on; p.Dot.rectTransform.sizeDelta = Vector2.one * (on ? 16 : 12);
-                p.Label.color = on ? PinAccent : PinInk;
-                p.Pin.SetAsLastSibling();
+                bool on = p == sel;
+                p.Ring.color = on ? SiteKit.Accent : SiteKit.A(SiteKit.Ink, p.V.available ? 1f : 0.5f);
+                p.Ring.rectTransform.sizeDelta = Vector2.one * (on ? 16 : 12);
+                ((RectTransform)p.Ring.transform.parent).sizeDelta = Vector2.one * (on ? 22 : 16);
+                p.Core.enabled = !on; p.Glow.enabled = on; p.Ping.gameObject.SetActive(on);
+                p.Stem.color = on ? SiteKit.A(SiteKit.Accent, 0.9f) : SiteKit.A(SiteKit.Ink, 0.8f);
+                p.Label.color = on ? SiteKit.Accent : SiteKit.Ink;
+                SiteKit.SetBorder(p.LabelBox, on ? SiteKit.A(SiteKit.Accent, 0.45f) : SiteKit.Line);
+                if (p.Chip != null)
+                {
+                    p.Chip.color = on ? SiteKit.A(SiteKit.Accent, 0.14f) : SiteKit.A(SiteKit.Ink, 0.04f);
+                    SiteKit.SetBorder(p.Chip, on ? SiteKit.Accent : SiteKit.Line); p.ChipText.color = on ? SiteKit.Ink : SiteKit.Ink2;
+                }
             }
-            var sel = _places.Find(q => q.Venue == _sel); if (sel != null) sel.Pin.SetAsLastSibling();
+            if (sel != null) sel.Pin.SetAsLastSibling();
             foreach (var g in _groups)
             {
                 if (g.Bubble == null) continue;
                 bool on = sel != null && g.Members.Contains(sel);
-                g.Fill.color = on ? PinAccent : PinInk; g.Glow.enabled = on;
+                g.Fill.color = on ? SiteKit.Accent : SiteKit.Ink; g.Glow.enabled = on;
             }
         }
 
         // ------------------------------------------------------------------ frame
+        void OnDisable() { if (_stage != null) _stage.Visible = false; }
+
         void LateUpdate()
         {
-            bool shown = (Gate != null ? Gate.alpha : CanvasGroup.alpha) > 0.01f && gameObject.activeInHierarchy;
+            bool shown = (Gate == null || Gate.alpha > 0.01f) && gameObject.activeInHierarchy;
             _stage.Visible = shown;
             if (!shown) return;
             if (_canvas == null) _canvas = GetComponentInParent<Canvas>();
@@ -225,8 +312,9 @@ namespace SailingSim.UI
                 if (!_sized) { _sized = true; _vNow = _vFrom = _vTo = World; Regroup(_vTo); Select(_sel, true); }
                 else Regroup(_vTo);
             }
-            _stage.SetModelViewport(Mathf.RoundToInt(198 * sf), Mathf.RoundToInt(132 * sf));
+            _stage.SetModelViewport(Mathf.RoundToInt(ModelW * sf), Mathf.RoundToInt(ModelH * sf));
             if (_chart.texture != _stage.ChartTexture) _chart.texture = _stage.ChartTexture;
+            _chart.color = _chart.texture != null ? Color.white : UIKit.Clear;
             var mt = _stage.ModelTexture; if (_modelImg.texture != mt) _modelImg.texture = mt;
 
             if (_vT < 1f)
@@ -236,12 +324,15 @@ namespace SailingSim.UI
                 _vNow = new Vector3(Mathf.Lerp(_vFrom.x, _vTo.x, e), Mathf.Lerp(_vFrom.y, _vTo.y, e), Mathf.Exp(Mathf.Lerp(Mathf.Log(_vFrom.z), Mathf.Log(_vTo.z), e)));
             }
             _stage.SetView(_vNow);
+            // the picked pin's ring: wm-ping, scale .5 -> 1.6 fading out every 1.8 s
+            float ph = (Time.unscaledTime % 1.8f) / 1.8f, eo = 1 - (1 - ph) * (1 - ph);
+            foreach (var p in _places) if (p.Ping.gameObject.activeSelf) { p.Ping.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.6f, eo); p.Ping.GetComponent<Image>().color = SiteKit.A(SiteKit.Accent, 0.7f * (1 - eo)); }
             Draw(sf);
         }
 
         void Draw(float sf)
         {
-            var rect = _view.rect; float W = rect.width;
+            float W = _view.rect.width;
             Vector2 Ui(Vector2 p) => new Vector2(p.x / sf, -p.y / sf);   // chart px (top-left) -> local, top-left anchored
             foreach (var g in _groups)
             {
@@ -251,22 +342,22 @@ namespace SailingSim.UI
             }
             // labels: right of the marker, else left, else hidden (the picked one first, and always shown)
             var placed = new List<Rect>();
-            var items = new List<(RectTransform m, RectTransform l, bool picked)>();
+            var items = new List<(RectTransform m, RectTransform l, bool picked, float lift)>();
             Place sel = _places.Find(q => q.Venue == _sel);
             foreach (var g in _groups)
             {
                 bool picked = sel != null && g.Members.Contains(sel);
-                if (g.Bubble != null) items.Add((g.Bubble, g.LabelRt, picked)); else items.Add((g.Members[0].Pin, g.Members[0].LabelRt, picked));
+                if (g.Bubble != null) items.Add((g.Bubble, g.LabelBox.rectTransform, picked, 20)); else items.Add((g.Members[0].Pin, g.Members[0].LabelBox.rectTransform, picked, 16));
             }
             items.Sort((a, b) => b.picked.CompareTo(a.picked));
-            foreach (var (m, l, picked) in items)
+            foreach (var (m, l, picked, lift) in items)
             {
-                var pos = m.anchoredPosition; float w = l.sizeDelta.x + 6, h = 18, y = pos.y + 16;
+                var pos = m.anchoredPosition; float w = l.sizeDelta.x + 6, h = 22, y = pos.y + lift;
                 var right = new Rect(pos.x + 18, y - h / 2, w, h); var left = new Rect(pos.x - 18 - w, y - h / 2, w, h);
                 bool Ok(Rect b) => b.xMin >= 2 && b.xMax <= W - 2 && !placed.Exists(q => q.Overlaps(b)) && !items.Exists(o => o.m != m && new Rect(b.xMin - 8, b.yMin - 8, b.width + 16, b.height + 16).Contains(o.m.anchoredPosition));
                 int k = Ok(right) ? 0 : Ok(left) ? 1 : -1;
                 var box = k == 1 ? left : right;
-                l.anchoredPosition = new Vector2(k == 1 ? -18 - w / 2 + 3 : 18 + w / 2 - 3, 16);
+                l.anchoredPosition = new Vector2(k == 1 ? -18 - w / 2 + 3 : 18 + w / 2 - 3, lift);
                 l.gameObject.SetActive(k >= 0 || picked);
                 placed.Add(box);
             }
@@ -281,7 +372,7 @@ namespace SailingSim.UI
             _vNow = new Vector3(_vNow.x - e.delta.x * upp, Mathf.Clamp(_vNow.y + e.delta.y * upp * 1.4f, 100, 900), _vNow.z);
             _vFrom = _vTo = _vNow; _vT = 1f;
         }
-        public void OnEndDrag(PointerEventData e) { Regroup(_vNow); _out.gameObject.SetActive(_stack.Count > 0 || _vNow.z < World.z * 0.95f); }
+        public void OnEndDrag(PointerEventData e) => Regroup(_vNow);
         public void OnScroll(PointerEventData e)
         {
             if (Mathf.Abs(e.scrollDelta.y) < 0.01f) return;

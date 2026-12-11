@@ -46,6 +46,7 @@ namespace SailingSim.UI.Bridge
         public void SetModelViewport(int width, int height) { _mw = Mathf.Max(8, width); _mh = Mathf.Max(8, height); }
         public void SetView(Vector3 view) { _view = view; if (_built) Place(); }
         public float ModelSpanKm(string id) => id != null && Dem.TryGetValue(id, out var d) ? d.x : 0;
+        public float ModelPeakM(string id) => id != null && Dem.TryGetValue(id, out var d) ? d.y : 0;
 
         static float Tilt(float w) => (58f - 22f * Mathf.Clamp01(Mathf.Log(w / 3f) / Mathf.Log(1000f / 3f))) * Mathf.Deg2Rad;
 

@@ -1,6 +1,6 @@
 // SailingSimUIHost.cs - ZERO-SETUP bootstrap. On every scene that contains a SimRunner it replaces the old UI Toolkit
 // menu / HUD with SailingSim.UI, building all data in code from the sim's own boat classes and the game's lakes:
-//   fresh start  -> main menu over the live boat (BOAT / VENUE & CONDITIONS / SETTINGS, SAIL reloads into the game)
+//   fresh start  -> foil-lab's start menu (title screen, Where, Boat + Graphics + Look; Sail reloads into the game)
 //   in game      -> instrument HUD + pause overlay (Esc), with Change Boat/Venue returning to the menu
 // The old panels stay available as developer tools: F2 shows / hides them. Nothing to configure.
 using System.Collections.Generic;
@@ -51,14 +51,14 @@ namespace SailingSim.UI.Bridge
         // id, name, location (FoilLabMenu.Lakes) + a sensible default for each
         static readonly (string id, string name, string loc, VenueDifficulty d, WindProfile w, float kt, float wave, Color water, Color sky)[] Lakes =
         {
-            ("cda", "Coeur d'Alene", "Idaho - home water", VenueDifficulty.Easy, WindProfile.Moderate, 15, 0.6f, new Color(0.05f, 0.28f, 0.40f), new Color(0.55f, 0.74f, 0.92f)),
+            ("cda", "Lake Coeur d'Alene", "Idaho, home water", VenueDifficulty.Easy, WindProfile.Moderate, 15, 0.6f, new Color(0.05f, 0.28f, 0.40f), new Color(0.55f, 0.74f, 0.92f)),
             ("tahoe", "Lake Tahoe", "Tahoe City", VenueDifficulty.Medium, WindProfile.Fresh, 16, 0.6f, new Color(0.03f, 0.25f, 0.45f), new Color(0.50f, 0.72f, 0.95f)),
             ("sfbay", "SF Bay", "Berkeley Circle", VenueDifficulty.Hard, WindProfile.Fresh, 20, 0.9f, new Color(0.05f, 0.24f, 0.34f), new Color(0.55f, 0.68f, 0.84f)),
             ("garda", "Lake Garda", "Riva / Torbole", VenueDifficulty.Easy, WindProfile.Moderate, 12, 0.3f, new Color(0.05f, 0.35f, 0.45f), new Color(0.60f, 0.80f, 0.94f)),
             ("hoodriver", "Columbia Gorge", "Cascade Locks", VenueDifficulty.Hard, WindProfile.Gusty, 22, 0.7f, new Color(0.05f, 0.27f, 0.33f), new Color(0.58f, 0.72f, 0.85f)),
             ("ocean", "Open Ocean", "Pacific swell", VenueDifficulty.Hard, WindProfile.Fresh, 18, 1.8f, new Color(0.02f, 0.18f, 0.32f), new Color(0.50f, 0.66f, 0.84f)),
             ("sydney", "Sydney Harbour", "Opera House & Bridge", VenueDifficulty.Medium, WindProfile.Shifty, 14, 0.4f, new Color(0.04f, 0.30f, 0.40f), new Color(0.60f, 0.78f, 0.95f)),
-            ("goldengate", "Golden Gate", "San Francisco Bay", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),
+            ("goldengate", "San Francisco Bay", "Golden Gate", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),
             ("r2ak", "Race to Alaska", "Port Townsend to Ketchikan", VenueDifficulty.Hard, WindProfile.Shifty, 14, 0.8f, new Color(0.04f, 0.22f, 0.28f), new Color(0.58f, 0.68f, 0.78f)),
             ("sandiego", "San Diego Bay", "Coronado Bridge & Point Loma", VenueDifficulty.Easy, WindProfile.Moderate, 13, 0.4f, new Color(0.03f, 0.27f, 0.36f), new Color(0.62f, 0.78f, 0.94f)),
             ("auckland", "Waitematā Harbour", "Rangitoto Channel", VenueDifficulty.Hard, WindProfile.Fresh, 18, 0.7f, new Color(0.04f, 0.26f, 0.30f), new Color(0.56f, 0.72f, 0.90f)),
@@ -118,15 +118,41 @@ namespace SailingSim.UI.Bridge
             if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
         }
 
+        // the start menu: foil-lab's title screen and two-step setup (SiteMenu), over the 3D boat row and the world map
         void BuildMenu()
         {
-            var show = gameObject.AddComponent<LiveBoatShowroom>();
-            show.Begin(_runner);
             var fleet = gameObject.AddComponent<FleetStage>();
-            var ids = new string[_boats.Length]; for (int i = 0; i < ids.Length; i++) ids[i] = _boats[i].id;
-            fleet.Begin(ids);
+            var entries = new FleetEntry[_boats.Length];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var p = BoatClasses.Create(_boats[i].id);
+                entries[i] = new FleetEntry { Id = _boats[i].id, Name = p.Name, Sub = p.Sub, Loa = (float)p.Hull.Length, Beam = (float)p.Hull.BeamOverall };
+            }
+            fleet.Begin(entries);
             var map = gameObject.AddComponent<WorldMapStage>();
-            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail, fleet, map);
+
+            string device = DeviceGfx();
+            var start = new SiteMenu.Picks
+            {
+                Game = PlayerPrefs.GetString(Store + "game", "lake") == "fantasy" ? "fantasy" : "lake",
+                Boat = Mathf.Max(0, System.Array.FindIndex(_boats, b => b.id == PlayerPrefs.GetString(Store + "boat", "hobie"))),
+                Lake = IndexOf(v => !v.isFantasy && v.id == PlayerPrefs.GetString(Store + "lake", "cda"), v => !v.isFantasy),
+                Map = IndexOf(v => v.isFantasy && v.id == PlayerPrefs.GetString(Store + "map", ""), v => v.isFantasy),
+                Gfx = PlayerPrefs.GetString(QualityKey, device),
+                Look = PlayerPrefs.GetString(Store + "look", "") == "stylized" ? "stylized" : "default",
+                Sailed = PlayerPrefs.HasKey(Store + "game"),
+            };
+            if (start.Gfx != "ultra" && start.Gfx != "high" && start.Gfx != "mobile") start.Gfx = device;
+            SiteMenu.Create(_boats, entries, _venues, fleet, map, start, device, p => Sail(_boats[p.Boat], _venues[p.Game == "fantasy" ? p.Map : p.Lake], p.Gfx, p.Look));
+        }
+
+        // quality.js detectTier: phones and small machines get Lite, the rest Firewatch
+        static string DeviceGfx() => Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
+
+        int IndexOf(System.Predicate<VenueProfileSO> want, System.Predicate<VenueProfileSO> fallback)
+        {
+            int i = System.Array.FindIndex(_venues, want);
+            return i >= 0 ? i : System.Array.FindIndex(_venues, fallback);
         }
 
         void BuildGame()
@@ -161,17 +187,16 @@ namespace SailingSim.UI.Bridge
         }
 
         // SAIL: the same hand-off FoilLabMenu.Go(true) does - write the picks, reload into the game.
-        void Sail(BoatProfileSO boat, VenueProfileSO venue)
+        void Sail(BoatProfileSO boat, VenueProfileSO venue, string gfx, string look)
         {
-            string gfx = PlayerPrefs.GetString(QualityKey, "");
-            if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
+            if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = DeviceGfx();
             bool fan = venue.isFantasy;
             PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "game", fan ? "fantasy" : "lake");
             if (fan) PlayerPrefs.SetString(Store + "map", venue.id); else { PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "map", ""); }
-            PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();
+            PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.SetString(Store + "look", look == "stylized" ? "stylized" : ""); PlayerPrefs.Save();
             FoilLabLaunch.InGame = true; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
             if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
-            FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = "default";
+            FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
             FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
         }
 
