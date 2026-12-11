@@ -14,6 +14,7 @@
 using FoilLab.Sim;
 using FoilLab.Sim.Weather;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace FoilLab
 {
@@ -45,14 +46,28 @@ namespace FoilLab
         MapEnvironmentProfile _profileFor;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Install()
+        static void Install() => Build();
+
+        // AfterSceneLoad fires once per run, but starting a race from the menu (FoilLabMenu, SailingSimUIHost) and restarting
+        // load the scene again, which would leave the game without the physical sky: install into every loaded scene too
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void HookSceneLoads() { SceneManager.sceneLoaded -= SceneLoaded; SceneManager.sceneLoaded += SceneLoaded; }
+
+        static void SceneLoaded(Scene s, LoadSceneMode m)
         {
-            if (FindFirstObjectByType<WeatherDriver>() != null || FindFirstObjectByType<SimRunner>() == null) return;
-            if (FoilLabLaunch.InGame && FoilLabLaunch.Game == "fantasy") return;   // fantasy maps keep their baked palettes
+            var go = Build();
+            if (go != null && go.scene != s) SceneManager.MoveGameObjectToScene(go, s);
+        }
+
+        static GameObject Build()
+        {
+            if (FindFirstObjectByType<WeatherDriver>() != null || FindFirstObjectByType<SimRunner>() == null) return null;
+            if (FoilLabLaunch.InGame && FoilLabLaunch.Game == "fantasy") return null;   // fantasy maps keep their baked palettes
             var go = new GameObject("FoilLab Sky & Weather");
             go.AddComponent<WeatherDriver>();
             go.AddComponent<SkyWeatherController>();
             go.AddComponent<SkyWeatherPanel>();
+            return go;
         }
 
         void Awake()
