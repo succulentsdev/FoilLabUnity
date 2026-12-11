@@ -152,6 +152,40 @@ Shader "FoilLab/TerrainGround"
             ENDHLSL
         }
 
+        // Depth prepass, same curvature drop as the lit pass. Without it HDRP's prepass and depth pyramid miss the
+        // hills, and volumetric clouds and fog composite over them as if they were sky.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On ColorMask R
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertDepth
+            #pragma fragment FragNull
+            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabGlslCompat.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _Roughness, _EnvMapIntensity;
+            CBUFFER_END
+
+            float FL_CurvatureDrop(float3 worldPos, float3 camPos) { float2 d = worldPos.xz - camPos.xz; return dot(d, d) * (0.87 / (2.0 * 4459700.0)); }
+
+            float4 VertDepth(float3 positionOS : POSITION) : SV_POSITION
+            {
+                float3 posWS = TransformObjectToWorld(positionOS);
+                float3 w = FL_ToWeb(posWS);
+                float drop = FL_CurvatureDrop(w, cameraPosition);
+                float3 drawn = posWS; drawn.y -= drop;
+                return TransformWViewToHClip(TransformWorldToView(drawn));
+            }
+            half4 FragNull() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
     }
     Fallback Off
 }

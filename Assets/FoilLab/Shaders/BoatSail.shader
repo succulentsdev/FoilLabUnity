@@ -24,6 +24,30 @@ Shader "FoilLab/BoatSail"
     SubShader
     {
         Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        // Shared by both passes: the material buffer (identical in every pass for the SRP batcher) and the cloth motion,
+        // so the depth prepass puts the sail exactly where the lit pass draws it.
+        HLSLINCLUDE
+        #include "Include/FoilLabHDRP.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack;
+            float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull;
+        CBUFFER_END
+        float _FlSailTime;
+
+        // pass 2: camber breathing and a leech ripple, along the cloth normal, a few cm at most; luff pinned to the mast
+        float3 FL_SailDisplace(float3 positionOS, float3 normalOS, float3 sail)
+        {
+            float sv = sail.x, sf = saturate(sail.y), ch = sail.z;
+            float P = _SailMotion.x, tt = _FlSailTime + _SailMotion.z;
+            float belly = sin(3.14159265 * sf) * (0.35 + 0.65 * sv * (1.0 - 0.4 * sv));
+            float br = P * (0.55 * sin(tt * 1.7 + sv * 1.3) + 0.3 * sin(tt * 2.9 + 0.7) + 0.15 * sin(tt * 5.3 + sf * 2.0));
+            float lm = smoothstep(0.8, 1.0, sf) * (0.4 + 0.6 * sv);
+            float fl = _SailMotion.y * lm * (0.65 * sin(tt * 19.0 - sv * 26.0) + 0.35 * sin(tt * 31.0 - sv * 47.0 + 1.3));
+            float3 sn = normalOS / max(length(normalOS), 1e-6);
+            return positionOS + sn * (ch * 0.011 * belly * br + 0.016 * fl) * smoothstep(0.0, 0.15, sf);
+        }
+        ENDHLSL
+
         Pass
         {
             Name "ForwardLit"
@@ -38,27 +62,15 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
 
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack;
-                float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull;
-            CBUFFER_END
             float3 _FlHemiSky, _FlHemiGround, _FlSailSun;
-            float _FlSailDay, _FlSailTime;
+            float _FlSailDay;
 
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float3 sail : TEXCOORD2; };
 
             Varyings Vert(Attributes IN)
             {
-                // pass 2: camber breathing and a leech ripple, along the cloth normal, a few cm at most; luff pinned to the mast
-                float sv = IN.sail.x, sf = saturate(IN.sail.y), ch = IN.sail.z;
-                float P = _SailMotion.x, tt = _FlSailTime + _SailMotion.z;
-                float belly = sin(3.14159265 * sf) * (0.35 + 0.65 * sv * (1.0 - 0.4 * sv));
-                float br = P * (0.55 * sin(tt * 1.7 + sv * 1.3) + 0.3 * sin(tt * 2.9 + 0.7) + 0.15 * sin(tt * 5.3 + sf * 2.0));
-                float lm = smoothstep(0.8, 1.0, sf) * (0.4 + 0.6 * sv);
-                float fl = _SailMotion.y * lm * (0.65 * sin(tt * 19.0 - sv * 26.0) + 0.35 * sin(tt * 31.0 - sv * 47.0 + 1.3));
-                float3 sn = IN.normalOS / max(length(IN.normalOS), 1e-6);
-                float3 pos = IN.positionOS + sn * (ch * 0.011 * belly * br + 0.016 * fl) * smoothstep(0.0, 0.15, sf);
+                float3 pos = FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail);
                 Varyings o;
                 o.positionWS = TransformObjectToWorld(pos);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -135,6 +147,29 @@ Shader "FoilLab/BoatSail"
                 float wk; c += BoatPatchAdd(i.positionWS, n, v, albedo, lerp(0.04.xxx, albedo, 0), float2(1, 1), wk);
                 return float4(toneMapping(c), 1.0);
             }
+            ENDHLSL
+        }
+
+        // Depth prepass. Without it HDRP's prepass and depth pyramid miss the sail, and volumetric clouds, fog and
+        // screen-space effects composite over it as if it were sky.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On ColorMask R
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertDepth
+            #pragma fragment FragNull
+
+            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
+            float4 VertDepth(DepthAttributes IN) : SV_POSITION
+            {
+                return TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
+            }
+            half4 FragNull() : SV_Target { return 0; }
             ENDHLSL
         }
     }

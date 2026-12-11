@@ -61,7 +61,7 @@ namespace FoilLab
 
         // ---- bakes -----------------------------------------------------------------------------------------------------
         const int LutW = 32, LutH = 64;
-        int _mapRes, _shadowRes, _skyW, _skyH, _rowsPerFrame;
+        int _mapRes, _shadowRes, _skyW, _skyH, _rowsPerFrame, _mapRowsPerFrame;
         float _shadowExtent;
         float[] _mapBuf, _lutBuf, _shadowBuf, _skyBuf;
         Texture2D _mapTex, _lutTex, _shadowTex; readonly Texture2D[] _skyTex = new Texture2D[2]; int _skyFlip;
@@ -150,8 +150,12 @@ namespace FoilLab
             _vc.cloudControl.Override(VolumetricClouds.CloudControl.Manual);
             _vc.cloudMapSpeedMultiplier.Override(0f);   // the map is placed by tiling / offset, never scrolled by HDRP
             _vc.shapeSpeedMultiplier.Override(1f); _vc.erosionSpeedMultiplier.Override(1f);
-            _vc.shapeFactor.Override(0.9f); _vc.shapeScale.Override(5f);
-            _vc.erosionFactor.Override(0.8f); _vc.erosionScale.Override(107f);
+            // HDRP tiles its shape noise every 100 km / shapeScale and its erosion noise every 100 km / erosionScale. Its
+            // defaults (5, 107) suit storm-sized decks: on the sim's 1-2 km cumulus the shape noise barely changed across a
+            // cloud, so each one came out as its cloud-map footprint pushed straight up (flat walls, flat tops). A 6 km
+            // shape tile and a 450 m erosion tile break each cloud into turrets and ragged edges.
+            _vc.shapeFactor.Override(0.9f); _vc.shapeScale.Override(16f);
+            _vc.erosionFactor.Override(0.8f); _vc.erosionScale.Override(220f);
             _vc.multiScattering.Override(0.5f); _vc.powderEffectIntensity.Override(0.25f);
             _vc.scatteringTint.Override(new Color(0f, 0f, 0f));
             _vc.altitudeDistortion.Override(0.25f);
@@ -207,8 +211,12 @@ namespace FoilLab
         void BuildBakes(SkyQualityTier tier)
         {
             bool hi = tier == SkyQualityTier.HighPC;
-            int mapRes = hi ? 256 : 128, shadowRes = hi ? 128 : 96, skyW = hi ? 256 : 128, skyH = hi ? 64 : 32;
+            // cloud map: one 40.96 km cumulus period, so 512 texels is 80 m each (a fair-weather cumulus spans 10-15 of
+            // them; at 256 it was 5-7 and HDRP's bilinear lookup drew them as blurry diamonds). Rows per frame keep the
+            // per-frame cost where it was at 256 / 128; a full rebake takes about 2 s.
+            int mapRes = hi ? 512 : 256, shadowRes = hi ? 128 : 96, skyW = hi ? 256 : 128, skyH = hi ? 64 : 32;
             _rowsPerFrame = hi ? 8 : 6;
+            _mapRowsPerFrame = hi ? 4 : 3;
             _shadowExtent = hi ? 4000f : 3000f;
             if (mapRes != _mapRes || _mapTex == null)
             {
@@ -240,7 +248,9 @@ namespace FoilLab
             _vc.numPrimarySteps.Override(hi ? 64 : 32);
             _vc.numLightSteps.Override(hi ? 8 : 4);
             _vc.microErosion.Override(hi);
-            _vc.temporalAccumulationFactor.Override(hi ? 0.95f : 0.97f);
+            _vc.microErosionScale.Override(600f); _vc.microErosionFactor.Override(0.5f);
+            // less history than HDRP's 0.95: the follow camera moves with the boat, and long history smeared the clouds
+            _vc.temporalAccumulationFactor.Override(hi ? 0.85f : 0.9f);
             _vc.ghostingReduction.Override(true);
             _vc.shadowResolution.Override(hi ? VolumetricClouds.CloudShadowResolution.Medium256 : VolumetricClouds.CloudShadowResolution.Low128);
             _vc.fadeInMode.Override(VolumetricClouds.CloudFadeInMode.Automatic);
@@ -528,8 +538,8 @@ namespace FoilLab
             }
             if (_mapRow >= 0)
             {
-                cl.FillCloudMapRows(_mapBuf, _mapRes, _mapRow, _rowsPerFrame, _bakeSlabBottom, _bakeSlabTop);
-                _mapRow += _rowsPerFrame;
+                cl.FillCloudMapRows(_mapBuf, _mapRes, _mapRow, _mapRowsPerFrame, _bakeSlabBottom, _bakeSlabTop);
+                _mapRow += _mapRowsPerFrame;
                 if (_mapRow >= _mapRes)
                 {
                     FillLut(cl, _bakeSlabBottom, _bakeSlabTop);

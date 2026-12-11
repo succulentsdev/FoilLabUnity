@@ -81,6 +81,34 @@ Shader "FoilLab/BoatLit"
             }
             ENDHLSL
         }
+
+        // Depth prepass. Without it HDRP's prepass and depth pyramid miss the hull, and volumetric clouds, fog and
+        // screen-space effects composite over it as if it were sky.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On ColorMask R
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertDepth
+            #pragma fragment FragNull
+            #include "Include/FoilLabHDRP.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
+            CBUFFER_END
+
+            float4 VertDepth(float3 positionOS : POSITION) : SV_POSITION
+            {
+                return TransformWorldToHClip(TransformObjectToWorld(positionOS));
+            }
+            half4 FragNull() : SV_Target { return 0; }
+            ENDHLSL
+        }
     }
     Fallback Off
 }

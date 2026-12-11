@@ -1,21 +1,22 @@
-// VisualPresets.cs — five whole-scene looks for the HDRP build, switched with F7 in play mode:
-//   1 Firewatch Golden          stylized: the palette's "golden" sky, firewatch water, the legacy (three.js) pipeline
-//   2 Firewatch Morning         stylized: the palette's "morning" sky (soft blue sky, cream horizon), firewatch water
-//   3 Realistic Clear Midday    physical sky, clear air, sun about 58° up
-//   4 Realistic Cumulus Afternoon  physical sky, fair-weather cumulus and cloud shadows, sun about 36° up in the afternoon
-//   5 Realistic Golden Hour     physical sky, a few cumulus, sun about 6° up in the evening
-// F7 next look, Shift+F7 previous, Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs).
+// VisualPresets.cs — thirteen realistic whole-scene looks for the HDRP build, switched with F7 in play mode. Every look runs
+// on SkyWeatherController's physical sky (HDRP physically based sky, volumetric clouds, fog, lux sun, EV exposure, ACES):
+//    1 Clear Midday           6 Sunset Afterglow        11 Squall Line
+//    2 Cumulus Afternoon      7 High Summer Noon        12 Marine Layer Morning
+//    3 Golden Hour            8 Hazy Summer Afternoon   13 Clearing After Rain
+//    4 Morning Glass          9 Building Cumulus
+//    5 Sunrise               10 Overcast Grey
+// F7 next look, Shift+F7 previous, Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs, by name).
 //
-// Each look sets every piece of state that decides the picture, so nothing left over from the map, the F2 / F3 panels or
-// HDRP's default volume profile leaks in:
-//   * SkyWeatherController.physical (physical sky on / off) and its exposure compensation
-//   * the weather sim: weather kind, cloud cover, date and time of day (solved for the sun elevation), clock at real time
-//   * FirewatchView palette preset and water mode, EnvironmentView day, WaterStyleControls style
-//   * a runtime HDRP Volume at priority 200. Stylized looks pin Exposure (Fixed EV 0), Tonemapping (None), Fog (off) and
-//     the Visual Environment (no HDRP sky), matching FoilLabHDRPVolume, so HDRP's default profile (Automatic exposure,
-//     ACES) can't tone-map the self-tonemapped legacy shaders a second time. Realistic looks leave exposure, tonemapping,
-//     fog and sky to SkyWeatherController (priority 100) and add a light grade: contrast, saturation, white balance and
-//     vignette. Film grain is pinned to 0 in every look.
+// Each look sets every piece of state that decides the picture, so nothing left over from the map or the F2 / F3 / F8 panels
+// leaks in:
+//   * SkyWeatherController.physical (on) and its exposure compensation
+//   * the weather sim: weather kind, cloud cover and density, date and time of day (solved for the sun elevation), clock at
+//     real time so the clouds keep drifting
+//   * EnvironmentView day, and the realistic water pass if the map was on the original FoilLab water
+//   * a runtime HDRP Volume at priority 200 over SkyWeatherController's (100): a grade (contrast, saturation, white balance,
+//     vignette), film grain pinned to 0, and for the hazy and rain-washed looks the fog's mean free path. Exposure,
+//     tonemapping, sky and the rest of the fog stay SkyWeatherController's; bloom stays the scene volume's (it has no Bloom
+//     here, because FirewatchView, the F2 panel and the map profiles each drive the first Volume they find with one).
 // A look is applied once when picked, and again whenever the venue or map profile is reconfigured (WeatherDriver resets
 // the clock and SkyWeatherController resets `physical` then). Between those, F2 / F3 / F8 changes are left alone.
 // Installed beside WeatherDriver (any map with a SimRunner, not the fantasy maps), into every loaded scene.
@@ -33,36 +34,60 @@ namespace FoilLab
         public sealed class Look
         {
             public string Name, Blurb;
-            public bool Stylized;
-            // stylized
-            public string Palette;
-            // realistic
             public WeatherKind Weather;
             public double Coverage = -1;          // -1 = the weather preset's own cover
+            public double Density = -1;           // -1 = the weather preset's own cloud density
             public double SunElevationDeg;
             public bool Morning;                  // solve the time on the morning side of solar noon (else the afternoon)
             public float ExposureComp;            // SkyWeatherController.exposureCompensation (EV; higher = brighter)
-            public float Contrast, Saturation, Temperature, Vignette;
+            public float Contrast, Saturation, Temperature, Tint, Vignette;
+            public float HazeM;                   // > 0: the fog's mean free path in metres (2500 thick haze, 30000 rain-washed); 0 = the sim's
         }
 
         public static readonly Look[] Looks =
         {
-            new Look { Name = "Firewatch Golden", Stylized = true, Palette = "golden",
-                Blurb = "Stylized: burnt-orange sky glowing amber at the horizon, orange-gold water, hills as deep rust silhouettes." },
-            new Look { Name = "Firewatch Morning", Stylized = true, Palette = "morning",
-                Blurb = "Stylized: soft blue sky fading to cream at the horizon, teal water, olive-green trees, cool blue shadows." },
-            new Look { Name = "Realistic Clear Midday", Weather = WeatherKind.Clear, SunElevationDeg = 58, ExposureComp = 0.5f,
-                Contrast = 8, Saturation = 6, Temperature = -3, Vignette = 0.15f,
-                Blurb = "Realistic: high sun, deep blue sky, crisp far shore, bright sparkle on the water." },
-            new Look { Name = "Realistic Cumulus Afternoon", Weather = WeatherKind.FairCumulus, SunElevationDeg = 36, ExposureComp = 0.6f,
-                Contrast = 10, Saturation = 4, Temperature = 2, Vignette = 0.18f,
-                Blurb = "Realistic: fair-weather cumulus, cloud shadows on the water and hills, afternoon sun." },
-            new Look { Name = "Realistic Golden Hour", Weather = WeatherKind.FairCumulus, Coverage = 0.22, SunElevationDeg = 6, ExposureComp = 0.3f,
-                Contrast = 12, Saturation = 10, Temperature = 10, Vignette = 0.25f,
-                Blurb = "Realistic: low evening sun, orange light on the shore, long shadows, a gold path on the water." },
+            new Look { Name = "Clear Midday", Weather = WeatherKind.Clear, SunElevationDeg = 58, ExposureComp = 0.4f,
+                Contrast = 12, Saturation = 8, Temperature = -3, Vignette = 0.15f,
+                Blurb = "High sun, deep blue sky, crisp far shore, bright sparkle on the water." },
+            new Look { Name = "Cumulus Afternoon", Weather = WeatherKind.FairCumulus, SunElevationDeg = 36, ExposureComp = 0.5f,
+                Contrast = 14, Saturation = 6, Temperature = 2, Vignette = 0.18f,
+                Blurb = "Fair-weather cumulus, cloud shadows sliding over the water and hills, afternoon sun." },
+            new Look { Name = "Golden Hour", Weather = WeatherKind.FairCumulus, Coverage = 0.22, SunElevationDeg = 6, ExposureComp = 0.3f,
+                Contrast = 14, Saturation = 12, Temperature = 12, Vignette = 0.25f,
+                Blurb = "Low evening sun, orange light on the shore, long shadows, a gold path on the water." },
+            new Look { Name = "Morning Glass", Weather = WeatherKind.Clear, SunElevationDeg = 18, Morning = true, ExposureComp = 0.4f,
+                Contrast = 10, Saturation = 4, Temperature = -6, Vignette = 0.15f, HazeM = 9000,
+                Blurb = "Cool, still morning: soft blue light, a little haze over the far shore, the sun low in the east." },
+            new Look { Name = "Sunrise", Weather = WeatherKind.FairCumulus, Coverage = 0.1, SunElevationDeg = 2, Morning = true, ExposureComp = 0.2f,
+                Contrast = 12, Saturation = 14, Temperature = 8, Tint = 4, Vignette = 0.3f,
+                Blurb = "The sun just up: pink and gold sky, a few lit clouds, a bright road of light across the water." },
+            new Look { Name = "Sunset Afterglow", Weather = WeatherKind.FairCumulus, Coverage = 0.3, SunElevationDeg = 1, ExposureComp = 0.1f,
+                Contrast = 10, Saturation = 16, Temperature = 14, Tint = 3, Vignette = 0.3f,
+                Blurb = "Sun on the horizon, cloud undersides glowing orange, warm dim light on the boats." },
+            new Look { Name = "High Summer Noon", Weather = WeatherKind.Clear, SunElevationDeg = 70, ExposureComp = 0.2f,
+                Contrast = 16, Saturation = 10, Temperature = 0, Vignette = 0.12f,
+                Blurb = "Midsummer sun almost overhead, hard bright light, short shadows, glare on the water." },
+            new Look { Name = "Hazy Summer Afternoon", Weather = WeatherKind.Clear, SunElevationDeg = 42, ExposureComp = 0.4f,
+                Contrast = 6, Saturation = -6, Temperature = 6, Vignette = 0.15f, HazeM = 2500,
+                Blurb = "Warm, milky air: the far hills fade into haze, soft shadows, a pale sky near the horizon." },
+            new Look { Name = "Building Cumulus", Weather = WeatherKind.FairCumulus, Coverage = 0.55, Density = 0.9, SunElevationDeg = 48, ExposureComp = 0.5f,
+                Contrast = 14, Saturation = 6, Temperature = 0, Vignette = 0.18f,
+                Blurb = "Big piled-up cumulus with dark bases, patches of sun and shade racing over the water." },
+            new Look { Name = "Overcast Grey", Weather = WeatherKind.Overcast, SunElevationDeg = 35, ExposureComp = 0.8f,
+                Contrast = 6, Saturation = -8, Temperature = -4, Vignette = 0.2f,
+                Blurb = "Full grey cloud deck, flat soft light, steel-coloured water." },
+            new Look { Name = "Squall Line", Weather = WeatherKind.Squall, SunElevationDeg = 30, ExposureComp = 0.7f,
+                Contrast = 18, Saturation = -4, Temperature = -6, Vignette = 0.3f,
+                Blurb = "A dark storm front with rain shafts, gusty water and the last sun breaking through behind it." },
+            new Look { Name = "Marine Layer Morning", Weather = WeatherKind.MarineFog, SunElevationDeg = 12, Morning = true, ExposureComp = 0.7f,
+                Contrast = 4, Saturation = -10, Temperature = -5, Vignette = 0.2f,
+                Blurb = "Low sea fog over the water, the shore fading in and out, a pale sun through the grey." },
+            new Look { Name = "Clearing After Rain", Weather = WeatherKind.FairCumulus, Coverage = 0.45, Density = 0.8, SunElevationDeg = 22, ExposureComp = 0.4f,
+                Contrast = 16, Saturation = 12, Temperature = -2, Vignette = 0.2f, HazeM = 30000,
+                Blurb = "Rain-washed air, every hill sharp, bright clouds breaking up, deep colours on the water." },
         };
 
-        const string PrefKey = "FoilLab.VisualPreset";
+        const string PrefKey = "FoilLab.VisualLook";   // the look's name (the old index key held the Firewatch looks at 0 and 1)
 
         /// <summary>The look in force (index into <see cref="Looks"/>), or -1 for the map's own look.</summary>
         public int Current { get; private set; } = -1;
@@ -74,8 +99,7 @@ namespace FoilLab
         bool _pending;
 
         Volume _volume; VolumeProfile _profile;
-        Exposure _exp; Tonemapping _tm; Fog _fog; VisualEnvironment _ve;
-        ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
+        Fog _fog; ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
 
         // what the scene had before the first pick, for Ctrl+F7
         bool _saved; string _fwPreset; bool _fwWater, _envDay = true; WaterStyleControls.Style _waterStyle; float _expComp = 0.5f; double _timeScale = 1.0;
@@ -107,8 +131,8 @@ namespace FoilLab
 
         void Start()
         {
-            int i = PlayerPrefs.GetInt(PrefKey, -1);
-            if (i >= 0 && i < Looks.Length) Select(i);
+            string name = PlayerPrefs.GetString(PrefKey, "");
+            for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i); break; }
         }
 
         void OnDestroy()
@@ -124,7 +148,7 @@ namespace FoilLab
             Bind(true);
             SaveScene();
             Current = i;
-            PlayerPrefs.SetInt(PrefKey, i); PlayerPrefs.Save();
+            PlayerPrefs.SetString(PrefKey, Looks[i].Name); PlayerPrefs.Save();
             _pending = true;
             Toast($"Look {i + 1}/{Looks.Length}: {Looks[i].Name}\n{Looks[i].Blurb}");
         }
@@ -176,7 +200,7 @@ namespace FoilLab
             if (!_pending) return;
             _pending = false;
             var look = Looks[Current];
-            if (look.Stylized) ApplyStylized(look); else ApplyRealistic(look);
+            ApplyRealistic(look);
         }
 
         void Keys()
@@ -202,22 +226,6 @@ namespace FoilLab
             if (_water == null) _water = FindFirstObjectByType<WaterStyleControls>();
         }
 
-        // ---- stylized: the legacy pipeline with the Firewatch palette ------------------------------------------------------
-        void ApplyStylized(Look look)
-        {
-            if (_sky != null) _sky.physical = false;           // SkyWeatherController.Restore on its next LateUpdate
-            if (_env != null && !_env.Day) _env.Day = true;
-            if (_fw != null && _fw.P != null) { _fw.SetSky(look.Palette); _fw.SetWaterMode(true); }
-            else Toast($"{look.Name}: this scene has no Firewatch layer, so only the HDRP settings changed.");
-            if (_water != null) _water.style = WaterStyleControls.Style.OriginalFoilLab;   // the pass that reads uFwWater
-
-            BuildVolume();
-            _exp.active = true; _tm.active = true; _fog.active = true; _ve.active = true;
-            _ca.active = false; _wb.active = false; _vig.active = false;
-            _grain.active = true;
-            _volume.gameObject.SetActive(true);
-        }
-
         // ---- realistic: SkyWeatherController's physical sky, a held time and weather, a light grade ------------------------
         void ApplyRealistic(Look look)
         {
@@ -228,11 +236,12 @@ namespace FoilLab
             }
             _sky.physical = true;
             _sky.exposureCompensation = look.ExposureComp;
+            if (_env != null && !_env.Day) _env.Day = true;
 
             var w = _driver.Weather;
             w.SetKind(look.Weather);
             w.CoverageOverride = look.Coverage;
-            w.DensityOverride = -1;
+            w.DensityOverride = look.Density;
             SetSunElevation(w, look.SunElevationDeg, look.Morning);
             w.Clock.Paused = false; w.Clock.TimeScale = 1.0;   // real time: the light holds for minutes and the clouds still drift
 
@@ -240,12 +249,15 @@ namespace FoilLab
                 _water.style = WaterStyleControls.Style.Realistic_Tropical;   // the physically lit pass (F8 still cycles)
 
             BuildVolume();
-            _exp.active = false; _tm.active = false; _fog.active = false; _ve.active = false;   // SkyWeatherController's
-            _ca.active = true; _wb.active = true; _vig.active = true; _grain.active = true;
             _ca.contrast.Override(look.Contrast);
             _ca.saturation.Override(look.Saturation);
             _wb.temperature.Override(look.Temperature);
+            _wb.tint.Override(look.Tint);
             _vig.intensity.Override(look.Vignette);
+            // haze: only the global fog's mean free path; SkyWeatherController keeps the colour, height, anisotropy and
+            // the mist / marine-layer slabs
+            _fog.active = look.HazeM > 0;
+            if (look.HazeM > 0) _fog.meanFreePath.Override(look.HazeM);
             _volume.gameObject.SetActive(true);
         }
 
@@ -286,23 +298,15 @@ namespace FoilLab
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.name = "FoilLab Look (runtime)";
             // overrides = false: only the parameters set below override; the rest fall through to the volumes underneath
-            _exp = _profile.Add<Exposure>(false);
-            _tm = _profile.Add<Tonemapping>(false);
             _fog = _profile.Add<Fog>(false);
-            _ve = _profile.Add<VisualEnvironment>(false);
             _ca = _profile.Add<ColorAdjustments>(false);
             _wb = _profile.Add<WhiteBalance>(false);
             _vig = _profile.Add<Vignette>(false);
             _grain = _profile.Add<FilmGrain>(false);
-            _volume.sharedProfile = _profile;
+            // `profile`, not `sharedProfile`: other scripts read Volume.profile while searching the scene for a Bloom, and on a
+            // volume that only has a shared profile that getter swaps in a copy, which would leave the edits below unseen
+            _volume.profile = _profile;
 
-            // the legacy look, as FoilLabHDRPVolume has it (the FoilLab shaders apply their own exposure and tone curve)
-            _exp.mode.Override(ExposureMode.Fixed);
-            _exp.fixedExposure.Override(0f);
-            _tm.mode.Override(TonemappingMode.None);
-            _fog.enabled.Override(false);
-            _ve.skyType.Override(0);     // no HDRP sky: the FwSky dome draws it
-            _ve.cloudType.Override(0);
             _grain.intensity.Override(0f);
             _vig.smoothness.Override(0.45f);
         }
