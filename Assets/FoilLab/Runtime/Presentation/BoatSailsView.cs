@@ -69,7 +69,9 @@ namespace FoilLab
             _root = new GameObject("BoatSails").transform; _root.SetParent(transform, false);
 
             _mast = Dyn("mast", s.MastPos.Length / 3, s.MastIndex, out _mastV, out _mastN);
-            Part("mast", _mast, Mat(sh, Hex(0x1f2937), 0.35f, 0.6f, false));
+            var mastMat = Mat(sh, Hex(0x1f2937), 0.35f, 0.6f, false);
+            BoatMaterialDetails.Set(mastMat, BoatMaterialDetails.Kind.Anodized);   // the Hobie's alloy mast: grain and a sealed layer, not carbon
+            Part("mast", _mast, mastMat);
 
             _main = Dyn("mainsail", s.MainPos.Length / 3, null, out _mainV, out _mainN);
             _main.subMeshCount = s.MainBands.Length;

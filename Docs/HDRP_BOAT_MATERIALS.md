@@ -1,0 +1,88 @@
+# HDRP boat materials: less plastic up close
+
+Builds on `Docs/HDRP_REALISM_PASS.md` (sail weave, 6% graphic inset, depth prepass). Nothing paid, no new assets: every texture is
+generated at runtime.
+
+## What was wrong
+
+- Every boat part was FoilLab/BoatLit with one smooth, uniform sheen: no micro-surface, no coat over the base, white close to 1.0.
+- SSAO was off twice over: `supportSSAO: 0` in `Assets/Settings/FoilLabHDRP.asset` and intensity 0 in
+  `Resources/FoilLabHDRPVolume.asset`. And the boat shaders never read HDRP's AO texture anyway.
+- The boat shaders' depth prepass (`DepthOnly`, `ColorMask R`) wrote 0 into HDRP's normal buffer, which is the prepass colour
+  target under forward rendering, so SSAO would have had garbage normals on the boats.
+- Black laminate sails only let `albedo × 0.8 + 0.015` of the sun through: nothing glowed at sunset.
+
+## What changed
+
+**`BoatMaterialDetails.cs` (Runtime/Presentation).** Generates three 256² linear RGBA maps once, on first use, and caches them
+(`Get(Pattern)`): RG height slope, B roughness offset (both 0.5-centred, roughness re-centred so the material's value stays the
+average), A cavity. The mip chain is filtered on the CPU and each mip's roughness grows by the slope variance it averaged away
+(Toksvig), so grit and weave go dull at a distance instead of back to plastic. Uploaded once, non-readable, `HideFlags.DontSave`.
+Generating all three takes well under 0.1 s.
+
+| Map | Pattern | Tile |
+| --- | --- | --- |
+| NonSkid | raised diamonds on a 45° lattice (6 mm pitch) with grit and sand, worn tops, dirty grooves | 18 per m |
+| CarbonWeave | 2x2 twill of 2 mm tows, warp and weft trading roughness (the carbon checker), fibre lines | 62.5 per m (40 on sails) |
+| Gelcoat | very low orange peel, separate broad roughness blotches | 2 per m |
+
+`ApplyTo(root)` sets each BoatLit material by what the part is, from renderer and material names first, then the baked colour /
+roughness / metalness signature for unnamed bake parts. Crew (anything under a `Group` node), glass, nets, rope, wire, hardware,
+antifouling and glb sails are left alone. Called once per model from `ClassBoatView.Build`, `BoatBakeView` (Hobie 14) and
+`GlbBoatView.SwapMaterials`; `BoatSailsView` and `BoatRigView` set the Hobie's alloy mast and tiller bar directly.
+
+| Kind | Detail | Base | Coat |
+| --- | --- | --- | --- |
+| Paint (hull, coachroof, livery, trim, painted foils) | gelcoat, slope 0.035, roughness ±0.035 | smoothness 0.87, metal 0, white capped at 0.84 linear | mask 0.9, smoothness 0.95, follows the orange peel |
+| NonSkid (deck, pads, EVA) | non-skid, slope 0.45, roughness ±0.22, cavity 0.4 | smoothness 0.32 | none |
+| Carbon (spars, foils, cockpit carbon, unnamed carbon parts) | twill, slope 0.18, roughness ±0.16, cavity 0.3 | smoothness 0.80, metal 0 | mask 0.85, smoothness 0.93, smooth over the weave |
+| Anodized (Hobie mast, tiller bar, alloy frames) | gelcoat grain, slope 0.02 | keeps its metal, roughness ≥ 0.3 | mask 0.5, smoothness 0.85 |
+| Sail (class-boat cloth) | twill as laminate scrim, slope 0.08, roughness ±0.18 | roughness floor 0.42 (was 0.6) | none; translucency, see below |
+
+**`BoatLit.shader`.** New properties `_DetailMap`, `_Detail` (slope, tiles per m, roughness amplitude, cavity), `_Coat` (mask,
+smoothness, albedo cap, coat follows detail) and `_Transmit` (tint floor rgb, strength); all default off, so a material nobody set
+looks as before. Detail is triplanar in object space scaled to metres (planar in the sail's x-y plane on sails). The clear coat is a
+second GGX lobe (F0 0.04) for the sun and the environment, dimming the base by its Fresnel, in `UniversalFragmentPBR`
+(`Include/FoilLabHDRP.hlsl`, used only where `clearCoatMask > 0`). Sails: with `_Transmit.w > 0` the sun behind the cloth comes through
+`max(albedo, tint floor)` with a forward-scatter lobe toward the sun, cloud-shadowed, cut by 70% at batten pockets and 65% on the luff /
+leech / foot tapes and corner and head patches.
+
+**SSAO.** `supportSSAO: 1`; volume: intensity 0.9, radius 0.45 m, direct lighting strength 0.25, temporal accumulation off (the
+pipeline has no motion vectors, so it would smear). `FoilLabHdrpSetup` sets the same, so re-running it keeps them. BoatLit and BoatSail
+read `_AmbientOcclusionTexture` as HDRP's own forward materials do and apply it to the ambient SH, the environment reflection, the
+hemisphere fill and the lake bounce; `directLightingStrength` of it reaches the sun term (`FL_DirectOcclusion`). Their depth passes
+are now `DepthForwardOnly` and write normal + roughness into the normal buffer (`Include/FoilLabBoatSurface.hlsl`).
+
+## Why not HDRP/Lit
+
+The brief asked for HDRP `Lit`. The boats stay on FoilLab/BoatLit with Lit's features added instead, because switching would drop
+the legacy look's in-shader tone mapping, the hemisphere fill, boat.js's lake bounce / caustics / rims / nav lights and the wet
+waterline band, and would need a diffusion profile and keyword setup for every runtime-built material. If the custom-shader route
+falls short in Play mode, that switch is the next step.
+
+## Known gaps
+
+- The boat shaders still get no HDRP sun shadows (only the cloud shadow); SSAO's direct strength stands in for contact shadows in
+  the cockpit, but a boom or a sail will not cast onto the deck.
+- Indirect light is HDRP's ambient probe and sky cube in physical mode (`_FlSH` and `_FlSpecCube` in the legacy look). HDRP
+  reflection probes are not sampled, so a probe placed near the boat changes nothing.
+- glb sails (AC50 jib) get no detail or translucency: their cloth plane isn't known.
+- Nothing here was compiled or rendered in Unity. Only the detail-map generator was run (outside Unity, with stand-in engine types).
+
+## Play-mode checklist
+
+1. Unity compiles with no errors; EditMode tests pass (`BoatMaterialDetailsTests`, plus GerstnerGpuParityTests and the sim tests, untouched).
+2. Frame debugger, depth prepass: the boat draws under `DepthForwardOnly`; Rendering Debugger > Lighting > Fullscreen debug mode
+   `ScreenSpaceAmbientOcclusion` shows dark contact in the cockpit, under the boom fittings and at the hull-deck joins, not noise.
+3. Close-up, IMOCA, midday (F7 Realistic Clear Midday), camera in the cockpit: the coachroof reads as glossy gelcoat with a sharp
+   coat highlight and faint orange peel, white no longer clipping; the non-skid deck is matte with visible grit at a metre; the
+   cockpit corners darken.
+4. Close-up of an AC40 / AC75 mast, boom or foil: carbon twill visible under a smooth coat highlight, fading to satin at distance
+   without shimmer.
+5. Mid-distance, sunset (F7 Golden Hour), sun behind the sails: black sails glow amber through the cloth, darker along the luff,
+   leech, foot, corner patches and batten pockets; grazing light picks out the laminate texture instead of a flat black.
+6. Hobie 14: the hulls look gelcoated, the mast anodised, the sails unchanged except contact darkening.
+7. Shadowed sides of the hulls stay lifted by the sky (no crushed black); if SSAO is too strong, lower intensity in
+   `FoilLabHDRPVolume.asset`.
+8. Deck walking and the E interactables still work (ClassBoatView only gained one line after `SetTack`), the per-tack sail lettering
+   still swaps, and clouds no longer draw over the sails (the depth prepass fix).

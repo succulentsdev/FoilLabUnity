@@ -126,6 +126,7 @@ namespace FoilLab
                 mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
             }
+            BoatMaterialDetails.ApplyTo(_root);   // gelcoat hulls, close-up detail (Docs/HDRP_BOAT_MATERIALS.md)
         }
 
         /// <summary>A bake's 8-bit RGBA / R8 DataTexture as a Texture2D (sRGB / linear, repeat / clamp, mipmaps and anisotropy 4 as three),

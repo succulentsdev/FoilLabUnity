@@ -111,6 +111,7 @@ namespace FoilLab
             _cyl = UnitCylinder(); _rig = new HobieRig();
             var wire = Mat(sh, 0x374151, 0.3f, 0.85f); var fitting = Mat(sh, 0x2a2f35, 0.45f, 0.45f); var light = Mat(sh, 0x8a939c, 0.35f, 0.8f);
             var cross = Mat(sh, 0x6b7280, 0.3f, 0.8f); var rope = Mat(sh, 0xd9d4c6, 0.85f, 0f);
+            BoatMaterialDetails.Set(cross, BoatMaterialDetails.Kind.Anodized);   // alloy tiller bar (Docs/HDRP_BOAT_MATERIALS.md)
             void Rod(string n, Material m) { var go = new GameObject(n); go.transform.SetParent(_root, false); go.AddComponent<MeshFilter>().sharedMesh = _cyl; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off; _rods[n] = go.transform; }
             foreach (var n in new[] { "shroudS", "shroudP", "forestay", "jibHalyard" }) Rod(n, wire);
             foreach (var n in new[] { "adjS", "adjP" }) Rod(n, fitting);
