@@ -102,6 +102,10 @@ namespace FoilLab
         float _dragPx;
 
         public Preset Current { get => preset; set => preset = value; }
+        /// <summary>True while the opening shot plays (no view button lit).</summary>
+        public bool InIntro => _intro;
+        /// <summary>The dock's camera buttons: pick a view now; it stops the opening shot as cameras.js setPreset does.</summary>
+        public void Choose(Preset p) { preset = p; if (_intro && p != Preset.Intro) SetPreset(p); }
 
         BoatCameraProfile Profile
         {

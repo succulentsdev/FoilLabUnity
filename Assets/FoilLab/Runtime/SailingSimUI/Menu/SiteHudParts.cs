@@ -85,6 +85,8 @@ namespace SailingSim.UI
             Vector2 P(float t, float v) => new Vector2(r.xMin + (t - cutoff) / Window * W, r.yMin + 2 + (v - lo) / (hi - lo) * (H - 4));
             if (lo < 0 && hi > 0) for (float x = 0; x < W; x += 6) Seg(vh, new Vector2(r.xMin + x, P(0, 0).y), new Vector2(r.xMin + Mathf.Min(W, x + 3), P(0, 0).y), 1f, Calm);
             for (int i = 1; i < Samples.Count; i++) Seg(vh, P(Samples[i - 1].x, Samples[i - 1].y), P(Samples[i].x, Samples[i].y), 1.5f, SiteKit.Accent);
+            var end = P(Samples[Samples.Count - 1].x, Samples[Samples.Count - 1].y);   // the ink dot at "now"
+            Seg(vh, end - new Vector2(0.8f, 0), end + new Vector2(0.8f, 0), 4f, SiteKit.Ink);
         }
 
         static void Seg(VertexHelper vh, Vector2 a, Vector2 b, float w, Color c)

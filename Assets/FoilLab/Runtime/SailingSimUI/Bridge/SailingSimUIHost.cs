@@ -164,30 +164,16 @@ namespace SailingSim.UI.Bridge
             if (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
             _adapter = gameObject.AddComponent<FoilLabHudAdapter>(); _adapter.Bind(_runner);
             OnRebuilt();
-            bool smallCat = SmallCatBuoyancy.IsSmallCat(_runner != null && _runner.Sim != null ? _runner.Sim.Boat.Id : FoilLabLaunch.Boat);
-            var hints = smallCat
-                ? new[]
-                {
-                    new ControlHint { key = "← / →", action = "Steer" }, new ControlHint { key = "↑ / ↓", action = "Power / sheets" },
-                    new ControlHint { key = "WASD", action = "Tramp / A-D rail" }, new ControlHint { key = "E", action = "Trapeze wire" },
-                    new ControlHint { key = "Ctrl", action = "Crouch / in" }, new ControlHint { key = "Space", action = "Cross tramp" },
-                    new ControlHint { key = "P", action = "Autopilot" }, new ControlHint { key = "C", action = "Camera" },
-                    new ControlHint { key = "H", action = "Hide HUD" }, new ControlHint { key = "F2", action = "Dev panels" },
-                    new ControlHint { key = "ESC", action = "Pause" },
-                }
-                : new[]
-                {
-                    new ControlHint { key = "A / D", action = "Steer" }, new ControlHint { key = "W / S", action = "Power / sheets" },
-                    new ControlHint { key = "Q / E", action = "Helm trim" }, new ControlHint { key = "P", action = "Autopilot" },
-                    new ControlHint { key = "C", action = "Camera" }, new ControlHint { key = "H", action = "Hide HUD" },
-                    new ControlHint { key = "F2", action = "Dev panels" }, new ControlHint { key = "ESC", action = "Pause" },
-                };
-            SailingHUDController.Create(transform, _adapter, hints);
-
             var pauseGo = new GameObject("Pause"); pauseGo.transform.SetParent(transform, false);
             var pause = pauseGo.AddComponent<PauseMenuController>();
             pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
             pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
+
+            // foil-lab's in-game HUD (SiteHud): the bottom-left dock (Menu, camera, telemetry), the right-side control
+            // panel, the foil switcher, the demo card and the toasts. The older SailingHUDController stays in the
+            // project but is no longer built here.
+            var siteHost = gameObject.AddComponent<SiteHudHost>();
+            siteHost.Begin(_runner, pause, transform);
         }
 
         // SAIL: the same hand-off FoilLabMenu.Go(true) does - write the picks, reload into the game.
