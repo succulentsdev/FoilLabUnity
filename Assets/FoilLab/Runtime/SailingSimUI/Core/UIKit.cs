@@ -16,8 +16,8 @@ namespace SailingSim.UI
     public static class UIKit
     {
         // ------------------------------------------------------------------ palette
-        static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
-        static Color A(Color c, float a) { c.a = a; return c; }
+        public static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
+        public static Color A(Color c, float a) { c.a = a; return c; }
 
         public static readonly Color Navy = Hex("#070D18");
         public static readonly Color Glass = A(Hex("#0C1626"), 0.74f);

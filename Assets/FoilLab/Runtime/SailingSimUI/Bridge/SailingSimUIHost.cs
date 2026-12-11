@@ -125,7 +125,8 @@ namespace SailingSim.UI.Bridge
             var fleet = gameObject.AddComponent<FleetStage>();
             var ids = new string[_boats.Length]; for (int i = 0; i < ids.Length; i++) ids[i] = _boats[i].id;
             fleet.Begin(ids);
-            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail, fleet);
+            var map = gameObject.AddComponent<WorldMapStage>();
+            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail, fleet, map);
         }
 
         void BuildGame()
@@ -204,7 +205,9 @@ namespace SailingSim.UI.Bridge
                 v.name = l.id; v.id = l.id; v.displayName = l.name; v.location = l.loc; v.difficulty = l.d; v.windProfile = l.w;
                 v.windKnots = l.kt; v.windDirectionDeg = 100f; v.waveHeightM = l.wave; v.timeOfDay = 14f;
                 v.waterColor = l.water; v.skyColor = l.sky;
-                v.available = l.id == "cda" || TerrainView.AnyHasLake(l.id);   // only lakes with baked ground in this port can be sailed
+                v.available = l.id == "cda" || TerrainView.AnyHasLake(l.id);
+                foreach (var loc in FoilLabLocations.All)
+                    if (loc.Id == l.id) { v.hasGeo = true; v.latitude = (float)loc.Lat; v.longitude = (float)loc.Lon; v.mapSub = loc.Sub; break; }   // only lakes with baked ground in this port can be sailed
                 venues.Add(v);
             }
             var fv = FindFirstObjectByType<FantasyMapView>(FindObjectsInactive.Include);

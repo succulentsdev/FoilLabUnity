@@ -16,6 +16,11 @@ namespace SailingSim.UI
         [Tooltip("Place line under the name, e.g. \"San Francisco Bay, CA\".")]
         public string location = "";
         public Sprite thumbnail;
+        [Tooltip("Where it is, for the world map (degrees; hasGeo false = not on the map).")]
+        public bool hasGeo;
+        public float latitude, longitude;
+        [Tooltip("The map card's subtitle (empty = location).")]
+        public string mapSub = "";
         [Tooltip("Scene to load on SAIL. Must be in Build Settings. Empty = MainMenuController.fallbackGameScene.")]
         public string sceneName = "";
 

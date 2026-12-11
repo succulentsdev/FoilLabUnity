@@ -40,6 +40,7 @@ namespace SailingSim.UI
         public Action<BoatProfileSO, VenueProfileSO> LaunchHandler;
         IShowroom _show; UIButtonFx _sailFx;
         IFleetStage _fleet; FleetCarouselUI _fleetUi;   // the 3D boat row (null: the card carousel)
+        IWorldMapStage _map; WorldMapUI _mapUi;          // the world chart for real places (null: the lake cards)
 
         enum Tab { Boat = 0, Venue = 1, Settings = 2 }
         struct PanelRef { public CanvasGroup g; public Vector2 offset; }
@@ -73,11 +74,11 @@ namespace SailingSim.UI
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>Zero-setup entry: builds a fully working menu from data in code (used by the FoilLab bootstrap).</summary>
-        public static MainMenuController Create(BoatProfileSO[] boats, VenueProfileSO[] venues, IShowroom show, string title, Action<BoatProfileSO, VenueProfileSO> launch, IFleetStage fleet = null)
+        public static MainMenuController Create(BoatProfileSO[] boats, VenueProfileSO[] venues, IShowroom show, string title, Action<BoatProfileSO, VenueProfileSO> launch, IFleetStage fleet = null, IWorldMapStage map = null)
         {
             var go = new GameObject("MainMenu"); go.SetActive(false);
             var m = go.AddComponent<MainMenuController>();
-            m.boats = boats; m.venues = venues; m._show = show; m.gameTitle = title; m.LaunchHandler = launch; m._fleet = fleet;
+            m.boats = boats; m.venues = venues; m._show = show; m.gameTitle = title; m.LaunchHandler = launch; m._fleet = fleet; m._map = map;
             go.SetActive(true);
             return m;
         }
@@ -241,6 +242,19 @@ namespace SailingSim.UI
                 UIKit.Place((RectTransform)_catMaps.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(334, 262), new Vector2(250, 44));
                 _catLakes.Active = true;
             }
+            if (_map != null && _lakeIdx.Length > 0 && !venues[_lakeIdx[0]].isFantasy)
+            {   // the world chart replaces the lake cards; the category buttons move above it
+                _lakeCar.group.gameObject.SetActive(false);
+                float top = _catLakes != null ? 200 : 140;
+                var mr = UIKit.Rect("WorldMap", browse); mr.anchorMin = new Vector2(0, 0); mr.anchorMax = new Vector2(1, 1); mr.pivot = new Vector2(0, 0);
+                mr.offsetMin = new Vector2(72, 52); mr.offsetMax = new Vector2(-72 - 540 - 28, -top);
+                _mapUi = WorldMapUI.Build(mr, _map, venues, i => PickVenue(i)); _mapUi.Gate = bg;
+                if (_catLakes != null)
+                {
+                    UIKit.Place((RectTransform)_catLakes.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(72, -140), new Vector2(250, 44));
+                    UIKit.Place((RectTransform)_catMaps.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(334, -140), new Vector2(250, 44));
+                }
+            }
 
             var panel = UIKit.Panel(_root, "ConditionsPanel", 26, UIKit.Glass);
             UIKit.Place(panel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-72, -140), new Vector2(540, 700));
@@ -397,7 +411,8 @@ namespace SailingSim.UI
         void ShowCategory(bool maps)
         {
             _mapsCat = maps;
-            if (_lakeCar != null) _lakeCar.group.gameObject.SetActive(!maps);
+            if (_lakeCar != null) _lakeCar.group.gameObject.SetActive(!maps && _mapUi == null);
+            if (_mapUi != null) _mapUi.gameObject.SetActive(!maps);
             if (_mapCar != null) _mapCar.group.gameObject.SetActive(maps);
             _venueCar = maps && _mapCar != null ? _mapCar : _lakeCar;
             if (_catLakes != null) { _catLakes.Active = !maps; _catMaps.Active = maps; }
@@ -447,6 +462,7 @@ namespace SailingSim.UI
             SailingSession.Venue = v; SetSailEnabled(v.available);
             ShowCategory(v.isFantasy && _mapCar != null);
             { var ci = CatIdx; _venueCar.Select(Mathf.Max(0, Array.IndexOf(ci, _venueIndex)), instant, this); }
+            _mapUi?.Select(_venueIndex, instant);
             _show?.ApplyVenue(v);
             if (instant) ApplyVenueText(v);
             else UIAnimator.Value(_venueContent, UIAnimator.ChValue, _venueContent.alpha, 0f, 0.1f, a => _venueContent.alpha = a, UIAnimator.EaseIn, () =>

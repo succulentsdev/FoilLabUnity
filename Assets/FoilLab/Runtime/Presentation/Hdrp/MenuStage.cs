@@ -12,20 +12,31 @@ namespace FoilLab
 {
     public sealed class MenuStage : System.IDisposable
     {
-        public const int Layer = 30;
+        /// <summary>The stages' layers (fleet, chart, lake model): each camera sees only its own; scene cameras see none.</summary>
+        public const int Layer = 30, ChartLayer = 29, ModelLayer = 28;
+        const int AllLayers = (1 << Layer) | (1 << ChartLayer) | (1 << ModelLayer);
 
         /// <summary>The studio: a key light (direction toward it, linear colour × intensity, URP units = three's / π), the
         /// hemisphere fill, a flat ambient and three's ACES exposure.</summary>
         public struct Studio
         {
             public Vector3 SunDir; public Color Sun, HemiSky, HemiGround, Ambient; public float Exposure;
+            /// <summary>three's per-material tone mapping: 0 none (linear out), 1 ACES.</summary>
+            public float ToneKind;
             // boatCarousel.js: sun 1.7 (0xfff1dc) from (8, 14, 10), rim 1.1, hemisphere 0.6 (0xbcd2ee / 0x101820), RoomEnvironment,
             // ACES 1.05. One key light here, so it carries a little of the rim, and the flat ambient stands in for the room.
             public static Studio Fleet => new Studio
             {
                 SunDir = new Vector3(8, 14, -10).normalized, Sun = new Color(1f, 0.945f, 0.863f) * 0.75f,
                 HemiSky = new Color(0.50f, 0.64f, 0.84f) * 0.6f, HemiGround = new Color(0.006f, 0.010f, 0.016f) * 0.6f,
-                Ambient = new Color(0.30f, 0.33f, 0.38f), Exposure = 1.05f,
+                Ambient = new Color(0.30f, 0.33f, 0.38f), Exposure = 1.05f, ToneKind = 1,
+            };
+            // worldMap.js's lake model: hemisphere 2.3 (0xbcd3ff / 0x1a2433), sun 3.4 (0xffe2c0) from (-2, 3, 1.5), no tone mapping
+            public static Studio Lake => new Studio
+            {
+                SunDir = new Vector3(-2, 3, -1.5f).normalized, Sun = new Color(1f, 0.886f, 0.753f) * (3.4f / Mathf.PI),
+                HemiSky = new Color(0.51f, 0.64f, 1f) * (2.3f / Mathf.PI), HemiGround = new Color(0.010f, 0.018f, 0.033f) * (2.3f / Mathf.PI),
+                Ambient = Color.black, Exposure = 1f, ToneKind = 0,
             };
         }
 
@@ -48,12 +59,15 @@ namespace FoilLab
         };
         static readonly Vector4[] SavedSh = new Vector4[7];
 
-        public MenuStage(string name, Color background, float fov = 30f)
+        public readonly int StageLayer;
+
+        public MenuStage(string name, Color background, float fov = 30f, int layer = Layer)
         {
+            StageLayer = layer;
             var go = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
             Camera = go.AddComponent<Camera>();
             Camera.enabled = false;
-            Camera.cullingMask = 1 << Layer;
+            Camera.cullingMask = 1 << layer;
             Camera.clearFlags = CameraClearFlags.SolidColor;
             Camera.backgroundColor = background;
             Camera.allowHDR = true; Camera.allowMSAA = false;
@@ -68,7 +82,7 @@ namespace FoilLab
         }
 
         /// <summary>Keep the stage's layer out of a scene camera (the main camera; the planar mirror copies its mask).</summary>
-        public static void Hide(Camera cam) { if (cam != null) cam.cullingMask &= ~(1 << Layer); }
+        public static void Hide(Camera cam) { if (cam != null) cam.cullingMask &= ~AllLayers; }
 
         /// <summary>Render the stage at w × h UI pixels (× Supersample). Call from LateUpdate, outside HDRP's render loop.</summary>
         public void Render(int w, int h)
@@ -96,7 +110,7 @@ namespace FoilLab
             FoilLabPipelineGlobals.StudioSunDir = new Vector4(s.SunDir.x, s.SunDir.y, s.SunDir.z, 0);
             FoilLabPipelineGlobals.StudioSunColor = new Vector4(s.Sun.r, s.Sun.g, s.Sun.b, 1);
             Shader.SetGlobalFloat(PhysicalId, 0f); Shader.SetGlobalFloat(CaptureExposureId, 0f);
-            Shader.SetGlobalFloat(ToneKindId, 1f); Shader.SetGlobalFloat(ToneExpId, s.Exposure);
+            Shader.SetGlobalFloat(ToneKindId, s.ToneKind); Shader.SetGlobalFloat(ToneExpId, s.Exposure);
             Shader.SetGlobalVector(HemiSkyId, (Vector4)s.HemiSky); Shader.SetGlobalVector(HemiGroundId, (Vector4)s.HemiGround);
             Shader.SetGlobalVector(CloudShadowId, Vector4.zero);
             // flat ambient: only the L0 terms (URP's SH layout keeps them in the w of SHAr / SHAg / SHAb)
@@ -119,11 +133,11 @@ namespace FoilLab
             }
         }
 
-        /// <summary>Put a GameObject and its children on the stage's layer.</summary>
-        public static void SetLayer(GameObject go)
+        /// <summary>Put a GameObject and its children on a stage's layer.</summary>
+        public static void SetLayer(GameObject go, int layer = Layer)
         {
-            go.layer = Layer;
-            foreach (Transform t in go.transform) SetLayer(t.gameObject);
+            go.layer = layer;
+            foreach (Transform t in go.transform) SetLayer(t.gameObject, layer);
         }
 
         public void Dispose()
