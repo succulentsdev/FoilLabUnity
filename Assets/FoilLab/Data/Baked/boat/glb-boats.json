@@ -192,7 +192,10 @@
    "name": "49er",
    "classId": "49er",
    "model": "models/boats/49er/model.glb",
-   "replace": [],
+   "replace": [
+    "hull_49er",
+    "rack_49er"
+   ],
    "waterlineY": 0.14,
    "pivots": [
     {
@@ -314,7 +317,10 @@
    "name": "18ft Skiff",
    "classId": "skiff18",
    "model": "models/boats/18ft-skiff/model.glb",
-   "replace": [],
+   "replace": [
+    "hull_skiff18",
+    "rack_skiff18"
+   ],
    "waterlineY": 0.13,
    "pivots": [
     {
@@ -579,7 +585,7 @@
      "name": "Pivot_Rudder",
      "p": [
       -6.02,
-      0.487,
+      0.913,
       0
      ]
     },
@@ -587,23 +593,23 @@
      "name": "Pivot_Foil_Port",
      "p": [
       -0.05,
-      0.4426,
-      -0.7297
+      0.4445,
+      -0.7162
      ]
     },
     {
      "name": "Pivot_Foil_Stbd",
      "p": [
       -0.05,
-      0.4426,
-      0.7297
+      0.4445,
+      0.7162
      ]
     },
     {
      "name": "Pivot_Mast",
      "p": [
       0.4,
-      1.1438,
+      1.1407,
       0
      ]
     }
