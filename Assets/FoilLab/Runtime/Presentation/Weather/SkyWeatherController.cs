@@ -236,7 +236,7 @@ namespace FoilLab
                 _shadowTex = NewTex(shadowRes, shadowRes, TextureFormat.RFloat, TextureWrapMode.Clamp, "FoilLab Cloud Shadow");
                 _haveShadow = false; _shadowRow = -1;
             }
-            if (skyW != _skyW || _skyTex[0] == null)
+            if (skyW != _skyW || _skyTex[0] == null || _skyTex[1] == null)
             {
                 _skyW = skyW; _skyH = skyH; _skyBuf = new float[4 * skyW * skyH];
                 for (int i = 0; i < 2; i++)
@@ -267,6 +267,9 @@ namespace FoilLab
             _builtTier = tier;
         }
 
+        bool _warnedLost;
+        bool BakesLost() => _mapTex == null || _lutTex == null || _shadowTex == null || _skyTex[0] == null || _skyTex[1] == null;
+
         static Texture2D NewTex(int w, int h, TextureFormat f, TextureWrapMode wrap, string name)
         {
             var t = new Texture2D(w, h, f, false, true) { name = name, wrapMode = wrap, filterMode = FilterMode.Bilinear, anisoLevel = 0 };
@@ -291,6 +294,12 @@ namespace FoilLab
             if (!want) { if (_applied) Restore(); return; }
             if (_volume == null) BuildVolume();
             if (_builtTier != quality) BuildBakes(quality);
+            else if (BakesLost())
+            {   // something destroyed a bake texture under us (it showed as a NullReferenceException in UpdateClouds every
+                // frame): build the missing ones again rather than write into a dead texture
+                if (!_warnedLost) { Debug.LogWarning("FoilLab sky: a cloud bake texture was destroyed; rebuilding it."); _warnedLost = true; }
+                BuildBakes(quality);
+            }
             if (!_applied) Engage();
             if (_cam == null || !_cam.isActiveAndEnabled) FindCamera();
 
