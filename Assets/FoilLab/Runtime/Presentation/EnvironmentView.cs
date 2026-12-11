@@ -85,6 +85,7 @@ namespace FoilLab
         public static Vector3 ExternalSunWeb = Vector3.up;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
         readonly Vector4[] _seaA = new Vector4[WaterUniformDriver.NS], _seaB = new Vector4[WaterUniformDriver.NS];
+        readonly Vector4[] _seaEnv = new Vector4[SeaField.EnvTerms];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
 
@@ -465,12 +466,15 @@ namespace FoilLab
             w.SetVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
             w.SetVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
             w.SetVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
+            for (int e = 0; e < SeaField.EnvTerms; e++) { int o = 12 + 4 * e; _seaEnv[e] = new Vector4(sc[o], sc[o + 1], sc[o + 2], sc[o + 3]); }
+            w.SetVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
             if (PublishSeaGlobals)
             {   // HDRP Water Master Stack test (HdrpWaterGraphSpike): the same sea for a WaterSurface material
                 Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaA, _seaA); Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaB, _seaB);
                 Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
                 Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
                 Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
+                Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
             }
             _fx.Push(d, _waveA, _waveB, viewCamera);
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
@@ -557,7 +561,7 @@ namespace FoilLab
         public static readonly int toneMappingExposure = Shader.PropertyToID("toneMappingExposure");
         public static readonly int uBaseVar = Shader.PropertyToID("uBaseVar");
         public static readonly int uSeaA = Shader.PropertyToID("uSeaA"), uSeaB = Shader.PropertyToID("uSeaB");
-        public static readonly int uSeaCfg0 = Shader.PropertyToID("uSeaCfg0"), uSeaCfg1 = Shader.PropertyToID("uSeaCfg1"), uSeaCfg2 = Shader.PropertyToID("uSeaCfg2");
+        public static readonly int uSeaCfg0 = Shader.PropertyToID("uSeaCfg0"), uSeaCfg1 = Shader.PropertyToID("uSeaCfg1"), uSeaCfg2 = Shader.PropertyToID("uSeaCfg2"), uSeaEnv = Shader.PropertyToID("uSeaEnv");
         public static readonly int uBoatFwd = Shader.PropertyToID("uBoatFwd");
         public static readonly int uBoatPos = Shader.PropertyToID("uBoatPos");
         public static readonly int uCamUnder = Shader.PropertyToID("uCamUnder");

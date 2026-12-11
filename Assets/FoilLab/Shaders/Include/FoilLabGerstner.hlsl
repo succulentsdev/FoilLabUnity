@@ -24,6 +24,7 @@ uniform float4 uSeaB[NS];         // (amp, horizontal amp, phase at the render t
 uniform float4 uSeaCfg0;          // (displaced slots, all slots, reference depth, breaking cap coefficient 0.78 / Hs)
 uniform float4 uSeaCfg1;          // (k0 wind sea, k0 swell, 1 / Ks(ref) wind sea, 1 / Ks(ref) swell)
 uniform float4 uSeaCfg2;          // (origin.x, origin.z, Hs total, sea on)
+uniform float4 uSeaEnv[4];        // wave-group envelope terms (k.x, k.z, phase re-based on the origin, amp·N): 0, 1 wind; 2, 3 swell
 
 // Gerstner displacement of the undisplaced point p; `spacing` (grid spacing, m) drops waves the mesh cannot carry (0 = all)
 float3 FL_WaveDisp(float2 p, float spacing)
@@ -89,7 +90,14 @@ void FL_SeaFields(float2 p, out float wind, out float swell, out float depth)
     wind = r.x; swell = r.y; depth = r.z;
 }
 
-// SeaField.BandFactors: per-band shore / fetch attenuation × shoaling, under the depth-limited breaking cap
+// SeaField.GroupFactors: E = N + a·N·cos θ0 + a·N·cos θ1 with N = sqrt(1 − (a·N)²) = 1 / sqrt(1 + a²), θ = k·local + φ'
+float FL_SeaGroup(float2 local, int e)
+{
+    float4 a = uSeaEnv[e], b = uSeaEnv[e + 1];
+    return sqrt(max(1.0 - a.w * a.w, 0.0)) + a.w * cos(dot(a.xy, local) + a.z) + b.w * cos(dot(b.xy, local) + b.z);
+}
+
+// SeaField.Factors: per-band shore / fetch attenuation × shoaling, under the depth-limited breaking cap, × the wave groups
 void FL_SeaFactors(float2 p, out float fw, out float fs, out float depth)
 {
     float aw, asw;
@@ -97,6 +105,9 @@ void FL_SeaFactors(float2 p, out float fw, out float fs, out float depth)
     float hs = min(max(depth, 0.0), uSeaCfg0.z), cap = uSeaCfg0.w * hs;   // deeper than the reference depth = factor 1
     fw = aw * min(clamp(FL_Shoal(uSeaCfg1.x, hs) * uSeaCfg1.z, 0.0, 2.0), cap);
     fs = asw * min(clamp(FL_Shoal(uSeaCfg1.y, hs) * uSeaCfg1.w, 0.0, 2.0), cap);
+    float2 local = p - uSeaCfg2.xy;
+    fw *= FL_SeaGroup(local, 0);
+    fs *= FL_SeaGroup(local, 2);
 }
 
 // SeaField displacement of the undisplaced point: `local` = p − origin (θ = k·d·local + φ'), `p` absolute (for the grid),

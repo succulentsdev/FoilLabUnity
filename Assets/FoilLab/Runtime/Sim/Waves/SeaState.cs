@@ -38,6 +38,12 @@ namespace FoilLab.Sim
         /// <summary>Horizontal (Gerstner) amplitude over vertical (1 = trochoidal), and the cap on Σ k·ha over the displaced slots
         /// (kept under 1 so the surface never folds; SeaField's Newton inversion stays well conditioned at 0.8).</summary>
         public double Choppiness, MaxKH;
+        /// <summary>Secondary cross-swell: one mid-band swell slot turned this far (deg) off the swell heading, carrying this
+        /// fraction of its band energy (the rest of the swell is scaled up so SwellHs holds). 0 = none.</summary>
+        public double CrossSwellDeg, CrossSwellEnergy;
+        /// <summary>Wave groups: amplitude of each of the two envelope terms per band (the band's amplitude varies by up to
+        /// ±2·GroupAmp over 80–250 m patches, so crests are finite). 0 = infinite straight crests.</summary>
+        public double GroupAmp;
 
         public int Displaced => WindSlots + SwellSlots;
         public int Total => WindSlots + SwellSlots + DetailSlots;
@@ -45,30 +51,30 @@ namespace FoilLab.Sim
         public static SeaStateParams Lake() => new SeaStateParams
         {
             Regime = SeaRegime.Lake,
-            WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 38,
+            WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 40,
             SwellSlots = 0, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.08, DetailLamMax = 1.4, DetailMinWindMs = 1.2,
-            Choppiness = 1.0, MaxKH = 0.8,
+            Choppiness = 1.0, MaxKH = 0.8, GroupAmp = 0.17,
         };
 
         public static SeaStateParams Bay() => new SeaStateParams
         {
             Regime = SeaRegime.Bay,
             WindSlots = 16, WindLamMin = 2, WindLamMax = 15, WindGamma = 3.3, WindSpreadDeg = 42,
-            SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 8,
+            SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 14,
             SwellAngleFromWindDeg = 55, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.1, DetailLamMax = 1.8, DetailMinWindMs = 1.5,
-            Choppiness = 1.0, MaxKH = 0.8,
+            Choppiness = 1.0, MaxKH = 0.8, CrossSwellDeg = 32, CrossSwellEnergy = 0.45, GroupAmp = 0.17,
         };
 
         public static SeaStateParams Ocean() => new SeaStateParams
         {
             Regime = SeaRegime.Ocean,
-            WindSlots = 18, WindLamMin = 3, WindLamMax = 150, WindGamma = 2, WindSpreadDeg = 50,
-            SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 6,
+            WindSlots = 18, WindLamMin = 3, WindLamMax = 150, WindGamma = 2, WindSpreadDeg = 45,
+            SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 15,
             SwellAngleFromWindDeg = 25, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.15, DetailLamMax = 2.6, DetailMinWindMs = 2,
-            Choppiness = 1.0, MaxKH = 0.8,
+            Choppiness = 1.0, MaxKH = 0.8, CrossSwellDeg = 40, CrossSwellEnergy = 0.4, GroupAmp = 0.17,
         };
 
         public static SeaStateParams For(SeaRegime r) => r == SeaRegime.Bay ? Bay() : r == SeaRegime.Ocean ? Ocean() : Lake();
@@ -86,6 +92,8 @@ namespace FoilLab.Sim
             p.SwellHs = Math.Max(0, Num(p.SwellHs, 0)); p.SwellTp = Math.Max(1, Num(p.SwellTp, 8));
             p.WindGamma = Math.Max(1, Num(p.WindGamma, 3.3)); p.SwellGamma = Math.Max(1, Num(p.SwellGamma, 3.3));
             p.Choppiness = SimMath.Clamp(Num(p.Choppiness, 0.9), 0, 1.5); p.MaxKH = SimMath.Clamp(Num(p.MaxKH, 0.7), 0.05, 0.95);
+            p.CrossSwellDeg = SimMath.Clamp(Num(p.CrossSwellDeg, 0), -90, 90); p.CrossSwellEnergy = SimMath.Clamp(Num(p.CrossSwellEnergy, 0), 0, 1);
+            p.GroupAmp = SimMath.Clamp(Num(p.GroupAmp, 0), 0, 0.3);
             p.DetailMinWindMs = Math.Max(0, Num(p.DetailMinWindMs, 0));
             return p;
         }

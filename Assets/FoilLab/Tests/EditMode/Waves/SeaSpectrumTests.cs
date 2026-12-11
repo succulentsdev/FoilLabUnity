@@ -241,6 +241,14 @@ namespace FoilLab.Tests
                 wind = B(0); swell = B(1); depth = B(2);
             }
 
+            // FL_SeaGroup: two envelope terms starting at cfg[o]
+            float Group(float lx, float lz, int o)
+            {
+                float a = _cfg[o + 3], b = _cfg[o + 7];
+                return MathF.Sqrt(MathF.Max(1f - a * a, 0f)) + a * MathF.Cos(_cfg[o] * lx + _cfg[o + 1] * lz + _cfg[o + 2])
+                                                         + b * MathF.Cos(_cfg[o + 4] * lx + _cfg[o + 5] * lz + _cfg[o + 6]);
+            }
+
             /// <summary>The vertex stage: displacement of the mesh vertex at local (lx, lz) = p − origin.</summary>
             public void Displace(float lx, float lz, out float dx, out float dy, out float dz)
             {
@@ -249,6 +257,7 @@ namespace FoilLab.Tests
                 float hs = MathF.Min(MathF.Max(depth, 0f), _cfg[2]), cap = _cfg[3] * hs;
                 float fw = aw * MathF.Min(Math.Clamp(Shoal(_cfg[4], hs) * _cfg[6], 0f, 2f), cap);
                 float fs = asw * MathF.Min(Math.Clamp(Shoal(_cfg[5], hs) * _cfg[7], 0f, 2f), cap);
+                fw *= Group(lx, lz, 12); fs *= Group(lx, lz, 20);
                 dx = dy = dz = 0;
                 int n = (int)_cfg[0];
                 for (int i = 0; i < n; i++)

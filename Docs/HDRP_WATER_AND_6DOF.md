@@ -111,6 +111,15 @@ Added here:
   against tide steepens, wind with tide lays down; drawn and ridden surfaces share it). The foam trails and the wake field
   drift with it. Set: Hood River 1.2 kt, SF Bay 1.5 kt, Golden Gate 2.5 kt, all toward 180° (against the sim's wind, which
   blows toward −z); check each against its channel. Zero current leaves every result bit for bit (golden traces pass).
+- No repeating patterns: wavelengths are log-spaced with a seeded ±0.35-step jitter (no shared ratios, no corduroy). Swell
+  spread ±14–15°, with a cross-swell slot 32° (Bay) / 40° (Ocean) off carrying 40–45 % of its band energy. Wind sea ±40–45°,
+  narrowing to about a third of that at the spectral peak. Wave groups: each band's factor is multiplied by
+  E = N(1 + 0.17 cos θ₀ + 0.17 cos θ₁), two slow terms (80–200 m along the heading, 110–250 m across it) drifting at the
+  peak group velocity, range 0.65–1.32, mean energy kept (Hs unchanged; the biggest single waves are 5–20 % taller, in
+  groups). Same terms in `SeaField.GroupFactors` and `FL_SeaGroup` (uSeaEnv, phases re-based in double like the slots);
+  Newton takes 4 steps. CPU / shader mirror gap 0.002 cm.
+- Whitecaps: the Jacobian threshold is moved by a wind-stretched 3-octave fBm (`CrestPatches`), so foam breaks in patches
+  along some crests. Ripple layers run at non-harmonic scales and odd angles off the wind.
 - Far-water normals are filtered per wave along its own direction (anisotropic footprint): at grazing views waves
   running across the view stay resolved to the horizon, waves running toward the camera become roughness. Reflection and
   glint roughness use the pixel's narrow axis, and the planar reflection keeps its wave distortion to 300 m (was a mirror

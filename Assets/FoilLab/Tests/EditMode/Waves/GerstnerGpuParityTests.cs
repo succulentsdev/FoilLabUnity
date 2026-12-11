@@ -55,6 +55,9 @@ namespace FoilLab.Tests
             cs.SetVector("uSeaCfg0", new Vector4(cfg[0], cfg[1], cfg[2], cfg[3]));
             cs.SetVector("uSeaCfg1", new Vector4(cfg[4], cfg[5], cfg[6], cfg[7]));
             cs.SetVector("uSeaCfg2", new Vector4(cfg[8], cfg[9], cfg[10], cfg[11]));
+            var env = new Vector4[SeaField.EnvTerms];
+            for (int e = 0; e < SeaField.EnvTerms; e++) { int o = 12 + 4 * e; env[e] = new Vector4(cfg[o], cfg[o + 1], cfg[o + 2], cfg[o + 3]); }
+            cs.SetVectorArray("uSeaEnv", env);
             Texture2D tex;
             var g = w.Shelter;
             if (g != null)

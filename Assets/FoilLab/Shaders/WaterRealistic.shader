@@ -268,6 +268,21 @@ Shader "FoilLab/WaterRealistic"
                 float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
                 return float3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, du * (float2(k1, k2) + k4 * u.yx));
             }
+            float2 Rot(float2 d, float a) { float c = cos(a), s = sin(a); return float2(c * d.x - s * d.y, s * d.x + c * d.y); }
+
+            // wind-stretched fBm (3 octaves, each turned off the last so the value-noise lattice never lines up): long along the
+            // crests (across the wind), short along the wind; drifts downwind
+            float CrestPatches(float2 p, float2 wd)
+            {
+                float2 q = float2(dot(p, wd) * 0.11, dot(p, float2(-wd.y, wd.x)) * 0.043) - float2(_Time.y * 0.035, 0);
+                float n = noised(q).x * 0.5;
+                q = float2(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) * 2.17 + 5.3;
+                n += noised(q).x * 0.3;
+                q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y) * 2.31 + 1.9;
+                n += noised(q).x * 0.2;
+                return n;
+            }
+
             // slope of one scrolling layer; fades by cycles-per-pixel so it never aliases
             float2 detailLayer(float2 p, float2 dir, float scale, float speed, float amp, float footprint)
             {
@@ -347,15 +362,17 @@ Shader "FoilLab/WaterRealistic"
                 else waveShade(p, footprint, 1.0, nWeb, jac);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0)) * (sea ? lerp(1.0, 0.25 + 1.2 * paws, saturate(lightAir * _CatsPaws)) : 1.0);
                 float detailFade = 1.0 - smoothstep(0.35 * _DetailFadeDist, _DetailFadeDist, dist);
-                float2 slope = detailLayer(p, wd, 0.9 * _DetailScale, 0.45, 0.075, footprint)
-                             + detailLayer(p, float2(-wd.y, wd.x) * 0.7 + wd * 0.7, 3.1 * _DetailScale, 0.8, 0.032, footprint);
+                // ripple layers at non-harmonic scales (ratios 3.6, 2.6, 1.8) and odd angles off the wind (+11°, −47°, +29°,
+                // +71°), so no two share an axis or a period and a top-down view shows no lattice
+                float2 slope = detailLayer(p, Rot(wd, 0.19), 0.93 * _DetailScale, 0.45, 0.075, footprint)
+                             + detailLayer(p, Rot(wd, -0.82), 3.37 * _DetailScale, 0.8, 0.032, footprint);
                 slope *= _DetailStrength * windK * detailFade * i.shoreAndFog.x;
                 // capillary ripples: a fine third band that grows with the wind (none at 2 kt, full by 15 kt). Near the boat it
                 // breaks up the mirror image of the hull and sail as real 1-3 cm ripples do; further out, where the footprint fades
                 // it, the same ripples come back as reflection roughness (below), so the sky reflection widens with the wind.
                 float capK = saturate((uWindSpeed - 2.0) / 13.0) * _CapillaryStrength;
-                float2 capSlope = detailLayer(p, wd * 0.866 + float2(wd.y, -wd.x) * 0.5, 9.0 * _DetailScale, 1.2, 0.012, footprint)
-                                + detailLayer(p, wd * 0.5 + float2(-wd.y, wd.x) * 0.866, 14.5 * _DetailScale, 1.6, 0.006, footprint);
+                float2 capSlope = detailLayer(p, Rot(wd, 0.51), 8.71 * _DetailScale, 1.2, 0.012, footprint)
+                                + detailLayer(p, Rot(wd, 1.24), 15.3 * _DetailScale, 1.6, 0.006, footprint);
                 capSlope *= capK * detailFade * i.shoreAndFog.x;
                 // the boat's GPU wake field: R = height (its slope shades the surface), B = foam, A = entrained bubbles
                 float4 wk = 0;
@@ -477,7 +494,11 @@ Shader "FoilLab/WaterRealistic"
                 float2 fq = p * 1.7 + float2(_Time.y * 0.18, -_Time.y * 0.12);
                 float fn = noised(fq).x * 0.6 + noised(fq * 2.7 + 11.0).x * 0.4;
                 float comp = 1.0 - jac;
-                float cap = smoothstep(_FoamThreshold, _FoamThreshold + _FoamSoftness, comp + (fn - 0.5) * 0.18) * _FoamAmount;
+                // whitecaps: the Jacobian threshold moves with slow wind-stretched patches, so the foam breaks on some crests and
+                // stretches of others instead of every crossing of two trains (the even grid of dots)
+                float crestP = sea ? CrestPatches(p, wd) : 0.5;
+                float cap = smoothstep(_FoamThreshold, _FoamThreshold + _FoamSoftness, comp + (fn - 0.5) * 0.18 + (crestP - 0.5) * 0.42)
+                          * smoothstep(0.22, 0.55, crestP) * _FoamAmount;
                 float streak = 0, shoreFoam = 0;
                 if (sea)
                 {
