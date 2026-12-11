@@ -121,6 +121,10 @@ namespace SailingSim.UI.Bridge
         // the start menu: foil-lab's title screen and two-step setup (SiteMenu), over the 3D boat row and the world map
         void BuildMenu()
         {
+            // the game's camera rig stays off under the menu: it locks the cursor for mouse look, which swallows every click
+            var rig = FindFirstObjectByType<CameraRig>();
+            if (rig != null) rig.enabled = false;
+            UnityEngine.Cursor.lockState = CursorLockMode.None; UnityEngine.Cursor.visible = true;
             var fleet = gameObject.AddComponent<FleetStage>();
             var entries = new FleetEntry[_boats.Length];
             for (int i = 0; i < entries.Length; i++)
