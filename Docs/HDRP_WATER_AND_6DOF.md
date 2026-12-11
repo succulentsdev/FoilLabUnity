@@ -169,3 +169,29 @@ Calm reference (unchanged): ac50 takes off at 10 kt; at 30 kt ride 1.131 m, flig
 Reading it: the persico69f stays foiling in every sea and only touches down for an instant in the 2 m Ocean sea at 15 kt;
 its heave and drag climb with Hs as expected. The ac50 flies about a third of the time at 30 kt in calm and in waves alike,
 so its flight fraction is set by its controller, not the sea; its momentary breaches grow with Hs.
+
+## Spectral FFT ocean (Phase 1: pure C# core, Dec 11 2026)
+
+`Sim/Waves/`: `Fft2D` (radix-2 inverse FFT, float), `OceanCascade` (one band: N² patch, its wave vectors, fixed random
+normals, per-step synthesis), `OceanSpectrum` (JONSWAP/TMA wind sea normalised to the growth-law Hs, swell + cross-swell
+normalised to SwellHs, cos^{2s}(θ/2) spreading narrowing toward the peak, wave-current factor per mode, ridden modes
+rescaled so the patch variance is the target exactly), `SpectralOcean` (timeline, worker, queries). No UnityEngine.
+
+- Cascades: 0 (128², ridden), 1 (128², ridden, velocity at 0 and −1.2 m), 2 (64², normals only, `DetailEnabled` = the
+  quality-tier hook). Patches Ocean 1013 / 157.3 / 24.6 m, Lake and Bay 331 / 51.7 / 8.13 m; each cascade carries
+  |k| up to π·N/2L (4 cells per wavelength) above its parent's limit.
+- Fields per grid: Dx, Dy, Dz, slopes, Jacobian terms, orbital velocity (6 or 7 complex transforms per ridden cascade,
+  two real fields each). 7.3 ms per grid step (.NET, 3 cascades); a full surface query 1.7 µs.
+- Timeline: grids at t_n = n/30 s in 8 slots; a query blends the two around t (the shader will blend the same two).
+  Async mode: a background thread computes ahead of the newest queried time; a missing grid is computed or waited for.
+  `synchronous: true`: no thread (tests, replays). Spectrum changes take effect 4 grid steps after the newest queried
+  time, so async and sync are bit-identical (tested, with a wind change mid-run).
+- Queries: Newton inversion on the grids' Jacobian (4 steps), exact-weight bilinear (periodic), per-cascade shore factor
+  (ShelterGrid wind / swell attenuation blended by the cascade's swell share × shoaling at its mean k × the 0.78·h cap).
+  Velocity: cascade 1 blends its two depths along e^{k̄y}, cascade 0 decays its surface field as e^{k̄y}. No allocation
+  (tested, both modes).
+- `WaveModel.SetSpectral(on, synchronous)` routes the Sea spectrum's queries to it. **Off by default**: the shader still
+  draws the Gerstner SeaField until Phase 2 (texture upload + shader sampling), so turning it on now would split the drawn
+  and ridden surfaces.
+- Measured: spectrum Hs = targets for Lake / Bay / Ocean at 10 / 20 / 30 kt; the sampled surface 2–7 % under them (the
+  bilinear grid smooths each cascade's shortest waves, as the shader will). Choppiness 1.0 (the fold guard never binds).

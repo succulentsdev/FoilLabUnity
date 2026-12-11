@@ -232,6 +232,24 @@ namespace FoilLab.Sim
         public bool PhysicsSync => _g4;
         /// <summary>The multi-band sea (Spectrum == Sea), else null.</summary>
         public SeaField Sea => _field;
+
+        // ---- spectral ocean (Sea spectrum only). Off by default until the shader draws it (Phase 2): while it is off the
+        // Gerstner SeaField is both the drawn and the ridden surface.
+        SpectralOcean _ocean;
+        /// <summary>The FFT ocean when it is on (the ridden surface), else null.</summary>
+        public SpectralOcean Ocean => _ocean;
+        /// <summary>Sea spectrum: ride the spectral FFT ocean instead of the Gerstner SeaField. synchronous: no background thread
+        /// (tests, replays). Off disposes it.</summary>
+        public void SetSpectral(bool on, bool synchronous = false)
+        {
+            if (!_sea) return;
+            if (!on) { _ocean?.Dispose(); _ocean = null; return; }
+            if (_ocean != null && _ocean.Synchronous == synchronous) return;
+            _ocean?.Dispose();
+            _ocean = new SpectralOcean(_field.Params, synchronous);
+            _ocean.SetGrid(_shelter);
+            _ocean.Rebuild(_cond, _base, _amp ?? 1, _lenScale);
+        }
         readonly SeaField _field;
         readonly int[] _legacyIdx = new int[NW];
         public WaveMode Mode => _mode;
@@ -284,6 +302,7 @@ namespace FoilLab.Sim
         void RebuildSea()
         {
             _field.Rebuild(_cond, _base, _amp ?? 1, _lenScale);
+            _ocean?.Rebuild(_cond, _base, _amp ?? 1, _lenScale);
             _active.Clear();
         }
 
@@ -293,6 +312,7 @@ namespace FoilLab.Sim
         {
             if (!_sea) return;
             _field.Configure(p);
+            _ocean?.Configure(p);
             RebuildSea();
             _shelter?.Rebuild(_base, _field.SwellToward, true);
         }
@@ -311,7 +331,7 @@ namespace FoilLab.Sim
         public void SetShelter(ShelterGrid g)
         {
             _shelter = g;
-            if (_sea) { _field.SetGrid(g); _shelter?.Rebuild(_base, _field.SwellToward, true); }
+            if (_sea) { _field.SetGrid(g); _ocean?.SetGrid(g); _shelter?.Rebuild(_base, _field.SwellToward, true); }
             else _shelter?.Rebuild(_base, true);
         }
         public ShelterGrid Shelter => _shelter;
@@ -375,6 +395,7 @@ namespace FoilLab.Sim
         /// <summary>Gerstner displacement of the undisplaced point (px, pz).</summary>
         public void Disp(double px, double pz, double t, bool phys, out double ox, out double oy, out double oz)
         {
+            if (_ocean != null) { _ocean.Displace(px, pz, t, out ox, out oy, out oz); return; }
             if (_sea) { _field.Displace(px, pz, t, out ox, out oy, out oz); return; }
             double dx = 0, dy = 0, dz = 0;
             for (int i = 0; i < _active.Count; i++)
@@ -389,6 +410,7 @@ namespace FoilLab.Sim
 
         double FadeAt(double x, double z)
         {
+            if (_ocean != null) { _ocean.BandFactors(x, z, out double ow, out _, out _); return ow; }
             if (_sea) { _field.BandFactors(x, z, out double fw, out _, out _); return fw; }
             if (_shelter != null) return _shelter.Attenuation(x, z);
             if (_depthFn == null) return 1;
@@ -426,6 +448,7 @@ namespace FoilLab.Sim
         /// <summary>Surface height at world (x, z): the horizontal displacement inverted by 3 fixed-point steps. phys: the boat's filtered view.</summary>
         public double HeightAt(double x, double z, double t, bool phys = false)
         {
+            if (_ocean != null) return _ocean.HeightAt(x, z, t);
             if (_sea) return _field.HeightAt(x, z, t);   // one surface: phys and drawn are the same
             if (_active.Count == 0) return 0;
             if (_shelter != null) { SampleWave(x, z, t, phys, out var ws); return ws.Height; }
@@ -463,6 +486,7 @@ namespace FoilLab.Sim
         /// boat's filtered view (no visual-only chop). Allocates nothing.</summary>
         public void SampleWave(double x, double z, double t, bool phys, out WaveSample s)
         {
+            if (_ocean != null) { _ocean.Sample(x, z, t, out s); return; }
             if (_sea) { _field.Sample(x, z, t, out s); return; }
             s = default;
             double depth = _shelter != null ? _shelter.DepthAt(x, z, _cond.DepthM) : _sea ? _cond.DepthM : double.PositiveInfinity;
@@ -499,6 +523,7 @@ namespace FoilLab.Sim
         /// <summary>Water particle velocity at world (x, y, z): linear theory, decaying as e^{k·y} below the mean level.</summary>
         public void VelocityAt(double x, double y, double z, double t, bool phys, out double vx, out double vy, out double vz)
         {
+            if (_ocean != null) { _ocean.VelocityAt(x, y, z, t, out vx, out vy, out vz); return; }
             if (_sea) { _field.VelocityAt(x, y, z, t, out vx, out vy, out vz); return; }   // finite-depth theory, per band
             double ax = 0, ay = 0, az = 0;
             double f = FadeAt(x, z), yy = Math.Min(0, y);
@@ -524,8 +549,8 @@ namespace FoilLab.Sim
             height = h;
         }
 
-        public double Crest() { if (_sea) return _field.Crest(); double c = 0; foreach (var w in _active) c += w.a; return c; }
-        public double Hs() { if (_sea) return _field.HsTotal; double s = 0; foreach (var w in _active) s += w.a * w.a; return 4 * Math.Sqrt(s / 2); }
+        public double Crest() { if (_ocean != null) return _ocean.Crest(); if (_sea) return _field.Crest(); double c = 0; foreach (var w in _active) c += w.a; return c; }
+        public double Hs() { if (_ocean != null) return _ocean.HsTotal; if (_sea) return _field.HsTotal; double s = 0; foreach (var w in _active) s += w.a * w.a; return 4 * Math.Sqrt(s / 2); }
 
         /// <summary>Shader uniforms per slot: A = (dir.x, dir.z, k, ω), B = (amp, horizontal amp, phase, wavelength). Arrays of length NW.</summary>
         public void FillUniforms(double[] ax, double[] az, double[] ak, double[] aom, double[] ba, double[] bha, double[] bph, double[] blam)
