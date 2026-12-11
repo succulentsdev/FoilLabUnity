@@ -453,11 +453,28 @@ Shader "FoilLab/WaterRealistic"
                 float3 Tr = exp(-ext * thick);
                 float depthK = 1.0 - exp(-thick * (0.6 / clarity + 0.5 * turb));
                 float lightIn = saturate(L.y) * 0.65 + 0.35;
-                float3 inscatter = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthK) * (max(amb, 0.25 * floorLight) + sunCol * lightIn * 0.4);
+                float3 inscatter;
+                if (FL_IsPhysical())
+                {
+                    // upwelling light (what a top-down view sees through the ~2 % Fresnel): body albedo × downwelling irradiance.
+                    // The profile tints are authored as sRGB colours; in a linear project the deep tint lands near 1 % reflectance
+                    // and the open water read as black from above. Keep the map's hue, but give the deep column a physical
+                    // irradiance reflectance: ~2 % clear ocean, rising with suspended sediment to ~6 % in a turbid bay.
+                    float3 deepLin = max(_DeepColor.rgb, 1e-5);
+                    float deepLum = dot(deepLin, float3(0.2126, 0.7152, 0.0722));
+                    float rDeep = clamp(0.02 + 0.022 * turb, 0.02, 0.07);
+                    float3 deepAlb = min(deepLin * (rDeep / deepLum), 0.25);
+                    float3 alb = lerp(max(_ShallowColor.rgb, deepAlb), deepAlb, depthK);
+                    // sun into the water (cos θ / π: radiance from irradiance) + the sky's ambient probe (already irradiance / π);
+                    // both pre-exposed, so noon reads blue-green, golden hour warm and dim, night dark
+                    inscatter = alb * (amb + sunCol * saturate(L.y) * INV_PI);
+                }
+                else inscatter = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthK) * (max(amb, 0.25 * floorLight) + sunCol * lightIn * 0.4);
 
                 // ---- subsurface scatter through thin crests, looking toward the sun -----
                 float crestH = saturate(i.shoreAndFog.z / max(uCrest, 0.05) * 0.5 + 0.5);
-                inscatter *= lerp(_TroughShade, 1.0, crestH);   // troughs read darker than the crests: the wave's height at a glance
+                // troughs read darker than the crests (the wave's height at a glance), never darker than 60 %
+                inscatter *= lerp(max(_TroughShade, 0.6), 1.0, crestH);
                 float steep = saturate(1.0 - jac);
                 float3 Hs = normalize(L + N * 0.35);
                 float sss = pow(saturate(dot(V, -Hs)), _SSSPower) * (0.25 + 0.75 * crestH) * (0.4 + 1.6 * steep);
