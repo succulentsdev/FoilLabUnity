@@ -117,7 +117,24 @@ namespace FoilLab
             }
         }
 
-        internal static Material Mat(Shader shader, TerrainBake.MaterialInfo info, List<Material> own)
+        /// <summary>A bake's 8-bit RGBA / R8 DataTexture as a Texture2D (sRGB / linear, repeat / clamp, mipmaps and anisotropy 4 as three),
+        /// as TerrainView.Tex: the class boats' sail cloth (extract_class_boats.mjs bakes sailMat's canvases).</summary>
+        internal static Texture2D Tex(TerrainBake.TextureEntry t, List<Texture2D> own)
+        {
+            bool mips = t.Mipmaps && t.Channels == 4;
+            var tx = new Texture2D(t.Width, t.Height, t.Channels == 1 ? TextureFormat.R8 : TextureFormat.RGBA32, mips, !t.Srgb)
+            {
+                name = t.Name, wrapMode = t.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
+                filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear, anisoLevel = mips ? 4 : 0,
+            };
+            if (mips) { var mip0 = new Color32[t.Width * t.Height]; for (int q = 0; q < mip0.Length; q++) mip0[q] = new Color32(t.Data[q * 4], t.Data[q * 4 + 1], t.Data[q * 4 + 2], t.Data[q * 4 + 3]); tx.SetPixels32(mip0); }
+            else tx.LoadRawTextureData(t.Data);
+            tx.Apply(mips, true);
+            own.Add(tx);
+            return tx;
+        }
+
+        internal static Material Mat(Shader shader, TerrainBake.MaterialInfo info, List<Material> own, Texture map = null)
         {
             var m = new Material(shader) { name = "boat " + info.type };
             m.SetVector("_BaseColor", new Vector4(info.color[0], info.color[1], info.color[2], 1));   // linear already
@@ -127,6 +144,7 @@ namespace FoilLab
             m.SetFloat("_VertexColors", info.vertexColors ? 1 : 0);
             if (info.type == "MeshPhysicalMaterial" && info.vertexColors) m.SetVector("_Wet", new Vector4(0.09f, 0.78f, 0, 0));   // the hull gelcoat: LOOK.boat waterlineBand / waterlineDark
             m.SetFloat("_Cull", (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
+            if (map != null) m.SetTexture("_BaseMap", map);   // BoatLit: albedo = _BaseColor x vertex colour x _BaseMap (three's map x color)
             own.Add(m);
             return m;
         }
