@@ -39,7 +39,7 @@ MonoBehaviour:
   fresnelPower: 5
   sssPower: 4
   detailStrength: 0.9
-  detailFadeDist: 250
+  detailFadeDist: 120
   foamThreshold: 0.33
   foamDepth: 0.7
   waveMode: 1
@@ -59,8 +59,8 @@ MonoBehaviour:
   shadowBias: 0.03
   shadowNormalBias: 0.6
   overrideBloom: 1
-  bloomThreshold: 1.2
-  bloomIntensity: 0.4
+  bloomThreshold: 1.8
+  bloomIntensity: 0.15
   useSkyWeather: 1
   climate: 0
   utcOffsetHours: -7

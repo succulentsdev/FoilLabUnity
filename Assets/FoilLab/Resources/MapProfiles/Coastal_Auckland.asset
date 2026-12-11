@@ -33,7 +33,7 @@ MonoBehaviour:
   fresnelPower: 5
   sssPower: 4
   detailStrength: 0.7
-  detailFadeDist: 380
+  detailFadeDist: 120
   foamThreshold: 0.34
   foamDepth: 0.45
   waveAmplitude: 1
@@ -51,5 +51,5 @@ MonoBehaviour:
   shadowBias: 0.03
   shadowNormalBias: 0.6
   overrideBloom: 1
-  bloomThreshold: 1.2
-  bloomIntensity: 0.4
+  bloomThreshold: 1.8
+  bloomIntensity: 0.15

@@ -36,8 +36,12 @@ namespace FoilLab
         [Tooltip("Cloud shadows on the water, boat and terrain (and HDRP's own volumetric cloud shadows).")]
         public bool cloudShadows = true;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
-        [Tooltip("Added to the metered exposure, EV (positive brightens).")]
-        public float exposureCompensation = 0.5f;
+        [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
+        public float exposureCompensation = 0f;
+        [Tooltip("Extra EV pulled off when the sun is low (golden hour): the metered scene is mostly shaded water and sky, so it over-exposes the sun's side. Full below 8°, gone by 30°, none at night.")]
+        public float lowSunRelief = 0.6f;
+        /// <summary>The live look-dev knobs (F4 panel). Baseline = no change.</summary>
+        [System.NonSerialized] public GraphicsLook look = GraphicsLook.Baseline;
         public float minEV100 = -2.5f, maxEV100 = 16f;
         [Tooltip("Seconds for the exposure to settle (the eye's adaptation).")]
         public float exposureAdaptSeconds = 1.5f;
@@ -47,7 +51,7 @@ namespace FoilLab
         Volume _volume;
         VolumeProfile _profile;
         VisualEnvironment _ve; PhysicallyBasedSky _pb; VolumetricClouds _vc; UnityEngine.Rendering.HighDefinition.CloudLayer _cl;
-        Fog _fog; Exposure _exp; Tonemapping _tm; IndirectLightingController _ilc;
+        Fog _fog; Exposure _exp; Tonemapping _tm; IndirectLightingController _ilc; ColorAdjustments _ca;
         LocalVolumetricFog _mist, _marine;
 
         Light _sun, _moon; HDAdditionalLightData _sunHd, _moonHd;
@@ -137,6 +141,7 @@ namespace FoilLab
             _exp = _profile.Add<Exposure>(true);
             _tm = _profile.Add<Tonemapping>(true);
             _ilc = _profile.Add<IndirectLightingController>(true);
+            _ca = _profile.Add<ColorAdjustments>(true);
             _volume.sharedProfile = _profile;
 
             _ve.skyType.Override((int)SkyType.PhysicallyBased);
@@ -307,7 +312,7 @@ namespace FoilLab
             Vector3 camPos = _cam != null ? _cam.transform.position : Vector3.zero;
 
             UpdateLights(w, in s);
-            UpdateExposure(in s);
+            UpdateExposure(w, in s);
             UpdateSky(w, in s);
             UpdateFog(w, in s, camPos);
             UpdateClouds(w, camPos);
@@ -415,7 +420,7 @@ namespace FoilLab
             bool sunUp = w.Sun.TrueElevationDeg > -20.0, sunLit = w.Sun.ElevationDeg > -2.0;
             _sun.transform.rotation = Quaternion.LookRotation(-sunDir, Vector3.up);
             _sun.useColorTemperature = false; _sun.color = Color.white;
-            _sun.intensity = sunUp ? e0 : 0f;
+            _sun.intensity = sunUp ? e0 * look.sunMul : 0f;
             _sun.shadows = sunLit ? LightShadows.Soft : LightShadows.None;
             if (_sunHd != null) { _sunHd.angularDiameter = 0.53f; _sunHd.interactsWithSky = true; }
 
@@ -439,13 +444,13 @@ namespace FoilLab
             Vector3 d = moonMain ? moonDir : sunDir;
             double lux = moonMain ? L.MoonNormalLux : L.SunNormalLux;
             Color k = Mathf.CorrelatedColorTemperatureToRGB((float)(moonMain ? L.MoonKelvin : L.SunKelvin));
-            float f = (float)(lux / Mathf.PI);
+            float f = (float)(lux / Mathf.PI) * look.sunMul;
             FoilLabPipelineGlobals.OverrideSunDir = new Vector4(d.x, d.y, d.z, 0f);
             FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r * f, k.g * f, k.b * f, 0f);
             EnvironmentView.ExternalSunWeb = new Vector3(d.x, d.y, -d.z);
         }
 
-        void UpdateExposure(in WeatherSnapshot s)
+        void UpdateExposure(WeatherSim w, in WeatherSnapshot s)
         {
             float target = Mathf.Clamp((float)s.Light.TargetEV100, minEV100, maxEV100);
             if (float.IsNaN(_ev)) _ev = target;
@@ -454,13 +459,19 @@ namespace FoilLab
                 float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(exposureAdaptSeconds, 0.01f));
                 _ev += (target - _ev) * k;
             }
-            float ev = _ev - exposureCompensation;
+            // low sun: relief ramps in below 30° and out again below -3° (night is metered on its own)
+            double el = w.Sun.ElevationDeg;
+            float low = lowSunRelief * (1f - Smooth01(8f, 30f, (float)el)) * Smooth01(-3f, 3f, (float)el);
+            float ev = _ev - (exposureCompensation + look.exposureBias - low);
+            _ca.contrast.Override(look.contrast); _ca.saturation.Override(look.saturation);
             _exp.fixedExposure.Override(ev);
             // capture cameras (the planar mirror) have no exposure of their own: give the FoilLab shaders the main one
             FoilLabPipelineGlobals.CaptureExposure = 1f / (1.2f * Mathf.Pow(2f, ev));
             _ilc.indirectDiffuseLightingMultiplier.Override(indirectDiffuseMultiplier);
             _ilc.reflectionLightingMultiplier.Override(reflectionMultiplier);
         }
+
+        static float Smooth01(float e0, float e1, float x) { float t = Mathf.Clamp01((x - e0) / (e1 - e0)); return t * t * (3f - 2f * t); }
 
         void UpdateSky(WeatherSim w, in WeatherSnapshot s)
         {
@@ -471,7 +482,7 @@ namespace FoilLab
             _pb.airDensityG.Override((float)(1.0 - System.Math.Exp(-13.5e-6 * air)));
             _pb.airDensityB.Override((float)(1.0 - System.Math.Exp(-33.1e-6 * air)));
             // aerosol: zenith opacity from the optical depth, layer depth from the haze scale height (HDRP's 0.144765 factor)
-            _pb.aerosolDensity.Override(Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth))));
+            _pb.aerosolDensity.Override(Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth)) * look.fogMul));
             _pb.aerosolMaximumAltitude.Override((float)(System.Math.Max(a.HazeScaleHeightM, 200.0) / 0.144765));
             _pb.aerosolAnisotropy.Override(Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.95f));
             _pb.aerosolTint.Override(AerosolTint(a.Aerosol));
@@ -503,7 +514,7 @@ namespace FoilLab
             // surface extinction minus what the PB sky already applies (aerosol near the ground + air), so haze isn't doubled
             double skyExt = a.AerosolOpticalDepth / System.Math.Max(a.HazeScaleHeightM, 100.0) + 13.5e-6 * a.RayleighScale;
             double ext = System.Math.Max(1.0 / System.Math.Max(s.MeanFreePathM, 1.0) - skyExt, 1.0 / 400000.0);
-            _fog.meanFreePath.Override((float)System.Math.Min(1.0 / ext, 400000.0));
+            _fog.meanFreePath.Override((float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul, 0.01f));
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
             double top = baseH + System.Math.Max(a.HazeScaleHeightM, 150.0);
             if (a.MarineLayer > 0.05) top = System.Math.Max(top, a.MarineLayerTopM);
@@ -522,7 +533,7 @@ namespace FoilLab
                 float topM = (float)System.Math.Max(a.MistTopM, 6.0);
                 var p = _mist.parameters;
                 p.size = new Vector3(quality == SkyQualityTier.HighPC ? 2400f : 1600f, topM, quality == SkyQualityTier.HighPC ? 2400f : 1600f);
-                p.meanFreePath = Mathf.Lerp(2500f, 120f, Mathf.Clamp01((float)a.Mist));
+                p.meanFreePath = Mathf.Lerp(2500f, 120f, Mathf.Clamp01((float)a.Mist)) / Mathf.Max(look.fogMul, 0.01f);
                 p.albedo = Color.white;
                 _mist.parameters = p;
                 _mist.transform.position = new Vector3(cam.x, topM * 0.5f, cam.z);
@@ -536,7 +547,7 @@ namespace FoilLab
                 var p = _marine.parameters;
                 float span = quality == SkyQualityTier.HighPC ? 8000f : 5000f;
                 p.size = new Vector3(span, t - b, span);
-                p.meanFreePath = Mathf.Lerp(900f, 45f, Mathf.Clamp01((float)a.MarineLayer));
+                p.meanFreePath = Mathf.Lerp(900f, 45f, Mathf.Clamp01((float)a.MarineLayer)) / Mathf.Max(look.fogMul, 0.01f);
                 p.albedo = new Color(0.96f, 0.97f, 0.98f);
                 p.positiveFade = new Vector3(0.3f, 0.35f, 0.3f); p.negativeFade = new Vector3(0.3f, b < 5f ? 0f : 0.25f, 0.3f);
                 p.distanceFadeStart = span * 0.35f; p.distanceFadeEnd = span * 0.5f;
@@ -589,6 +600,7 @@ namespace FoilLab
             _vc.globalWindSpeed.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = Mathf.Sqrt(vx * vx + vz * vz) * ts * 3.6f, multiplyValue = 1f });
             _vc.orientation.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = ori, multiplyValue = 1f });
             _vc.shadows.Override(cloudShadows);
+            _vc.erosionFactor.Override(Mathf.Clamp01(0.9f * look.erosionMul));
 
             // high decks: altocumulus (R) and cirrus (G) on an upper-hemisphere lat-long around the camera, ping-ponged so
             // HDRP's cloud-layer bake sees a new texture

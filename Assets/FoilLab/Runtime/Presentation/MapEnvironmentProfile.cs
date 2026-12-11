@@ -41,7 +41,7 @@ namespace FoilLab
         [Range(2f, 8f), Tooltip("Schlick exponent (5 = standard).")] public float fresnelPower = 5f;
         [Range(1f, 12f), Tooltip("Backlit SSS lobe tightness: higher = only straight into the sun.")] public float sssPower = 4f;
         [Range(0f, 2f)] public float detailStrength = 0.7f;
-        [Range(40f, 2000f), Tooltip("Capillary ripples fade out by this distance (m), so the horizon never shimmers.")] public float detailFadeDist = 380f;
+        [Range(40f, 2000f), Tooltip("Capillary ripples fade out by this distance (m), so the horizon never shimmers.")] public float detailFadeDist = 120f;
         [Range(0f, 1f), Tooltip("Jacobian whitecap threshold: lower = whitecaps appear sooner.")] public float foamThreshold = 0.38f;
         [Range(0.05f, 2f), Tooltip("Depth band (m) of hull / shore intersection foam.")] public float foamDepth = 0.45f;
 
@@ -87,8 +87,8 @@ namespace FoilLab
 
         [Header("Post (URP Volume Bloom)")]
         public bool overrideBloom = true;
-        [Range(1f, 3f), Tooltip("Above 1.0 so only sun glints on wave facets bloom.")] public float bloomThreshold = 1.2f;
-        [Range(0f, 2f)] public float bloomIntensity = 0.4f;
+        [Range(1f, 3f), Tooltip("Above 1.0 so only sun glints on wave facets bloom.")] public float bloomThreshold = 1.8f;
+        [Range(0f, 2f)] public float bloomIntensity = 0.15f;
 
         [Header("Sky and weather (HDRP physical sky: WeatherDriver / SkyWeatherController)")]
         [Tooltip("Start this map in the HDRP physical sky (lux lighting, volumetric clouds, fog). F3 can switch it off.")]

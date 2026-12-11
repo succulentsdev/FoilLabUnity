@@ -26,7 +26,7 @@ Shader "FoilLab/WaterRealistic"
         [Header(Reflection and glint)]
         _ReflStrength ("Reflection strength", Range(0, 1.5)) = 1
         _GlintSharpness ("Sun glint sharpness", Range(0, 1)) = 0.8
-        _GlintIntensity ("Sun glint intensity", Range(0, 8)) = 2.5
+        _GlintIntensity ("Sun glint intensity", Range(0, 8)) = 1.6
 
         [Header(Subsurface scattering)]
         _SSSColor ("SSS colour", Color) = (0.02, 0.62, 0.45, 1)
@@ -40,9 +40,11 @@ Shader "FoilLab/WaterRealistic"
         [Header(Micro detail)]
         _DetailStrength ("Detail normal strength", Range(0, 2)) = 0.7
         _DetailScale ("Detail scale", Range(0.2, 4)) = 1
-        _DetailFadeDist ("Detail fade distance (m)", Range(40, 2000)) = 380
+        _DetailFadeDist ("Detail fade distance (m): crisp ripples end here, macro normals take over", Range(40, 2000)) = 120
         _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
         _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
+        _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
+        _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
 
         [Header(Foam)]
@@ -92,7 +94,7 @@ Shader "FoilLab/WaterRealistic"
             // ---- artist properties ------------------------------------------------------------------------------
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
-            float _SSSPower, _FresnelF0, _FresnelPower;
+            float _SSSPower, _FresnelF0, _FresnelPower, _DistRough, _GrazeReflect;
             float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
@@ -367,6 +369,16 @@ Shader "FoilLab/WaterRealistic"
                 float2 slope = detailLayer(p, Rot(wd, 0.19), 0.93 * _DetailScale, 0.45, 0.075, footprint)
                              + detailLayer(p, Rot(wd, -0.82), 3.37 * _DetailScale, 0.8, 0.032, footprint);
                 slope *= _DetailStrength * windK * detailFade * i.shoreAndFog.x;
+                // far field: the crisp ripples end by _DetailFadeDist (full strength inside a third of it), so larger macro octaves
+                // take over. Non-harmonic scales (wavelengths ~7 m and ~19 m, not multiples of the near layers) over a domain
+                // warped by slow noise, so the far water never repeats on a grid or shows moire. Normal-only: never displaces.
+                float distK = smoothstep(30.0, 700.0, dist);
+                float macroK = smoothstep(0.3 * _DetailFadeDist, _DetailFadeDist, dist) * (1.0 - smoothstep(1200.0, 4000.0, dist));
+                float2 warp = float2(noised(p * 0.0071 + 3.1).x, noised(p * 0.0089 + 9.7).x) - 0.5;
+                float2 pm = p + warp * 70.0;
+                float2 macroS = detailLayer(pm, Rot(wd, 0.33), 0.137, 0.22, 0.30, footprint)
+                             + detailLayer(pm, Rot(wd, -1.07), 0.0517, 0.15, 0.50, footprint);
+                slope += macroS * (_DetailStrength * windK * macroK * i.shoreAndFog.x);
                 // capillary ripples: a fine third band that grows with the wind (none at 2 kt, full by 15 kt). Near the boat it
                 // breaks up the mirror image of the hull and sail as real 1-3 cm ripples do; further out, where the footprint fades
                 // it, the same ripples come back as reflection roughness (below), so the sky reflection widens with the wind.
@@ -446,8 +458,12 @@ Shader "FoilLab/WaterRealistic"
                 float gust = sea ? paws * saturate(_CatsPaws) * (1.0 - lightAir) * saturate(uWindSpeed / 10.0) : 0.0;   // gusts roughen the patch
                 float rough = clamp(sqrt(0.0009 + fpNarrow * fpNarrow * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
                 float varAlpha = sqrt(2.0 * slopeVar) * _SubPixelRough;   // GGX alpha of the unresolved waves (alpha² = 2σ²)
+                // distance roughness: the footprint grows, so ever more unresolved chop sits in each pixel; far water reads as
+                // diffused, wind-swept water (calmer air = glassier) instead of a mirror
+                float distAlpha = distK * 0.12 * _DistRough * lerp(0.5, 1.0, saturate(uWindSpeed / 12.0));
+                varAlpha = sqrt(varAlpha * varAlpha + distAlpha * distAlpha);
                 rough = clamp(sqrt(rough * rough + varAlpha), 0.03, 0.65);
-                float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower);
+                float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower) * _GrazeReflect;
                 F *= lerp(1.0, 0.65, saturate(rough * 1.5));
                 float3 R = reflect(-V, N);
                 R.y = abs(R.y);
@@ -455,7 +471,12 @@ Shader "FoilLab/WaterRealistic"
                 float3 reflProbe = SampleProbe(R, rough);
                 float3 reflTone = lerp(uAtmHor, uAtmZen, smoothstep(0.0, 0.6, R.y));
                 if (FL_IsPhysical())
-                    reflTone = ToneMap(reflProbe);   // the sky itself: no gradient fallback, no clamp
+                {
+                    reflTone = ToneMap(reflProbe);   // the sky itself: no gradient fallback
+                    // soft shoulder: the probe holds the sun's own disc, thousands of times the sky; mirrored at a grazing angle it
+                    // flooded the whole sun path with gold. Pre-exposed, so ~1 is white; unchanged below ~2, bounded near 20
+                    reflTone /= 1.0 + max(reflTone.r, max(reflTone.g, reflTone.b)) * 0.05;
+                }
                 else if (uAtmEnvOn > 0.5 && dot(reflProbe, 1.0) > 1e-3)
                     reflTone = ToneMap(min(reflProbe, uReflClamp > 0.0 ? uReflClamp : 1e4));
                 reflTone *= _ReflStrength;
@@ -487,8 +508,9 @@ Shader "FoilLab/WaterRealistic"
                 float NdotL = saturate(dot(N, L));
                 float spec = DGgx(saturate(dot(N, H)), a2) * 0.25 / max(pow(saturate(dot(L, H)), 2.0), 0.1)
                            * (_FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - saturate(dot(V, H)), _FresnelPower)) * NdotL;
-                spec = min(spec, 60.0) * smoothstep(-0.02, 0.08, L.y);
+                spec = min(spec, 24.0) * smoothstep(-0.02, 0.08, L.y);
                 float3 glint = sunCol * spec * _GlintIntensity;
+                glint /= 1.0 + glint * 0.125;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does
 
                 // ---- foam: Jacobian whitecaps + soft intersection foam, noise broken -----
                 float2 fq = p * 1.7 + float2(_Time.y * 0.18, -_Time.y * 0.12);
