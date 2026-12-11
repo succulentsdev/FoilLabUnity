@@ -185,7 +185,7 @@ namespace FoilLab
             }
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
-            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue) VenueProps.Build(venue, q, (n, m, lod) => Add(n, m, mat, lod));
+            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue) VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod), mat);
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
                 var centre = c.BridgeAt.Value; var axis = g.North;   // the real bridge runs N-S

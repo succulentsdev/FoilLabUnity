@@ -34,6 +34,7 @@ Shader "FoilLab/Terrain"
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 0.5
         _LightScale ("Light scale (non-tree materials)", Float) = 1
         _VertexColors ("Use vertex colours", Float) = 1
+        _AlphaClip ("Alpha clip on the map (0 = off)", Float) = 0
         _Map ("Map (sRGB)", 2D) = "white" {}
         _EmissiveMap ("Emissive map (sRGB)", 2D) = "white" {}
         _RMMap ("Roughness (G) / metalness (B) map", 2D) = "white" {}
@@ -66,7 +67,7 @@ Shader "FoilLab/Terrain"
         float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
         float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
-        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw;
+        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
@@ -239,7 +240,9 @@ Shader "FoilLab/Terrain"
                 #else
                     n = front ? n : -n;   // three's DoubleSide flips back-face normals
                 #endif
-                float3 albedo = i.albedo * SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_Uv(i.uv, _MapUv0, _MapUv1)).rgb;   // map_fragment
+                float4 mapC = SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_Uv(i.uv, _MapUv0, _MapUv1));
+                clip(mapC.a - _AlphaClip);   // 0: never (decal layers such as window overlays set it, with their depth / shadow passes off)
+                float3 albedo = i.albedo * mapC.rgb;   // map_fragment
                 float3 webPos = FL_ToWeb(i.posWS);
                 // landmarks.js FS_CONTACT_AO (the shore drape: group-frame x / z, web)
                 float lmAO = 1.0;

@@ -178,11 +178,46 @@ namespace FoilLab.Tests
             finally { foreach (var m in meshes) UnityEngine.Object.DestroyImmediate(m); }
         }
 
+        [Test]
+        public void SanDiegoDetailMatchesItsSkylineAndStaysOnTheGround()
+        {
+            const string id = "sandiego";
+            var sky = VenueSkyline.Load(id); var db = VenueDetail.Load(id); Assert.IsNotNull(db, $"Resources/Skylines/{id}-detail");
+            var d = VenueDetail.Read(db); int boxes = VenueSkyline.Read(sky).Count;
+            try
+            {
+                Assert.AreEqual(sky.Length, d.SkylineBytes, "detail bake is stale: rerun bake_venue_detail.py after bake_venue_buildings.py");
+                Assert.Greater(d.Covered.Count, 500, "boxes the detail replaces"); Assert.Less(d.Covered.Count, boxes, "some boxes stay outside downtown");
+                foreach (int i in d.Covered) Assert.Less(i, boxes, "covered index");
+                Assert.Greater(d.Parts.Count, 10); Assert.Less(d.Parts.Count, 150, "draw calls: detail parts");
+                Assert.IsTrue(d.Parts.Exists(p => p.Overlay), "window decal layer");
+                var v = VenueCatalog.Find(id); var q = Q(id); var excl = new List<(Vector2 c, float r)>();
+                foreach (var e in (JArray)Config()[id]["exclude"]) excl.Add((v.Frame.ToWeb((double)e[0], (double)e[1]), (float)((double)e[2] * TerrainQueries.S)));
+                int tris = 0, sampled = 0;
+                foreach (var p in d.Parts)
+                {
+                    if (!string.IsNullOrEmpty(p.Texture)) Assert.IsNotNull(Resources.Load<Texture2D>("Skylines/Detail/" + p.Texture), p.Texture);
+                    tris += p.Mesh.triangles.Length / 3; var vs = p.Mesh.vertices;
+                    for (int i = 0; i < vs.Length; i += 97)
+                    {
+                        var w = vs[i]; Assert.IsFalse(float.IsNaN(w.x + w.y + w.z), p.Mesh.name);
+                        var web = new Vector2(w.x, -w.z);   // Unity -> web frame
+                        foreach (var (c, r) in excl) Assert.GreaterOrEqual(Vector2.Distance(web, c), r * 0.8f, $"{p.Mesh.name}: detail inside a hero landmark's keep-out");
+                        Assert.Less(w.y, 200f * TerrainQueries.S + 40f, "taller than the tallest San Diego tower");
+                        Assert.Greater(w.y, (float)q.HeightAt(web.x, web.y) - 6f, $"{p.Mesh.name}: buried vertex");
+                        sampled++;
+                    }
+                }
+                Assert.Greater(tris, 50000, "detail triangles"); Assert.Greater(sampled, 500);
+            }
+            finally { foreach (var p in d.Parts) UnityEngine.Object.DestroyImmediate(p.Mesh); }
+        }
+
         [TestCaseSource(nameof(Ids))]
         public void PropsBuildWithoutNaN(string id)
         {
             var v = VenueCatalog.Find(id); var names = new List<string>(); var meshes = new List<Mesh>();
-            VenueProps.Build(v, Q(id), (n, m, lod) => { names.Add(n); meshes.Add(m); });
+            VenueProps.Build(v, Q(id), (n, m, lod, mt) => { names.Add(n); meshes.Add(m); });
             try
             {
                 CollectionAssert.Contains(names, "landmarks");

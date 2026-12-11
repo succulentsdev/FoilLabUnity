@@ -1,6 +1,6 @@
 // ShotTool.cs — headless screenshots for look work: opens the scene, plays it, and writes PNGs of the main camera at fixed times.
 //   Unity.exe -batchmode -projectPath <p> -executeMethod FoilLab.EditorTools.ShotTool.Begin   (no -nographics: it needs the GPU)
-// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat).
+// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat), FOILLAB_SHOT_LOOK (fixed viewpoint, see below).
 using System;
 using System.IO;
 using UnityEditor;
@@ -71,6 +71,19 @@ namespace FoilLab.EditorTools
                         cam.transform.SetPositionAndRotation(new Vector3(p0.x, h, p0.z), Quaternion.Euler(pitch, yaw, 0));
                         Shoot(cam, $"orbit_{h:0}m_{yaw}.png");
                     }
+                cam.transform.SetPositionAndRotation(p0, r0);
+            }
+            var look = Environment.GetEnvironmentVariable("FOILLAB_SHOT_LOOK");   // "fromLat,fromLon,fromH,toLat,toLon,toH[;...]" (world m heights): framed shots look0.png... from fixed viewpoints
+            if (_next == _times.Length - 1 && !string.IsNullOrEmpty(look) && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame gf)
+            {
+                var (p0, r0) = (cam.transform.position, cam.transform.rotation); int li = 0;
+                foreach (var view in look.Split(';'))
+                {
+                    var v = Array.ConvertAll(view.Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                    var (a0, a1) = (gf.ToWeb(v[0], v[1]), gf.ToWeb(v[3], v[4]));
+                    cam.transform.position = SimToUnity.Point(a0.x, v[2], a0.y); cam.transform.LookAt(SimToUnity.Point(a1.x, v[5], a1.y));
+                    Shoot(cam, $"look{li++}.png");
+                }
                 cam.transform.SetPositionAndRotation(p0, r0);
             }
             var r = UnityEngine.Object.FindFirstObjectByType<SimRunner>();

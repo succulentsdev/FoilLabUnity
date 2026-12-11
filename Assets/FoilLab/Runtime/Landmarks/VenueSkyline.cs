@@ -61,12 +61,14 @@ namespace FoilLab
 
         sealed class Buf { public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Vector3> N = new List<Vector3>(); public readonly List<Color> C = new List<Color>(); public readonly List<int> I = new List<int>(); public int Count; }
 
-        /// <summary>One mesh per chunk (Unity world). Buildings whose footprint is degenerate are skipped.</summary>
-        public static List<Mesh> Build(TerrainQueries q, List<Building> bs, string venue)
+        /// <summary>One mesh per chunk (Unity world). Buildings whose footprint is degenerate, or listed in skip (drawn by
+        /// VenueDetail instead), are left out; the rest keep the colours they have without the skip.</summary>
+        public static List<Mesh> Build(TerrainQueries q, List<Building> bs, string venue, ICollection<int> skip = null)
         {
             var chunks = new Dictionary<(int, int), Buf>();
             for (int bi = 0; bi < bs.Count; bi++)
             {
+                if (skip != null && skip.Contains(bi)) continue;
                 var b = bs[bi]; var f = b.Foot; if (f.Length < 3) continue;
                 float area = 0; for (int i = 0; i < f.Length; i++) { var a = f[i]; var c = f[(i + 1) % f.Length]; area += a.x * c.y - c.x * a.y; }
                 if (Mathf.Abs(area) < 1e-2f) continue;

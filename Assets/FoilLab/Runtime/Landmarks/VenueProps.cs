@@ -16,13 +16,21 @@ namespace FoilLab
             Red = new Color(.45f, .04f, .03f), Lantern = new Color(.05f, .06f, .07f), NavyGrey = new Color(.22f, .24f, .26f), DeckGrey = new Color(.12f, .12f, .13f),
             Concrete = new Color(.46f, .45f, .43f), Timber = new Color(.22f, .16f, .10f), Hull = new Color(.60f, .60f, .58f), Roof = new Color(.18f, .10f, .08f);
 
-        /// <summary>Build every prop for a venue; add(name, mesh, lodThreshold) parents and draws it.</summary>
-        public static void Build(VenueDef v, TerrainQueries q, Action<string, Mesh, float> add)
+        /// <summary>Build every prop for a venue; add(name, mesh, lodThreshold, material) parents and draws it (material null: the
+        /// shared props material). Detail parts get their own textured materials made from baseMat (none when baseMat is null).</summary>
+        public static void Build(VenueDef v, TerrainQueries q, Action<string, Mesh, float, Material> add, Material baseMat = null)
         {
             var g = v.Frame;
-            foreach (var b in v.Bridges) { var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
-            var sky = VenueSkyline.Load(v.Id);
-            if (sky != null) { int i = 0; foreach (var m in VenueSkyline.Build(q, VenueSkyline.Read(sky), v.Id)) add("skyline " + i++, m, 0.004f); }
+            foreach (var b in v.Bridges) { var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f, null); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
+            var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
+            var detail = db != null ? VenueDetail.Read(db) : null;
+            if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
+            if (sky != null) { int i = 0; foreach (var m in VenueSkyline.Build(q, VenueSkyline.Read(sky), v.Id, detail?.Covered)) add("skyline " + i++, m, 0.004f, null); }
+            if (detail != null)
+            {
+                var mats = new Dictionary<string, Material>(); int i = 0;
+                foreach (var p in detail.Parts) add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
+            }
             var k = new MeshKit();
             switch (v.Id)
             {
@@ -32,10 +40,10 @@ namespace FoilLab
                 case "solent": Solent(k, q, g); break;
                 case "kiel": Kiel(k, q, g); break;
             }
-            if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f);
+            if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f, null);
             var lanes = Lanes(v); var mk = new MeshKit();
             foreach (var (lat, lon, heading, len) in Marinas(v.Id)) Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * 1000));
-            if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f);
+            if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
         }
 
         // marina basins: lat, lon, compass heading of the main dock, length (real m)
