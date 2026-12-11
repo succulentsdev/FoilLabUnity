@@ -36,6 +36,10 @@ namespace FoilLab.Sim
         /// <summary>Reference water depth (m) for dispersion and depth-limited spectra (per lake; large = deep water).</summary>
         public double DepthM;
 
+        /// <summary>Surface current (m/s, web world x / z). Wind against tide steepens the waves (wave action: a/a0 =
+        /// 1/sqrt(1 + 2U/c) for a current U along the wave of phase speed c); with the wind it lays them down.</summary>
+        public double CurrentX, CurrentZ;
+
         public static SeaConditions Lake(double windMs, double toward, double fetchM = 8000, double depthM = 30)
             => new SeaConditions { WindMs = windMs, WindToward = toward, FetchM = fetchM, DepthM = depthM };
     }

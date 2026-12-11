@@ -45,6 +45,8 @@ MonoBehaviour:
   waveMode: 1
   fetchKm: 15
   waterDepthM: 8
+  currentKt: 1.5
+  currentTowardDeg: 180
   overrideFog: 1
   fogDensityScale: 1.6
   fogTint: {r: 0.72, g: 0.78, b: 0.8, a: 1}

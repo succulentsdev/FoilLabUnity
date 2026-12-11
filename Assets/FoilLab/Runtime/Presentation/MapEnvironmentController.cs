@@ -140,6 +140,7 @@ namespace FoilLab
             w.SetAmpScale(!seaSpec || p.seaDebugScales ? p.waveAmplitude : 1f);     // the Sea spectrum sizes itself from wind / fetch / depth
             w.SetLengthScale(!seaSpec || p.seaDebugScales ? p.wavelengthScale : 1f);
             var sea = w.Conditions; sea.FetchM = p.fetchKm * 1000.0; sea.DepthM = p.waterDepthM;
+            p.Current(out sea.CurrentX, out sea.CurrentZ);
             w.SetSea(sea);
             w.SetMode(p.waveMode);
             // the boat's sampler and the shader's uniforms must be the same object
@@ -175,6 +176,7 @@ namespace FoilLab
             if (_loadedFor != Key()) Select();
             var p = Look;
             if (p == null) return;
+            if (runner != null && runner.Sim != null) { p.Current(out double cx, out double cz); runner.Sim.CurrentX = cx; runner.Sim.CurrentZ = cz; }   // the sim is rebuilt on a boat change
 
             var m = environment != null ? environment.WaterMaterial : null;
             if (m != null)

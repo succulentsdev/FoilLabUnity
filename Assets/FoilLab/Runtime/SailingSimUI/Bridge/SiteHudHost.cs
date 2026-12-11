@@ -138,7 +138,7 @@ namespace SailingSim.UI.Bridge
             h.Note(() => _demoNote);
 
             h.Section("Wind & heading");
-            h.Range("True wind", 4, 22, 0.5f, null, () => C != null ? (float)C.Tws : 14, v => { if (C != null) C.Tws = Snap(v, 0.5); }, v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kt", "4 kt", "22 kt");
+            h.Range("True wind", 4, 30, 0.5f, null, () => C != null ? (float)C.Tws : 14, v => { if (C != null) C.Tws = Snap(v, 0.5); }, v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kt", "4 kt", "30 kt");
             h.Range("Point of sail", 40, 180, 1, null, () => C != null ? (float)C.Twa : 100, v => { if (C != null) C.Twa = Math.Round(v); TakeHelm(); }, v => Mathf.RoundToInt(v) + "° · " + PointOfSail(v), "40° upwind", "180° run");
 
             h.Section("Conditions");

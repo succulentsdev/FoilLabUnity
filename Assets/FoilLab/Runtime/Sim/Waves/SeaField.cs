@@ -46,7 +46,7 @@ namespace FoilLab.Sim
         public readonly double[] Dx = new double[MaxSlots], Dz = new double[MaxSlots], A = new double[MaxSlots], Ha = new double[MaxSlots];
         public readonly double[] Ph = new double[MaxSlots], Off = new double[MaxSlots];
         public readonly int[] Band = new int[MaxSlots];
-        readonly double[] _lam0 = new double[MaxSlots], _energy = new double[MaxSlots];
+        readonly double[] _lam0 = new double[MaxSlots], _energy = new double[MaxSlots], _r1 = new double[MaxSlots];
 
         public SeaStateParams Params { get; private set; }
         public int SwellCount { get; private set; }
@@ -71,7 +71,7 @@ namespace FoilLab.Sim
 
         ShelterGrid _grid;
         SeaConditions _built;
-        double _builtAmp = double.NaN, _builtLen = double.NaN;
+        double _builtAmp = double.NaN, _builtLen = double.NaN, _builtToward = double.NaN;
         bool _dirty = true;
 
         public SeaField() : this(SeaStateParams.Lake()) { }
@@ -105,7 +105,7 @@ namespace FoilLab.Sim
         void Slot(int s, int band, double lam, double spreadDeg, int j, int n, ref uint seed)
         {
             double r1 = Rnd(ref seed), r2 = Rnd(ref seed);
-            Band[s] = band; _lam0[s] = Lam[s] = lam;
+            Band[s] = band; _lam0[s] = Lam[s] = lam; _r1[s] = r1;
             // alternate sides of the mean heading; the longest wave of a band sits nearest it
             Off[s] = (j % 2 == 0 ? 1 : -1) * spreadDeg * SimMath.D2R * (j == 0 ? 0.15 : 0.3 + 0.7 * r1);
             Ph[s] = r2 * TwoPi;
@@ -120,12 +120,14 @@ namespace FoilLab.Sim
             ampScale = SimMath.Clamp(double.IsNaN(ampScale) ? 1 : ampScale, 0, 4);
             lenScale = SimMath.Clamp(double.IsNaN(lenScale) ? 1 : lenScale, 0.4, 3);
             double U = Math.Max(0, double.IsNaN(c.WindMs) ? 0 : c.WindMs);
+            bool current = c.CurrentX != 0 || c.CurrentZ != 0 || _built.CurrentX != 0 || _built.CurrentZ != 0;
             if (_dirty || Math.Abs(U - _built.WindMs) > 0.02 || c.FetchM != _built.FetchM || c.DepthM != _built.DepthM
-                || ampScale != _builtAmp || lenScale != _builtLen)
+                || ampScale != _builtAmp || lenScale != _builtLen || c.CurrentX != _built.CurrentX || c.CurrentZ != _built.CurrentZ
+                || (current && !(Math.Abs(Math.Sin(windToward - _builtToward)) < 0.01)))   // wind vs current: the angle matters
             {
                 var cc = c; cc.WindMs = U;
-                Spectral(cc, ampScale, lenScale);
-                _built = cc; _builtAmp = ampScale; _builtLen = lenScale; _dirty = false;
+                Spectral(cc, ampScale, lenScale, windToward);
+                _built = cc; _builtAmp = ampScale; _builtLen = lenScale; _builtToward = windToward; _dirty = false;
                 Revision++;
             }
             var p = Params;
@@ -137,7 +139,7 @@ namespace FoilLab.Sim
             }
         }
 
-        void Spectral(in SeaConditions c, double am, double ls)
+        void Spectral(in SeaConditions c, double am, double ls, double windToward)
         {
             var p = Params;
             double h = Math.Max(0.5, double.IsNaN(c.DepthM) ? 30 : c.DepthM), U = c.WindMs, F = Math.Max(10, c.FetchM);
@@ -146,6 +148,7 @@ namespace FoilLab.Sim
 
             // wind sea: JONSWAP(U, F); the longest slot takes everything below it (down to half the peak), the detail band the rest
             double wpW = SeaSpectrum.PeakOmega(U, F);
+            WindSpread(wpW);
             Bands(SwellCount, WindCount, 0, U, F, 0, p.WindGamma, Math.Min(0.5 * wpW, 0.5 * Om[SwellCount]), double.NaN);
             {   // the spectrum gives the shape, the growth law the height (JONSWAP alone overshoots PM when fully developed)
                 double m0 = 0; for (int s = SwellCount; s < SwellCount + WindCount; s++) m0 += _energy[s];
@@ -171,6 +174,7 @@ namespace FoilLab.Sim
             for (int s = 0; s < Count; s++)
             {
                 double a = Math.Sqrt(2 * _energy[s] * SeaSpectrum.DepthFactor(Om[s], h)) * am;
+                if (s < d0) a *= CurrentFactor(s, c.CurrentX, c.CurrentZ, windToward);
                 a = Math.Min(a, MaxAmpOverLam * Lam[s]);
                 A[s] = a; Ha[s] = p.Choppiness * a;
                 if (Band[s] == BandWind) ew += a * a; else if (Band[s] == BandSwell) es += a * a;
@@ -182,6 +186,33 @@ namespace FoilLab.Sim
             InvKsRefWind = 1 / SeaSpectrum.Shoaling(K0Wind, h);
             InvKsRefSwell = SwellCount > 0 ? 1 / SeaSpectrum.Shoaling(K0Swell, h) : 1;
             CapCoef = Breaking / Math.Max(HsTotal, 0.01);
+        }
+
+        /// <summary>Wave-current amplitude factor (wave action, deep water, wavelength change ignored): 1/sqrt(1 + 2U/c) for the
+        /// current U along slot s's direction and its phase speed c; held in [0.75, 1.6] (an opposing current near c/4 blocks
+        /// the wave, where the steepness cap takes over). 1 exactly with no current.</summary>
+        double CurrentFactor(int s, double cx, double cz, double windToward)
+        {
+            if (cx == 0 && cz == 0) return 1;
+            double ang = (Band[s] == BandSwell ? (double.IsNaN(Params.SwellTowardRad) ? windToward + Params.SwellAngleFromWindDeg * SimMath.D2R : Params.SwellTowardRad) : windToward) + Off[s];
+            double ua = cx * Math.Cos(ang) + cz * Math.Sin(ang), c = Om[s] / K[s];
+            return SimMath.Clamp(1 / Math.Sqrt(Math.Max(0.2, 1 + 2 * ua / c)), 0.75, 1.6);
+        }
+
+        /// <summary>Directional spread of the wind sea about its peak (Mitsuyasu-like): the slots near the spectral peak sit within
+        /// a fifth of the band's spread of the wind, so the dominant waves run as long-crested trains; the spread opens to the full
+        /// band value for slots 2.5× off the peak frequency (short chop stays short-crested and confused).</summary>
+        void WindSpread(double wp)
+        {
+            var p = Params;
+            double ln = Math.Log(2.5);
+            for (int j = 0; j < WindCount; j++)
+            {
+                int s = SwellCount + j;
+                double x = wp > 0 ? Math.Abs(Math.Log(Om[s] / wp)) / ln : 1;
+                double g = 0.2 + 0.8 * SimMath.Clamp(x, 0, 1);
+                Off[s] = (j % 2 == 0 ? 1 : -1) * p.WindSpreadDeg * SimMath.D2R * g * (0.4 + 0.6 * _r1[s]);
+            }
         }
 
         // energy per slot over [s0, s0 + n): band edges at the geometric mid-frequencies; loEdge / hiEdge (NaN = mirrored) widen the ends

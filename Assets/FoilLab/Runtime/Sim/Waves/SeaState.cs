@@ -35,7 +35,8 @@ namespace FoilLab.Sim
         public int DetailSlots;
         public double DetailLamMin, DetailLamMax, DetailMinWindMs;
 
-        /// <summary>Horizontal (Gerstner) amplitude over vertical, and the cap on Σ k·ha over the displaced slots.</summary>
+        /// <summary>Horizontal (Gerstner) amplitude over vertical (1 = trochoidal), and the cap on Σ k·ha over the displaced slots
+        /// (kept under 1 so the surface never folds; SeaField's Newton inversion stays well conditioned at 0.8).</summary>
         public double Choppiness, MaxKH;
 
         public int Displaced => WindSlots + SwellSlots;
@@ -47,27 +48,27 @@ namespace FoilLab.Sim
             WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 38,
             SwellSlots = 0, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.08, DetailLamMax = 1.4, DetailMinWindMs = 1.2,
-            Choppiness = 0.9, MaxKH = 0.7,
+            Choppiness = 1.0, MaxKH = 0.8,
         };
 
         public static SeaStateParams Bay() => new SeaStateParams
         {
             Regime = SeaRegime.Bay,
             WindSlots = 16, WindLamMin = 2, WindLamMax = 15, WindGamma = 3.3, WindSpreadDeg = 42,
-            SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 12,
+            SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 8,
             SwellAngleFromWindDeg = 55, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.1, DetailLamMax = 1.8, DetailMinWindMs = 1.5,
-            Choppiness = 0.9, MaxKH = 0.7,
+            Choppiness = 1.0, MaxKH = 0.8,
         };
 
         public static SeaStateParams Ocean() => new SeaStateParams
         {
             Regime = SeaRegime.Ocean,
-            WindSlots = 18, WindLamMin = 3, WindLamMax = 150, WindGamma = 2, WindSpreadDeg = 60,
-            SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 15,
+            WindSlots = 18, WindLamMin = 3, WindLamMax = 150, WindGamma = 2, WindSpreadDeg = 50,
+            SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 6,
             SwellAngleFromWindDeg = 25, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.15, DetailLamMax = 2.6, DetailMinWindMs = 2,
-            Choppiness = 0.85, MaxKH = 0.7,
+            Choppiness = 1.0, MaxKH = 0.8,
         };
 
         public static SeaStateParams For(SeaRegime r) => r == SeaRegime.Bay ? Bay() : r == SeaRegime.Ocean ? Ocean() : Lake();

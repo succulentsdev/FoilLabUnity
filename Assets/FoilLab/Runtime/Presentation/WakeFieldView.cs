@@ -58,7 +58,7 @@ namespace FoilLab
         {
             if (!Supported) return;
             var s = Stepper;
-            s.Step(d.Dt, d.WakeCentreX, d.WakeCentreZ, d.WakeSources, d.WakeCount);
+            s.Step(d.Dt, d.WakeCentreX, d.WakeCentreZ, d.WakeSources, d.WakeCount, d.CurrentX, d.CurrentZ);
             if (!s.ClearPending && s.Substeps == 0) return;
             _cmd.Clear();
             if (s.ClearPending)

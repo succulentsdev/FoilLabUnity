@@ -57,6 +57,16 @@ namespace FoilLab
         public WaveMode waveMode = WaveMode.Chop;
         [Range(0.5f, 1000f), Tooltip("Sea spectrum: open-water fetch (km) the wind works over. Sets the JONSWAP peak and height.")] public float fetchKm = 8f;
         [Range(1f, 4000f), Tooltip("Sea spectrum: reference water depth (m) for dispersion and depth-limited waves.")] public float waterDepthM = 30f;
+        [Range(0f, 6f), Tooltip("Surface current (kt): tide or river. Carries the boat over the ground, adds to the apparent wind, and "
+            + "steepens the waves when it runs against the wind (wind against tide).")] public float currentKt;
+        [Range(0f, 360f), Tooltip("Compass direction the current flows TOWARD (degrees; 0 = north, the scene's −z).")] public float currentTowardDeg;
+
+        /// <summary>The current as a web-frame vector (m/s).</summary>
+        public void Current(out double x, out double z)
+        {
+            new CompassFrame(0).Dir(currentTowardDeg, out x, out z);
+            double u = currentKt * FoilLab.Sim.SimMath.KT; x *= u; z *= u;
+        }
 
         [Header("Atmosphere (relative to the look EnvironmentView produces)")]
         public bool overrideFog = true;

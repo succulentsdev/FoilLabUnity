@@ -21,6 +21,10 @@ namespace FoilLab
 {
     public enum WaterQuality { High, Low, Lite }
 
+    /// <summary>Density of the HDRP water mesh past its fixed 28 m fine core (see WaterUniformDriver.GrowthFor). Auto picks
+    /// SteamDeck on the Deck / under 3 GB of VRAM, Medium under 6 GB, High under 10 GB, else Ultra.</summary>
+    public enum WaterMeshTier { Auto = -1, Ultra = 0, High = 1, Medium = 2, SteamDeck = 3 }
+
     [DefaultExecutionOrder(100)]   // after SimRunner (-100) and the boat view
     public sealed class EnvironmentView : MonoBehaviour
     {
@@ -30,11 +34,16 @@ namespace FoilLab
         [SerializeField] Light mainLight;
         [SerializeField] bool day = true;
         [SerializeField] WaterQuality quality = WaterQuality.High;
+        [Tooltip("Water mesh vertex budget (High water quality only). Every tier keeps the 0.25 m core under the boat.")]
+        [SerializeField] WaterMeshTier meshTier = WaterMeshTier.Auto;
         [Tooltip("firewatchAtmosphere.js: the palette sky, light and water flatten by day (optional; off = atmosphere.js only).")]
         [SerializeField] FirewatchView firewatch;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
+        [Tooltip("FoilLab/Underwater: fog and waterline when the camera dips under the surface (found by name when empty).")]
+        [SerializeField] Shader underwaterShader;
+        UnderwaterPass _under;
         [Tooltip("Data/Baked/shore-field.png.bytes (terrain.js bake, CdA)")] [SerializeField] TextAsset shoreFieldPng;
         [Tooltip("Data/Baked/shore-sdf.bin.bytes")] [SerializeField] TextAsset shoreSdf;
         [Tooltip("Data/Baked/terrain-ground.bytes (unity/tools/bake_terrain.mjs)")] [SerializeField] TextAsset terrainGround;
@@ -161,7 +170,7 @@ namespace FoilLab
 
             var water = new GameObject("Water");
             water.transform.SetParent(transform, false);
-            water.AddComponent<MeshFilter>().sharedMesh = BuildWaterGrid(quality != WaterQuality.High, waterExtent);
+            water.AddComponent<MeshFilter>().sharedMesh = BuildWaterGrid(quality != WaterQuality.High, waterExtent, ResolveMeshTier(meshTier));
             var wr = water.AddComponent<MeshRenderer>();
             wr.sharedMaterial = _water;
             wr.shadowCastingMode = ShadowCastingMode.Off;   // look 27: the water never casts
@@ -193,6 +202,8 @@ namespace FoilLab
             if (viewCamera != null && viewCamera.farClipPlane < 6000f) viewCamera.farClipPlane = 6000f;   // env uCamNF
             ApplyLook();
             if (viewCamera != null) _optics = new PlanarAndRefraction(viewCamera, _water, refraction, planarReflection, noReflectLayer);
+            var uws = underwaterShader != null ? underwaterShader : Shader.Find("FoilLab/Underwater");
+            if (viewCamera != null && uws != null && _under == null) _under = new UnderwaterPass(viewCamera, uws, noReflectLayer);
         }
 
         async void LoadGroundAsync(string path)
@@ -206,11 +217,22 @@ namespace FoilLab
         }
 
         /// <summary>The web build's water grid: positions (x, 0, z) and the local grid spacing in uv.x (env.js aSpacing).</summary>
-        public static Mesh BuildWaterGrid(bool low, float extent)
+        public static WaterMeshTier ResolveMeshTier(WaterMeshTier t)
+        {
+            if (t != WaterMeshTier.Auto) return t;
+            string gpu = SystemInfo.graphicsDeviceName ?? "";
+            int vram = SystemInfo.graphicsMemorySize;
+            if (gpu.Contains("Custom GPU") || gpu.Contains("Van Gogh") || vram < 3000) return WaterMeshTier.SteamDeck;
+            return vram < 6000 ? WaterMeshTier.Medium : vram < 10000 ? WaterMeshTier.High : WaterMeshTier.Ultra;
+        }
+
+        public static Mesh BuildWaterGrid(bool low, float extent) => BuildWaterGrid(low, extent, WaterMeshTier.Ultra);
+
+        public static Mesh BuildWaterGrid(bool low, float extent, WaterMeshTier tier)
         {
             double[] coord, spacing;
             if (low) WaterUniformDriver.GridAxis(true, extent, out coord, out spacing);
-            else WaterUniformDriver.GridAxisDense(extent, out coord, out spacing);   // fine mesh under the boat (wave sync)
+            else WaterUniformDriver.GridAxisDense(extent, WaterUniformDriver.GrowthFor((int)tier), out coord, out spacing);   // fine mesh under the boat (wave sync)
             int n = coord.Length;
             var pos = new Vector3[n * n];
             var uv = new Vector2[n * n];
@@ -460,6 +482,7 @@ namespace FoilLab
             w.SetVector(EnvironmentViewIds.uDetailAmp, new Vector4((float)d.DetailAmpX, (float)d.DetailAmpY, 0, 0));
             w.SetFloat(EnvironmentViewIds.uWhitecap, (float)d.Whitecap);
             w.SetFloat(EnvironmentViewIds.uCamUnder, d.CamUnder ? 1 : 0);
+            _under?.Update(viewCamera, w, runner.Waves, d.SeaTime);
             w.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
             w.SetVector(EnvironmentViewIds.uBoatPos, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
             w.SetVector(EnvironmentViewIds.uBoatFwd, new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
@@ -516,6 +539,7 @@ namespace FoilLab
             _fx?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();
+            _under?.Dispose();
             if (_shoreTex != null) Destroy(_shoreTex);
             _waveUpload.Dispose();
             if (_shoreFarTex != null) Destroy(_shoreFarTex);

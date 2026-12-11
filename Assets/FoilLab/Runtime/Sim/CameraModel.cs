@@ -111,12 +111,22 @@ namespace FoilLab.Sim
 
         double _prevRide, _prevVy, _prevDepth, _prevFlight;
         bool _havePrev;
+        double _dipY, _dipV;   // impact heave: a damped spring the slam kicks downward (the camera "lands" with the hull)
+
+        /// <summary>A physics event (FoilSim.Events slam / splash): adds trauma (0–1) and kicks the impact heave spring down by
+        /// up to `heave` m/s. Damped out in about half a second.</summary>
+        public void Kick(double trauma, double heave)
+        {
+            Trauma = Clamp(Trauma + Math.Max(0, trauma), 0.0, 1.0);
+            _dipV -= Clamp(heave, 0, 1.5);
+        }
 
         public void Reset()
         {
             Trauma = 0.0;
             Offset = V3.Zero;
             PitchDeg = RollDeg = YawDeg = 0.0;
+            _dipY = _dipV = 0.0;
             _prevRide = _prevVy = _prevDepth = _prevFlight = 0.0;
             _havePrev = false;
         }
@@ -180,6 +190,10 @@ namespace FoilLab.Sim
             bool vent = o.Ventilating != null && o.Ventilating.Length >= 2 && (o.Ventilating[0] || o.Ventilating[1]);
             double skimAmp = 0.028 * Clamp((u - 4.5) / 5.0, 0.0, 1.0) * (1.0 - flight) + (vent ? 0.025 : 0.0);
 
+            // impact heave spring (ω 9 rad/s, ζ 0.55), semi-implicit; capped at 12 cm
+            _dipV += (-81.0 * _dipY - 2 * 0.55 * 9.0 * _dipV) * dt;
+            _dipY = Clamp(_dipY + _dipV * dt, -0.12, 0.12);
+
             // Exponential decay on slam trauma
             Trauma *= Math.Exp(-dt / 0.32);
             if (Trauma < 1e-4) Trauma = 0.0;
@@ -198,7 +212,7 @@ namespace FoilLab.Sim
             double sx = Math.Sin(t * 13.1) * 0.6 + Math.Sin(t * 23.7 + 1.3) * 0.4;
             double sy = Math.Sin(t * 17.3 + 0.7) * 0.6 + Math.Sin(t * 29.9) * 0.4;
             double sz = Math.Sin(t * 11.7 + 2.1) * 0.6 + Math.Sin(t * 31.3 + 0.4) * 0.4;
-            Offset = new V3(transAmp * sx, transAmp * sy, transAmp * sz);
+            Offset = new V3(transAmp * sx, transAmp * sy + _dipY * gain * Math.Min(intensity, 1.5), transAmp * sz);
 
             double rp = Math.Sin(t * 19.3 + 0.4) * 0.65 + Math.Sin(t * 33.1) * 0.35;
             double rr = Math.Sin(t * 15.7 + 1.9) * 0.65 + Math.Sin(t * 27.9 + 0.8) * 0.35;

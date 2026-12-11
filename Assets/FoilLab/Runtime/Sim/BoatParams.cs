@@ -109,6 +109,11 @@ namespace FoilLab.Sim
         public double VentEnterDepth = 0.25, VentExitDepth = 0.60, VentExitTime = 0.40, VentLiftFactor = 0.12, PierceVentAlphaDeg = 10;
         public double HullCf = 0.0065, HullWetAreaPt = 0.55;
         public double WaveHump = 0.02, WaveHumpFr = 0.64, WaveHumpW = 0.16, WaveBase = 0.0;
+        /// <summary>Share of the wave orbital velocity the Realism hull and foils see (Legacy: OrbitalBlend, the web build's).
+        /// Full orbital velocity (1) is the physics, but above ~0.6 the small cats' hulls trip the 6 g impulse clamp on > 2 % of
+        /// steps in a steep sea and the H14 J-foil ventilates > 20 % of the time in 15 kt chop (RealismGatesTests,
+        /// PhysicsGatesTests). 0.55 passes both with margin; raise it once the hull slam and ventilation models are refined.</summary>
+        public double RealismOrbitalBlend = 0.55;
         public double OrbitalBlend = 0.42, ReentryHeaveDamp = 2.5, ReentryPitchDamp = 3.0, ReentryTime = 0.4;
         public double BuoyFrK = 0.7, BuoyDamp = 330;
         public double? BuoyZeta = null;            // per-class derived heave damping (null: keep BuoyDamp)

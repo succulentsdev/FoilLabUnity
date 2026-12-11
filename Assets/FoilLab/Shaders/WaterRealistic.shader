@@ -42,6 +42,8 @@ Shader "FoilLab/WaterRealistic"
         _DetailScale ("Detail scale", Range(0.2, 4)) = 1
         _DetailFadeDist ("Detail fade distance (m)", Range(40, 2000)) = 380
         _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
+        _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
+        _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
 
         [Header(Foam)]
         _FoamColor ("Foam colour", Color) = (0.93, 0.96, 0.97, 1)
@@ -91,7 +93,7 @@ Shader "FoilLab/WaterRealistic"
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
             float _SSSPower, _FresnelF0, _FresnelPower;
-            float _DetailStrength, _DetailScale, _DetailFadeDist;
+            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
             float _Turbidity, _CapillaryStrength, _WakeFoam, _ContactFoam;
@@ -217,16 +219,23 @@ Shader "FoilLab/WaterRealistic"
             }
 
             // ---- the same for the Sea: displaced bands (normal + Jacobian) and the normal-only detail band ------------
-            void seaShade(float2 local, float footprint, float fw, float fs, float detailK, out float3 nWeb, out float jac)
+            // slopeVar: the slope variance of the waves the pixel cannot resolve. They are not drawn as normals (that aliases), but
+            // their energy goes to the reflection / glint roughness, so far water stays a rough sea instead of turning to a mirror.
+            void seaShade(float2 local, float footprint, float fw, float fs, float detailK, out float3 nWeb, out float jac, out float slopeVar)
             {
                 float dxx = 0, dxz = 0, dzx = 0, dzz = 0, dyx = 0, dyz = 0;
+                slopeVar = 0;
                 int nd = (int)uSeaCfg0.x, n = (int)uSeaCfg0.y;
                 [loop] for (int i = 0; i < n; i++)
                 {
                     float4 A = uSeaA[i];
                     float4 B = uSeaB[i];
                     bool detail = i >= nd;
-                    float f = (detail ? fw * detailK : (A.w > 0.5 ? fs : fw)) * (1.0 - smoothstep(0.12 * B.w, 0.4 * B.w, footprint));
+                    float band = detail ? fw * detailK : (A.w > 0.5 ? fs : fw);
+                    float keep = 1.0 - smoothstep(0.12 * B.w, 0.4 * B.w, footprint);
+                    float f = band * keep;
+                    float ka = band * B.x * A.z;
+                    slopeVar += (1.0 - keep) * 0.5 * ka * ka;
                     float th = A.z * dot(A.xy, local) + B.z;
                     float s = sin(th), c = cos(th);
                     if (!detail)
@@ -327,7 +336,8 @@ Shader "FoilLab/WaterRealistic"
                 float paws = smoothstep(0.42, 0.78, noised(pq).x * 0.65 + noised(pq * 2.3 + 5.1).x * 0.35);
                 float lightAir = 1.0 - saturate((uWindSpeed - 3.0) / 9.0);
                 float detailK = _SeaDetail * lerp(1.0, 0.12 + 1.5 * paws, saturate(lightAir * _CatsPaws));
-                if (sea) seaShade(i.sea.xy, footprint, i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac);
+                float slopeVar = 0;
+                if (sea) seaShade(i.sea.xy, footprint, i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
                 else waveShade(p, footprint, 1.0, nWeb, jac);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0)) * (sea ? lerp(1.0, 0.25 + 1.2 * paws, saturate(lightAir * _CatsPaws)) : 1.0);
                 float detailFade = 1.0 - smoothstep(0.35 * _DetailFadeDist, _DetailFadeDist, dist);
@@ -402,6 +412,7 @@ Shader "FoilLab/WaterRealistic"
 
                 // ---- subsurface scatter through thin crests, looking toward the sun -----
                 float crestH = saturate(i.shoreAndFog.z / max(uCrest, 0.05) * 0.5 + 0.5);
+                inscatter *= lerp(_TroughShade, 1.0, crestH);   // troughs read darker than the crests: the wave's height at a glance
                 float steep = saturate(1.0 - jac);
                 float3 Hs = normalize(L + N * 0.35);
                 float sss = pow(saturate(dot(V, -Hs)), _SSSPower) * (0.25 + 0.75 * crestH) * (0.4 + 1.6 * steep);
@@ -411,6 +422,8 @@ Shader "FoilLab/WaterRealistic"
                 // ---- Fresnel reflection -----
                 float gust = sea ? paws * saturate(_CatsPaws) * (1.0 - lightAir) * saturate(uWindSpeed / 10.0) : 0.0;   // gusts roughen the patch
                 float rough = clamp(sqrt(0.0009 + footprint * footprint * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
+                float varAlpha = sqrt(2.0 * slopeVar) * _SubPixelRough;   // GGX alpha of the unresolved waves (alpha² = 2σ²)
+                rough = clamp(sqrt(rough * rough + varAlpha), 0.03, 0.65);
                 float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower);
                 F *= lerp(1.0, 0.65, saturate(rough * 1.5));
                 float3 R = reflect(-V, N);
@@ -446,7 +459,7 @@ Shader "FoilLab/WaterRealistic"
                 // ---- GGX sun glint -----
                 float rs = lerp(0.2, 0.012, _GlintSharpness);
                 rs = clamp(sqrt(rs * rs + footprint * footprint * 0.15), 0.01, 0.5);
-                float a2 = pow(rs, 4.0);
+                float a2 = pow(rs, 4.0) + varAlpha * varAlpha;
                 float3 H = normalize(L + V);
                 float NdotL = saturate(dot(N, L));
                 float spec = DGgx(saturate(dot(N, H)), a2) * 0.25 / max(pow(saturate(dot(L, H)), 2.0), 0.1)

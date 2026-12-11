@@ -53,6 +53,8 @@ namespace FoilLab
         public FoilSpray Spray;
         /// <summary>uDrift of the trails: the foam drifts with the wind (env.js: trueDir × 0.015 × tws), web xz.</summary>
         public double FoamDriftX, FoamDriftZ;
+        /// <summary>The sim's surface current (m/s, web xz) this frame: the foam trails and the wake field drift with it.</summary>
+        public double CurrentX, CurrentZ;
         /// <summary>Set for the frame in which the sim clock went back (env.js drops the wake field, trails and spray).</summary>
         public bool Reset;
         readonly double[] _hullDry = new double[2];
@@ -142,6 +144,8 @@ namespace FoilLab
         /// <summary>renderTime: the sim time the boat is drawn at (between the last two fixed steps); NaN = the sim's time.</summary>
         public void Update(FoilSim sim, WaveModel waves, V3 camWeb, double renderTime)
         {
+            _evSim = sim; _evWaves = waves;
+            CurrentX = sim.CurrentX; CurrentZ = sim.CurrentZ;
             var o = sim.Out;
             double t = o.T;
             double dt = SimMath.Clamp(_lastT == null ? 1.0 / 60 : t - _lastT.Value, 0, 0.1);
@@ -149,7 +153,7 @@ namespace FoilLab
             if (Reset)   // sim time reset: env.js clearSpray(); foam.clear(); fine.clear(); wake.clear(); hullDry = 0
             {
                 _ventFlash[0] = _ventFlash[1] = 0; _ventPrev[0] = _ventPrev[1] = false;
-                Foam?.Clear(); Spray?.Clear(); _hullDry[0] = _hullDry[1] = 0;
+                Foam?.Clear(); Spray?.Clear(); _hullDry[0] = _hullDry[1] = 0; _evT = double.NegativeInfinity;
             }
             _lastT = t; Time = t; Dt = dt;
 
@@ -322,7 +326,7 @@ namespace FoilLab
                         double a = (p.station == 'R' ? 0.4 : 0.65) * p.s * Smooth(0.8, 5, speed) * (1 - (1 - EnvLookData.FoamFlyingScale) * flight);
                         Foam.Feed(KeyOfPierce(p), false, p.pos.x - vdx * 0.05, p.pos.z - vdz * 0.05, vdx, vdz, a, speed, t);
                     }
-                FoamDriftX = 0; FoamDriftZ = -0.015 * tws;      // app.js: S.wind.trueDir = (0, 0, -1)
+                FoamDriftX = CurrentX; FoamDriftZ = -0.015 * tws + CurrentZ;      // app.js: S.wind.trueDir = (0, 0, -1); plus the water's own drift
                 Foam.Build(t);
             }
             if (Spray != null)
@@ -332,6 +336,7 @@ namespace FoilLab
                 foreach (var p in _pierce)
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
                 if (BowSprayGain > 0) { BowSpray(0, _bowP, flight); BowSpray(1, _bowS, flight); }
+                SprayFromEvents(_evSim, _evWaves, fwd, t);
                 Spray.End();
             }
         }
@@ -430,14 +435,101 @@ namespace FoilLab
             if (bow.set && stern.set && bow.pos.x == stern.pos.x && bow.pos.z == stern.pos.z && bow.depth == stern.depth) _list.RemoveAt(_list.Count - 1);
         }
 
+        double _evT = double.NegativeInfinity;
+        FoilSim _evSim; WaveModel _evWaves;   // this frame's, for the event spray inside FeedTrailsAndSpray
+
+        /// <summary>FoilSim.Events (Realism) → spray: a slam throws a sheet off the bow, a hull re-entry splashes round the boat, a
+        /// foil breaking the surface throws a plume on its side (its ventilation flash is drawn by the foam). Reads every event
+        /// newer than the last one seen (the ring is shared with the camera; nothing here clears it). Allocates nothing.</summary>
+        void SprayFromEvents(FoilSim sim, WaveModel waves, V3 fwd, double t)
+        {
+            var ev = sim != null ? sim.Events : null;
+            if (ev == null) return;
+            double half = sim.Boat != null && sim.Boat.Hull != null ? 0.5 * sim.Boat.Hull.Length : 3;
+            var stb = new V3(-fwd.z, 0, fwd.x);
+            double newest = _evT;
+            for (int i = 0; i < ev.Count; i++)
+            {
+                var e = ev[i];
+                if (e.T <= _evT) continue;
+                if (e.T > newest) newest = e.T;
+                switch (e.Kind)
+                {
+                    case SimEventKind.Slam:
+                    {
+                        double x = e.X + fwd.x * half * 0.7, z = e.Z + fwd.z * half * 0.7;
+                        double y = waves != null ? waves.HeightAt(x, z, t) : 0;
+                        double m = SimMath.Clamp(e.Magnitude, 0.5, 3);
+                        Spray.Burst(new V3(x, y, z), (int)(60 * m * Math.Max(1, half / 3)), 2.5 + 2.2 * m, 1.8 + 1.6 * m, 0.55);
+                        break;
+                    }
+                    case SimEventKind.Splash:
+                    {
+                        double y = waves != null ? waves.HeightAt(e.X, e.Z, t) : 0;
+                        double m = SimMath.Clamp(e.Magnitude, 0.3, 4);
+                        Spray.Burst(new V3(e.X, y, e.Z), (int)(30 * m), 1.2 + 0.9 * m, 1.5 + 0.8 * m, 0.4);
+                        break;
+                    }
+                    case SimEventKind.FoilBreach:
+                    {
+                        double sd = e.Side == 1 ? 1 : e.Side == 0 ? -1 : 0;
+                        double x = e.X + stb.x * sd * half * 0.35, z = e.Z + stb.z * sd * half * 0.35;
+                        double y = waves != null ? waves.HeightAt(x, z, t) : 0;
+                        double u = SimMath.Clamp(Math.Abs(e.Magnitude) / 10, 0.3, 2.5);
+                        Spray.Burst(new V3(x, y, z), (int)(45 * u), 1.6 + 1.4 * u, 1.0 + 0.8 * u, 0.7);
+                        break;
+                    }
+                }
+            }
+            _evT = newest;
+        }
+
         /// <summary>The web build's water grid (env.js waterGeo): vertex coordinate per index, and the spacing at it.</summary>
         public static void GridAxis(bool low, double extent, out double[] coord, out double[] spacing)
             => GridAxis(low ? 0.18 : 0.25, low ? 24 : 48, low ? 90 : 191, extent, out coord, out spacing);
 
-        /// <summary>The HDRP build's water grid: 0.25 m cells out to 28 m from the camera (the web grid's stop at 12 m), so the
-        /// boat in a chase view sits on mesh fine enough to carry the shortest ridden wave (1.5 m) and the drawn waterline stays
-        /// within the 2 cm sync; then the same quartic stretch to the extent. 481 vertices per axis.</summary>
-        public static void GridAxisDense(double extent, out double[] coord, out double[] spacing) => GridAxis(0.25, 112, 240, extent, out coord, out spacing);
+        /// <summary>The HDRP build's water grid: 0.25 m cells out to 28 m from the camera, so the boat in a chase view sits on mesh
+        /// fine enough to carry the shortest ridden wave (1.5 m) and the drawn waterline stays within the 2 cm sync; then cells
+        /// grow geometrically by DenseGrowth per cell (≈ 2.5 m at 150 m, 10 m at 650 m, 40 m at 2.6 km) to the extent. The
+        /// shader keeps a wave while the cells are under ~λ/4.5, so the wind chop carries to a few hundred metres and the
+        /// Ocean's dominant waves and swell to the horizon (the web grid's quartic stretch flattened everything past ~50 m).
+        /// About 1180 vertices per axis at a 20 km extent with DenseGrowth; GrowthFor gives the lighter quality tiers (the fine
+        /// core, and so the 2 cm sync under the boat, is the same in every tier).</summary>
+        public static void GridAxisDense(double extent, out double[] coord, out double[] spacing) => GridAxisDense(extent, DenseGrowth, out coord, out spacing);
+
+        public static void GridAxisDense(double extent, double growth, out double[] coord, out double[] spacing)
+        {
+            const double H0 = 0.25; const int I0 = 112;
+            double r = Math.Max(1.001, growth), x = H0 * I0, h = H0;
+            int half = I0;
+            while (x < extent && half < 4000) { h *= r; x += h; half++; }
+            var X = new double[half + 1];
+            h = H0;
+            for (int i = 1; i <= half; i++) { if (i > I0) h *= r; X[i] = X[i - 1] + h; }
+            if (half > I0) X[half] = Math.Min(X[half], extent);   // land the last ring on the extent
+            Mirror(X, half, out coord, out spacing);
+        }
+
+        /// <summary>Cell-to-cell growth of the dense grid past its fine core (the Ultra tier).</summary>
+        public const double DenseGrowth = 1.015;
+
+        /// <summary>Water mesh quality ladder at a 20 km extent: Ultra 1.39 M vertices (2.1 m cells at 150 m, 9.5 m at 650 m),
+        /// High 0.83 M (2.9 m, 14 m), Medium 0.56 M (3.9 m, 19 m), SteamDeck 0.36 M (5.7 m, 28 m).</summary>
+        public static double GrowthFor(int tier) => tier <= 0 ? DenseGrowth : tier == 1 ? 1.022 : tier == 2 ? 1.03 : 1.045;
+
+        static void Mirror(double[] X, int HALF, out double[] coord, out double[] spacing)
+        {
+            int n = HALF * 2 + 1;
+            coord = new double[n]; spacing = new double[n];
+            for (int i = -HALF; i <= HALF; i++)
+            {
+                int a = Math.Abs(i);
+                coord[i + HALF] = Math.Sign(i) * X[a];
+                double s1 = a < HALF ? X[a + 1] - X[a] : X[a] - X[a - 1];
+                double s0 = a > 0 ? X[a] - X[a - 1] : s1;
+                spacing[i + HALF] = Math.Max(s0, s1);
+            }
+        }
 
         static void GridAxis(double H0, int I0, int HALF, double extent, out double[] coord, out double[] spacing)
         {

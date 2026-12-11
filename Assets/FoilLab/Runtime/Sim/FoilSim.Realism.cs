@@ -288,8 +288,8 @@ namespace FoilLab.Sim
             }
             st.Th += thDot * dt;
             double cps = Math.Cos(st.Psi), sps = Math.Sin(st.Psi);
-            st.Px += (st.U * cps + st.W * sps) * dt;
-            st.Pz += (-st.U * sps + st.W * cps) * dt;
+            st.Px += (st.U * cps + st.W * sps + CurrentX) * dt;   // U / W through the water; the current carries her
+            st.Pz += (-st.U * sps + st.W * cps + CurrentZ) * dt;
             st.T += dt;
             // knock-down / capsize: flagged with the rig near the water, cleared once she is back up; the dynamics never stop
             st.Ph = WrapPi(st.Ph);

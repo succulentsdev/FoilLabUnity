@@ -28,6 +28,11 @@ namespace FoilLab.Sim
         /// (radians, + clockwise looking down) for the next steps, written by the presentation's weather driver. Applied under
         /// <see cref="PhysicsModel.Realism"/> only, so Legacy keeps the web build's wind bit for bit. 1 and 0 change nothing.</summary>
         public double WeatherGust = 1.0, WeatherVeer = 0.0;
+        /// <summary>Surface current (m/s, web world x / z: tide, river). The state's U / W are the boat's velocity through the
+        /// water, so the hull and foil forces need no change; the current carries the position and adds to the apparent wind.
+        /// Zero (the default) leaves every result bit for bit as before.</summary>
+        public double CurrentX, CurrentZ;
+        double _cu, _cw;   // the current in the heading frame (as U / W), this step
         public DirectCrewInput DirectCrew;
         bool _rz;   // Model == Realism (or SmallCatRealistic) for the step in progress
         bool _lastCtlSmallCatRealistic;
@@ -430,9 +435,10 @@ namespace FoilLab.Sim
             _omega = new V3(st.P, dyn ? st.R : 0, st.Q);
             _vCG = new V3(st.U, st.Vy, st.W);
             _cps0 = Math.Cos(st.Psi); _sps0 = Math.Sin(st.Psi);
+            _cu = CurrentX * _cps0 - CurrentZ * _sps0; _cw = CurrentX * _sps0 + CurrentZ * _cps0;
             _hasWaves = Waves != null;
             bool sync = _hasWaves && Waves.PhysicsSync;
-            _ob = sync ? H.OrbitalBlend : 1;
+            _ob = sync ? (_rz ? H.RealismOrbitalBlend : H.OrbitalBlend) : 1;
             _F = new V3(0, -m * G, 0);
             _M = V3.Zero;
 
@@ -610,7 +616,7 @@ namespace FoilLab.Sim
             st.TwsNow = tws; st.ShiftNow = shiftR;
             double twa = Ctl.Twa * D2R;
             double twaS = dyn ? WrapPi(st.Psi + Math.PI / 2 + shiftR) : twa * st.TackSide;
-            _fx = tws * Math.Cos(twaS) + st.U; _fz = tws * Math.Sin(twaS) + st.W;
+            _fx = tws * Math.Cos(twaS) + st.U + _cu; _fz = tws * Math.Sin(twaS) + st.W + _cw;   // over the ground: through the water + current
             double aws = Hypot(_fx, _fz);
             double awa = Math.Atan2(_fz, _fx);
             double awaAbs = Math.Abs(awa);
@@ -700,8 +706,8 @@ namespace FoilLab.Sim
                     st.Psi += dps; st.R = dps / dt;
                 }
                 double cps = Math.Cos(st.Psi), sps = Math.Sin(st.Psi);
-                st.Px += (st.U * cps + st.W * sps) * dt;
-                st.Pz += (-st.U * sps + st.W * cps) * dt;
+                st.Px += (st.U * cps + st.W * sps + CurrentX) * dt;
+                st.Pz += (-st.U * sps + st.W * cps + CurrentZ) * dt;
                 st.T += dt;
                 if (Math.Abs(st.Ph) > 70 * D2R) st.Capsized = true;
             }

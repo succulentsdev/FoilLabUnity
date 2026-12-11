@@ -301,6 +301,7 @@ namespace FoilLab.Sim
         public void SetSea(in SeaConditions c)
         {
             _cond.FetchM = Math.Max(10, c.FetchM); _cond.DepthM = Math.Max(0.5, c.DepthM);
+            _cond.CurrentX = double.IsNaN(c.CurrentX) ? 0 : c.CurrentX; _cond.CurrentZ = double.IsNaN(c.CurrentZ) ? 0 : c.CurrentZ;
             if (!_init) { _cond.WindMs = c.WindMs; _base = c.WindToward; }
             Rebuild();
         }

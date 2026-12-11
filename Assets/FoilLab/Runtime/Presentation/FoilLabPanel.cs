@@ -1,6 +1,6 @@
 // FoilLabPanel.cs — ui.js's control panel in UI Toolkit, built in code on a UIDocument: the collapsible "Foil Lab" glass
 // panel with the web's sections and labels — Boat (the ten classes), Foil design (J / Z / T / N), Wind & heading (true
-// wind 4–22 kt, point of sail 40–180°), Conditions (Night / Day, Auto loop / Manual, Full / Sport / Sim assists, Steady /
+// wind 4–30 kt, point of sail 40–180°), Conditions (Night / Day, Auto loop / Manual, Full / Sport / Sim assists, Steady /
 // Gusty / Shifty wind), Trim (mainsheet, jib sheet), Crew weight position (fore / aft, Tramp / Hike / Trapeze), Foil rake
 // (−2…+6°, Auto / Fixed rake) — plus the camera buttons and a toast line. Every control writes the runner's control
 // settings (the web's ui.setControls → sim.setControls), and the sliders follow the sim while the helm or the autopilot
@@ -108,7 +108,7 @@ namespace FoilLab
             SegBtn(demoRow, "Reset", () => false, () => { if (runner == null) return; runner.StopDemo(); runner.ResetBoat(); demoStatus.text = ""; });
             // Wind & heading
             var wind = Section(scroll, "Wind & heading");
-            _tws = SliderRow(wind, "True wind speed", 4, 22, () => C != null ? (float)C.Tws : 14, v => C.Tws = Snap(v, 0.5), v => $"{v:0.0} kt", false);
+            _tws = SliderRow(wind, "True wind speed", 4, 30, () => C != null ? (float)C.Tws : 14, v => C.Tws = Snap(v, 0.5), v => $"{v:0.0} kt", false);
             _twa = SliderRow(wind, "Point of sail", 40, 180, () => C != null ? (float)C.Twa : 100, v => C.Twa = Math.Round(v), v => $"{Mathf.RoundToInt(v)}° · {PointOfSail(v)}", true);
             // Conditions
             var cond = Section(scroll, "Conditions");

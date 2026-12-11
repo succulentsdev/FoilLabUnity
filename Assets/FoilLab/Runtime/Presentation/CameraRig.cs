@@ -44,6 +44,9 @@ namespace FoilLab
         [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
         [SerializeField, Range(0f, 1f)] float surfaceClearance = 0.35f;
         [SerializeField] bool waveSlamShake = true;
+        [Tooltip("Chase / Free: share of the wave heave under the boat the camera follows (0 = it holds the mean sea level and the "
+            + "boat climbs and drops in frame, 1 = it rides every wave with the boat). Foiling ride height is always followed.")]
+        [SerializeField, Range(0f, 1f)] float waveHeaveFollow = 0.2f;
         [SerializeField, Range(0f, 2f)] float shakeIntensity = 1f;
         [SerializeField, Range(0.03f, 0.25f)] float helmNearClip = 0.08f;
         [Header("Helm Mouse Look")]
@@ -85,6 +88,8 @@ namespace FoilLab
         double _az, _el, _lr, _vaz, _vel, _vlr;              // OffsetSpring
         Vector3 _tgtX, _tgtV;                                // Spring3 (rel target)
         Vector3 _curTarget, _lastBoat; bool _haveLastBoat;
+        // wave heave decoupling: the water under the boat (chop-smoothed), its slow mean, and the camera's vertical base from them
+        double _etaB, _etaBV, _etaRef, _etaRefV, _camBaseY, _flyAbove, _lastCamY; bool _haveEta;
         // Free orbit
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
         // Helm glance without auto-return (clamped to anatomical head range)
@@ -221,6 +226,7 @@ namespace FoilLab
             {
                 _slam.Reset();
                 _horizon.Reset();
+                _camEvT = double.NegativeInfinity;
                 _prevSimT = o.T;
                 _haveSimT = true;
             }
@@ -229,6 +235,7 @@ namespace FoilLab
             if (stepDt <= 1e-5 || stepDt > 0.1) stepDt = 1.0 / FoilSim.Hz;
 
             bool shakeEnabled = (waveSlamShake || shake) && FoilLabSettings.CameraShake;
+            if (shakeEnabled) KickFromEvents(runner.Sim);
             _slam.Step(o, stepDt, o.T, (int)_active, shakeEnabled ? shakeIntensity : 0.0);
         }
 
@@ -420,7 +427,7 @@ namespace FoilLab
         {
             float ch = (float)Math.Cos(h), sh = (float)Math.Sin(h);
             float tdx = _orbitTarget.x - boat.x, tdz = _orbitTarget.z - boat.z;
-            _orbitTgtOff = new Vector3(tdx * ch - tdz * sh, _orbitTarget.y - boat.y, tdx * sh + tdz * ch);
+            _orbitTgtOff = new Vector3(tdx * ch - tdz * sh, _orbitTarget.y - (float)HeaveY(boat), tdx * sh + tdz * ch);
             float cdx = _camWeb.x - _orbitTarget.x, cdz = _camWeb.z - _orbitTarget.z;
             _orbitCamOff = new Vector3(cdx * ch - cdz * sh, _camWeb.y - _orbitTarget.y, cdx * sh + cdz * ch);
         }
@@ -480,6 +487,7 @@ namespace FoilLab
             }
 
             _horizon.Step(o.Roll, o.Pitch, dt);
+            StepHeaveBase(boat, ride, t, dt);
 
             if (_active == Preset.Orbit && _orbitLive)
             {
@@ -707,7 +715,7 @@ namespace FoilLab
                     if (_orbitTgtOff == null) _orbitTgtOff = new Vector3(0, (float)prof.OrbitInitTgtY, 0);
                     if (_orbitCamOff == null) _orbitCamOff = new Vector3((float)prof.OrbitInitFwd, (float)(prof.OrbitInitUp + flying * 0.3), (float)(-_sideS * prof.OrbitInitSide));
                     var tx = _orbitTgtOff.Value; var cx = _orbitCamOff.Value;
-                    desTgt = YawLocal(tx.x, 0, tx.z, boat, h); desTgt.y = boat.y + tx.y;
+                    desTgt = YawLocal(tx.x, 0, tx.z, boat, h); desTgt.y = (float)HeaveY(boat) + tx.y;
                     desPos = YawLocal(tx.x + cx.x, 0, tx.z + cx.z, boat, h); desPos.y = desTgt.y + cx.y;
                     return;
                 }
@@ -721,8 +729,52 @@ namespace FoilLab
             double tanH = Math.Tan(Clamp(_fovS, 20, 100) * D2R / 2) * Clamp(cam != null ? cam.aspect : 1.6, 0.3, 4);
             double d = Math.Max(FDist * s, (FFitW * s) / (2 * tanH * FFitFrac));
             double az = Clamp(_windS, -1, 1) * FAz * D2R;
-            relCam = new Vector3((float)(-d * Math.Cos(az)), (float)(FCamY * s + flying * FFlyY), (float)(d * Math.Sin(az)));
-            relTgt = new Vector3((float)(FTgtAhead * s), (float)(FTgtY * s + flying), (float)(-_sideS * FTgtLee * s));
+            if (_haveEta) flying = _flyAbove;   // live: foil height over the water; the wave heave goes to the base instead
+            double baseY = _haveEta ? _camBaseY : 0;
+            relCam = new Vector3((float)(-d * Math.Cos(az)), (float)(baseY + FCamY * s + flying * FFlyY), (float)(d * Math.Sin(az)));
+            relTgt = new Vector3((float)(FTgtAhead * s), (float)(baseY + FTgtY * s + flying), (float)(-_sideS * FTgtLee * s));
+        }
+
+        /// <summary>Chase and Free cameras ride a vertical base that holds the slow mean sea level under the boat plus
+        /// waveHeaveFollow of the wave heave, so the boat visibly climbs a face and drops into the trough in frame; the foiling
+        /// ride height (the boat over its local water) is followed in full so a foiler stays framed. Critically damped.</summary>
+        double _camEvT = double.NegativeInfinity;
+
+        /// <summary>FoilSim.Events (Realism): a slam or a hard splash kicks the shake trauma and the impact heave (see
+        /// WaveSlamShake.Kick). Its own read cursor; the spray reads the same ring.</summary>
+        void KickFromEvents(FoilSim sim)
+        {
+            var ev = sim != null ? sim.Events : null;
+            if (ev == null) return;
+            if (ev.Count > 0 && ev[ev.Count - 1].T < _camEvT) _camEvT = double.NegativeInfinity;   // a reset rewound sim time
+            double newest = _camEvT;
+            for (int i = 0; i < ev.Count; i++)
+            {
+                var e = ev[i];
+                if (e.T <= _camEvT) continue;
+                if (e.T > newest) newest = e.T;
+                if (e.Kind == SimEventKind.Slam) _slam.Kick(0.18 + 0.12 * Math.Min(e.Magnitude, 3), 0.25 + 0.2 * Math.Min(e.Magnitude, 3));
+                else if (e.Kind == SimEventKind.Splash && e.Magnitude > 1) _slam.Kick(0.06 * Math.Min(e.Magnitude, 4), 0.08 * Math.Min(e.Magnitude, 4));
+            }
+            _camEvT = newest;
+        }
+
+        double HeaveY(Vector3 boat) => _haveEta ? _camBaseY + _flyAbove : boat.y;
+
+        void StepHeaveBase(Vector3 boat, double ride, double t, double dt)
+        {
+            double eta = WaterAt(boat, t);
+            if (!_haveEta || !_init) { _etaB = _etaRef = eta; _etaBV = _etaRefV = 0; }
+            else
+            {
+                CritStep(ref _etaB, ref _etaBV, eta, 2.5, dt);       // drop the chop jitter
+                CritStep(ref _etaRef, ref _etaRefV, _etaB, 0.45, dt); // the mean sea level over a wave period or two
+            }
+            _lastCamY = _haveEta ? _camBaseY + _flyAbove : 0;
+            _camBaseY = _etaRef + waveHeaveFollow * (_etaB - _etaRef);
+            _flyAbove = Math.Max(0, ride - _etaB);
+            if (!_haveEta) _lastCamY = _camBaseY + _flyAbove;
+            _haveEta = true;
         }
 
         static Vector3 YawLocal(double lx, double y, double lz, Vector3 boat, double h)
@@ -743,7 +795,10 @@ namespace FoilLab
 
         void OrbitLive(Vector3 boat, Cfg cfg, BoatCameraProfile prof, double t, double dt)
         {
-            if (_haveLastBoat) { var d = boat - _lastBoat; _orbitTarget += d; }
+            if (_haveLastBoat)
+            {   // carried with the boat across the water, but vertically on the heave-decoupled base (see StepHeaveBase)
+                var d = boat - _lastBoat; d.y = (float)(_camBaseY + _flyAbove - _lastCamY); _orbitTarget += d;
+            }
             if (Dragging) { var md = FoilLabInput.MouseDelta; _oVaz += md.x * 0.005; _oVel -= md.y * 0.005; }
             if (!OverUI) _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
             _oAz += _oVaz; _oEl = Clamp(_oEl + _oVel, -Math.PI * 0.02, Math.PI * 0.5 - 0.01);

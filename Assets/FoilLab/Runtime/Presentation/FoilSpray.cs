@@ -103,6 +103,28 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Between Begin and End: a one-off burst of n droplets thrown up from pos (a hull slam, a splash, a foil
+        /// breaking the surface), up at `up` m/s, out to the sides at `lateral` m/s, carrying `keep` of the boat's velocity.</summary>
+        public void Burst(V3 pos, int n, double up, double lateral, double keep)
+        {
+            if (!_emit) return;
+            n = Math.Min(n, Max / 3);
+            for (int k = 0; k < n; k++)
+            {
+                double sgn = _rand.Next() < 0.5 ? -1 : 1;
+                double lat = sgn * lateral * (0.25 + 0.75 * _rand.Next());
+                double fwdK = (_rand.Next() - 0.3) * lateral * 0.5;
+                bool mist = _rand.Next() < 0.25;
+                double px = pos.x + (_rand.Next() - 0.5) * 0.6, pz = pos.z + (_rand.Next() - 0.5) * 0.6, py = pos.y + 0.03;
+                double vx = _stb.x * lat + _fwd.x * fwdK + _vel.x * keep;
+                double vz = _stb.z * lat + _fwd.z * fwdK + _vel.z * keep;
+                double vy = up * (0.45 + 0.55 * _rand.Next());
+                double life = mist ? 1.0 + 0.9 * _rand.Next() : 0.6 + 0.8 * _rand.Next();
+                double size = mist ? 0.03 + 0.05 * _rand.Next() : 0.006 + 0.012 * _rand.Next();
+                Emit(px, py, pz, vx, vy, vz, _t, life, size, mist ? 0.6 : 1.0);
+            }
+        }
+
         /// <summary>Part 3: the live count (the view uploads [DirtyLo, DirtyHi] and resets it).</summary>
         public void End()
         {

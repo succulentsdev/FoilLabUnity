@@ -67,7 +67,7 @@ namespace FoilLab.Sim
                 var vRot = V3.Cross(_omega, r) * R.RotWindK;
                 double hgt = Math.Max(0.3, pL.y - _etaMean);
                 double tw = _twsRef * Math.Pow(hgt / 10, R.ShearAlpha);
-                double fx = tw * _twX + st.U + vRot.x, fz = tw * _twZ + st.W + vRot.z, fy = st.Vy + vRot.y;
+                double fx = tw * _twX + st.U + _cu + vRot.x, fz = tw * _twZ + st.W + _cw + vRot.z, fy = st.Vy + vRot.y;
                 double fn = fz * cph - fy * sph;                       // crossflow in the heeled sail plane
                 double aws = Math.Max(1e-6, Hypot(fx, fn)), awaS = Math.Atan2(fn, fx);
                 double dTw = -ls * (SteadyAwa(ce, footY, span, k, twistK, cph) - awaMid);
@@ -113,7 +113,7 @@ namespace FoilLab.Sim
         {
             var pL = ToLevel(new V3(ce.x + Boat.Realism.RigLeadX, (footY + span * BandT[k]) * twistK, ce.z));
             double tw = _twsRef * Math.Pow(Math.Max(0.3, pL.y - _etaMean) / 10, Boat.Realism.ShearAlpha);
-            return Math.Atan2((tw * _twZ + St.W) * cph, tw * _twX + St.U);
+            return Math.Atan2((tw * _twZ + St.W + _cw) * cph, tw * _twX + St.U + _cu);
         }
 
         void EndAero() { _aeroValid = true; }

@@ -23,6 +23,7 @@ namespace FoilLab.Sim
         void ResetGuard()
         {
             _ventPrev[0] = _ventPrev[1] = false; _capPrev = false; _wetPrev = true; _groundPrev = false; _slamF = 0;
+            Events.Clear();   // readers track the newest time they have seen; a reset rewinds time
             ResetLiftLag();
             Snapshot();
         }

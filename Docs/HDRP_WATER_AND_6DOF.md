@@ -30,6 +30,9 @@ drives HDRP's Water Master Stack with our waves is in `HDRP_WATER_GRAPH_SPIKE.md
   - **Lake**: wind sea only (short fetch chop).
   - **Bay**: wind sea plus a short swell (Hs 0.5 m, Tp 5.2 s).
   - **Ocean**: wind sea plus a long swell (Hs 1.6 m, Tp 11 s).
+  - Crest coherence: the wind-sea slots near the spectral peak sit within a fifth of the band's spread (`SeaField.WindSpread`,
+    Mitsuyasu-like, re-evaluated with the wind), opening to the full spread 2.5× off the peak; swell spread ±6° (Ocean) and
+    ±8° (Bay). Choppiness 1.0 (trochoidal) with Σk·ha ≤ 0.8. Heights are unchanged (physical).
   - Maps pick one with `MapEnvironmentProfile.seaRegime`; `swellHsOverride` / `swellTpOverride` tune the swell.
 - `SeaSpectrum.cs`: the wind sea follows the fetch-limited growth law Hs = 0.0016·√X·U²/g, capped at fully developed
   0.214·U²/g (**2.31 m at 20 kt**), JONSWAP shape, TMA depth factor, dispersion ω² = gk·tanh(kh), per-slot a ≤ λ/14 and
@@ -55,7 +58,12 @@ drives HDRP's Water Master Stack with our waves is in `HDRP_WATER_GRAPH_SPIKE.md
   WaterRealistic, `Compute/GerstnerParity.compute` (DisplaceSea kernel) and the HDRP test graph all use it.
 - Phases are evaluated in double on the CPU at `SimRunner.RenderTime` and re-based on the grid origin, so the shader sees no
   large floats (checked to four hours of sim time).
-- The near water grid is denser (`WaterUniformDriver.GridAxisDense`) so the mesh carries every ridden wave near the boat.
+- The water grid (`WaterUniformDriver.GridAxisDense`): 0.25 m cells to 28 m, then cells growing 1.5 % per cell to the 20 km
+  edge (~1180² vertices): 2 m at 150 m, 9 m at 650 m, 38 m at 2.6 km. The shader keeps a wave while the cells are under
+  ~λ/4.5, so chop carries a few hundred metres and the Ocean's dominant waves and swell reach the horizon. (The old quartic
+  stretch had 8 m cells at 95 m and 19 m at 230 m: everything past ~50 m was flat.)
+- Waves a pixel cannot resolve are dropped from the normal (no aliasing) but their slope variance goes into the reflection
+  and glint roughness (`_SubPixelRough`), so distant water is a rough sea, not a mirror. Troughs shade darker (`_TroughShade`).
 - Parity: the float shader mirror is within **0.012 cm** of the CPU (worst case, Ocean 30 kt, t = 7697 s). Mesh chord error
   under the boat is under 1.2 cm worst case and under 0.5 cm RSS.
 
@@ -81,6 +89,34 @@ Added here:
 - `Sim/Hydro/Grounding.cs`: penalty contact for hull keel points and foil tips against `FoilSim.Seabed`, a ShelterGrid depth that EnvironmentView sets.
 - `Sim/Boat/SimEvents.cs`: a ring buffer `FoilSim.Events` holding Splash, FoilBreach/Reattach, Slam, Capsize/Righted, Grounding and NumericFault. Nothing in the presentation reads it yet.
 - `Sim/Boat/FoilSim.Guard.cs`: snapshots the state each step. On NaN or a runaway it rolls back, zeroes the rates and emits NumericFault.
+
+## Play defaults (Dec 11 2026)
+- `SimSettings.asset` saves `physicsModel: Realism`, so every class runs the station-strip hull, surf-along-slope, slam and
+  foil events (Legacy stays selectable; its golden traces are unchanged). Realism sees 0.55 of the wave orbital velocity
+  (`HydroParams.RealismOrbitalBlend`; Legacy keeps 0.42). Full orbital velocity trips the small cats' impulse clamp in a
+  steep sea and over-ventilates the H14 J-foil in chop (gate tests), so it waits on a better slam / ventilation model.
+- `FoilSim.Events` is read by `WaterUniformDriver.SprayFromEvents` (slam: a sheet off the bow; splash: round the hull; foil
+  breach: a plume on that side) and by `CameraRig.KickFromEvents` (shake trauma plus a damped impact heave, ≤ 12 cm, under
+  the existing camera-shake setting). The ring is cleared on reset; readers keep their own time cursor.
+- Chase / Free cameras ride the slow mean sea level plus `waveHeaveFollow` (default 0.2) of the wave heave under the boat;
+  foiling ride height is followed in full. The boat climbs and drops in frame instead of the horizon bobbing.
+- In-game true-wind sliders go to 30 kt (as the F3 panel).
+- Water mesh tiers (`EnvironmentView.meshTier`, `WaterUniformDriver.GrowthFor`): Ultra 1.39 M vertices, High 0.83 M, Medium
+  0.56 M, SteamDeck 0.36 M; Auto picks by GPU (Deck / < 3 GB VRAM → SteamDeck, < 6 GB Medium, < 10 GB High, else Ultra).
+  Every tier keeps the 0.25 m core under the boat, so the 2 cm sync is the same. (Chosen over GPU tessellation: the
+  hand-written HDRP water would need hull / domain stages in every pass for the same budget control.)
+- Surface current (`MapEnvironmentProfile.currentKt` / `currentTowardDeg`, compass, scene −z = north): `FoilSim.CurrentX/Z`
+  makes U / W the velocity through the water, so the current carries the position and adds to the apparent wind;
+  `SeaConditions.CurrentX/Z` scales each displaced slot by the wave-action factor 1/sqrt(1 + 2U/c) in [0.75, 1.6] (wind
+  against tide steepens, wind with tide lays down; drawn and ridden surfaces share it). The foam trails and the wake field
+  drift with it. Set: Hood River 1.2 kt, SF Bay 1.5 kt, Golden Gate 2.5 kt, all toward 180° (against the sim's wind, which
+  blows toward −z); check each against its channel. Zero current leaves every result bit for bit (golden traces pass).
+- Per-map water optics were already split (`absorbRGB`, `clarity`, `turbidity`, shallow / deep / SSS tints,
+  `refractStrength`); the underwater pass reuses them.
+- Underwater (`UnderwaterPass`, `Shaders/Underwater.shader`): a near-plane quad when the lens is within 0.6 m of the surface
+  or under it. It multiplies by the water's transmittance and adds its in-scatter over the scene depth (capped 300 m; rays
+  looking up stop at the surface), with a meniscus line where a crest crosses the lens (the surface at the lens is a plane
+  from three HeightAt samples).
 
 ## Tests
 - `Tests/EditMode/Waves/SeaSpectrumTests.cs` (runs outside Unity too): regime bands, Hs 2.3 m at 20 kt, dispersion depth term,

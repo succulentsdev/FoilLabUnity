@@ -54,18 +54,28 @@ namespace FoilLab
             BubK = Math.Exp(-DT / 3.5);
         }
 
-        public void Clear() { ClearPending = true; _haveOrigin = false; _acc = 0; _prev.Clear(); _cleared = true; }
+        public void Clear() { ClearPending = true; _haveOrigin = false; _acc = 0; _prev.Clear(); _cleared = true; _driftX = _driftZ = 0; }
+
+        double _driftX, _driftZ;   // texels the water has carried the field since the last whole-texel shift
 
         static long JsRound(double v) => (long)Math.Floor(v + 0.5);   // Math.round
 
         /// <summary>wakefield.js step(dt, centreX, centreZ, sources): fills the substep tables (Substeps may be 0).</summary>
-        public void Step(double dt, double cx, double cz, WakeSource[] sources, int count)
+        /// <param name="curX">Surface current (m/s, web x / z): the field's content (wake ridges and foam) drifts with the water,
+        /// in whole texels folded into the window shift. 0 (the default) is wakefield.js exactly.</param>
+        public void Step(double dt, double cx, double cz, WakeSource[] sources, int count, double curX = 0, double curZ = 0)
         {
             if (!_cleared) Clear();
             long tox = JsRound((cx - W / 2) / Dx), toz = JsRound((cz - W / 2) / Dx);
             if (!_haveOrigin) { _ox = tox; _oz = toz; _haveOrigin = true; }
             long shx = tox - _ox, shz = toz - _oz;
             if (Math.Abs(shx) > N / 2 || Math.Abs(shz) > N / 2) { Clear(); _ox = tox; _oz = toz; _haveOrigin = true; shx = shz = 0; }
+            if (curX != 0 || curZ != 0)
+            {   // content carried +d texels looks like the window moving −d
+                _driftX += curX * Math.Max(dt, 0) / Dx; _driftZ += curZ * Math.Max(dt, 0) / Dx;
+                long dx = (long)Math.Floor(_driftX), dz = (long)Math.Floor(_driftZ);
+                _driftX -= dx; _driftZ -= dz; shx -= dx; shz -= dz;
+            }
             _ox = tox; _oz = toz;
             _acc = Math.Min(_acc + Math.Max(dt, 0), 4 * DT);
             int nSteps = (int)Math.Floor(_acc / DT);

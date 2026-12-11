@@ -31,6 +31,7 @@ MonoBehaviour:
     Shift: 0
     WindSeed: 1
     AutoRake: 1
+  physicsModel: 1
   startSpeed: 3
   waves: 1
   spectrum: 3
