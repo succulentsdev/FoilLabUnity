@@ -1,9 +1,11 @@
 // ManualHelm.cs — app.js's Manual helm (manualStep, syncSimHelm, manualTrim) with its three assist levels:
-//   Full  — the crew trims (W/S = power), moves the weight, sets the rake, dumps the main in a gust
-//   Sport — you trim (W/S = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
-//   Sim   — W/S sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
-// A/D steer: on the tiller (dynamic yaw: travel shrinks with speed, eases back to the Q/E helm trim when let go), or the
-// target TWA in classic mode. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
+//   Full  — the crew trims (Shift / Ctrl = power up / down), moves the weight, sets the rake, dumps the main in a gust
+//   Sport — you trim (Shift / Ctrl = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
+//   Sim   — Shift / Ctrl sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
+// A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed, eases back to the [ / ] helm trim when
+// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats with the crew under your hands (WASD crew,
+// Ctrl crouch) steer with ←/→ and power with Shift and ↑/↓. While you walk the deck (DeckWalkController) InputBlocked holds the
+// keys off: the tiller eases back to the helm trim and the trimmers and the crew carry on. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
 // runner applies them (with the TWA left to the sim while on the tiller). Off = the built-in helmsman holds the TWA.
 using FoilLab.Sim;
 using UnityEngine;
@@ -16,6 +18,8 @@ namespace FoilLab
     {
         /// <summary>True while the player is hauling the sheets in by hand (Sport/Sim). Read by the audio telemetry.</summary>
         public static bool PlayerSheetingIn;
+        /// <summary>Set while you're walking the deck: the helm keys don't sail her (A/D, Shift/Ctrl are yours to walk with).</summary>
+        public static bool InputBlocked;
         public enum Assist { Full, Sport, Sim }
         [SerializeField] SimRunner runner;
         [SerializeField] bool manual = true;
@@ -35,6 +39,8 @@ namespace FoilLab
         public bool Manual { get => manual; set => manual = value; }
         public Assist Level { get => assist; set => SetAssist(value); }
         public float Power => power;
+        /// <summary>The trimmers set the sheets (from Power and the wind angle). Off: the sheets stay where you put them.</summary>
+        public bool AutoTrim { get => _autoTrim; set => _autoTrim = value; }
 
         void OnEnable() { if (runner != null) runner.Stepped += OnStep; SetAssist(assist); }
         void OnDisable() { if (runner != null) runner.Stepped -= OnStep; }
@@ -47,6 +53,7 @@ namespace FoilLab
         }
 
         static double Clamp(double v, double a, double b) => v < a ? a : v > b ? b : v;
+        static bool Down(Keyboard kb, Key k) => kb != null && kb[k].isPressed;
         static double TillerLimit(double kt) => System.Math.Max(8, TILLER_MAX / (1 + System.Math.Max(kt, 0) / 10));
 
         /// <summary>app.js manualTrim: main / jib sheet % for a true wind angle.</summary>
@@ -81,22 +88,21 @@ namespace FoilLab
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
-            bool smallCat = SmallCatBuoyancy.IsSmallCat(sim.Boat.Id);
-            var kb = Keyboard.current;
-            var pad = Gamepad.current;
+            var kb = InputBlocked ? null : Keyboard.current;
+            var pad = InputBlocked ? null : Gamepad.current;
             Vector2 ls = pad != null ? pad.leftStick.ReadValue() : Vector2.zero;
+            // small cats with the crew under your hands: WASD walks the crew and Ctrl crouches, so steer ←/→ and power Shift ↑/↓
+            bool crewKeys = CatamaranCrewController.ManualOverrideActive;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            int steer = smallCat
-                ? (((kb != null && kb.leftArrowKey.isPressed) || ls.x < -0.4f ? 1 : 0) - ((kb != null && kb.rightArrowKey.isPressed) || ls.x > 0.4f ? 1 : 0))
-                : ((FoilLabInput.Held(FoilLabInput.K.A) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.D) ? 1 : 0));   // +1 port
+            bool left = Down(kb, Key.LeftArrow) || (!crewKeys && Down(kb, Key.A)) || ls.x < -0.4f;
+            bool right = Down(kb, Key.RightArrow) || (!crewKeys && Down(kb, Key.D)) || ls.x > 0.4f;
+            int steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
             if (c.Helm == HelmMode.Rudder)
             {
                 double lim = TillerLimit(kt);
-                int tr = smallCat
-                    ? (((kb != null && kb[Key.LeftBracket].isPressed) || (pad != null && pad.leftShoulder.isPressed) ? 1 : 0)
-                        - ((kb != null && kb[Key.RightBracket].isPressed) || (pad != null && pad.rightShoulder.isPressed) ? 1 : 0))
-                    : ((FoilLabInput.Held(FoilLabInput.K.Q) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.E) ? 1 : 0));
+                int tr = ((Down(kb, Key.LeftBracket) || (pad != null && pad.leftShoulder.isPressed)) ? 1 : 0)
+                       - ((Down(kb, Key.RightBracket) || (pad != null && pad.rightShoulder.isPressed)) ? 1 : 0);
                 if (tr != 0) _trim = Clamp(_trim + tr * TRIM_RATE * dt, -lim / 2, lim / 2);
                 if (steer != 0) _tiller += steer * TILLER_RATE / (1 + kt / 15) * dt;
                 else _tiller += Clamp(_trim - _tiller, -TILLER_RETURN * dt, TILLER_RETURN * dt);
@@ -110,19 +116,19 @@ namespace FoilLab
                 if (steer != 0) { _twa = Clamp(_twa + steer * side * STEER_RATE * dt, TWA_MIN, TWA_MAX); c.Twa = _twa; }
             }
 
-            int pw = smallCat
-                ? (((kb != null && kb.upArrowKey.isPressed) || ls.y > 0.4f ? 1 : 0) - ((kb != null && kb.downArrowKey.isPressed) || ls.y < -0.4f ? 1 : 0))
-                : ((FoilLabInput.Held(FoilLabInput.K.W) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.S) ? 1 : 0));
+            bool up = Down(kb, Key.LeftShift) || Down(kb, Key.RightShift) || Down(kb, Key.UpArrow) || ls.y > 0.4f;
+            bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow) || ls.y < -0.4f;
+            int pw = (up ? 1 : 0) - (down ? 1 : 0);
             PlayerSheetingIn = pw > 0 && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
-            {   // Sport / Sim: W/S (or ↑/↓ on small cats) pull the sheets in / ease them, main and jib together
+            {   // Sport / Sim: Shift / Ctrl (or ↑/↓) pull the sheets in / ease them, main and jib together
                 _autoTrim = false;
                 double d = pw * SHEET_RATE * dt;
                 c.MainSheet = Clamp(c.MainSheet + d, 0, 100); c.JibSheet = Clamp(c.JibSheet + d, 0, 100);
             }
             bool catManual = CatamaranCrewController.ManualOverrideActive;
-            if (!_autoCrew && !catManual)
+            if (!_autoCrew && !catManual && !InputBlocked)
             {   // Sim: R / V step the crew out / in, one step per 0.35 s held
                 int cw = (FoilLabInput.Held(FoilLabInput.K.R) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.V) ? 1 : 0);
                 if (cw != 0 && st.T - _crewAt > 0.35)
@@ -131,7 +137,7 @@ namespace FoilLab
                     if (ni != i) { c.CrewMode = (CrewMode)ni; _crewAt = st.T; }
                 }
             }
-            if (!autoRake)
+            if (!autoRake && !InputBlocked)
             {   // Z / X: rake down / up (the Rake slider's range)
                 int rk = (FoilLabInput.Held(FoilLabInput.K.X) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.Z) ? 1 : 0);
                 if (rk != 0) c.Rake = Clamp(c.Rake + rk * RAKE_RATE * dt, -2, 6);

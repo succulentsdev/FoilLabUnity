@@ -173,7 +173,9 @@ namespace FoilLab.Sim
             int ww = St.TackSide > 0 ? 1 : 0; double rate = dt / C.Travel;
             for (int side = 0; side < 2; side++)
             {
-                double tgt = side == ww && !St.CantDisp && St.TackT > C.BothDownT ? 1 : 0;
+                double tgt = Ctl.CantHold == CantHold.BothDown ? 0
+                    : Ctl.CantHold == CantHold.WindwardUp ? (side == ww && St.TackT > C.BothDownT ? 1 : 0)
+                    : side == ww && !St.CantDisp && St.TackT > C.BothDownT ? 1 : 0;
                 St.Cant[side] = dt > 0 ? St.Cant[side] + Clamp(tgt - St.Cant[side], -rate, rate) : St.Cant[side];
             }
             foreach (var s in _segsMain)

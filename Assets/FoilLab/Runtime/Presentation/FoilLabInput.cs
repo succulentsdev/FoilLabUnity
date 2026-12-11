@@ -1,4 +1,4 @@
-// FoilLabInput.cs — keyboard and mouse for the rig and the helm, through the Input System package. Keys are the web build's (app.js): W/A/S/D, Q/E, R/V, Z/X, G; M and Esc for the menu (menu.js).
+// FoilLabInput.cs — keyboard and mouse for the rig and the helm, through the Input System package. Keys started as the web build's (app.js); the helm is now A/D steer, Shift/Ctrl power, [ ] trim (ManualHelm), and Tab / E walk the deck (DeckWalkController). R/V, Z/X, G; M and Esc for the menu (menu.js).
 using UnityEngine;
 using UnityEngine.InputSystem;
 

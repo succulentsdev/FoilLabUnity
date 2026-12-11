@@ -37,7 +37,8 @@ namespace SailingSim.UI
         [SerializeField] ControlHint[] hints =
         {
             new ControlHint { key = "A / D",  action = "Steer" },
-            new ControlHint { key = "W / S",  action = "Trim sails" },
+            new ControlHint { key = "Shift / Ctrl", action = "Power / trim sails" },
+            new ControlHint { key = "Tab",    action = "Walk the deck" },
             new ControlHint { key = "H",      action = "Hide HUD" },
             new ControlHint { key = "F1",     action = "Hide hints" },
             new ControlHint { key = "ESC",    action = "Pause" },

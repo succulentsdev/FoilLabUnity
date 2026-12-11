@@ -9,6 +9,9 @@ namespace FoilLab.Sim
     public enum AutoEase { On, Late, Off }            // true | 'late' (Sim assist: last resort only) | false
     /// <summary>Legacy: the web build's model, bit-for-bit (golden parity). Realism: component inertia, geometric added mass, 6-DOF integrator.</summary>
     public enum PhysicsModel { Legacy, Realism }
+    /// <summary>Who sets the foil cant / board height: Auto (the sim: windward foil up once she is fast enough), BothDown (both
+    /// foils held down, e.g. the deck crew keeps them in), WindwardUp (windward foil held up at any speed). Default Auto.</summary>
+    public enum CantHold { Auto, BothDown, WindwardUp }
 
     /// <summary>physics.js DEFAULTS + the optional keys the app sets (autoRake, jibHold, hullLatK).</summary>
     [Serializable]
@@ -31,6 +34,7 @@ namespace FoilLab.Sim
         public double? HullLatK = null;               // override of Hydro.HullLatK
         public bool SmallCatRealistic = false;        // opt-in realistic displacement & squat for small beach cats
         public double? CrewMassOverride = null;       // optional live crew mass (kg) for small beach cats
+        public CantHold CantHold = CantHold.Auto;     // deck crew's foil cant hold (classes with Foil.Cant only)
 
         public SimControls Clone() => (SimControls)MemberwiseClone();
 
@@ -38,7 +42,7 @@ namespace FoilLab.Sim
             o != null && Tws == o.Tws && Twa == o.Twa && MainSheet == o.MainSheet && JibSheet == o.JibSheet && JibFurl == o.JibFurl && CrewX == o.CrewX
             && CrewMode == o.CrewMode && Rake == o.Rake && Foil == o.Foil && Yaw == o.Yaw && Helm == o.Helm && Rudder == o.Rudder && AutoEase == o.AutoEase
             && Gust == o.Gust && Shift == o.Shift && WindSeed == o.WindSeed && AutoRake == o.AutoRake && JibHold == o.JibHold && HullLatK == o.HullLatK
-            && SmallCatRealistic == o.SmallCatRealistic && CrewMassOverride == o.CrewMassOverride;
+            && SmallCatRealistic == o.SmallCatRealistic && CrewMassOverride == o.CrewMassOverride && CantHold == o.CantHold;
     }
 
     /// <summary>A partial control update (physics.js setControls({...})): only the non-null fields are applied.</summary>
@@ -51,6 +55,7 @@ namespace FoilLab.Sim
         public HelmMode? Helm;
         public AutoEase? AutoEase;
         public bool? AutoRake, SmallCatRealistic;
+        public CantHold? CantHold;
 
         /// <summary>Every field of a full control set (createSim's initial controls, demo start).</summary>
         public static ControlPatch From(SimControls c) => new ControlPatch
@@ -58,7 +63,7 @@ namespace FoilLab.Sim
             Tws = c.Tws, Twa = c.Twa, MainSheet = c.MainSheet, JibSheet = c.JibSheet, JibFurl = c.JibFurl, CrewX = c.CrewX, Rake = c.Rake,
             Rudder = c.Rudder, Gust = c.Gust, Shift = c.Shift, WindSeed = c.WindSeed, JibHold = c.JibHold, HullLatK = c.HullLatK,
             CrewMassOverride = c.CrewMassOverride, CrewMode = c.CrewMode, Foil = c.Foil, Yaw = c.Yaw, Helm = c.Helm,
-            AutoEase = c.AutoEase, AutoRake = c.AutoRake, SmallCatRealistic = c.SmallCatRealistic,
+            AutoEase = c.AutoEase, AutoRake = c.AutoRake, SmallCatRealistic = c.SmallCatRealistic, CantHold = c.CantHold,
         };
 
         public void ApplyTo(SimControls c)
@@ -72,6 +77,7 @@ namespace FoilLab.Sim
             if (CrewMode.HasValue) c.CrewMode = CrewMode.Value; if (Foil.HasValue) c.Foil = Foil.Value; if (Yaw.HasValue) c.Yaw = Yaw.Value;
             if (Helm.HasValue) c.Helm = Helm.Value; if (AutoEase.HasValue) c.AutoEase = AutoEase.Value; if (AutoRake.HasValue) c.AutoRake = AutoRake.Value;
             if (SmallCatRealistic.HasValue) c.SmallCatRealistic = SmallCatRealistic.Value;
+            if (CantHold.HasValue) c.CantHold = CantHold.Value;
         }
     }
 

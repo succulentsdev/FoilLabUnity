@@ -120,7 +120,7 @@ namespace FoilLab
             SegBtn(helmSeg, "Manual", () => helm == null || helm.Manual, () => { if (helm != null) helm.Manual = true; });
             var assist = Seg(cond);
             SegBtn(assist, "Full", () => helm != null && helm.Level == ManualHelm.Assist.Full, () => SetAssist(ManualHelm.Assist.Full), "Full: the crew trims the sheets, moves the weight, sets the foil rake and dumps the main in a gust");
-            SegBtn(assist, "Sport", () => helm != null && helm.Level == ManualHelm.Assist.Sport, () => SetAssist(ManualHelm.Assist.Sport), "Sport: the crew still moves the weight and dumps the main in a gust; you trim the sheets (W/S) and steer");
+            SegBtn(assist, "Sport", () => helm != null && helm.Level == ManualHelm.Assist.Sport, () => SetAssist(ManualHelm.Assist.Sport), "Sport: the crew still moves the weight and dumps the main in a gust; you trim the sheets (Shift/Ctrl) and steer");
             SegBtn(assist, "Sim", () => helm != null && helm.Level == ManualHelm.Assist.Sim, () => SetAssist(ManualHelm.Assist.Sim), "Sim: you steer, trim, move the crew and set the rake; the crew only dumps the main as a last resort");
             var windSeg = Seg(cond);
             foreach (var w in Winds)
@@ -222,9 +222,9 @@ namespace FoilLab
         {
             if (helm == null) return;
             helm.Level = a;
-            Toast(a == ManualHelm.Assist.Full ? "Full assists: the crew trims, hikes, sets the rake and dumps the main in a gust. W/S = power."
-                : a == ManualHelm.Assist.Sport ? "Sport: you trim the sheets (W/S). The crew still hikes, sets the rake and dumps the main in a gust."
-                : "Sim: W/S sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.");
+            Toast(a == ManualHelm.Assist.Full ? "Full assists: the crew trims, hikes, sets the rake and dumps the main in a gust. Shift/Ctrl = power."
+                : a == ManualHelm.Assist.Sport ? "Sport: you trim the sheets (Shift/Ctrl). The crew still hikes, sets the rake and dumps the main in a gust."
+                : "Sim: Shift/Ctrl sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.");
         }
 
         // app.js onSea: waves.setMode and the spectrum's message

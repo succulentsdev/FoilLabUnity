@@ -95,11 +95,13 @@ namespace FoilLab
 
         static readonly (string action, string keys, string pad)[] Keys =
         {
-            ("Steer", "A / D", "Left stick ← →"),
-            ("Power (Full) · sheets in / out (Sport, Sim)", "W / S", "Left stick ↑ ↓"),
-            ("Helm trim", "Q / E", "LB / RB"),
+            ("Steer", "A / D  (or ← / →)", "Left stick ← →"),
+            ("Power (Full) · sheets in / out (Sport, Sim)", "Shift / Ctrl  (or ↑ / ↓)", "Left stick ↑ ↓"),
+            ("Helm trim", "[ / ]", "LB / RB"),
+            ("Walk the deck (bigger boats) · use · leave helm", "Tab · E · E", "— · B / Circle"),
+            ("On deck: walk · sprint · crouch · jump", "W A S D · Shift · Ctrl · Space", "Left stick · — · — · A / Cross"),
             ("Crew out / in (Sim)", "R / V", "D-pad ↑ ↓"),
-            ("Small-cat helm (steer · sheets · trim)", "← / → · ↑ / ↓ · [ / ]", "Left stick · LB/RB"),
+            ("Small-cat helm with the crew in hand (steer · power)", "← / → · Shift, ↑ / ↓", "Left stick"),
             ("Small-cat trampoline · trapeze rail walk", "W A S D (A/D on wire)", "—"),
             ("Small-cat trapeze (at wire) · crouch / in", "E · Ctrl · Space cross", "—"),
             ("Foil rake down / up (Sim)", "Z / X", "D-pad ← →"),

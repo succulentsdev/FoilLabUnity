@@ -210,7 +210,9 @@ namespace FoilLab
             if (crouchPressed) _pendingCrouchPress = true;
             if (cross) _pendingCross = true;
 
-            bool anyCrewInput = fa != 0f || lat != 0f || crouchHeld || crouchPressed || cross || (interactE && _model.WirePromptVisible);
+            // A/D steer and Ctrl powers down on every boat (ManualHelm), so only W/S, Space and E on the wire take the crew in hand;
+            // once you have the crew, A/D walk them and Ctrl crouches (steer ←/→, power Shift ↑/↓)
+            bool anyCrewInput = fa != 0f || cross || (interactE && _model.WirePromptVisible);
             if (anyCrewInput && !manualCrewActive)
                 EnableManualCrew(true);
         }

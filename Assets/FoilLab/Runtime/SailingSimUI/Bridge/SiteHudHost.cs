@@ -201,9 +201,9 @@ namespace SailingSim.UI.Bridge
         {
             if (_helm == null) return;
             _helm.Level = a;
-            _hud.Toast(a == ManualHelm.Assist.Full ? "Full assists: the crew trims, hikes, sets the rake and dumps the main in a gust. W/S = power."
-                : a == ManualHelm.Assist.Sport ? "Sport: you trim the sheets (W/S). The crew still hikes, sets the rake and dumps the main in a gust."
-                : "Sim: W/S sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.");
+            _hud.Toast(a == ManualHelm.Assist.Full ? "Full assists: the crew trims, hikes, sets the rake and dumps the main in a gust. Shift/Ctrl = power."
+                : a == ManualHelm.Assist.Sport ? "Sport: you trim the sheets (Shift/Ctrl). The crew still hikes, sets the rake and dumps the main in a gust."
+                : "Sim: Shift/Ctrl sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.");
         }
 
         int WindIndex()
@@ -325,12 +325,13 @@ namespace SailingSim.UI.Bridge
             if (helm != null && helm.Manual)
             {
                 string lvl = helm.Level == ManualHelm.Assist.Full ? "Full" : helm.Level == ManualHelm.Assist.Sim ? "Sim" : "Sport";
-                string pw = smallCat
-                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 \u2191/\u2193 power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 \u2191/\u2193 sheets")
-                    : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 W/S power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 W/S sheets");
-                string steer = smallCat
+                bool crewKeys = CatamaranCrewController.ManualOverrideActive;   // small cat, crew in hand: WASD / Ctrl are the crew's
+                string pw = crewKeys
+                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/\u2193 power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/\u2193 sheets")
+                    : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/Ctrl sheets");
+                string steer = crewKeys
                     ? (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 \u2190/\u2192 steer \u00b7 [/] trim" : "\u2190/\u2192 steer")
-                    : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 Q/E trim" : "A/D steer");
+                    : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " \u00b7 Z/X rake" : "")
                     : (helm.Level == ManualHelm.Assist.Sim ? " \u00b7 R/V crew \u00b7 Z/X rake" : " \u00b7 auto-weight");
