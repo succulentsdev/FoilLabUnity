@@ -49,7 +49,7 @@ namespace FoilLab
         [Header("Helm Mouse Look")]
         [Tooltip("Continuously follow mouse movement in Helm view without snapping back.")]
         [SerializeField] bool helmFollowMouse = true;
-        [Tooltip("Lock and hide cursor while actively looking in Helm view (hold Alt, pause, or open dev panel to free cursor).")]
+        [Tooltip("Unused: Helm look follows the cursor position without locking it (cameras.js).")]
         [SerializeField] bool lockCursorInHelm = true;
         [SerializeField, Range(0.05f, 2f)] float helmLookSensitivity = 0.45f;
         [SerializeField, Range(45f, 150f)] float helmMaxYawDeg = (float)CameraModel.HelmMaxYawDeg;
@@ -228,8 +228,20 @@ namespace FoilLab
             _slam.Step(o, stepDt, o.T, (int)_active, shakeEnabled ? shakeIntensity : 0.0);
         }
 
+        /// <summary>Set by the UI layer: true while the pointer is over a menu / panel, so camera drags and wheel zoom
+        /// only start on the open view (cameras.js listens on the canvas, never on the HUD).</summary>
+        public static Func<bool> PointerOverUI;
+        static bool OverUI => PointerOverUI != null && PointerOverUI();
+        bool _drag;                                          // a left-button drag that began on the view
+        double _lookYaw, _lookPitch, _lookYawT, _lookPitchT;  // Follow / Foil drag look (rad)
+        double _helmYawT, _helmPitchT;                       // Helm gaze target from the cursor (deg)
+        bool Dragging => _drag || (Gamepad.current != null && Gamepad.current.rightStick.ReadValue().sqrMagnitude > 0.09f);
+
         void Update()
         {
+            var mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.isPressed) _drag = false;
+            else if (mouse.leftButton.wasPressedThisFrame && !OverUI) _drag = true;
             if (FoilLabInput.Pressed(FoilLabInput.K.C))
             {
                 Preset cur = _intro ? Preset.Intro : preset;
@@ -237,7 +249,7 @@ namespace FoilLab
                 preset = idx < 0 ? CycleOrder[0] : CycleOrder[(idx + 1) % CycleOrder.Length];
             }
             // a real drag (> 6 px) stops the intro and hands the view to Orbit where it is
-            if (_intro && FoilLabInput.Dragging)
+            if (_intro && Dragging)
             {
                 _dragPx += FoilLabInput.MouseDelta.magnitude * 10;
                 if (_dragPx > 6) { preset = Preset.Orbit; SetPreset(Preset.Orbit); GoLive(); }
@@ -384,6 +396,7 @@ namespace FoilLab
             _prevMinY = GetCfg(from).minY;
             _active = p; _transitionT = 0;
             _glideOmega = 6 / dur; _glideTime = dur * 1.35;
+            _lookYaw = _lookPitch = _lookYawT = _lookPitchT = 0; _helmYawT = _helmPitchT = 0;   // cameras.js setPreset
             if (p == Preset.Fpv)
             {
                 _headYaw = _headPitch = 0;
@@ -509,6 +522,30 @@ namespace FoilLab
             var pos = RelToWorld(OffGet() + _tgtX, boat, _hS);
             var tgt = RelToWorld(_tgtX, boat, _hS);
 
+            // cameras.js drag look: in Follow the drag turns the gaze (the camera stays on its path); in Foil it swings
+            // the camera round the foil. Drag right looks right, drag up looks up; eased, held until the preset changes.
+            if (_active == Preset.Follow || _active == Preset.Bow)
+            {
+                if (Dragging && !_intro)
+                {
+                    var md = Mouse.current != null && _drag ? Mouse.current.delta.ReadValue() : FoilLabInput.MouseDelta * 10f;
+                    _lookYawT += md.x * 0.0035;
+                    _lookPitchT = Clamp(_lookPitchT + md.y * 0.0035, -0.9, 0.9);
+                }
+                double kl = 1 - Math.Exp(-18 * dt);
+                _lookYaw += (_lookYawT - _lookYaw) * kl; _lookPitch += (_lookPitchT - _lookPitch) * kl;
+                if (Math.Abs(_lookYaw) > 1e-5 || Math.Abs(_lookPitch) > 1e-5)
+                {
+                    Vector3 pU = ToUnity(pos), tU = ToUnity(tgt), dir = tU - pU;
+                    if (dir.sqrMagnitude > 1e-8f)
+                    {
+                        var r = Quaternion.AngleAxis((float)(_lookYaw * SimMath.R2D), Vector3.up) * Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler((float)(-_lookPitch * SimMath.R2D), 0, 0);
+                        var nd = r * Vector3.forward * dir.magnitude;
+                        if (_active == Preset.Follow) tgt = ToWeb(pU + nd); else pos = ToWeb(tU - nd);
+                    }
+                }
+            }
+
             double floorClearance = _active == Preset.LowWater ? prof.LowWaterMinClearance : (_prevMinY > cfg.minY && _transitionT < _glideTime ? _prevMinY : cfg.minY) + Clearance;
             double minY = (_active == Preset.LowWater ? SampleChopEnvelope(pos, t) : WaterAt(pos, t)) + floorClearance;
             if (pos.y < minY) pos.y = (float)minY;
@@ -538,9 +575,18 @@ namespace FoilLab
                 && !altHeld
                 && !panelOpen;
 
-            bool wasLocked = _cursorLockedByRig;
-            SetHelmCursorLock(liveLook && lockCursorInHelm);
-            bool justLocked = !wasLocked && _cursorLockedByRig;
+            // cameras.js: the cursor's place on the view maps straight to the gaze (right of centre looks right, up looks
+            // up), smoothed, so moving the mouse is enough and the cursor stays free for the HUD (no pointer lock). Over a
+            // panel the gaze holds where it was.
+            SetHelmCursorLock(false);
+            var mp = Mouse.current != null ? Mouse.current.position.ReadValue() : new Vector2(-1, -1);
+            bool onView = mp.x >= 0 && mp.y >= 0 && mp.x <= Screen.width && mp.y <= Screen.height && !OverUI;
+            if (liveLook && onView && Screen.width > 0 && Screen.height > 0)
+            {
+                double nx = Clamp(mp.x / Screen.width * 2 - 1, -1, 1), nyUp = Clamp(mp.y / Screen.height * 2 - 1, -1, 1);
+                _helmYawT = nx * 1.25 * SimMath.R2D;
+                _helmPitchT = -nyUp * 0.65 * SimMath.R2D;   // Euler x: + looks down
+            }
 
             // Trapeze: the neck range blends from full free-look to a forward-facing window (small cats, solo sailor).
             bool smallCat = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
@@ -552,18 +598,16 @@ namespace FoilLab
             float minPitch = Mathf.Lerp(helmMinPitchDeg, TrapNeckMinPitchDeg, tb);
             float maxPitch = Mathf.Lerp(helmMaxPitchDeg, TrapNeckMaxPitchDeg, tb);
 
-            if ((liveLook && !justLocked) || (!helmFollowMouse && FoilLabInput.Dragging))
+            if (helmFollowMouse)
+            {
+                double kh = 1 - Math.Exp(-10 * dt);
+                _headYaw += (Clamp(_helmYawT, -maxYaw, maxYaw) - _headYaw) * kh;
+                _headPitch += (Clamp(_helmPitchT, minPitch, maxPitch) - _headPitch) * kh;
+            }
+            else if (Dragging)
             {
                 var md = FoilLabInput.MouseDelta;
-                CameraModel.AccumulateHelmLook(
-                    ref _headYaw,
-                    ref _headPitch,
-                    md.x,
-                    md.y,
-                    helmLookSensitivity,
-                    maxYaw,
-                    minPitch,
-                    maxPitch);
+                CameraModel.AccumulateHelmLook(ref _headYaw, ref _headPitch, md.x, md.y, helmLookSensitivity, maxYaw, minPitch, maxPitch);
             }
             // Ease an already-turned head back inside the shrinking neck window while hooking on.
             _headYaw = Clamp(_headYaw, -maxYaw, maxYaw);
@@ -696,8 +740,8 @@ namespace FoilLab
         void OrbitLive(Vector3 boat, Cfg cfg, BoatCameraProfile prof, double t, double dt)
         {
             if (_haveLastBoat) { var d = boat - _lastBoat; _orbitTarget += d; }
-            if (FoilLabInput.Dragging) { var md = FoilLabInput.MouseDelta; _oVaz += md.x * 0.005; _oVel -= md.y * 0.005; }
-            _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
+            if (Dragging) { var md = FoilLabInput.MouseDelta; _oVaz += md.x * 0.005; _oVel -= md.y * 0.005; }
+            if (!OverUI) _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
             _oAz += _oVaz; _oEl = Clamp(_oEl + _oVel, -Math.PI * 0.02, Math.PI * 0.5 - 0.01);
             _oVaz *= 1 - 0.08 * 60 * dt; _oVel *= 1 - 0.08 * 60 * dt;
             var tU = ToUnity(_orbitTarget);
