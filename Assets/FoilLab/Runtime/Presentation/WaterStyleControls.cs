@@ -5,6 +5,10 @@
 //    WaveModel amplitude, so the physics follows the drawn waves).
 // Runs after EnvironmentView (order 100) so its values win over the per-frame look; baselines are re-read whenever the look
 // rewrites a value, so the multipliers stay relative to the shipped look.
+// The per-frame work runs from WaterStyleDriver (added in Awake), not from this component's own LateUpdate: the in-game UI
+// (SailingSimUIHost.HideOldUi) disables this component outside F2 dev mode to hide the IMGUI style bar, and that used to stop
+// the water setup with it. Then neither pass was ever picked (both drew) and the realistic pass ran on unset properties
+// (brightness 0), which drew the water as a flat grey plane: black, plus fog. Disabling this component now hides the bar only.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -60,6 +64,8 @@ namespace FoilLab
 
         Style _applied = (Style)(-1);   // forces the first SwapStyle, which picks the pass
         readonly Dictionary<string, (float baseV, float written)> _f = new();
+        readonly HashSet<string> _missing = new();
+        float _logAt = 3f;   // one state log a few seconds in (editor / development builds), once the map profile has run
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoCreate()
@@ -70,14 +76,23 @@ namespace FoilLab
 
         void Awake()
         {
+            if (GetComponent<WaterStyleDriver>() == null) gameObject.AddComponent<WaterStyleDriver>();   // Awake runs even while disabled
             if (environment == null) environment = GetComponent<EnvironmentView>();
             if (environment == null) environment = FindFirstObjectByType<EnvironmentView>();
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
         }
 
         // Writes base * mult, but re-bases whenever somebody else (the look, the graphics panel) changed the value.
+        // Only for properties the shader declares (FoilLab/Water's Properties block): GetFloat answers 0 for an undeclared
+        // name, so the old read-modify-write zeroed the uniform every frame (no SSS, whitecaps or glint). A missing one is
+        // left alone and reported once.
         void Mul(Material m, string name, float mult)
         {
+            if (!m.HasFloat(name))
+            {
+                if (_missing.Add(name)) Debug.LogWarning($"[FoilLab] Water: '{m.shader.name}' doesn't declare {name}; WaterStyleControls leaves it as the look set it.");
+                return;
+            }
             float cur = m.GetFloat(name);
             if (!_f.TryGetValue(name, out var e) || Mathf.Abs(cur - e.written) > 1e-6f) e = (cur, cur);
             float v = e.baseV * mult;
@@ -96,7 +111,8 @@ namespace FoilLab
         }
 #endif
 
-        void LateUpdate()
+        /// <summary>One frame of the water setup; WaterStyleDriver calls it whether or not this component is enabled.</summary>
+        internal void Tick()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;   // F8 (the editor often eats it): cycle Original -> Tropical -> OpenOcean -> Overcast
             if (kb != null && kb.f8Key.wasPressedThisFrame) { style = (Style)(((int)style + 1) % 4); Debug.Log($"[FoilLab] Water style: {style}"); }
@@ -104,6 +120,9 @@ namespace FoilLab
             if (m == null) return;
 
             if (style != _applied) { SwapStyle(m); _applied = style; }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_logAt > 0f && Time.timeSinceLevelLoad >= _logAt) { _logAt = -1f; LogState(); }
+#endif
 
             if (!_kwInit) { _planar0 = m.IsKeywordEnabled("_FL_PLANAR"); _refr0 = m.IsKeywordEnabled("_FL_REFR"); _kwInit = true; }
             SetKw(m, "_FL_PLANAR", _planar0 && planarReflection);
@@ -140,6 +159,36 @@ namespace FoilLab
             }
             if (overrideChop && runner != null && runner.Waves != null) runner.Waves.SetAmpScale(waveChop);
             if (runner != null && runner.Waves != null) runner.Waves.SetPhysFilterScale(1.0 - physicsWaveFollow);
+        }
+
+        /// <summary>One line on what draws the water and with what: for a water that looks wrong (Inspector ⋮ menu, or
+        /// automatically a few seconds into Play in the editor and development builds).</summary>
+        [ContextMenu("Log water state")]
+        public void LogState()
+        {
+            var m = environment != null ? environment.WaterMaterial : null;
+            if (m == null) { Debug.Log("[FoilLab] Water state: no water material (EnvironmentView missing or not started)."); return; }
+            int total = 0, drawn = 0;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (r.sharedMaterial == m) { total++; if (r.enabled && r.gameObject.activeInHierarchy) drawn++; }
+            var spike = FindFirstObjectByType<HdrpWaterGraphSpike>();
+            var sb = new System.Text.StringBuilder(512);
+            sb.Append("[FoilLab] Water state: shader ").Append(m.shader != null ? m.shader.name : "none")
+              .Append(m.shader != null && !m.shader.isSupported ? " (NOT SUPPORTED)" : "")
+              .Append(", style ").Append(style)
+              .Append(", passes ForwardOnly=").Append(m.GetShaderPassEnabled("ForwardOnly"))
+              .Append(" SRPDefaultUnlit=").Append(m.GetShaderPassEnabled("SRPDefaultUnlit"))
+              .Append(", keywords [").Append(string.Join(" ", m.shaderKeywords)).Append(']')
+              .Append(", meshes drawn ").Append(drawn).Append('/').Append(total)
+              .Append(", queue ").Append(m.renderQueue)
+              .Append(", physical sky ").Append(Shader.GetGlobalFloat("_FlPhysical") > 0.5f)
+              .Append(", HDRP water test ").Append(spike == null ? "absent" : spike.isActiveAndEnabled ? "IN SCENE (hides this water while the HDRP surface shows; F9)" : "in scene, disabled");
+            if (m.HasColor("_ShallowColor")) sb.Append(", shallow ").Append(m.GetColor("_ShallowColor"));
+            if (m.HasFloat("_Brightness")) sb.Append(", brightness ").Append(m.GetFloat("_Brightness").ToString("0.##"));
+            if (m.HasFloat("uSSSIntensity")) sb.Append(", uSSSIntensity ").Append(m.GetFloat("uSSSIntensity").ToString("0.###"));
+            if (m.HasVector("uMoonDir")) sb.Append(", uMoonDir ").Append(m.GetVector("uMoonDir"));
+            if (_missing.Count > 0) sb.Append(", undeclared: ").Append(string.Join(" ", _missing));
+            Debug.Log(sb.ToString());
         }
 
         bool _kwInit, _planar0, _refr0;

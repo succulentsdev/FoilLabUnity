@@ -14,6 +14,60 @@
 // _FL_WATER_LITE: the phone shader (env.js WATER_FS_LITE: one detail layer, simplified main).
 Shader "FoilLab/Water"
 {
+    // Declared so the runtime material holds and returns them: Material.GetFloat / GetVector / GetColor answer 0 for a name
+    // the shader doesn't declare (and log "doesn't have a float property"), even right after Set*. C# reads these back:
+    // WaterStyleControls (its multipliers on uSSSIntensity / uWhitecap / uGlintGain), EnvironmentView and TerrainView
+    // (uMoonDir -> the sun), FoilLabGraphicsPanel (one component of a uLk* vector). Undeclared, each read gave 0 and the
+    // write-back zeroed the uniform. The realistic pass (UsePass below) brings no Properties block with it, so its artist
+    // properties are declared here too, with FoilLab/WaterRealistic's defaults, and hold sane values before any driver runs.
+    // Never declare a name the C# sets with Shader.SetGlobal*: a material property hides the global.
+    // Defaults are EnvLookData's day values; EnvironmentView.ApplyLook overwrites them on the first frame.
+    Properties
+    {
+        [HideInInspector] uSSSIntensity ("SSS intensity (web look)", Float) = 0.6
+        [HideInInspector] uWhitecap ("Whitecap (per frame)", Float) = 0
+        [HideInInspector] uGlintGain ("Glint gain (web look)", Float) = 1.1
+        [HideInInspector] uShallowTint ("Shallow tint (web look)", Vector) = (0.012, 0.658, 0.607, 0)
+        [HideInInspector] uDeepEdgeColor ("Deep edge colour (web look)", Vector) = (0.0018, 0.0262, 0.1119, 0)
+        [HideInInspector] uMoonDir ("Moon / sun direction (web frame)", Vector) = (0.49, 0.616, 0.617, 0)
+        [HideInInspector] uLkWave2 ("Look: wave 2", Vector) = (0.55, 1.25, 0.02, 0.2)
+        [HideInInspector] uLkGlit ("Look: glitter", Vector) = (20, 160, 0.35, 0.02)
+        [HideInInspector] uLkRefl ("Look: reflection", Vector) = (0.6, 3.2, 900, 2)
+        [HideInInspector] uLkRefl2 ("Look: reflection 2", Vector) = (900, 5000, 0.85, 0.38)
+        [HideInInspector] uLkRefl3 ("Look: reflection 3", Vector) = (0.012, 0.22, 0, 0)
+        [HideInInspector] uLkFoam ("Look: foam", Vector) = (1, 0.09, 0.55, 0.88)
+
+        // FoilLab/WaterRealistic's artist properties (keep in step with that file)
+        _ShallowColor ("Shallow tint", Color) = (0.12, 0.62, 0.58, 1)
+        _DeepColor ("Deep tint", Color) = (0.008, 0.07, 0.115, 1)
+        _Clarity ("Clarity (m): bigger = clearer", Range(0.5, 40)) = 7
+        _AbsorbRGB ("Absorption RGB (per m at clarity 1)", Vector) = (1.6, 0.32, 0.2, 0)
+        _RefractStrength ("Refraction strength", Range(0, 0.25)) = 0.07
+        _ReflStrength ("Reflection strength", Range(0, 1.5)) = 1
+        _GlintSharpness ("Sun glint sharpness", Range(0, 1)) = 0.8
+        _GlintIntensity ("Sun glint intensity", Range(0, 8)) = 2.5
+        _SSSColor ("SSS colour", Color) = (0.02, 0.62, 0.45, 1)
+        _SSSIntensity ("SSS intensity", Range(0, 4)) = 1.2
+        _SSSPower ("SSS lobe tightness", Range(1, 12)) = 4
+        _FresnelF0 ("Schlick F0", Range(0.01, 0.08)) = 0.02
+        _FresnelPower ("Schlick exponent", Range(2, 8)) = 5
+        _DetailStrength ("Detail normal strength", Range(0, 2)) = 0.7
+        _DetailScale ("Detail scale", Range(0.2, 4)) = 1
+        _DetailFadeDist ("Detail fade distance (m)", Range(40, 2000)) = 380
+        _FoamColor ("Foam colour", Color) = (0.93, 0.96, 0.97, 1)
+        _FoamThreshold ("Whitecap threshold", Range(0, 1)) = 0.38
+        _FoamSoftness ("Whitecap softness", Range(0.02, 0.5)) = 0.2
+        _FoamAmount ("Foam amount", Range(0, 3)) = 1
+        _FoamDepth ("Intersection foam depth (m)", Range(0.05, 2)) = 0.45
+        _WhitecapOnsetKt ("Whitecaps start (kt)", Range(0, 20)) = 9
+        _ShoreFoam ("Shore break foam", Range(0, 2)) = 1
+        _StreakAmount ("Wind streaks (open ocean)", Range(0, 2)) = 0
+        _CatsPaws ("Cat's-paws and gust patches", Range(0, 2)) = 1
+        _SeaDetail ("Sea detail band strength", Range(0, 2)) = 1
+        [Toggle] _ToneMap ("Tone-map in shader (project default)", Float) = 1
+        _Brightness ("Brightness", Range(0.3, 2)) = 1
+    }
+
     SubShader
     {
         Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
