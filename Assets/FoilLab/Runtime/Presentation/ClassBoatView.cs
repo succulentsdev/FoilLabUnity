@@ -4,6 +4,8 @@
 // R rudder, M crew mode, D crew side). The view poses its root from the runner, picks the track samples from the sim's output and
 // plays them: A / J / R interpolate between samples (slerp, except where the sail's z-scale flips sign: nearest), M picks, D blends the
 // +1 and -1 samples by the model's smoothed side (time constant `tau`, measured from boat.js). Not for the Hobie 14 (BoatBakeView).
+// Sail cloth: classBoats.js's sailMat canvases come baked as textures (front and back faces, the back's lettering mirrored); like its setTack,
+// the two faces trade maps when the sail's node flips to the other tack, so the lettering reads right from either side (extra face / swapAt).
 // Differences from classBoats.js: materials are FoilLab/BoatLit from the bake (no refraction pass, no nets' transparency), no first-person
 // helm hide, AC foil flaps and the J-class / IMOCA extras that update(S) drives beyond the five drivers above stay at their rest pose.
 using System;
@@ -23,7 +25,10 @@ namespace FoilLab
         [Serializable] sealed class NodeInfo { public string name; public int parent; public float[] rest; }
         [Serializable] sealed class TrackInfo { public int node; public string driver; public float[] xs; public float[][] ms; }
         [Serializable] sealed class Root { public NodeInfo[] nodes; public TrackInfo[] tracks; public float tau; }
-        [Serializable] sealed class Extra { public int node; }
+        [Serializable] sealed class Extra { public int node; public int face = -1; public int swapAt = -1; }
+        [Serializable] sealed class MapInfo { public int map = -1; }
+        // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
+        sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; }
 
         struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
         sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
@@ -33,10 +38,11 @@ namespace FoilLab
             public float Side = 1; public bool Init;
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
+            public readonly List<SailFaces> Sails = new List<SailFaces>();
         }
 
         readonly Dictionary<string, Model> _models = new Dictionary<string, Model>();
-        readonly List<Mesh> _meshes = new List<Mesh>(); readonly List<Material> _mats = new List<Material>();
+        readonly List<Mesh> _meshes = new List<Mesh>(); readonly List<Material> _mats = new List<Material>(); readonly List<Texture2D> _texs = new List<Texture2D>();
         readonly List<MeshRenderer> _fpHidden = new List<MeshRenderer>();
         Transform _root; Model _active; string _activeId;
 
@@ -72,7 +78,7 @@ namespace FoilLab
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }
         void Start() { Refresh(); }
-        void OnDestroy() { foreach (var m in _meshes) if (m != null) Destroy(m); foreach (var m in _mats) if (m != null) Destroy(m); }
+        void OnDestroy() { foreach (var m in _meshes) if (m != null) Destroy(m); foreach (var m in _mats) if (m != null) Destroy(m); foreach (var t in _texs) if (t != null) Destroy(t); }
 
         static Trs Decompose(float[] e)
         {
@@ -111,25 +117,52 @@ namespace FoilLab
                     for (int k = 0; k < t.ms.Length; k++) tr.S[k] = Decompose(t.ms[k]);
                     m.Tracks.Add((t.node, tr));
                 }
-                var mats = new Material[B.Materials.Count];
+                var mats = new Material[B.Materials.Count]; var texs = new Texture2D[B.Textures.Count];
+                Texture MapOf(int mat)
+                {
+                    int i = JsonUtility.FromJson<MapInfo>(B.Materials[mat].json).map;
+                    if (i < 0 || i >= texs.Length) return null;
+                    return texs[i] ?? (texs[i] = BoatBakeView.Tex(B.Textures[i], _texs));
+                }
                 foreach (var e in B.Meshes)
                 {
                     var ex = JsonUtility.FromJson<Extra>(e.Extra);
                     var go = new GameObject(e.Name); go.transform.SetParent(m.Nodes[ex != null ? ex.node : 0], false);
                     go.AddComponent<MeshFilter>().sharedMesh = BoatBakeView.BuildMesh(e, _meshes);
                     var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = BoatBakeView.Mat(shader, B.Materials[e.Material], _mats));
+                    mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = BoatBakeView.Mat(shader, B.Materials[e.Material], _mats, MapOf(e.Material)));
+                    if (ex != null && ex.face >= 0)
+                    {   // the sail's two faces (front, back) come as two entries on the same node; pair them up by node
+                        var sf = m.Sails.Find(q => q.Node == ex.node) ?? AddSail(m, ex);
+                        if (ex.face == 0) { sf.Front = mr.sharedMaterial; sf.A = MapOf(e.Material); } else { sf.Back = mr.sharedMaterial; sf.B = MapOf(e.Material); }
+                    }
                     mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
                     m.BakedRenderers.Add(mr);
                 }
                 for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
+                SetTack(m);
                 m.Root.gameObject.SetActive(false);
                 _models[id] = m;
             }
         }
 
+        static SailFaces AddSail(Model m, Extra ex) { var sf = new SailFaces { Node = ex.node, SwapAt = ex.swapAt }; m.Sails.Add(sf); return sf; }
+
         static void Put(Transform t, in Trs x) { t.localPosition = x.p; t.localRotation = x.q; t.localScale = x.s; }
+
+        /// <summary>classBoats.js setTack: on the tack where the sail node's z scale has the sign swapAt, the front face shows the back's
+        /// (mirrored) lettering and the back the front's, so the text never reads mirrored.</summary>
+        static void SetTack(Model m)
+        {
+            foreach (var sf in m.Sails)
+            {
+                if (sf.Front == null || sf.Back == null || sf.A == null || sf.B == null) continue;
+                bool swap = (m.Nodes[sf.Node].localScale.z < 0 ? -1 : 1) == sf.SwapAt;
+                if (swap == sf.Swapped) continue;
+                sf.Front.SetTexture("_BaseMap", swap ? sf.B : sf.A); sf.Back.SetTexture("_BaseMap", swap ? sf.A : sf.B); sf.Swapped = swap;
+            }
+        }
 
         void RestoreFirstPersonOcclusion()
         {
@@ -216,6 +249,7 @@ namespace FoilLab
                 }
                 Put(m.Nodes[node], x);
             }
+            SetTack(m);
         }
     }
 }
