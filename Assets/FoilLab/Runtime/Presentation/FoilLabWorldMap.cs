@@ -30,10 +30,15 @@ namespace FoilLab
                 Route = new[] { (48.12, -122.76), (48.9, -123.4), (49.8, -125.0), (50.6, -127.4), (52.2, -128.6), (54.2, -130.4), (55.34, -131.65) } },
             new FoilLabLocation { Id = "garda", Name = "Lake Garda", Sub = "Riva and Torbole, the Ora", Place = "Italy", Kind = "Alpine lake", Region = "Europe", Lat = 45.65, Lon = 10.70, View = "europe" },
             new FoilLabLocation { Id = "sydney", Name = "Sydney Harbour", Sub = "Opera House and the Bridge", Place = "New South Wales, Australia", Kind = "Harbour", Region = "Australia", Lat = -33.86, Lon = 151.22, View = "australia" },
+            new FoilLabLocation { Id = "sandiego", Name = "San Diego Bay", Sub = "Coronado Bridge and Point Loma", Place = "California, USA", Kind = "Harbour", Region = "North America", Lat = 32.70, Lon = -117.19, View = "west" },
+            new FoilLabLocation { Id = "newport", Name = "Newport Harbor", Sub = "East Passage, Pell Bridge to Castle Hill", Place = "Rhode Island, USA", Kind = "Harbour", Region = "North America", Lat = 41.49, Lon = -71.34, View = "east" },
+            new FoilLabLocation { Id = "solent", Name = "The Solent", Sub = "Cowes and the Bramble Bank", Place = "Isle of Wight, England", Kind = "Strait", Region = "Europe", Lat = 50.78, Lon = -1.30, View = "europe" },
+            new FoilLabLocation { Id = "kiel", Name = "Kiel Fjord", Sub = "Kieler Woche, Schilksee to the city", Place = "Schleswig-Holstein, Germany", Kind = "Fjord", Region = "Europe", Lat = 54.42, Lon = 10.20, View = "europe" },
+            new FoilLabLocation { Id = "auckland", Name = "Waitematā Harbour", Sub = "Rangitoto Channel, Auckland", Place = "Auckland, New Zealand", Kind = "Harbour", Region = "New Zealand", Lat = -36.84, Lon = 174.80, View = "nz" },
             new FoilLabLocation { Id = "ocean", Name = "Open Ocean", Sub = "Pacific swell, no land in sight", Place = "North Pacific", Kind = "Open sea", Region = "Open water", Lat = 36.0, Lon = -128.0, View = "west" },
         };
         public static FoilLabLocation Find(string id) { foreach (var l in All) if (l.Id == id) return l; return null; }
-        public static readonly string[] Regions = { "North America", "Europe", "Australia", "Open water" };
+        public static readonly string[] Regions = { "North America", "Europe", "Australia", "New Zealand", "Open water" };
     }
 
     /// <summary>A map view: a lon/lat window and how many map pixels one degree of latitude is across one of longitude.</summary>
@@ -47,6 +52,8 @@ namespace FoilLab
             new MapRegion { Id = "west", Label = "US West Coast", LonMin = -140, LonMax = -108, LatMin = 33, LatMax = 57 },
             new MapRegion { Id = "europe", Label = "Europe", LonMin = -12, LonMax = 30, LatMin = 35, LatMax = 60 },
             new MapRegion { Id = "australia", Label = "Australia", LonMin = 110, LonMax = 158, LatMin = -45, LatMax = -10 },
+            new MapRegion { Id = "east", Label = "US East Coast", LonMin = -82, LonMax = -64, LatMin = 32, LatMax = 47 },
+            new MapRegion { Id = "nz", Label = "New Zealand", LonMin = 165, LonMax = 180, LatMin = -48, LatMax = -33 },
         };
         public static MapRegion Find(string id) { foreach (var r in All) if (r.Id == id) return r; return All[0]; }
     }

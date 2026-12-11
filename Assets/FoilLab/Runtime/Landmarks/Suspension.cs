@@ -6,13 +6,14 @@ namespace FoilLab
 {
     public static class SuspensionMesh
     {
-        public struct Spec { public float Main, Side, TowerH, DeckTop, DeckWidth, TowerSpacing, CableMid, LegSize; }
+        public struct Spec { public float Main, Side, TowerH, DeckTop, DeckWidth, TowerSpacing, CableMid, LegSize; public Color Colour; }   // Colour alpha 0: International Orange
         /// <summary>Golden Gate: main span 1280 m, side spans 343 m, towers 227 m, deck 67 m above the water, deck 27 m wide (all x 0.7).</summary>
         public static readonly Spec GoldenGate = new Spec { Main = 896f, Side = 240f, TowerH = 159f, DeckTop = 47f, DeckWidth = 19f, TowerSpacing = 19f, CableMid = 50f, LegSize = 4.5f };
         static readonly Color Orange = new Color(0.50f, 0.036f, 0.022f, 1), DeckCol = new Color(0.12f, 0.11f, 0.11f, 1);
 
         public static Mesh Build(TerrainQueries q, Vector2 centre, Vector2 axis, Spec s)
         {
+            var Orange = s.Colour.a > 0 ? s.Colour : SuspensionMesh.Orange;
             var k = new MeshKit(); k.SetFrame(centre, Mathf.Atan2(-axis.x, axis.y));
             float tz = s.Main * 0.5f, end = tz + s.Side, cx = s.TowerSpacing * 0.5f;
             k.Box(new Vector3(0, s.DeckTop - 1.5f, 0), Vector3.right, Vector3.up, Vector3.forward, new Vector3(s.DeckWidth * 0.5f, 1.5f, end), DeckCol);

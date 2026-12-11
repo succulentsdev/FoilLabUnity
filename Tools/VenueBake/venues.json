@@ -1,0 +1,44 @@
+{
+  "_doc": "Venue frames for the VenueBake tools. Keep origin + bearing in sync with Runtime/Landmarks/GeoFrame.cs (VenueFramesInSync test). bearing = compass bearing of web +x; the sim's wind always blows from web +z, i.e. FROM compass (bearing + 90), so bearing = prevailing wind - 90. zones: OSM building boxes [south, west, north, east, kind] (kind cbd / town / port picks the fallback heights). exclude: hero landmark keep-outs [lat, lon, radius m] whose footprints the procedural landmark replaces.",
+  "sandiego": {
+    "lat": 32.709,
+    "lon": -117.182,
+    "bearing": 202.5,
+    "wind": "WNW 292.5",
+    "zones": [[32.7, -117.18, 32.735, -117.155, "cbd"], [32.68, -117.185, 32.702, -117.16, "town"], [32.715, -117.235, 32.73, -117.215, "town"]],
+    "exclude": [[32.7137, -117.1751, 190], [32.6722, -117.2409, 60], [32.6905, -117.1535, 120]],
+    "detail": {"bbox": [32.700, -117.178, 32.7261, -117.1498]}
+  },
+  "auckland": {
+    "lat": -36.836,
+    "lon": 174.8,
+    "bearing": 315,
+    "wind": "NE 45",
+    "zones": [[-36.856, 174.752, -36.84, 174.778, "cbd"], [-36.835, 174.79, -36.822, 174.805, "town"]],
+    "exclude": [[-36.8485, 174.7622, 70]]
+  },
+  "newport": {
+    "lat": 41.485,
+    "lon": -71.345,
+    "bearing": 135,
+    "wind": "SW 225",
+    "zones": [[41.478, -71.33, 41.497, -71.308, "town"], [41.482, -71.332, 41.494, -71.322, "port"]],
+    "exclude": [[41.478, -71.34, 260], [41.4622, -71.3626, 50], [41.4954, -71.3428, 50]]
+  },
+  "solent": {
+    "lat": 50.78,
+    "lon": -1.295,
+    "bearing": 135,
+    "wind": "SW 225",
+    "zones": [[50.752, -1.31, 50.77, -1.288, "town"], [50.752, -1.292, 50.766, -1.278, "town"]],
+    "exclude": [[50.766, -1.301, 60], [50.7955, -1.1085, 60], [50.8197, -1.3082, 60]]
+  },
+  "kiel": {
+    "lat": 54.422,
+    "lon": 10.212,
+    "bearing": 180,
+    "wind": "W 270",
+    "zones": [[54.405, 10.205, 54.42, 10.24, "town"], [54.385, 10.17, 54.4, 10.2, "town"], [54.31, 10.12, 54.34, 10.15, "cbd"]],
+    "exclude": [[54.4121, 10.2307, 60], [54.3936, 10.1953, 40]]
+  }
+}

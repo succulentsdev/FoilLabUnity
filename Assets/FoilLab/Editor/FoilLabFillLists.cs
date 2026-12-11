@@ -12,7 +12,7 @@ namespace FoilLab
     public static class FoilLabFillLists
     {
         const string Root = "Assets/FoilLab/Data/Baked/";
-        static readonly string[] Lakes = { "tahoe", "sfbay", "garda", "hoodriver", "ocean", "sydney", "goldengate", "r2ak" };
+        static readonly string[] Lakes = { "tahoe", "sfbay", "garda", "hoodriver", "ocean", "sydney", "goldengate", "r2ak", "sandiego", "auckland", "newport", "solent", "kiel" };
         static readonly string[] Maps =
         {
             "bioluminescent-trench", "sunken-megacity", "cloud-sea", "volcanic-caldera", "antarctic-labyrinth",

@@ -15,7 +15,7 @@ namespace FoilLab
         static void Auto() { EditorApplication.delayCall += () => { if (!Directory.Exists(Dir) || Directory.GetFiles(Dir, "*.asset").Length == 0) Create(); }; }
 
         [MenuItem("Foil Lab/Create Map Profiles")]
-        static void Create()
+        internal static void Create()
         {
             Directory.CreateDirectory(Dir);
             int made = 0;
@@ -63,6 +63,30 @@ namespace FoilLab
             { p.shallowTint = C(.05f, .30f, .45f); p.deepTint = C(.002f, .02f, .08f); p.clarity = 28; p.absorbRGB = new Vector3(1.8f, .35f, .10f);
               p.sssColor = C(.02f, .35f, .55f); p.sssIntensity = 1.2f; p.glintIntensity = 1.2f; p.foamAmount = 1.8f; p.waveAmplitude = 2f;
               p.fogDensityScale = 1.4f; p.fogTint = C(.70f, .76f, .82f); p.fogTintAmount = .3f; });
+
+            // VenueCatalog harbours (Tools/VenueBake). Fetch and shelter set the sea: San Diego's inner bay is protected flat water, the Solent's
+            // wind-against-tide chop is short and steep, the Baltic in Kiel Fjord is short-fetch and brackish, Auckland's channel carries a
+            // tidal chop under a fresh breeze, Newport's East Passage takes a moderate bay swell.
+            P("Coastal_SanDiego", MapArchetype.CoastalBay, new[] { "sandiego" }, p =>
+            { p.shallowTint = C(.08f, .55f, .55f); p.deepTint = C(.01f, .07f, .13f); p.clarity = 8; p.absorbRGB = new Vector3(1.7f, .38f, .22f);
+              p.sssColor = C(.03f, .50f, .48f); p.sssIntensity = 1.1f; p.glintIntensity = 1.5f; p.glintSharpness = .88f; p.foamAmount = .8f;
+              p.waveAmplitude = .6f; p.wavelengthScale = .9f; p.waveMode = WaveMode.Chop; p.fogDensityScale = .85f; p.fogTint = C(.88f, .85f, .78f); p.fogTintAmount = .12f; p.bloomThreshold = 1.25f; });
+            P("Coastal_Auckland", MapArchetype.CoastalBay, new[] { "auckland" }, p =>
+            { p.shallowTint = C(.10f, .52f, .48f); p.deepTint = C(.01f, .08f, .10f); p.clarity = 6; p.absorbRGB = new Vector3(1.7f, .45f, .30f);
+              p.sssColor = C(.04f, .48f, .42f); p.sssIntensity = 1f; p.glintIntensity = 1.3f; p.glintSharpness = .85f; p.foamAmount = 1.2f; p.foamThreshold = .34f;
+              p.waveAmplitude = 1f; p.wavelengthScale = .8f; p.waveMode = WaveMode.Chop; p.fogDensityScale = .7f; p.fogTint = C(.80f, .86f, .92f); p.fogTintAmount = .1f; });
+            P("Coastal_Newport", MapArchetype.CoastalBay, new[] { "newport" }, p =>
+            { p.shallowTint = C(.14f, .46f, .44f); p.deepTint = C(.02f, .08f, .10f); p.clarity = 5; p.absorbRGB = new Vector3(1.8f, .55f, .38f);
+              p.sssColor = C(.06f, .42f, .38f); p.sssIntensity = .9f; p.glintIntensity = 1.1f; p.foamAmount = 1.05f;
+              p.waveAmplitude = .9f; p.wavelengthScale = 1.1f; p.waveMode = WaveMode.Chop; p.fogDensityScale = 1.2f; p.fogTint = C(.78f, .82f, .86f); p.fogTintAmount = .2f; });
+            P("Coastal_Solent", MapArchetype.CoastalBay, new[] { "solent" }, p =>
+            { p.shallowTint = C(.22f, .45f, .36f); p.deepTint = C(.04f, .09f, .08f); p.clarity = 2.5f; p.absorbRGB = new Vector3(1.8f, .7f, .6f);
+              p.sssColor = C(.12f, .40f, .30f); p.sssIntensity = .7f; p.glintIntensity = .8f; p.glintSharpness = .7f; p.foamAmount = 1.3f; p.foamThreshold = .32f;
+              p.waveAmplitude = .9f; p.wavelengthScale = .75f; p.waveMode = WaveMode.Chop; p.fogDensityScale = 1.4f; p.fogTint = C(.74f, .77f, .80f); p.fogTintAmount = .3f; });
+            P("Fjord_Kiel", MapArchetype.CoastalBay, new[] { "kiel" }, p =>
+            { p.shallowTint = C(.16f, .42f, .40f); p.deepTint = C(.02f, .07f, .09f); p.clarity = 4; p.absorbRGB = new Vector3(1.8f, .6f, .45f);
+              p.sssColor = C(.08f, .38f, .34f); p.sssIntensity = .8f; p.glintIntensity = .9f; p.foamAmount = 1f;
+              p.waveAmplitude = .6f; p.wavelengthScale = .7f; p.waveMode = WaveMode.Chop; p.fogDensityScale = 1.1f; p.fogTint = C(.76f, .80f, .84f); p.fogTintAmount = .22f; });
 
             if (made > 0) { AssetDatabase.SaveAssets(); AssetDatabase.Refresh(); Debug.Log($"[FoilLab] Created {made} map profile(s) in {Dir}"); }
         }

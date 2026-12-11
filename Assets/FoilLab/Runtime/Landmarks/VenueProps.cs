@@ -1,0 +1,245 @@
+// VenueProps.cs — hero landmarks, bridges, marinas and the OSM skyline for the VenueCatalog harbours, built at load by LakeShoreProps
+// (same material, LODGroup culling). Everything is placed from real lat / lon through GeoFrame and stands on TerrainQueries.HeightAt;
+// world m = real x 0.7. The skyline bake already drops OSM footprints inside each hero landmark's keep-out (venues.json exclude).
+// Marinas fill only sheltered water (4-180 m off the shore) at least LaneClear from every route leg, so no moored boat sits in a race lane.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace FoilLab
+{
+    public static class VenueProps
+    {
+        const float S = (float)TerrainQueries.S;
+        public const float LaneClear = 90f;
+        static readonly Color White = new Color(.62f, .62f, .60f), Sandstone = new Color(.42f, .34f, .24f), Granite = new Color(.30f, .29f, .28f), Brick = new Color(.26f, .11f, .07f),
+            Red = new Color(.45f, .04f, .03f), Lantern = new Color(.05f, .06f, .07f), NavyGrey = new Color(.22f, .24f, .26f), DeckGrey = new Color(.12f, .12f, .13f),
+            Concrete = new Color(.46f, .45f, .43f), Timber = new Color(.22f, .16f, .10f), Hull = new Color(.60f, .60f, .58f), Roof = new Color(.18f, .10f, .08f);
+
+        /// <summary>Build every prop for a venue; add(name, mesh, lodThreshold, material) parents and draws it (material null: the
+        /// shared props material). Detail parts get their own textured materials made from baseMat (none when baseMat is null).</summary>
+        public static void Build(VenueDef v, TerrainQueries q, Action<string, Mesh, float, Material> add, Material baseMat = null)
+        {
+            var g = v.Frame;
+            foreach (var b in v.Bridges) { var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f, null); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
+            var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
+            var detail = db != null ? VenueDetail.Read(db) : null;
+            if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
+            if (sky != null) { int i = 0; foreach (var m in VenueSkyline.Build(q, VenueSkyline.Read(sky), v.Id, detail?.Covered)) add("skyline " + i++, m, 0.004f, null); }
+            if (detail != null)
+            {
+                var mats = new Dictionary<string, Material>(); int i = 0;
+                foreach (var p in detail.Parts) add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
+            }
+            var k = new MeshKit();
+            switch (v.Id)
+            {
+                case "sandiego": SanDiego(k, q, g); break;
+                case "auckland": Auckland(k, q, g); break;
+                case "newport": Newport(k, q, g); break;
+                case "solent": Solent(k, q, g); break;
+                case "kiel": Kiel(k, q, g); break;
+            }
+            if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f, null);
+            var lanes = Lanes(v); var mk = new MeshKit();
+            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * 1000));
+            if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
+        }
+
+        // marina basins: lat, lon, compass heading of the main dock, length (real m)
+        public static IEnumerable<(double lat, double lon, double heading, float len)> Marinas(string id)
+        {
+            switch (id)
+            {
+                case "sandiego": return new[] { (32.7165, -117.2290, 300.0, 420f), (32.7250, -117.2050, 290.0, 380f), (32.7060, -117.1655, 200.0, 260f) };   // Shelter Island basin, Harbor Island West, Marriott Marina
+                case "auckland": return new[] { (-36.8395, 174.7470, 20.0, 600f), (-36.8250, 174.7980, 110.0, 200f) };                                    // Westhaven, Devonport
+                case "newport": return new[] { (41.4870, -71.3225, 20.0, 380f), (41.4910, -71.3265, 15.0, 220f), (41.4790, -71.3320, 30.0, 200f) };       // Newport Harbor, Goat Island, Ida Lewis
+                case "solent": return new[] { (50.7620, -1.2965, 170.0, 300f), (50.7650, -1.2925, 170.0, 220f) };                                         // Cowes Yacht Haven, East Cowes
+                case "kiel": return new[] { (54.4255, 10.1745, 20.0, 380f), (54.4045, 10.2210, 120.0, 260f) };                                            // Schilksee Olympic harbour, Laboe
+            }
+            return Array.Empty<(double, double, double, float)>();
+        }
+
+        /// <summary>Every route leg of the venue (web frame).</summary>
+        public static List<(Vector2 a, Vector2 b)> Lanes(VenueDef v)
+        {
+            var l = new List<(Vector2, Vector2)>();
+            foreach (var r in v.Routes) { var gs = VenueCatalog.Gates(v, r); for (int i = 0; i + 1 < gs.Length; i++) l.Add((new Vector2((float)gs[i].X, (float)gs[i].Z), new Vector2((float)gs[i + 1].X, (float)gs[i + 1].Z))); }
+            return l;
+        }
+
+        public static float SegDist(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var d = b - a; float t = d.sqrMagnitude > 0 ? Mathf.Clamp01(Vector2.Dot(p - a, d) / d.sqrMagnitude) : 0; return Vector2.Distance(p, a + d * t);
+        }
+
+        static bool Clear(Vector2 p, List<(Vector2 a, Vector2 b)> lanes) { foreach (var l in lanes) if (SegDist(p, l.a, l.b) < LaneClear) return false; return true; }
+
+        /// <summary>A main dock with finger piers both sides and boats in the slips, only where the water is sheltered and off the lanes.</summary>
+        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null)
+        {
+            var rng = new System.Random(seed); var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
+            bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes); }
+            for (float s = -len * 0.5f; s <= len * 0.5f; s += 9f)
+            {
+                var m = c + dir * s; if (!Ok(m)) continue;
+                k.BoxYaw(new Vector3(m.x, 0.35f, m.y), yaw, new Vector3(4.6f, 0.25f, 1.2f), Timber);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    if (((int)(s / 9f) & 1) == 0)   // a finger every other bay
+                    {
+                        var f = m + across * side * 6f; if (Ok(f) && Ok(m + across * side * 11f)) k.BoxYaw(new Vector3(f.x, 0.3f, f.y), yaw + Mathf.PI / 2, new Vector3(5.5f, 0.2f, 0.5f), Timber);
+                    }
+                    if (rng.NextDouble() < 0.18) continue;   // an empty slip
+                    var bp = m + across * side * (6f + (float)rng.NextDouble() * 1.5f) + dir * 4.5f; if (!Ok(bp)) continue;
+                    float bl = 5.5f + (float)rng.NextDouble() * 4f, by = Mathf.Atan2(across.y * side, across.x * side);
+                    k.BoxYaw(new Vector3(bp.x, 0.55f, bp.y), by, new Vector3(bl * 0.5f, 0.65f, bl * 0.17f), Hull);
+                    k.BoxYaw(new Vector3(bp.x, 1.35f, bp.y), by, new Vector3(bl * 0.18f, 0.35f, bl * 0.12f), White);
+                    if (rng.NextDouble() < 0.7) k.Beam(new Vector3(bp.x, 1.1f, bp.y), new Vector3(bp.x, 1.1f + bl * 1.3f, bp.y), 0.07f, White);   // sailboat mast
+                    boats++; placed?.Add(bp);
+                }
+            }
+            return boats;
+        }
+
+        // ---- building blocks (web frame, world m) ----
+        static float H(TerrainQueries q, Vector2 p) => (float)q.HeightAt(p.x, p.y);
+        static float Yaw(GeoFrame g, double compass) { var d = g.Dir(compass); return Mathf.Atan2(d.y, d.x); }
+
+        /// <summary>Octagonal prism (two boxes 45 degrees apart).</summary>
+        static void Oct(MeshKit k, Vector2 p, float y0, float y1, float r, Color c)
+        {
+            float hh = (y1 - y0) * 0.5f; float a = r * 0.92f;
+            k.BoxYaw(new Vector3(p.x, y0 + hh, p.y), 0, new Vector3(a, hh, a), c); k.BoxYaw(new Vector3(p.x, y0 + hh, p.y), Mathf.PI / 4, new Vector3(a, hh, a), c);
+        }
+
+        /// <summary>A round lighthouse tower: tapered body (optional colour bands), gallery, glazed lantern, cap. Heights real m.</summary>
+        static void Lighthouse(MeshKit k, Vector2 p, float baseY, float heightReal, float radiusReal, Color body, Color band, int bands)
+        {
+            float h = heightReal * S, r = radiusReal * S; int seg = Mathf.Max(3, bands * 2);
+            for (int i = 0; i < seg; i++)
+            {
+                float y0 = baseY + h * i / seg, y1 = baseY + h * (i + 1) / seg, rr = r * (1f - 0.3f * (i + 0.5f) / seg);
+                Oct(k, p, y0, y1, rr, bands > 0 && (i & 1) == 1 ? band : body);
+            }
+            float top = baseY + h;
+            Oct(k, p, top, top + 0.4f, r * 0.95f, DeckGrey);                     // gallery
+            Oct(k, p, top + 0.4f, top + 0.4f + 2.2f * S * 1.4f, r * 0.55f, Lantern);   // lantern glazing
+            Oct(k, p, top + 0.4f + 3.1f, top + 1.4f + 3.1f, r * 0.62f, Red);       // cap
+        }
+
+        static void House(MeshKit k, Vector2 p, float y, float yaw, float wReal, float dReal, float hReal, Color wall, Color roof)
+        {
+            float w = wReal * S * 0.5f, d = dReal * S * 0.5f, h = hReal * S;
+            k.BoxYaw(new Vector3(p.x, y + h * 0.5f, p.y), yaw, new Vector3(w, h * 0.5f, d), wall);
+            k.BoxYaw(new Vector3(p.x, y + h + 0.9f, p.y), yaw, new Vector3(w * 1.04f, 0.9f, d * 0.75f), roof);
+            k.BoxYaw(new Vector3(p.x, y + h + 2.0f, p.y), yaw, new Vector3(w * 1.0f, 0.5f, d * 0.4f), roof);
+        }
+
+        // ---- venues ----
+        static void SanDiego(MeshKit k, TerrainQueries q, GeoFrame g)
+        {
+            var old = g.ToWeb(32.6722, -117.2409); float oy = H(q, old);   // Old Point Loma Lighthouse (1855): Cape Cod house, lantern through the roof, on the 129 m clifftop
+            House(k, old, oy - 1f, Yaw(g, 0), 11, 8, 6, Sandstone, Roof);
+            Lighthouse(k, old, oy + 4.5f, 6, 1.8f, White, White, 0);
+            var npl = g.ToWeb(32.6650, -117.2425); float ny = H(q, npl);   // New Point Loma Light (1891): a 21 m iron skeleton tower at the waterline
+            for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + Mathf.PI / 4; var f = npl + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3.2f; k.Beam(new Vector3(f.x, ny - 1, f.y), new Vector3(npl.x, ny + 13.5f, npl.y), 0.22f, White); }
+            Oct(k, npl, ny + 7f, ny + 10.5f, 1.1f, White);
+            Lighthouse(k, npl, ny + 13.5f, 1.5f, 1.4f, White, White, 0);
+            // USS Midway (CV-41) at Navy Pier: 296 m hull, 78 m flight deck, island to starboard; the pier along her north side
+            var mid = g.ToWeb(32.7137, -117.1751); float yaw = Yaw(g, 268); var ax = g.Dir(268); var ac = new Vector2(-ax.y, ax.x);
+            k.BoxYaw(new Vector3(mid.x, 1.8f, mid.y), yaw, new Vector3(96f, 5.8f, 12f), NavyGrey);                 // hull to the hangar deck
+            k.BoxYaw(new Vector3(mid.x + ax.x * 98f, 2.5f, mid.y + ax.y * 98f), yaw, new Vector3(8f, 5f, 7f), NavyGrey);   // bow
+            k.BoxYaw(new Vector3(mid.x, 9.6f, mid.y), yaw, new Vector3(100f, 2.2f, 15f), NavyGrey);                // hangar
+            k.BoxYaw(new Vector3(mid.x - ax.x * 4f + ac.x * 3f, 12.3f, mid.y - ax.y * 4f + ac.y * 3f), yaw + 0.06f, new Vector3(104f, 0.5f, 25f), DeckGrey);   // angled flight deck
+            var isl = mid + ax * 10f + ac * 21f;
+            k.BoxYaw(new Vector3(isl.x, 19f, isl.y), yaw, new Vector3(14f, 6.5f, 3.2f), NavyGrey);                 // island
+            k.Beam(new Vector3(isl.x, 25f, isl.y), new Vector3(isl.x, 38f, isl.y), 0.5f, NavyGrey);                 // mast
+            for (int i = 0; i < 7; i++)   // parked aircraft on deck
+            {
+                var a = mid - ax * (70f - i * 18f) - ac * 9f;
+                k.BoxYaw(new Vector3(a.x, 13.4f, a.y), yaw, new Vector3(5f, 0.6f, 0.8f), NavyGrey); k.BoxYaw(new Vector3(a.x, 13.4f, a.y), yaw, new Vector3(1.2f, 0.25f, 4.5f), NavyGrey);
+            }
+            var pier = mid + ac * 34f; k.BoxYaw(new Vector3(pier.x, 1.2f, pier.y), yaw, new Vector3(120f, 1.6f, 12f), Concrete);
+        }
+
+        static void Auckland(MeshKit k, TerrainQueries q, GeoFrame g)
+        {
+            var st = g.ToWeb(-36.8485, 174.7622); float y = H(q, st);   // Sky Tower: 328 m, shaft to the pod at 186-220 m, mast to the tip
+            Oct(k, st, y - 2f, y + 186f * S, 6f * S, Concrete);
+            foreach (int leg in new[] { 0, 1, 2 }) { float a = leg * 2.094f; var f = st + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 9f * S; Oct(k, f, y - 2f, y + 40f * S, 2.6f * S, Concrete); }
+            Oct(k, st, y + 182f * S, y + 192f * S, 15f * S, Concrete);
+            Oct(k, st, y + 192f * S, y + 197f * S, 13f * S, Lantern);     // glazed observation level
+            Oct(k, st, y + 197f * S, y + 220f * S, 10f * S, Concrete);
+            Oct(k, st, y + 220f * S, y + 268f * S, 3f * S, White);
+            Oct(k, st, y + 268f * S, y + 328f * S, 1.2f * S, White);
+            var br = g.ToWeb(-36.8317, 174.8325);                          // Bean Rock Lighthouse (1871): timber cottage on piles on a reef
+            Oct(k, br, -3f, 1.2f, 6f, Granite);
+            for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3; var f = br + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3f; k.Beam(new Vector3(f.x, 1f, f.y), new Vector3(f.x, 4.5f, f.y), 0.2f, Timber); }
+            House(k, br, 4.5f, 0, 6.5f, 6.5f, 4f, White, Roof);
+            Lighthouse(k, br, 4.5f + 4f * S + 1.6f, 2, 1.2f, White, White, 0);
+        }
+
+        static void Newport(MeshKit k, TerrainQueries q, GeoFrame g)
+        {
+            var ch = g.ToWeb(41.4622, -71.3626); Lighthouse(k, ch, H(q, ch) - 0.5f, 10, 3f, Granite, Granite, 0);   // Castle Hill Light (1890): squat granite tower on the rocks
+            var ri = g.ToWeb(41.4954, -71.3428); float ry = H(q, ri);   // Rose Island Light (1870): Second Empire house, tower through the mansard
+            House(k, ri, ry - 0.5f, Yaw(g, 20), 9, 9, 7, White, Roof);
+            Lighthouse(k, ri, ry + 7f * S + 1.5f, 5, 1.6f, White, White, 0);
+            var fa = g.ToWeb(41.4780, -71.3400); float fy = H(q, fa); float r = 120f * S, yaw0 = Yaw(g, 25);   // Fort Adams: five granite curtain walls and bastions
+            for (int i = 0; i < 5; i++)
+            {
+                float a0 = yaw0 + i * Mathf.PI * 2 / 5, a1 = a0 + Mathf.PI * 2 / 5;
+                var p0 = fa + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r; var p1 = fa + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r; var m = (p0 + p1) * 0.5f; var d = p1 - p0;
+                float gy = Mathf.Min(H(q, m), fy) - 1.5f;
+                k.BoxYaw(new Vector3(m.x, gy + 4.5f, m.y), Mathf.Atan2(d.y, d.x), new Vector3(d.magnitude * 0.5f, 4.5f + 1.5f, 6f), Granite);
+                float by = H(q, p0) - 1.5f;
+                k.BoxYaw(new Vector3(p0.x, by + 5f, p0.y), a0 + Mathf.PI / 4, new Vector3(11f, 5f + 1.5f, 11f), Granite);
+            }
+        }
+
+        static void Solent(MeshKit k, TerrainQueries q, GeoFrame g)
+        {
+            var rys = g.ToWeb(50.7660, -1.3010); float y = H(q, rys); float yaw = Yaw(g, 10);   // Cowes Castle, the Royal Yacht Squadron: crenellated block, round tower, the start line's flagstaff
+            k.BoxYaw(new Vector3(rys.x, y + 3.5f, rys.y), yaw, new Vector3(20f * S, 5f, 10f * S), White);
+            for (int i = -3; i <= 3; i++) { var c = rys + g.Dir(10) * i * 4f; k.BoxYaw(new Vector3(c.x, y + 9f, c.y), yaw, new Vector3(1f, 0.6f, 7.2f), White); }
+            var tw = rys + g.Dir(100) * 9f; Oct(k, tw, y - 1f, y + 12f * S + 1f, 6f * S, White);
+            var fs = rys + g.Dir(190) * 14f; k.Beam(new Vector3(fs.x, y, fs.y), new Vector3(fs.x, y + 25f * S, fs.y), 0.18f, White);
+            k.Beam(new Vector3(fs.x - 3f, y + 14f, fs.y), new Vector3(fs.x + 3f, y + 14f, fs.y), 0.1f, White);
+            var cc = g.ToWeb(50.8197, -1.3082); float cy = H(q, cc);   // Calshot Castle (1540): round keep in an octagonal curtain on the spit
+            Oct(k, cc, cy - 1f, cy + 12f * S, 9f * S, Granite);
+            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; var p = cc + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 19f * S; k.BoxYaw(new Vector3(p.x, cy + 1.5f, p.y), a + Mathf.PI / 2, new Vector3(5.5f * S, 3f, 1.6f), Granite); }
+            var sp = g.ToWeb(50.7955, -1.1085); float sy = H(q, sp);   // Spinnaker Tower, Portsmouth (170 m): two white legs, the viewing decks, the spinnaker sail of steel arcs
+            var dir = g.Dir(0); var ac = new Vector2(-dir.y, dir.x);
+            foreach (int side in new[] { -1, 1 }) { var f = sp + ac * side * 18f * S; k.Beam(new Vector3(f.x, sy - 1f, f.y), new Vector3(sp.x, sy + 100f * S, sp.y), 2.2f, White); }
+            Oct(k, sp, sy + 100f * S, sy + 112f * S, 7f * S, White);
+            k.Beam(new Vector3(sp.x, sy + 112f * S, sp.y), new Vector3(sp.x, sy + 170f * S, sp.y), 0.8f, White);
+            Vector3 prev = default;
+            for (int i = 0; i <= 12; i++)
+            {
+                float t = i / 12f, h = sy + (10f + 150f * t) * S, out_ = Mathf.Sin(t * Mathf.PI) * 32f * S;
+                var p = sp + dir * out_; var cur = new Vector3(p.x, h, p.y);
+                if (i > 0) k.Beam(prev, cur, 0.9f, White);
+                prev = cur;
+            }
+        }
+
+        static void Kiel(MeshKit k, TerrainQueries q, GeoFrame g)
+        {
+            var lb = g.ToWeb(54.4121, 10.2307); float y = H(q, lb); float yaw = Yaw(g, 345);   // Marine-Ehrenmal Laboe: 72 m klinker tower, a ship's stern flaring at the top
+            for (int i = 0; i < 12; i++)
+            {
+                float t0 = i / 12f, t1 = (i + 1) / 12f, w = Mathf.Lerp(6f, 9.5f, t1 * t1) * S, d = Mathf.Lerp(9f, 6f, t1) * S;
+                var c = lb + g.Dir(345) * (t1 * t1 * 6f * S);
+                k.BoxYaw(new Vector3(c.x, y - 1f + (t0 + t1) * 0.5f * 72f * S, c.y), yaw, new Vector3(d, (t1 - t0) * 0.5f * 72f * S + 0.5f, w), Brick);
+            }
+            var hall = lb + g.Dir(165) * 25f; k.BoxYaw(new Vector3(hall.x, y + 3f, hall.y), yaw, new Vector3(10f, 4f, 20f), Brick);
+            var u = g.ToWeb(54.4130, 10.2350); float uy = Mathf.Max(H(q, u), 0.5f);   // U-995 on the beach below it
+            k.BoxYaw(new Vector3(u.x, uy + 2.2f, u.y), Yaw(g, 60), new Vector3(33f * S, 2.1f, 3f), NavyGrey); k.BoxYaw(new Vector3(u.x, uy + 5f, u.y), Yaw(g, 60), new Vector3(4f, 1.6f, 1.4f), NavyGrey);
+            var fo = g.ToWeb(54.3936, 10.1953);   // Friedrichsort Lighthouse: red and white tower on a caisson in the narrows
+            Oct(k, fo, -3f, 2.5f, 7f, Concrete); Lighthouse(k, fo, 2.5f, 32, 3f, Red, White, 4);
+            var kl = g.ToWeb(54.4997, 10.2733);   // Kiel Lighthouse at the mouth, with its pilot station
+            Oct(k, kl, -3f, 3f, 12f, Concrete); House(k, kl + g.Dir(90) * 5f, 3f, 0, 12, 10, 6, Red, Roof); Lighthouse(k, kl, 3f, 33, 3.6f, Red, White, 2);
+        }
+    }
+}

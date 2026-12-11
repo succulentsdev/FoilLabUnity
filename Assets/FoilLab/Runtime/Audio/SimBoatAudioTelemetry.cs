@@ -85,6 +85,7 @@ namespace FoilLab.SailingAudio
             d.HullDistance = HullDistanceFromHelm(o);
             d.ShoreProximity = OnCanopy(o) ? Mathf.Max(shoreProximity, canopyFrogs) : shoreProximity; d.Rain = rain;
             d.Capsized = o.Capsized;
+            d.SheetingIn = ManualHelm.PlayerSheetingIn;
             d.SmallCat = runner.Sim.Boat != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
             return true;
         }

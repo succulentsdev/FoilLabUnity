@@ -42,6 +42,8 @@ namespace FoilLab.SailingAudio
         public bool Capsized;
         /// <summary>True on small beach catamarans (Hobie 14/16, Nacra 17): enables the sheet pulley/rope sound.</summary>
         public bool SmallCat;
+        /// <summary>True while the player is hauling the sheets in by hand (drives the one-shot pulley sound).</summary>
+        public bool SheetingIn;
     }
 
     /// <summary>Implement on a MonoBehaviour next to your boat controller, then drag it into SailingAudioController.</summary>

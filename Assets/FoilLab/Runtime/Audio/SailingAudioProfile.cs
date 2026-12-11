@@ -74,18 +74,10 @@ namespace FoilLab.SailingAudio
         // ───────────────────────── Hull & water ─────────────────────────
         [Header("Hull & water loops — input: speed01. Crossfade by shaping the volume curves.")]
         public LoopLayer hullIdle = new LoopLayer { name = "Water lapping", volume = new AnimationCurve(new Keyframe(0, 1), new Keyframe(0.25f, 0.5f), new Keyframe(0.5f, 0)) };
-        [Tooltip("Recorded still-water loop. Plays from 0 to Water Static Max Kt (sheet-fade at the top end).")]
-        public LoopLayer waterStatic = new LoopLayer { name = "Water static", maxVolume = 0.5f, volume = AnimationCurve.Constant(0f, 1f, 1f), lowpass = AnimationCurve.Constant(0f, 1f, 0.85f) };
-        [Tooltip("Water static is full below this boat speed (kt), fading out over Water Fade Kt.")]
-        public float waterStaticMaxKt = 2.5f;
-        [Tooltip("Knots over which water static fades out after Water Static Max Kt (and the slap fades out after its max).")]
-        public float waterFadeKt = 1.5f;
-        [Tooltip("Slap level (0..1) underneath the static loop at standstill; it swells to full as the static fades, so the two blend.")]
-        [Range(0f, 1f)] public float waterSlapUnderStatic = 0.6f;
-        [Tooltip("Distance (m) from the hull the still-water clip was recorded at. The helm-distance gain/lowpass curves are applied relative to this, so a helm further away hears it quieter and duller.")]
-        public float waterStaticRecordDistance = 0.3f;
-        [Tooltip("The recorded water slap (Water lapping) plays up to this speed (kt), fading out over Water Fade Kt.")]
-        public float waterSlapMaxKt = 10f;
+        [Tooltip("The water lapping loop plays at full from 0 up to this speed (kt), then fades out over Water Fade Kt.")]
+        public float waterSlapMaxKt = 5f;
+        [Tooltip("Knots over which the water lapping fades out after Water Slap Max Kt (5 -> 7 kt).")]
+        public float waterFadeKt = 2f;
         public LoopLayer hullCruise = new LoopLayer { name = "Bow wake", volume = new AnimationCurve(new Keyframe(0, 0), new Keyframe(0.3f, 1), new Keyframe(0.7f, 0.6f), new Keyframe(1, 0.2f)) };
         public LoopLayer hullPlaning = new LoopLayer { name = "Planing foam", volume = new AnimationCurve(new Keyframe(0.35f, 0), new Keyframe(0.7f, 0.8f), new Keyframe(1, 1)) };
         [Tooltip("Pitch multiplier on all hull loops by heel01 (x = |heel| / maxHeelDeg).")]
@@ -185,12 +177,8 @@ namespace FoilLab.SailingAudio
         [Header("Controls")]
         public OneShotSet winchRatchet = new OneShotSet();
         public OneShotSet sheetEase = new OneShotSet();
-        [Tooltip("Pulley/rope sound while sheeting in on small catamarans (retriggered while hauling).")]
-        public OneShotSet sheetPulley = new OneShotSet();
-        [Tooltip("Plays once per sheeting-in action, when trim rate first exceeds this (0..1).")]
-        [Range(0f, 1f)] public float pulleyStartTrim = 0.2f;
-        [Tooltip("Minimum seconds between pulley sounds.")]
-        public float pulleyCooldown = 3f;
+        [Tooltip("Rope/ratchet loop that plays seamlessly while the player hauls the mainsheet in (small cats). Fades in/out with the haul.")]
+        public LoopLayer sheetPulleyLoop = new LoopLayer { name = "Sheet pulley", maxVolume = 0.8f, volume = AnimationCurve.Linear(0f, 0f, 1f, 1f), volumeSmooth = 0.02f, pitchSmooth = 0.1f };
         public OneShotSet sheetTighten = new OneShotSet();
         public OneShotSet tillerMove = new OneShotSet();
         public float controlDeadzone = 0.05f;

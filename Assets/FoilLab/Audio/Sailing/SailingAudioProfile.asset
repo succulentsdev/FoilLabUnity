@@ -66,14 +66,8 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-  waterStatic:
-    clip: {fileID: 8300000, guid: 7c1e5a9b3d2f4e6a8b0c1d2e3f4a5b6c, type: 3}
-  sheetPulley:
-    clips:
-    - {fileID: 8300000, guid: 9a8b7c6d5e4f30211a2b3c4d5e6f7a8b, type: 3}
-    volume: {x: 0.55, y: 0.95}
-    pitch: {x: 0.94, y: 1.06}
-    spatialBlend: 0.6
+  sheetPulleyLoop:
+    clip: {fileID: 8300000, guid: 5d3c1b7a9e2f4c60b8a1d2e3f4a5b6c7, type: 3}
   hullPlaning:
     maxVolume: 0
   hullIdle:
