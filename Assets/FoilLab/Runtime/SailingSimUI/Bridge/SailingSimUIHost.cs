@@ -122,7 +122,10 @@ namespace SailingSim.UI.Bridge
         {
             var show = gameObject.AddComponent<LiveBoatShowroom>();
             show.Begin(_runner);
-            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail);
+            var fleet = gameObject.AddComponent<FleetStage>();
+            var ids = new string[_boats.Length]; for (int i = 0; i < ids.Length; i++) ids[i] = _boats[i].id;
+            fleet.Begin(ids);
+            MainMenuController.Create(_boats, _venues, show, "FOIL LAB", Sail, fleet);
         }
 
         void BuildGame()
@@ -190,6 +193,7 @@ namespace SailingSim.UI.Bridge
                 b.cameraTargetHeight = Mathf.Clamp(len * 0.16f + 0.6f, 1.2f, 4.5f);
                 boats.Add(b);
             }
+            boats.Sort((a, c) => a.lengthMeters.CompareTo(c.lengthMeters));   // boatCarousel.js: the row runs smallest to largest
             _boats = boats.ToArray();
 
             var tv = FindFirstObjectByType<TerrainView>();

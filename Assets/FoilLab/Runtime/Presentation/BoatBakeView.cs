@@ -34,6 +34,17 @@ namespace FoilLab
         /// <summary>True while the baked hull stands in for BoatDebugView's: the bake is loaded and the class is the Hobie.</summary>
         public bool ReplacesDebugHull => bake != null && _root != null && _root.gameObject.activeSelf;
 
+        /// <summary>The menu's fleet row: a copy of the Hobie's baked hull with the J foils, or null.</summary>
+        public GameObject CloneModel(Transform parent)
+        {
+            if (_root == null) return null;
+            var go = Instantiate(_root.gameObject, parent, false);
+            go.name = "hobie"; go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity;
+            foreach (Transform t in go.transform) if (t.name.StartsWith("foil")) t.gameObject.SetActive(t.name == "foilJ");
+            go.SetActive(true);
+            return go;
+        }
+
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }

@@ -79,8 +79,20 @@ namespace FoilLab
         /// <summary>The ambient SH last projected from the environment cube (for tests and HUDs).</summary>
         public static bool TryGetAmbient(out SphericalHarmonicsL2 sh) { sh = _sh; return _haveSh; }
 
+        // ---- menu stages (MenuStage) ------------------------------------------------------------------------------------
+        /// <summary>While set (a menu stage's capture), Apply sends this studio light instead of the scene's, and no fog.</summary>
+        public static bool StudioOverride;
+        public static Vector4 StudioSunDir, StudioSunColor;
+
         static void Apply()
         {
+            if (StudioOverride)
+            {
+                Shader.SetGlobalVector(SunDir, StudioSunDir);
+                Shader.SetGlobalVector(SunCol, StudioSunColor);
+                Shader.SetGlobalVector(FogColor, Vector4.zero);
+                return;
+            }
             if (PhysicalOverride)
             {
                 Shader.SetGlobalVector(SunDir, OverrideSunDir);

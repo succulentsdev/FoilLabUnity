@@ -75,6 +75,34 @@ namespace FoilLab
             finally { _loading.Remove(e.slug); }
         }
 
+        /// <summary>The menu's fleet row: load a class's glb onto a model copy (hiding the baked parts it replaces); false if it has none.</summary>
+        public async Task<bool> LoadOnto(string classId, Transform root)
+        {
+            if (_man == null && manifest != null) _man = JsonUtility.FromJson<Manifest>(manifest.text);
+            if (_man?.boats == null || Loader == null || root == null) return false;
+            Entry e = null; foreach (var b in _man.boats) if (b.classId == classId) { e = b; break; }
+            if (e == null) return false;
+            string path = Path.Combine(Application.streamingAssetsPath, streamingFolder, e.slug, "model.glb");
+            var holder = new GameObject("glb-" + e.slug); holder.transform.SetParent(root, false); holder.SetActive(false);
+            try
+            {
+                if (!await Loader(path, holder.transform)) { if (holder != null) Destroy(holder); return false; }
+            }
+            catch (Exception ex) { Debug.LogWarning("GlbBoatView: fleet " + e.slug + ": " + ex.Message); if (holder != null) Destroy(holder); return false; }
+            if (this == null || root == null) return false;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.transform.IsChildOf(holder.transform)) continue;
+                var n = r.gameObject.name;
+                if (e.replace != null && e.replace.Length > 0 ? Array.IndexOf(e.replace, n) >= 0 : n.StartsWith("hull")) r.enabled = false;
+            }
+            holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);
+            holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
+            SwapMaterials(holder);
+            holder.SetActive(true);
+            return true;
+        }
+
         void SwapMaterials(GameObject go)
         {
             var sh = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");

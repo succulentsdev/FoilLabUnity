@@ -74,6 +74,23 @@ namespace FoilLab
             }
         }
 
+        /// <summary>The menu's fleet row: a copy of a class's baked model at its rest pose (shared meshes and materials), or null.</summary>
+        public GameObject CloneModel(string id, Transform parent)
+        {
+            if (!_models.TryGetValue(id, out var m) || m.Bare) return null;
+            var go = Instantiate(m.Root.gameObject, parent, false);
+            go.name = id; go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity;
+            for (int i = 0; i < m.Nodes.Length; i++)
+            {   // the copy's node i: same sibling-index path below the root as the original's
+                var path = new List<int>(); for (var t = m.Nodes[i]; t != m.Root; t = t.parent) path.Add(t.GetSiblingIndex());
+                var c = go.transform; for (int k = path.Count - 1; k >= 0; k--) c = c.GetChild(path[k]);
+                Put(c, m.Rest[i]);
+            }
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = true;   // undo HideMeshes / first-person hiding
+            go.SetActive(true);
+            return go;
+        }
+
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }

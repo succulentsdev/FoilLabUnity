@@ -39,6 +39,7 @@ namespace SailingSim.UI
         /// <summary>When set, replaces the scene load: called after the fade-out with the final choice (conditions are in SailingSession).</summary>
         public Action<BoatProfileSO, VenueProfileSO> LaunchHandler;
         IShowroom _show; UIButtonFx _sailFx;
+        IFleetStage _fleet; FleetCarouselUI _fleetUi;   // the 3D boat row (null: the card carousel)
 
         enum Tab { Boat = 0, Venue = 1, Settings = 2 }
         struct PanelRef { public CanvasGroup g; public Vector2 offset; }
@@ -72,11 +73,11 @@ namespace SailingSim.UI
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>Zero-setup entry: builds a fully working menu from data in code (used by the FoilLab bootstrap).</summary>
-        public static MainMenuController Create(BoatProfileSO[] boats, VenueProfileSO[] venues, IShowroom show, string title, Action<BoatProfileSO, VenueProfileSO> launch)
+        public static MainMenuController Create(BoatProfileSO[] boats, VenueProfileSO[] venues, IShowroom show, string title, Action<BoatProfileSO, VenueProfileSO> launch, IFleetStage fleet = null)
         {
             var go = new GameObject("MainMenu"); go.SetActive(false);
             var m = go.AddComponent<MainMenuController>();
-            m.boats = boats; m.venues = venues; m._show = show; m.gameTitle = title; m.LaunchHandler = launch;
+            m.boats = boats; m.venues = venues; m._show = show; m.gameTitle = title; m.LaunchHandler = launch; m._fleet = fleet;
             go.SetActive(true);
             return m;
         }
@@ -194,7 +195,13 @@ namespace SailingSim.UI
             _specDesc = UIKit.Label(content, "", 18, UIKit.TextDim, FontStyles.Normal, TextAlignmentOptions.TopLeft, 0.2f, "Description");
             _specDesc.enableWordWrapping = true; _specDesc.overflowMode = TextOverflowModes.Ellipsis; UIKit.Size(_specDesc.rectTransform, -1, 96);
 
-            // carousel
+            // carousel: the 3D row when the host has one, else the cards
+            if (_fleet != null && boats.Length > 0)
+            {
+                _fleetUi = FleetCarouselUI.Build(_root, _fleet, boats, i => PickBoat(i), StepBoat);
+                _tabPanels[(int)Tab.Boat].Add(new PanelRef { g = _fleetUi.Group, offset = new Vector2(0, -80) });
+                return;
+            }
             int n = Mathf.Max(1, boats.Length);
             _boatCar = BuildCarousel("BoatCarousel", n, 208, 164, 16, 5, i => PickBoat(i), StepBoat, (fx, i) => DecorateBoatCard(fx, i));
             _tabPanels[(int)Tab.Boat].Add(new PanelRef { g = _boatCar.group, offset = new Vector2(0, -80) });
@@ -404,7 +411,8 @@ namespace SailingSim.UI
             _boatIndex = ((i % boats.Length) + boats.Length) % boats.Length;
             var b = boats[_boatIndex]; if (b == null) return;
             SailingSession.Boat = b;
-            _boatCar.Select(_boatIndex, instant, this);
+            _boatCar?.Select(_boatIndex, instant, this);
+            _fleetUi?.Select(_boatIndex, instant);
             _show?.ShowBoat(b, dir, instant);
             if (instant) ApplySpec(b, true);
             else UIAnimator.Value(_specContent, UIAnimator.ChValue, _specContent.alpha, 0f, 0.12f, a => _specContent.alpha = a, UIAnimator.EaseIn, () =>
