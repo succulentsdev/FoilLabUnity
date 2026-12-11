@@ -3,6 +3,7 @@
 // Fantasy maps have no profile on purpose: they keep their baked palettes.
 using System;
 using FoilLab.Sim;
+using FoilLab.Sim.Weather;
 using UnityEngine;
 
 namespace FoilLab
@@ -75,6 +76,20 @@ namespace FoilLab
         public bool overrideBloom = true;
         [Range(1f, 3f), Tooltip("Above 1.0 so only sun glints on wave facets bloom.")] public float bloomThreshold = 1.2f;
         [Range(0f, 2f)] public float bloomIntensity = 0.4f;
+
+        [Header("Sky and weather (HDRP physical sky: WeatherDriver / SkyWeatherController)")]
+        [Tooltip("Start this map in the HDRP physical sky (lux lighting, volumetric clouds, fog). F3 can switch it off.")]
+        public bool useSkyWeather = true;
+        [Tooltip("The weather script: Inland Lake (morning mist, midday cumulus, afternoon squall, evening glow), Bay (marine layer, afternoon clearing, salt haze), Open Ocean (trade cumulus, squall curtains, horizon haze).")]
+        public VenueClimate climate = VenueClimate.InlandLake;
+        [Tooltip("Local clock offset from UTC, hours (summer time included). Below -12 = from the longitude.")]
+        public float utcOffsetHours = -99f;
+        [Range(0, 366), Tooltip("Day of the year the session starts on (sun and moon paths); 0 = midsummer (172).")]
+        public int dayOfYear;
+        [Range(0f, 24f), Tooltip("Local hour the session starts at.")]
+        public float startHour = 10f;
+        [Tooltip("Water surface height above sea level, m (thinner air: deeper blue sky, stronger sun).")]
+        public float elevationM;
 
         /// <summary>The Sea spectrum's band layout for this map: the regime preset with the profile's swell overrides.</summary>
         public SeaStateParams SeaState()

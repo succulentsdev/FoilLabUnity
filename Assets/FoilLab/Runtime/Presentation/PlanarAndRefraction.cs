@@ -24,6 +24,7 @@ namespace FoilLab
         readonly int _noReflectLayer;
         readonly bool _planar;
         Camera _refl;
+        HDAdditionalCameraData _reflData;
         RenderTexture _rt;
         bool _rendering;
 
@@ -47,6 +48,7 @@ namespace FoilLab
                 data.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
                 data.backgroundColorHDR = new Color(0, 0, 0, 0);   // alpha 0 = coverage
                 HdrpCameraSetup.StripForCapture(data);              // env.js: no shadow redraw, no post for the mirror
+                _reflData = data;
                 water.EnableKeyword("_FL_PLANAR");
             }
             else { water.DisableKeyword("_FL_PLANAR"); water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); }
@@ -96,12 +98,13 @@ namespace FoilLab
             _refl.targetTexture = _rt;
 
             _rendering = true;
+            FoilLabPipelineGlobals.BeginCapture(_reflData);   // physical mode: the main camera's exposure and the sky volume
             try
             {
                 var req = new RenderPipeline.StandardRequest { destination = _rt };
                 if (RenderPipeline.SupportsRenderRequest(_refl, req)) RenderPipeline.SubmitRenderRequest(_refl, req);
             }
-            finally { _rendering = false; }
+            finally { _rendering = false; FoilLabPipelineGlobals.EndCapture(); }
             _water.SetTexture(PlanarAndRefractionIds.uPlanarTex, _rt);
             _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 1);
         }

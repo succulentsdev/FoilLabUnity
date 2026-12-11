@@ -337,7 +337,7 @@ Shader "FoilLab/Terrain"
 
                 _glFragColor = float4(toneMapping(c), 1.0);   // <tonemapping_fragment>
                 #if defined(_FL_TREE)
-                    ter_post();                               // FS_HAZE, then FS_FOG
+                    if (!FL_IsPhysical()) ter_post();   // FS_HAZE, then FS_FOG (physical mode: HDRP fogs the opaques)
                     if (fw && _FwLandmark < 0.5) fw_flat(albedo);   // flattenTerrain at <premultiplied_alpha_fragment> (fwAlb: after TREE_FS_AO)
                     else if (fw) _glFragColor.rgb = fwFog(_glFragColor.rgb, vTerWorld);   // landmark pines: unifyMaterial's fog
                 #else

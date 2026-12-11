@@ -58,3 +58,9 @@ MonoBehaviour:
   overrideBloom: 1
   bloomThreshold: 1.2
   bloomIntensity: 0.4
+  useSkyWeather: 1
+  climate: 2
+  utcOffsetHours: -8
+  dayOfYear: 196
+  startHour: 10
+  elevationM: 0

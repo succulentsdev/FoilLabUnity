@@ -61,6 +61,9 @@ namespace FoilLab
             _clouds?.Destroy(); _clouds = null;
             P?.Dispose(); if (_skyMat != null) Destroy(_skyMat); if (_cloudMat != null) Destroy(_cloudMat);
         }
+        /// <summary>Physical sky (EnvironmentView.ExternalSky): hide the palette sky and clouds, as when the layer is off.</summary>
+        internal void Suspend() { if (_skyR != null) _skyR.enabled = false; _clouds?.Update(0, false); _cloudsVisible = false; ClearGlobals(); }
+
         static void ClearGlobals() { Shader.SetGlobalFloat("uFwOn", 0); Shader.SetGlobalFloat("uFwGrade", 0); }
 
         /// <summary>clouds.js CLOUD_U for the godrays (Godrays.cs): how many, 0 while the clouds are hidden.</summary>

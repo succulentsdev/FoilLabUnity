@@ -261,9 +261,12 @@ Shader "FoilLab/WaterRealistic"
             }
 
             // ---- tone map (same curves as WaterFS atmTone) ---------------------------------------------------------
+            // Physical mode (FoilLabHDRP.hlsl): the inputs are already pre-exposed and HDRP tonemaps the frame, so ToneMap
+            // only applies _Brightness and Disp() keeps highlights above 1 for HDRP's bloom and tonemapper.
             float3 ToneMap(float3 e)
             {
                 e *= _Brightness;
+                if (FL_IsPhysical()) return e;
                 if (_ToneMap < 0.5) return saturate(e);
                 float ex = uAtmExposure > 0 ? uAtmExposure : 1.0;
                 if (uTM > 1.5)
@@ -285,9 +288,12 @@ Shader "FoilLab/WaterRealistic"
                 return saturate(mul(ACESOut, v));
             }
 
+            float3 Disp(float3 c) { return FL_IsPhysical() ? max(c, 0.0) : saturate(c); }
+
             float3 SampleProbe(float3 R, float perceptualRoughness)
             {
                 float mip = PerceptualRoughnessToMipmapLevel(perceptualRoughness);
+                if (FL_IsPhysical()) return FL_SkyRadiance(R, mip);   // HDRP's physically based sky, pre-exposed
                 float4 enc = SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, R, mip);
                 return DecodeHDREnvironment(enc, unity_SpecCube0_HDR);
             }
@@ -330,6 +336,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 sunCol = mainLight.color * mainLight.shadowAttenuation;
                 float NdotV = max(dot(N, V), 0.03);
                 float3 amb = SampleSH(float3(0, 1, 0));
+                float floorLight = FL_IsPhysical() ? 0.0 : 1.0;   // display-referred light floors would glow at night once exposed
 
                 // ---- depth / Beer-Lambert -----
                 float eyeZ = i.positionCS.w;
@@ -355,7 +362,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 Tr = exp(-ext * thick);
                 float depthK = 1.0 - exp(-thick / clarity * 0.6);
                 float lightIn = saturate(L.y) * 0.65 + 0.35;
-                float3 inscatter = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthK) * (max(amb, 0.25) + sunCol * lightIn * 0.4);
+                float3 inscatter = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthK) * (max(amb, 0.25 * floorLight) + sunCol * lightIn * 0.4);
 
                 // ---- subsurface scatter through thin crests, looking toward the sun -----
                 float crestH = saturate(i.shoreAndFog.z / max(uCrest, 0.05) * 0.5 + 0.5);
@@ -375,7 +382,9 @@ Shader "FoilLab/WaterRealistic"
                 // sky: the baked reflection probe when the project feeds one (uAtmEnvOn), else the project's horizon->zenith gradient
                 float3 reflProbe = SampleProbe(R, rough);
                 float3 reflTone = lerp(uAtmHor, uAtmZen, smoothstep(0.0, 0.6, R.y));
-                if (uAtmEnvOn > 0.5 && dot(reflProbe, 1.0) > 1e-3)
+                if (FL_IsPhysical())
+                    reflTone = ToneMap(reflProbe);   // the sky itself: no gradient fallback, no clamp
+                else if (uAtmEnvOn > 0.5 && dot(reflProbe, 1.0) > 1e-3)
                     reflTone = ToneMap(min(reflProbe, uReflClamp > 0.0 ? uReflClamp : 1e4));
                 reflTone *= _ReflStrength;
                 #if defined(_FL_PLANAR)
@@ -437,14 +446,15 @@ Shader "FoilLab/WaterRealistic"
                 float3 bodyTone = haveScene ? sceneCol * Tr + inscTone * (1.0 - Tr) : inscTone;
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));
                 col *= 1.0 - 0.07 * gust;   // a gust patch reads darker: its ripples mirror less of the bright sky
-                col += saturate(ToneMap(glint + 1e-5)) * step(0.0001, spec);
-                float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12);
+                col += Disp(ToneMap(glint + 1e-5)) * step(0.0001, spec);
+                float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12 * floorLight);
                 col = lerp(col, ToneMap(foamLit), foam * 0.92);
 
                 if (uCamUnder > 0.5)    // below the surface: attenuate toward the deep tint (cheap, no mirror)
-                    col = lerp(col, ToneMap(_DeepColor.rgb * (amb + 0.1)), 1.0 - exp(-dist * 0.1));
+                    col = lerp(col, ToneMap(_DeepColor.rgb * (amb + 0.1 * floorLight)), 1.0 - exp(-dist * 0.1));
 
-                col = MixFog(col, i.shoreAndFog.y);
+                col = MixFog(col, i.shoreAndFog.y);   // legacy fog (passes through in physical mode)
+                col = FL_HdrpFog(col, posWS);         // HDRP's height fog (physical mode only)
 
                 // soft shoreline edge so the water never leaves a hard line against the bank
                 float alpha = haveScene ? saturate(thick / 0.04) : 1.0;

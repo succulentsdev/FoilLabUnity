@@ -144,7 +144,7 @@ Shader "FoilLab/TerrainGround"
                 if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * d.normalWS.y + 0.5) * s.albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 c *= uLightScale;                                      // FS_LIGHTSCALE (no emissive)
                 _glFragColor = float4(toneMapping(c), 1.0);            // <tonemapping_fragment>
-                ter_post();                                            // FS_HAZE, then FS_FOG
+                if (!FL_IsPhysical()) ter_post();   // FS_HAZE, then FS_FOG (physical mode: HDRP fogs the opaques)
                 if (fw) fw_flat(fwAlb);                                // flattenTerrain at <premultiplied_alpha_fragment>
                 return _glFragColor;
             }

@@ -38,7 +38,7 @@ float FL_ToneMapKind;
 float3 FL_Col3(float3 c0, float3 c1, float3 c2, float3 v) { return c0 * v.x + c1 * v.y + c2 * v.z; }
 float3 toneMapping(float3 e)
 {
-    if (FL_ToneMapKind < 0.5) return e;
+    if (FL_ToneMapKind < 0.5 || FL_IsPhysical()) return e;   // physical mode: HDRP's exposure and tonemapper finish it
     if (FL_ToneMapKind > 1.5)
     {
         float3 a = FL_Col3(float3(0.6274, 0.0691, 0.0164), float3(0.3293, 0.9195, 0.0880), float3(0.0433, 0.0113, 0.8956), e * toneMappingExposure);
@@ -88,6 +88,7 @@ float wideShadow(float3 wp) { return 1.0; }
 float4 FL_TextureCubeUV(float3 dirWeb, float roughness)
 {
     float mip = PerceptualRoughnessToMipmapLevel(saturate(roughness), 6u);
+    if (FL_IsPhysical()) return float4(FL_SkyRadiance(FL_ToUnity(dirWeb), mip), 1.0);   // HDRP's sky, pre-exposed
     float4 enc = SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, FL_ToUnity(dirWeb), mip);
     return float4(DecodeHDREnvironment(enc, unity_SpecCube0_HDR), 1.0);
 }

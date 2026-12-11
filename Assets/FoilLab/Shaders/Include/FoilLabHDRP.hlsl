@@ -11,7 +11,13 @@
 //     _FlFog* and _FlSpecCube every frame from the scene's sun, the baked sky and RenderSettings.
 //   - Scene colour / depth: FoilLabCustomPasses copies the opaque colour and depth before transparents into plain
 //     full-size 2D textures (_FlSceneColor / _FlSceneDepth), sampled with 0..1 screen uvs as URP's copies were.
-//   - Shadows: HDRP's shadow atlas is not readable from these hand-written passes; shadow attenuation is 1 for now.
+//   - Shadows: HDRP's shadow atlas is not readable from these hand-written passes; the main light's only shadow is
+//     the cloud shadow map (_FlCloudShadow), which SkyWeatherController bakes from the weather sim.
+//   - Physical mode (_FlPhysical = 1, set by SkyWeatherController): the sun is in lux, the ambient probe and the sky
+//     cube are HDRP's own (radiance, not pre-exposed), and HDRP exposes and tonemaps the frame. HDRP's colour buffer
+//     holds pre-exposed linear values, so everything these passes light is multiplied by FL_Exposure() at the source
+//     (light colour, ambient SH, environment reflection, fog colour), exactly where HDRP's own forward pass applies
+//     GetCurrentExposureMultiplier(). toneMapping() becomes a passthrough. With _FlPhysical = 0 nothing changes.
 #ifndef FOILLAB_HDRP_INCLUDED
 #define FOILLAB_HDRP_INCLUDED
 
@@ -65,9 +71,18 @@ float SampleSceneDepth(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_FlSceneDepth, s
 float3 SampleSceneColor(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_FlSceneColor, s_linear_clamp_sampler, uv, 0).rgb; }
 #endif
 
+// ---- physical lighting mode -------------------------------------------------------------------------------------------
+float _FlPhysical;          // 1: HDRP physical sky / exposure drive the lighting (SkyWeatherController); 0: legacy look
+float _FlCaptureExposure;   // > 0 while a capture camera (planar mirror) renders: the main camera's exposure multiplier,
+                            // because a capture camera has no exposure texture of its own
+bool FL_IsPhysical() { return _FlPhysical > 0.5; }
+float FL_Exposure() { return _FlCaptureExposure > 0.0 ? _FlCaptureExposure : GetCurrentExposureMultiplier(); }
+float FL_PhysExposure() { return FL_IsPhysical() ? FL_Exposure() : 1.0; }   // 1 in the legacy look
+
 // ---- main light ---------------------------------------------------------------------------------------------------
 float4 _FlMainLightDir;     // xyz: toward the light (world)
-float4 _FlMainLightColor;   // rgb: linear colour × intensity, as URP's _MainLightColor
+float4 _FlMainLightColor;   // rgb: linear colour × intensity, as URP's _MainLightColor. Physical mode: colour × surface
+                            // illuminance (lux) / π, because these URP-style BRDFs have no 1/π in their Lambert term
 
 struct Light
 {
@@ -78,20 +93,40 @@ struct Light
     uint layerMask;
 };
 
-float4 TransformWorldToShadowCoord(float3 positionWS) { return float4(0, 0, 0, 0); }
-half FL_MainLightShadow(float3 positionWS) { return 1.0; }
+// Cloud shadow: transmittance of the cloud layers along the main light, baked around the camera on the ground plane.
+// A point above the ground is projected down the light ray first, so masts and hills take the shadow that falls on them.
+TEXTURE2D(_FlCloudShadow);
+float4 _FlCloudShadowParams;   // xy: map centre (world x, z), z: 1 / map extent (m), w: strength (0 = off)
+half FL_CloudShadow(float3 positionWS)
+{
+    if (_FlCloudShadowParams.w <= 0.0) return 1.0;
+    float3 L = normalize(_FlMainLightDir.xyz);
+    float2 g = positionWS.xz - L.xz * (positionWS.y / max(L.y, 0.05));
+    // texel rows run along the sim's web z (= -world z)
+    float2 uv = float2(g.x - _FlCloudShadowParams.x, _FlCloudShadowParams.y - g.y) * _FlCloudShadowParams.z + 0.5;
+    half t = SAMPLE_TEXTURE2D_LOD(_FlCloudShadow, s_linear_clamp_sampler, uv, 0).r;
+    return lerp(1.0, t, _FlCloudShadowParams.w);
+}
+
+float4 TransformWorldToShadowCoord(float3 positionWS) { return float4(positionWS, 1); }   // w = 1: carries a position
+half FL_MainLightShadow(float3 positionWS) { return FL_CloudShadow(positionWS); }
 
 Light GetMainLight()
 {
     Light l;
     l.direction = normalize(_FlMainLightDir.xyz);
-    l.color = _FlMainLightColor.rgb;
+    l.color = _FlMainLightColor.rgb * FL_PhysExposure();
     l.distanceAttenuation = 1.0;
     l.shadowAttenuation = 1.0;
     l.layerMask = 0xFFFFFFFF;
     return l;
 }
-Light GetMainLight(float4 shadowCoord) { return GetMainLight(); }
+Light GetMainLight(float4 shadowCoord)
+{
+    Light l = GetMainLight();
+    if (shadowCoord.w > 0.5) l.shadowAttenuation = FL_MainLightShadow(shadowCoord.xyz);
+    return l;
+}
 int GetAdditionalLightsCount() { return 0; }
 
 // ---- ambient SH and the environment cube ----------------------------------------------------------------------------
@@ -99,6 +134,13 @@ float4 _FlSHAr, _FlSHAg, _FlSHAb, _FlSHBr, _FlSHBg, _FlSHBb, _FlSHC;
 
 float3 SampleSH(float3 n)
 {
+    if (FL_IsPhysical())
+    {
+        // HDRP's ambient probe of the physically based sky (radiance SH, same convention as URP's: diffuse = SH × albedo)
+        float4 sh[7];
+        UNITY_UNROLL for (int k = 0; k < 7; k++) sh[k] = _AmbientProbeData[k];
+        return max(0.0, SampleSH9(sh, n)) * FL_Exposure();
+    }
     float4 N = float4(n, 1.0);
     float3 r;
     r.r = dot(_FlSHAr, N); r.g = dot(_FlSHAg, N); r.b = dot(_FlSHAb, N);
@@ -118,9 +160,13 @@ float4 _FlSpecCube_HDR;
     #define UNITY_SPECCUBE_LOD_STEPS 6
 #endif
 
+// HDRP's sky cube (GGX-convolved per mip, radiance), pre-exposed here. Used in physical mode in place of _FlSpecCube.
+float3 FL_SkyRadiance(float3 dirWS, float mip) { return SampleSkyTexture(dirWS, mip, 0).rgb * FL_Exposure(); }
+
 half3 GlossyEnvironmentReflection(half3 reflectVector, half perceptualRoughness, half occlusion)
 {
     half mip = perceptualRoughness * (1.7 - 0.7 * perceptualRoughness) * UNITY_SPECCUBE_LOD_STEPS;
+    if (FL_IsPhysical()) return FL_SkyRadiance(reflectVector, mip) * occlusion;
     half4 enc = SAMPLE_TEXTURECUBE_LOD(_FlSpecCube, sampler_FlSpecCube, reflectVector, mip);
     return DecodeHDREnvironment(enc, _FlSpecCube_HDR) * occlusion;
 }
@@ -147,6 +193,46 @@ float ComputeFogIntensity(float fogFactor)
 }
 float3 MixFogColor(float3 c, float3 fogColor, float fogFactor) { return lerp(fogColor, c, ComputeFogIntensity(fogFactor)); }
 float3 MixFog(float3 c, float fogFactor) { return MixFogColor(c, _FlFogColor.rgb, fogFactor); }
+// (physical mode sets _FlFogColor.w = 0, so MixFog passes through: HDRP fogs the opaque passes in its own
+//  atmospheric-scattering pass. Transparent passes call FL_HdrpFog themselves.)
+
+// HDRP's analytic height fog for a transparent surface, as AtmosphericScattering.hlsl evaluates the distant fog, from
+// the camera to positionWS (absolute world). The volumetric-fog buffer is not sampled: the analytic fog runs the whole
+// distance instead, so local fog volumes and light shafts are missing on the surface itself (they still show behind
+// it, in the refracted scene). Returns the colour fogged; pre-exposed, as the colour it is given must be.
+float FL_HeightFogOpticalDepth(float cosZenith, float startHeight, float len)
+{
+    // homogeneous below the base height, exponential above (core VolumeRendering's OpticalDepthHeightFog)
+    float H = _HeightFogExponents.y, rcpH = _HeightFogExponents.x;
+    float absZ = max(abs(cosZenith), 0.001), rcpAbsZ = rcp(absZ);
+    float endHeight = startHeight + len * cosZenith;
+    float minHeight = min(startHeight, endHeight);
+    float h = max(minHeight - _HeightFogBaseHeight, 0.0);
+    float homDist = clamp((_HeightFogBaseHeight - minHeight) * rcpAbsZ, 0.0, len);
+    float expDist = len - homDist;
+    float expMult = exp(-h * rcpH) * (1.0 - exp(-expDist * absZ * rcpH)) * (rcpAbsZ * H);
+    return _HeightFogBaseExtinction * (homDist + expMult);
+}
+float3 FL_HdrpFog(float3 c, float3 positionWS)
+{
+    if (!FL_IsPhysical() || !_FogEnabled) return c;
+    float3 toP = positionWS - _WorldSpaceCameraPos;
+    float dist = length(toP);
+    float3 V = -toP / max(dist, 1e-4);                 // HDRP's V: from the surface toward the camera
+    float3 up = _PlanetUpAltitude.xyz;
+    float cosZenith = -dot(V, up);
+    float len = min(dist, _MaxFogDistance);
+    float od = FL_HeightFogOpticalDepth(cosZenith, 0.0, len);   // camera-relative: the camera is at height 0
+    float tr = exp(-od);
+    float3 fogCol = _FogColor.rgb;
+    if (_FogColorMode == 1.0)   // FOGCOLORMODE_SKY_COLOR: Uncharted 4 mip sky fog, as HDRP's GetFogColor
+    {
+        float mip = (1.0 - _MipFogParameters.z * saturate((dist - _MipFogParameters.x) / (_MipFogParameters.y - _MipFogParameters.x))) * 6.0;
+        fogCol *= SampleSkyTexture(-V, mip, 0).rgb;
+    }
+    float3 volAlbedo = _HeightFogBaseScattering.xyz / max(_HeightFogBaseExtinction, 1e-7);
+    return c * tr + fogCol * FL_Exposure() * volAlbedo * (1.0 - tr);
+}
 
 // ---- URP's PBR forward model (BRDFData / DirectBRDF / GlobalIllumination), main light only -----------------------------
 struct InputData

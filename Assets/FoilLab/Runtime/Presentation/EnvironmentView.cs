@@ -67,7 +67,13 @@ namespace FoilLab
         readonly WaveFieldUpload _waveUpload = new WaveFieldUpload();
         TerrainGroundView _ground;
         public ShoreField Shore => _shore;
-        bool _appliedDay;
+        bool _appliedDay, _appliedExternal;
+
+        /// <summary>Set by SkyWeatherController: HDRP's physically based sky, volumetric clouds, fog and sun replace the
+        /// atmosphere / night domes, the Firewatch layer, the hemisphere fill, the legacy fog and this view's light rig.</summary>
+        public static bool ExternalSky;
+        /// <summary>Toward the main light (sun or moon), web frame, while ExternalSky is on.</summary>
+        public static Vector3 ExternalSunWeb = Vector3.up;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
         readonly Vector4[] _seaA = new Vector4[WaterUniformDriver.NS], _seaB = new Vector4[WaterUniformDriver.NS];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
@@ -263,13 +269,28 @@ namespace FoilLab
         void ApplyLook()
         {
             if (_water == null) return;
-            // by day the web build runs with atmosphere.js (env.setAtmosphere): WaterDayAtm, not env's own day look
+            bool ext = ExternalSky;
+            _appliedExternal = ext;
+            // by day the web build runs with atmosphere.js (env.setAtmosphere): WaterDayAtm, not env's own day look.
+            // Under the physical sky the day palette stays on: the light itself makes the night dark.
+            bool day = this.day || ext;
             Apply(_water, day ? EnvLookData.WaterDayAtm : EnvLookData.WaterNight);
             Apply(_sky, day ? EnvLookData.SkyDay : EnvLookData.SkyNight);
             Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
             Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
             BindShore();
-            _ground?.ApplyLook(day, _shoreTex, quality != WaterQuality.High, firewatch);   // terrain.js 'low' = GROUND_LITE
+            _ground?.ApplyLook(day, _shoreTex, quality != WaterQuality.High, ext ? null : firewatch);   // terrain.js 'low' = GROUND_LITE
+            if (ext)
+            {   // physical mode: no per-material tone mapping, no hemisphere fill, no legacy fog (HDRP does all three)
+                Shader.SetGlobalFloat("FL_ToneMapKind", 0f);
+                Shader.SetGlobalFloat("toneMappingExposure", 1f);
+                Shader.SetGlobalVector("_FlHemiSky", Vector4.zero);
+                Shader.SetGlobalVector("_FlHemiGround", Vector4.zero);
+                RenderSettings.fog = false;
+                if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
+                _appliedDay = this.day;
+                return;
+            }
             // three tone-maps lit materials per material: AgX at the day exposure, ACES at night (LOOK)
             Shader.SetGlobalFloat("FL_ToneMapKind", day ? (EnvLookData.AtmToneMapAgX ? 2 : 1) : 1);
             Shader.SetGlobalFloat("toneMappingExposure", day ? EnvLookData.AtmExposure : 1f);
@@ -288,7 +309,7 @@ namespace FoilLab
                 Shader.SetGlobalVector("_FlHemiSky", new Vector4(ls.r * hi, ls.g * hi, ls.b * hi, 0));
                 Shader.SetGlobalVector("_FlHemiGround", new Vector4(lg.r * hi, lg.g * hi, lg.b * hi, 0));
             }
-            _appliedDay = day;
+            _appliedDay = this.day;
             if (day)
             {
                 RenderSettings.skybox = _atmBake;                      // three: pmrem.fromScene(bakeScene) -> scene.environment
@@ -362,7 +383,7 @@ namespace FoilLab
         void LateUpdate()
         {
             if (runner == null || runner.Sim == null || viewCamera == null) return;
-            if (_appliedDay != day) ApplyLook();
+            if (_appliedDay != day || _appliedExternal != ExternalSky) ApplyLook();
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
             if (_driver.IsWater == null && (Time.frameCount & 31) == 0)   // the terrain builds its DEM queries after this view starts
             {
@@ -449,6 +470,15 @@ namespace FoilLab
             _sky.SetFloat(EnvironmentViewIds.uUnder, d.CamUnder ? 1 : 0);
             _sky.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
             _skyT.position = viewCamera.transform.position;
+
+            if (ExternalSky)
+            {   // SkyWeatherController owns the sky, the clouds and the light; HDRP's volumetric fog draws the light shafts
+                firewatch?.Suspend();
+                _atmR.enabled = false; _skyR.enabled = false;
+                _ground?.SetSun(ExternalSunWeb);
+                FoilLab.Godrays.Stop();
+                return;
+            }
 
             // env.applyAtmMode: atmosphere's dome by day above water, env's own sky otherwise
             // with the Firewatch layer on (the web's default), fw.update hides both by day and its own dome is the sky

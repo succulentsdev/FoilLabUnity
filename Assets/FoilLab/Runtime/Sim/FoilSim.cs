@@ -23,6 +23,11 @@ namespace FoilLab.Sim
         public IWaveField Waves { get; private set; }
         /// <summary>Legacy (default): the web build's model, bit-identical. Realism: see FoilSim.Realism.cs. Takes effect at once.</summary>
         public PhysicsModel Model { get; set; }
+
+        /// <summary>Weather coupling (squall gust fronts, cumulus downdraughts): a factor on the true wind speed and a veer
+        /// (radians, + clockwise looking down) for the next steps, written by the presentation's weather driver. Applied under
+        /// <see cref="PhysicsModel.Realism"/> only, so Legacy keeps the web build's wind bit for bit. 1 and 0 change nothing.</summary>
+        public double WeatherGust = 1.0, WeatherVeer = 0.0;
         public DirectCrewInput DirectCrew;
         bool _rz;   // Model == Realism (or SmallCatRealistic) for the step in progress
         bool _lastCtlSmallCatRealistic;
@@ -597,6 +602,11 @@ namespace FoilLab.Sim
                 st.WindN = wn;
             }
             else st.WindN = 0;
+            if (Model == PhysicsModel.Realism && (WeatherGust != 1.0 || WeatherVeer != 0.0))
+            {
+                tws *= WeatherGust;
+                shiftR += WeatherVeer;   // the sim's shift is a veer: + turns the wind clockwise looking down (from +z toward −x)
+            }
             st.TwsNow = tws; st.ShiftNow = shiftR;
             double twa = Ctl.Twa * D2R;
             double twaS = dyn ? WrapPi(st.Psi + Math.PI / 2 + shiftR) : twa * st.TackSide;

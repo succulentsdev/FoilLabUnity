@@ -8,6 +8,8 @@
 //   _FlSH*                               that cube projected to L2 SH (async GPU readback): URP's SampleSH ambient
 //   _FlFogParams / _FlFogColor            RenderSettings fog, packed as URP's unity_FogParams / unity_FogColor
 // EnvironmentView calls RequestEnvironmentBake() where it used to call DynamicGI.UpdateEnvironment().
+// Physical mode: SkyWeatherController sets PhysicalOverride and the sun it drives; the cube bake and the SH are then
+// unused (the shaders read HDRP's own sky texture and ambient probe) and the legacy fog is off (HDRP fogs the frame).
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -52,6 +54,25 @@ namespace FoilLab
             Shader.SetGlobalTexture(SpecCube, BlackCube());
         }
 
+        // ---- physical mode (SkyWeatherController) --------------------------------------------------------------------
+        /// <summary>True while HDRP's physically based sky lights the scene: Apply then sends the sun below, not the scene's.</summary>
+        public static bool PhysicalOverride;
+        /// <summary>Toward the main light (world, w 0), and its colour × surface illuminance / π (lux), not pre-exposed.</summary>
+        public static Vector4 OverrideSunDir, OverrideSunColor;
+        /// <summary>Volume layers capture cameras (the planar mirror) evaluate: 0 in the legacy look, the sky volume's layers in physical mode.</summary>
+        public static int CaptureVolumeMask;
+        /// <summary>The main camera's exposure multiplier (1 / (1.2 · 2^EV100)) for capture cameras, which have none of their own; 0 = off.</summary>
+        public static float CaptureExposure;
+        static readonly int CaptureExposureId = Shader.PropertyToID("_FlCaptureExposure");
+
+        /// <summary>Around a capture's SubmitRenderRequest: the main camera's exposure for the FoilLab shaders, and the sky volume.</summary>
+        public static void BeginCapture(HDAdditionalCameraData hd)
+        {
+            if (hd != null) hd.volumeLayerMask = CaptureVolumeMask;
+            Shader.SetGlobalFloat(CaptureExposureId, PhysicalOverride ? CaptureExposure : 0f);
+        }
+        public static void EndCapture() { Shader.SetGlobalFloat(CaptureExposureId, 0f); }
+
         /// <summary>Re-render RenderSettings.skybox into the environment cube and re-project the ambient SH (DynamicGI.UpdateEnvironment under URP).</summary>
         public static void RequestEnvironmentBake() { Hook(); _bakeRequested = true; }
 
@@ -60,6 +81,13 @@ namespace FoilLab
 
         static void Apply()
         {
+            if (PhysicalOverride)
+            {
+                Shader.SetGlobalVector(SunDir, OverrideSunDir);
+                Shader.SetGlobalVector(SunCol, OverrideSunColor);
+                Shader.SetGlobalVector(FogColor, Vector4.zero);   // mode 0: MixFog passes through
+                return;
+            }
             ApplySun();
             ApplyFog();
             if (!_haveSh) SetSh(RenderSettings.ambientProbe);

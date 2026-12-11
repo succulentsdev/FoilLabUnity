@@ -1,9 +1,11 @@
 // FoilLabHdrpSetup.cs — one-shot URP -> HDRP project conversion (FoilLab > HDRP > Set Up Pipeline, or batchmode
 // -executeMethod FoilLab.FoilLabHdrpSetup.RunBatch). Idempotent:
 //   1. Assets/Settings/FoilLabHDRP.asset (forward-only lit, custom passes on) as the default and every quality level's pipeline.
-//   2. Resources/FoilLabHDRPVolume.asset: the look the FoilLab shaders expect. They light and tone-map themselves (three.js
+//   2. Resources/FoilLabHDRPVolume.asset: the legacy look the FoilLab shaders expect. They light and tone-map themselves (three.js
 //      parity), so HDRP's exposure is fixed at EV 0 and its tonemapper is off; HDRP's sky and fog are off (the scene draws its
-//      own); Bloom stays, driven by FirewatchView / FoilLabGraphicsPanel as URP's was.
+//      own); Bloom stays, driven by FirewatchView / FoilLabGraphicsPanel as URP's was. The physical sky (SkyWeatherController)
+//      overrides it at runtime with a priority-100 volume (PB sky, volumetric clouds, fog, Fixed EV100, ACES), so the
+//      pipeline asset supports volumetrics and volumetric clouds.
 //   3. The scenes: every Volume gets a copy of that profile, every Camera an HDAdditionalCameraData, every Light an
 //      HDAdditionalLightData.
 using System.IO;
@@ -51,7 +53,8 @@ namespace FoilLab
             Set(so, "m_RenderPipelineSettings.supportSSAO", false);
             Set(so, "m_RenderPipelineSettings.supportSSR", false);
             Set(so, "m_RenderPipelineSettings.supportSSGI", false);
-            Set(so, "m_RenderPipelineSettings.supportVolumetrics", false);
+            Set(so, "m_RenderPipelineSettings.supportVolumetrics", true);       // HDRP fog + local fog (SkyWeatherController)
+            Set(so, "m_RenderPipelineSettings.supportVolumetricClouds", true);  // volumetric clouds from the weather sim
             Set(so, "m_RenderPipelineSettings.supportMotionVectors", false);
             Set(so, "m_RenderPipelineSettings.supportWater", false);
             so.ApplyModifiedPropertiesWithoutUndo();
