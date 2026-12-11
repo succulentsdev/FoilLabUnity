@@ -95,6 +95,10 @@ namespace FoilLab.Sim.Weather
             return w > 1e-6 ? Astro.Clamp(s / w, 0, 1) : 0;
         }
 
+        // fBm units: how far outside the sim's cloud edge the HDRP map's soft fringe reaches, and how deep inside it the
+        // tops reach the full deck (the 4-octave fBm has a spread of about 0.1)
+        const double CuFringe = 0.08, CuCore = 0.16;
+
         /// <summary>
         /// Fill rows [<paramref name="row0"/>, <paramref name="row0"/>+<paramref name="rows"/>) of a <paramref name="res"/>²
         /// RGBA float buffer (row-major, 4 floats per texel) with one tile of the cumulus-frame field in HDRP's manual cloud
@@ -107,6 +111,7 @@ namespace FoilLab.Sim.Weather
             var cu = Cumulus; var st = Stratus;
             double p = cu.PeriodM, span = Math.Max(slabTopM - slabBottomM, 1.0);
             double cuTop = Astro.Clamp((cu.TopM - slabBottomM) / span, 0.05, 1.0);
+            double cuBase = Astro.Clamp((cu.BaseM - slabBottomM) / span, 0.0, cuTop);
             double stTop = Astro.Clamp((st.TopM - slabBottomM) / span, 0.03, 1.0);
             int end = Math.Min(res, row0 + rows);
             for (int j = row0; j < end; j++)
@@ -115,7 +120,15 @@ namespace FoilLab.Sim.Weather
                 for (int i = 0; i < res; i++)
                 {
                     double lx = (i + 0.5) / res * p;
-                    double ccu = cu.LocalCoverage(lx, lz) * Math.Min(1.0, 0.35 + cu.Density);
+                    // the cumulus cover is a near-step (Softness 0.035), so taken as is every cloud became its footprint
+                    // extruded to one flat top: HDRP's shape noise cannot carve a column of full cover. The map instead takes
+                    // a wider fringe outside the sim's edge (never less cover than the sim, so shadows still match) and a
+                    // top that climbs from a third of the deck at the fringe to the full deck in the core, so each cloud
+                    // domes up from low ragged edges to a tall centre.
+                    cu.LocalField(lx, lz, out double fn, out double ft);
+                    double ccu = Astro.Smooth(ft - cu.Softness - CuFringe, ft + cu.Softness, fn) * Math.Min(1.0, 0.35 + cu.Density);
+                    double core = Astro.Smooth(ft - cu.Softness, ft + cu.Softness + CuCore, fn);
+                    double cuTopHere = cuBase + (cuTop - cuBase) * (0.35 + 0.65 * Math.Sqrt(core));
                     // stratus lives in its own frame: map this cumulus-frame texel into it
                     double sx = lx + cu.OffsetX - st.OffsetX, sz = lz + cu.OffsetZ - st.OffsetZ;
                     double cst = st.LocalCoverage(sx, sz) * Math.Min(1.0, 0.35 + st.Density);
@@ -123,7 +136,7 @@ namespace FoilLab.Sim.Weather
                     Squall.Surface(lx, lz, 1.0, out _, out _, out double rain);
                     double cov = Math.Max(Math.Max(ccu, cst), cb);
                     double type = cov > 1e-4 ? (0.5 * ccu + 0.0 * cst + 1.0 * cb) / Math.Max(ccu + cst + cb, 1e-4) : 0.5;
-                    double top = cov > 1e-4 ? (ccu * cuTop + cst * stTop + cb * 1.0) / Math.Max(ccu + cst + cb, 1e-4) : cuTop;
+                    double top = cov > 1e-4 ? (ccu * cuTopHere + cst * stTop + cb * 1.0) / Math.Max(ccu + cst + cb, 1e-4) : cuTop;
                     int k = 4 * (j * res + i);
                     rgba[k] = (float)cov; rgba[k + 1] = (float)rain; rgba[k + 2] = (float)type; rgba[k + 3] = (float)top;
                 }

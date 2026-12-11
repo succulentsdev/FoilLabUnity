@@ -56,17 +56,25 @@ namespace FoilLab.Sim.Weather
         /// <summary>Cloud amount 0..1 at a point of the layer's own (drift-free) frame; soft-edged, mean ≈ <see cref="Coverage"/>.</summary>
         public double LocalCoverage(double lx, double lz)
         {
-            if (Coverage <= 0.002) return 0;
-            if (Coverage >= 0.998) return 1;
+            LocalField(lx, lz, out double n, out double t);
+            return Astro.Smooth(t - Softness, t + Softness, n);
+        }
+
+        /// <summary>The layer's fBm value <paramref name="n"/> at a local point and the threshold <paramref name="t"/> it must
+        /// pass to be cloud (n − t is how deep inside a cloud the point is): <see cref="LocalCoverage"/> is a smoothstep of it,
+        /// and HDRP's cloud map shapes each cumulus from it (soft fringe, taller core).</summary>
+        public void LocalField(double lx, double lz, out double n, out double t)
+        {
+            if (Coverage <= 0.002) { n = 0; t = 1; return; }
+            if (Coverage >= 0.998) { n = 1; t = 0; return; }
             double u = lx / CellM, v = lz / CellM;
             if (Stretch > 1.0001)
             {
                 double a = lx * StretchX + lz * StretchZ, b = lx * StretchZ - lz * StretchX;   // along / across the streaks
                 u = a / (CellM * Stretch); v = b / CellM;
             }
-            double n = CloudNoise.Fbm(u, v, PeriodCells, Octaves, Seed);
-            double t = CloudNoise.Threshold(Coverage);
-            return Astro.Smooth(t - Softness, t + Softness, n);
+            n = CloudNoise.Fbm(u, v, PeriodCells, Octaves, Seed);
+            t = CloudNoise.Threshold(Coverage);
         }
 
         /// <summary>Cloud amount 0..1 above world point (x, z) (web frame) at the deck's height.</summary>

@@ -635,10 +635,16 @@ namespace FoilLab
                     double u = i / (double)(LutW - 1);
                     double wSt = u < 0.5 ? 1.0 - 2.0 * u : 0.0, wCb = u > 0.5 ? 2.0 * u - 1.0 : 0.0, wCu = 1.0 - wSt - wCb;
                     double b = wSt * stB + (1.0 - wSt) * cuB;
-                    double ramp = Smooth(b, b + 0.05, h);
                     double rel = Clamp01((h - b) / System.Math.Max(1.0 - b, 0.05));
-                    double dens = ramp * (wSt * 1.0 + wCu * (1.0 - 0.35 * rel) + wCb * (1.0 - 0.15 * rel));
-                    double ero = wSt * 0.3 + wCu * (0.5 + 0.4 * rel) + wCb * 0.6;
+                    // HDRP keeps a point where its shape noise n passes (2·sf − 1)/sf at full cover and density, with
+                    // sf = 0.91·erosion. Erosion 0.5 put that below 0: every column of full cover was solid, straight down
+                    // to one flat floor (the blocks with hard-cut undersides). Erosion ≈ 0.77 asks for n > ~0.55, so the
+                    // noise carves turrets and gaps; density fading in over the lowest 18 % (HDRP's Cumulus curve reaches
+                    // 1 at 15 %) raises that bar near the base, which rounds and varies the undersides, and the taper
+                    // toward the top domes them. Stratus stay a flat sheet.
+                    double rampSt = Smooth(b, b + 0.05, h), rampCu = h > b ? Smooth(0.0, 0.18, rel) : 0.0, rampCb = h > b ? Smooth(0.0, 0.1, rel) : 0.0;
+                    double dens = wSt * rampSt + wCu * rampCu * (1.0 - 0.6 * rel * System.Math.Sqrt(rel)) + wCb * rampCb * (1.0 - 0.15 * rel);
+                    double ero = wSt * 0.3 + wCu * (0.77 - 0.06 * System.Math.Sin(System.Math.PI * rel)) + wCb * 0.7;
                     double ao = wSt * 0.85 + (1.0 - wSt) * (0.45 + 0.55 * rel);
                     int k = 4 * (j * LutW + i);
                     _lutBuf[k] = (float)dens; _lutBuf[k + 1] = (float)ero; _lutBuf[k + 2] = (float)ao; _lutBuf[k + 3] = 1f;
