@@ -111,7 +111,7 @@ namespace SailingSim.UI
 
         static void SetArrow(Image b, bool on)
         {
-            var g = b.GetComponent<CanvasGroup>() ?? b.gameObject.AddComponent<CanvasGroup>();
+            var g = b.GetComponent<CanvasGroup>(); if (g == null) g = b.gameObject.AddComponent<CanvasGroup>();   // ?? skips Unity's fake-null
             g.alpha = on ? 1f : 0.3f; g.interactable = on; g.blocksRaycasts = on;
         }
 

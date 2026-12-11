@@ -14,8 +14,21 @@ namespace SailingSim.UI.Bridge
 {
     public sealed class SailingSimUIHost : MonoBehaviour
     {
+        // AfterSceneLoad fires once per Play session, but Sail and Change Boat/Venue reload the scene, so the host also
+        // boots on every later scene load (else the game scene came up with the old UI Toolkit panels and no HUD).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetHooks() => SceneManager.sceneLoaded -= OnSceneLoaded;   // domain reload may be off
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded; SceneManager.sceneLoaded += OnSceneLoaded;
+            Boot();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Boot();
+
+        static void Boot()
         {
             if (FindFirstObjectByType<SailingSimUIHost>() != null) return;
             var runner = FindFirstObjectByType<SimRunner>();
