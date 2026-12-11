@@ -423,19 +423,19 @@ MonoBehaviour:
     m_Value: 0
   intensity:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 0.9
   directLightingStrength:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 0.25
   radius:
     m_OverrideState: 1
-    m_Value: 2
+    m_Value: 0.45
   spatialBilateralAggressiveness:
     m_OverrideState: 1
     m_Value: 0.15
   temporalAccumulation:
     m_OverrideState: 1
-    m_Value: 1
+    m_Value: 0
   ghostingReduction:
     m_OverrideState: 1
     m_Value: 0.5

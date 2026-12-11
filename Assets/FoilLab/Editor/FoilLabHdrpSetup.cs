@@ -50,7 +50,7 @@ namespace FoilLab
             var so = new SerializedObject(asset);
             Set(so, "m_RenderPipelineSettings.supportedLitShaderMode", 1);   // ForwardOnly: every FoilLab material is forward
             Set(so, "m_RenderPipelineSettings.supportCustomPass", true);
-            Set(so, "m_RenderPipelineSettings.supportSSAO", false);
+            Set(so, "m_RenderPipelineSettings.supportSSAO", true);         // contact darkening on the boats (BoatLit / BoatSail read it)
             Set(so, "m_RenderPipelineSettings.supportSSR", false);
             Set(so, "m_RenderPipelineSettings.supportSSGI", false);
             Set(so, "m_RenderPipelineSettings.supportVolumetrics", true);       // HDRP fog + local fog (SkyWeatherController)
@@ -81,7 +81,10 @@ namespace FoilLab
             var ve = Get<VisualEnvironment>(profile); ve.skyType.Override(0);
             Get<ScreenSpaceReflection>(profile).enabled.Override(false);
             Get<ContactShadows>(profile).enable.Override(false);
-            Get<ScreenSpaceAmbientOcclusion>(profile).intensity.Override(0f);
+            // SSAO for the boats (Docs/HDRP_BOAT_MATERIALS.md): a cockpit-sized radius, a little on the sun as well (the boat shaders get
+            // no HDRP sun shadows), no temporal accumulation (the pipeline has no motion vectors, so it would smear)
+            var ao = Get<ScreenSpaceAmbientOcclusion>(profile);
+            ao.intensity.Override(0.9f); ao.radius.Override(0.45f); ao.directLightingStrength.Override(0.25f); ao.temporalAccumulation.Override(false);
             EditorUtility.SetDirty(profile);
             return profile;
         }

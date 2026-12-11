@@ -141,6 +141,7 @@ namespace FoilLab
                 }
                 r.sharedMaterials = dst;
             }
+            BoatMaterialDetails.ApplyTo(go.transform);   // by the glb's material names (Docs/HDRP_BOAT_MATERIALS.md)
         }
     }
 }

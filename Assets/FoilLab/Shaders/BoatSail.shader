@@ -5,6 +5,7 @@
 // (v along the luff, f along the chord, chord at rest) come in UV1 (HobieSails.MainCoord / JibCoord). Lit like BoatLit (URP PBR for the sun,
 // SH environment, HemisphereLight fill, boat.js's bounce / rim / nav-light patch, three's tone mapping). Globals from BoatLookDriver.
 // Differences: no shadow normal-offset turned toward the light (URP's own bias stays), and the transmission / back-light gate uses URP's main light.
+// HDRP: SSAO darkens the ambient and (by directLightingStrength) the sun; the depth prepass writes HDRP's normal buffer for SSAO.
 Shader "FoilLab/BoatSail"
 {
     Properties
@@ -59,6 +60,7 @@ Shader "FoilLab/BoatSail"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
 
@@ -120,10 +122,13 @@ Shader "FoilLab/BoatSail"
                 dd.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 dd.shadowMask = 1;
                 SurfaceData sd = (SurfaceData)0;
-                sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity; sd.alpha = 1;
+                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
+                sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity * ao.x; sd.alpha = 1;
                 sd.emission = _BaseColor.rgb * 0.05 * _FlSailDay;   // emissive = colour × 0.05 × daylight (glowMats)
+                FL_DirectOcclusion = ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
-                c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI;
+                FL_DirectOcclusion = 1.0;
+                c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI * ao.x;
                 // ---- transmission, rim, glow and per-stripe back-light (SAIL_FS_RE), for the sun's light
                 {
                     Light L = GetMainLight(dd.shadowCoord);
@@ -144,32 +149,42 @@ Shader "FoilLab/BoatSail"
                     c += lc * albedo * (_SailBack.x * _FlSailDay * gate * seamT * seamT * bk);
                 }
                 c += albedo * ((1.0 - _FlSailDay) * 0.08);                     // look 09: night floor (LOOK.night.sailFloor)
-                float wk; c += BoatPatchAdd(i.positionWS, n, v, albedo, lerp(0.04.xxx, albedo, 0), float2(1, 1), wk);
+                float wk; c += BoatPatchAdd(i.positionWS, n, v, albedo, lerp(0.04.xxx, albedo, 0), float2(1, 1), wk) * ao.x;
                 return float4(toneMapping(c), 1.0);
             }
             ENDHLSL
         }
 
         // Depth prepass. Without it HDRP's prepass and depth pyramid miss the sail, and volumetric clouds, fog and
-        // screen-space effects composite over it as if it were sky.
+        // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
+        // target is HDRP's normal buffer, which SSAO reads, so the pass writes the cloth's normal and roughness into it.
         Pass
         {
-            Name "DepthOnly"
-            Tags { "LightMode" = "DepthOnly" }
-            ZWrite On ColorMask R
+            Name "DepthForwardOnly"
+            Tags { "LightMode" = "DepthForwardOnly" }
+            ZWrite On
             Cull [_Cull]
 
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex VertDepth
-            #pragma fragment FragNull
+            #pragma fragment FragDepth
+            #include "Include/FoilLabBoatSurface.hlsl"
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            float4 VertDepth(DepthAttributes IN) : SV_POSITION
+            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+            DepthVaryings VertDepth(DepthAttributes IN)
             {
-                return TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
+                DepthVaryings o;
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
+                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                return o;
             }
-            half4 FragNull() : SV_Target { return 0; }
+            void FragDepth(DepthVaryings i, bool front : SV_IsFrontFace, out float4 outNormalBuffer : SV_Target0)
+            {
+                float3 n = normalize(i.normalWS); n = front ? n : -n;
+                FL_WriteNormalBuffer(n, _Roughness, outNormalBuffer);
+            }
             ENDHLSL
         }
     }

@@ -169,6 +169,7 @@ namespace FoilLab
                 for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
                 SetupSailCloth(m);
                 SetTack(m);
+                BoatMaterialDetails.ApplyTo(m.Root);   // paint, non-skid, carbon and laminate detail (Docs/HDRP_BOAT_MATERIALS.md)
                 m.Root.gameObject.SetActive(false);
                 _models[id] = m;
             }

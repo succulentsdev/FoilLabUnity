@@ -1,0 +1,63 @@
+using NUnit.Framework;
+using UnityEngine;
+
+namespace FoilLab.Tests
+{
+    /// <summary>BoatMaterialDetails: the three procedural detail maps tile without a seam, stay neutral on average (no tilt, no
+    /// roughness shift), carry a full mip chain, and the boat parts are classified as Docs/HDRP_BOAT_MATERIALS.md says.</summary>
+    public class BoatMaterialDetailsTests
+    {
+        [Test]
+        public void MapsAreSeamlessNeutralAndMipped([Values] BoatMaterialDetails.Pattern p)
+        {
+            const int s = BoatMaterialDetails.Size;
+            var levels = BoatMaterialDetails.GenerateMips(p, s);
+            Assert.AreEqual(9, levels.Count, "256 down to 1");
+            var l0 = levels[0];
+            double r = 0, g = 0, b = 0, seam = 0, inner = 0;
+            foreach (var c in l0) { r += c.r; g += c.g; b += c.b; }
+            r /= l0.Length; g /= l0.Length; b /= l0.Length;
+            Assert.AreEqual(127.5, r, 2.0, "mean x slope");
+            Assert.AreEqual(127.5, g, 2.0, "mean y slope");
+            Assert.AreEqual(127.5, b, 3.0, "mean roughness offset");
+            for (int y = 0; y < s; y++)
+            {   // across the wrap (last column -> first) vs across the middle of the tile
+                seam += Mathf.Abs(l0[y * s].r - l0[y * s + s - 1].r) + Mathf.Abs(l0[y * s].b - l0[y * s + s - 1].b);
+                inner += Mathf.Abs(l0[y * s + s / 2].r - l0[y * s + s / 2 - 1].r) + Mathf.Abs(l0[y * s + s / 2].b - l0[y * s + s / 2 - 1].b);
+            }
+            Assert.LessOrEqual(seam, inner * 1.5 + s, "the tile edge jumps more than its interior");
+            var top = levels[levels.Count - 1][0];
+            Assert.AreEqual(128, top.r, 2); Assert.AreEqual(128, top.g, 2);
+            Assert.GreaterOrEqual(top.b, 127, "a far mip is no smoother than the near one (Toksvig)");
+        }
+
+        [Test]
+        public void PartsAreClassifiedByName()
+        {
+            var sh = Shader.Find("FoilLab/BoatLit");
+            if (sh == null) Assert.Ignore("FoilLab/BoatLit not available");
+            var m = new Material(sh);
+            try
+            {
+                BoatMaterialDetails.Kind K(string renderer, string mat, float lum = 0.5f, float rough = 0.4f, float metal = 0f)
+                {
+                    m.name = mat; m.SetColor("_BaseColor", new Color(lum, lum, lum, 1)); m.SetFloat("_Roughness", rough); m.SetFloat("_Metalness", metal);
+                    return BoatMaterialDetails.Classify(renderer, m);
+                }
+                Assert.AreEqual(BoatMaterialDetails.Kind.Paint, K("hull_ac75", "boat MeshStandardMaterial", 0.03f, 0.35f, 0.2f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Paint, K("Mesh", "Deck_Gloss"));
+                Assert.AreEqual(BoatMaterialDetails.Kind.NonSkid, K("Mesh", "Deck_NonSkid"));
+                Assert.AreEqual(BoatMaterialDetails.Kind.NonSkid, K("pad_ac75", "boat MeshStandardMaterial", 0.06f, 0.9f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("Mesh", "Satin_Carbon"));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("", "boat MeshStandardMaterial", 0.02f, 0.35f, 0.3f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Anodized, K("Mesh", "Mast_Alloy", 0.5f, 0.3f, 1f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.None, K("Mesh", "Window_Tint"));
+                Assert.AreEqual(BoatMaterialDetails.Kind.None, K("Mesh", "Hull_Antifouling"));
+                Assert.AreEqual(BoatMaterialDetails.Kind.None, K("tramp_ac75", "boat MeshStandardMaterial", 0.03f, 0.8f));
+                m.SetVector("_Cloth", new Vector4(1, 90, 0.6f, 0.25f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Sail, K("", "boat MeshStandardMaterial"));
+            }
+            finally { Object.DestroyImmediate(m); }
+        }
+    }
+}

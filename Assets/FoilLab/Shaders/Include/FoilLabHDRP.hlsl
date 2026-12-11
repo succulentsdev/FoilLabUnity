@@ -260,7 +260,12 @@ struct SurfaceData
     half alpha;
     half clearCoatMask;
     half clearCoatSmoothness;
+    half3 clearCoatNormalWS;   // the coat's own normal (zero: the base normal), so a weave or grit under a smooth coat stays under it
 };
+
+// Occlusion of the main light's direct term (1 = none): BoatLit / BoatSail set it from HDRP's screen-space AO
+// (directLightingStrength) before calling UniversalFragmentPBR, standing in for the contact shadows these passes don't get.
+static half FL_DirectOcclusion = 1.0;
 
 half4 UniversalFragmentPBR(InputData d, SurfaceData s)
 {
@@ -291,7 +296,31 @@ half4 UniversalFragmentPBR(InputData d, SurfaceData s)
     half LoH = saturate(dot(l.direction, H));
     float dd = NoH * NoH * (roughness2 - 1.0) + 1.00001;
     half specularTerm = roughness2 / ((dd * dd) * max(0.1, LoH * LoH) * normalizationTerm);
-    color += (diffuse + specular * specularTerm) * l.color * (l.distanceAttenuation * l.shadowAttenuation * NdotL);
+    half3 radiance = l.color * (l.distanceAttenuation * l.shadowAttenuation * FL_DirectOcclusion);
+    half3 direct = (diffuse + specular * specularTerm) * radiance * NdotL;
+
+    if (s.clearCoatMask > 0.0)
+    {
+        // Clear coat (URP's two-layer model): a smooth dielectric film (F0 0.04) over the base; what it reflects never
+        // reaches the base, so the base is dimmed by the coat's Fresnel. Gelcoat, varnished carbon.
+        half3 Nc = dot(s.clearCoatNormalWS, s.clearCoatNormalWS) > 0.01 ? normalize(s.clearCoatNormalWS) : N;
+        half NoVc = saturate(dot(Nc, V));
+        half coatFresnel = 0.04 + 0.96 * Pow4(1.0 - NoVc);
+        half cPerceptual = 1.0 - s.clearCoatSmoothness;
+        half cRough = max(cPerceptual * cPerceptual, 0.0078125);
+        half cRough2 = max(cRough * cRough, 6.103515625e-5);
+        half3 coatEnv = GlossyEnvironmentReflection(reflect(-V, Nc), cPerceptual, s.occlusion);
+        half3 coatIndirect = coatEnv * (1.0 / (cRough2 + 1.0)) * lerp(0.04, saturate(s.clearCoatSmoothness + 0.04), Pow4(1.0 - NoVc));
+        half NdotLc = saturate(dot(Nc, l.direction));
+        float NoHc = saturate(dot(float3(Nc), H));
+        float dc = NoHc * NoHc * (cRough2 - 1.0) + 1.00001;
+        half coatSpecTerm = cRough2 / ((dc * dc) * max(0.1, LoH * LoH) * (cRough * 4.0 + 2.0));
+        half3 coatDirect = 0.04 * coatSpecTerm * radiance * NdotLc;
+        half att = 1.0 - coatFresnel * s.clearCoatMask;
+        color = color * att + coatIndirect * s.clearCoatMask;
+        direct = direct * att + coatDirect * s.clearCoatMask;
+    }
+    color += direct;
 
     color += s.emission;
     return half4(color, s.alpha);

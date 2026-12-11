@@ -3,6 +3,9 @@
 // (getHemisphereLightIrradiance: mix(ground, sky, 0.5·n.y + 0.5) × intensity, through BRDF_Lambert = albedo / π), then
 // three's per-material tone mapping (FoilLabGlslCompat toneMapping: AgX by day, ACES at night, as EnvironmentView sets).
 // EnvironmentView sets the fill globally per mode (_FlHemiSky / _FlHemiGround, linear × intensity).
+// Close-up surface (BoatMaterialDetails.cs sets it per material, Docs/HDRP_BOAT_MATERIALS.md): a tileable detail map (non-skid grit,
+// carbon twill, gelcoat orange peel) bending the normal and varying the roughness, a clear coat over the base (gelcoat, varnished
+// carbon), a cap on white albedo, light through dark laminate sails, and HDRP's SSAO (the depth prepass writes HDRP's normal buffer).
 Shader "FoilLab/BoatLit"
 {
     Properties
@@ -19,6 +22,11 @@ Shader "FoilLab/BoatLit"
         [Header(Sail cloth (ClassBoatView sets it on sails))]
         _Cloth ("Cloth: x on, y weave cycles per m, z roughness floor, w backlit translucency", Vector) = (0, 90, 0.6, 0.25)
         _ClothB ("Cloth: x batten pockets (count, 0 = none), y crease shading", Vector) = (0, 1, 0, 0)
+        [Header(Surface detail (BoatMaterialDetails sets these at runtime))]
+        [NoScaleOffset] _DetailMap ("Detail map (linear: RG slope, B roughness, A cavity)", 2D) = "grey" {}
+        _Detail ("Detail: x slope strength, y tiles per m (0 = off), z roughness amplitude, w cavity darkening", Vector) = (0, 0, 0, 0)
+        _Coat ("Clear coat: x mask, y smoothness, z albedo cap (1 = none), w coat follows the detail (1) or lies smooth over it (0)", Vector) = (0, 0.95, 1, 0)
+        _Transmit ("Sail translucency: rgb tint floor (linear), w strength (0 = the older back-light)", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -34,18 +42,20 @@ Shader "FoilLab/BoatLit"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
             float3 _FlHemiSky, _FlHemiGround;
 
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 vcol : TEXCOORD3; float3 positionOS : TEXCOORD4; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 vcol : TEXCOORD3; float3 positionOS : TEXCOORD4; float3 normalOS : TEXCOORD5; };
 
             float ClothHash(float2 p) { float3 p3 = frac(float3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float ClothNoise(float2 x)
@@ -63,14 +73,19 @@ Shader "FoilLab/BoatLit"
                 o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
                 o.vcol = _VertexColors > 0.5 ? IN.color.rgb : float3(1, 1, 1);
                 o.positionOS = IN.positionOS;
+                o.normalOS = IN.normalOS;
                 return o;
             }
 
             float4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 float3 n = normalize(i.normalWS); n = front ? n : -n;
+                float3 nGeo = n;
                 float3 albedo = _BaseColor.rgb * i.vcol * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                float rough = _Roughness, pocket = 0.0;
+                if (_Coat.z < 0.999)   // white paint reflects ~0.82-0.85 of the light, never 1: cap the brightest channel, keep the hue
+                    albedo *= min(1.0, _Coat.z / max(Max3(albedo.r, albedo.g, albedo.b), 1e-4));
+                float rough = _Roughness, pocket = 0.0, reinf = 0.0;
+                bool detailOn = _Detail.y > 0.0;
                 if (_Cloth.x > 0.5)
                 {
                     // Sail cloth (carbon / laminate): a woven micro-relief and roughness variation instead of one smooth sheen,
@@ -78,7 +93,7 @@ Shader "FoilLab/BoatLit"
                     float2 q = i.positionOS.xy * _Cloth.y;
                     float weaveFade = 1.0 - smoothstep(0.35, 0.9, max(length(ddx(q)), length(ddy(q))));   // gone once a pixel spans a tow
                     float2 sw = sin(q * 6.2831853);
-                    float weave = sw.x * sw.y * weaveFade;                                                // crossing tows
+                    float weave = sw.x * sw.y * weaveFade * (detailOn ? 0.0 : 1.0);                       // crossing tows (the detail map's laminate replaces them)
                     float nb = _ClothB.x;
                     pocket = nb > 0.5 ? exp(-pow((frac(i.uv.y * nb) - 0.5) / 0.012, 2.0)) : 0.0;          // uv.y: height on the sail
                     float crease = smoothstep(0.55, 0.95, ClothNoise(i.positionOS.xy * float2(0.45, 1.3) + 7.1)) * _ClothB.y;
@@ -89,7 +104,25 @@ Shader "FoilLab/BoatLit"
                     n = normalize(abs(det) * n - sign(det) * (ddx(h) * r1 + ddy(h) * r2));                  // bump from the relief
                     rough = saturate(max(_Roughness, _Cloth.z) + 0.07 * weave + 0.12 * pocket + 0.05 * crease);
                     albedo *= 1.0 - 0.14 * pocket - 0.07 * crease;
+                    // reinforcement: luff / leech / foot tapes and the corner patches (the bake's u runs luff 0 -> leech 1, v foot 0 -> head 1)
+                    float2 ruv = (i.uv - _BaseMap_ST.zw) / max(abs(_BaseMap_ST.xy), 1e-4);
+                    float tape = max(max(1.0 - smoothstep(0.015, 0.03, ruv.x), smoothstep(0.97, 0.985, ruv.x)), 1.0 - smoothstep(0.008, 0.02, ruv.y));
+                    float corner = max(1.0 - smoothstep(0.12, 0.16, length(float2(ruv.x, ruv.y * 2.5))), 1.0 - smoothstep(0.12, 0.16, length(float2(1.0 - ruv.x, ruv.y * 2.5))));
+                    reinf = max(max(tape, corner), smoothstep(0.92, 0.95, ruv.y));
+                    rough = saturate(rough + 0.05 * reinf);
                 }
+                if (detailOn)
+                {   // procedural micro-surface: non-skid grit, carbon twill / laminate scrim, gelcoat orange peel (BoatMaterialDetails)
+                    float3 sc = FL_ObjectScale();
+                    FLDetail dt;
+                    if (_Cloth.x > 0.5) dt = FL_DetailPlanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), i.positionOS.xy * sc.xy, _Detail.y);
+                    else dt = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), i.positionOS * sc, normalize(i.normalOS), _Detail.y);
+                    n = FL_DetailBend(n, dt.slopeOS, _Detail.x);
+                    rough = saturate(rough + _Detail.z * dt.rough);
+                    albedo *= lerp(1.0, dt.cavity, _Detail.w);
+                }
+                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
+                FL_DirectOcclusion = ao.y;
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;
@@ -100,18 +133,32 @@ Shader "FoilLab/BoatLit"
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity; s.alpha = 1;
+                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * ao.x; s.alpha = 1;
+                s.clearCoatMask = _Coat.x; s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
+                FL_DirectOcclusion = 1.0;
                 if (_Cloth.x > 0.5)
                 {   // sun behind the sail: light through the cloth, brightest looking toward the sun, blocked by the batten pockets
-                    Light sun = GetMainLight();
-                    float back = saturate(-dot(n, sun.direction)) * (0.5 + 0.5 * pow(saturate(dot(d.viewDirectionWS, -sun.direction)), 3.0));
-                    c += sun.color * back * (albedo * 0.8 + 0.015) * _Cloth.w * (1.0 - 0.7 * pocket);
+                    if (_Transmit.w > 0.0)
+                    {   // laminate: a tint floor so even black film glows when the low sun is behind it, a forward-scatter lobe toward
+                        // the sun, less through the tapes, corner patches and batten pockets (double cloth); cloud shadow included
+                        Light sun = GetMainLight(d.shadowCoord);
+                        float back = saturate(-dot(nGeo, sun.direction));
+                        float fwd = pow(saturate(dot(d.viewDirectionWS, -sun.direction)), 6.0);
+                        float block = (1.0 - 0.7 * pocket) * (1.0 - 0.65 * reinf);
+                        c += sun.color * sun.shadowAttenuation * max(albedo, _Transmit.rgb) * (_Transmit.w * back * (0.35 + 1.65 * fwd) * block);
+                    }
+                    else
+                    {
+                        Light sun = GetMainLight();
+                        float back = saturate(-dot(n, sun.direction)) * (0.5 + 0.5 * pow(saturate(dot(d.viewDirectionWS, -sun.direction)), 3.0));
+                        c += sun.color * back * (albedo * 0.8 + 0.015) * _Cloth.w * (1.0 - 0.7 * pocket);
+                    }
                 }
                 float3 hemi = lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5);    // getHemisphereLightIrradiance
-                c += hemi * albedo * (1.0 - _Metalness) * INV_PI;                   // RE_IndirectDiffuse: × BRDF_Lambert
+                c += hemi * albedo * (1.0 - _Metalness) * INV_PI * ao.x;            // RE_IndirectDiffuse: × BRDF_Lambert (× SSAO)
                 float wk; float3 dif = albedo * (1.0 - _Metalness), spc = lerp(0.04.xxx, albedo, _Metalness);
-                c += BoatPatchAdd(i.positionWS, n, d.viewDirectionWS, dif, spc, _Wet.xy, wk);   // boat.js patchBounce
+                c += BoatPatchAdd(i.positionWS, n, d.viewDirectionWS, dif, spc, _Wet.xy, wk) * ao.x;   // boat.js patchBounce
                 c *= wk;
                 c += _EmissionColor.rgb;
                 return float4(toneMapping(c), 1.0);
@@ -120,30 +167,42 @@ Shader "FoilLab/BoatLit"
         }
 
         // Depth prepass. Without it HDRP's prepass and depth pyramid miss the hull, and volumetric clouds, fog and
-        // screen-space effects composite over it as if it were sky.
+        // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
+        // target is HDRP's normal buffer, which SSAO reads, so the pass writes the boat's normal and roughness into it.
         Pass
         {
-            Name "DepthOnly"
-            Tags { "LightMode" = "DepthOnly" }
-            ZWrite On ColorMask R
+            Name "DepthForwardOnly"
+            Tags { "LightMode" = "DepthForwardOnly" }
+            ZWrite On
             Cull [_Cull]
 
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex VertDepth
-            #pragma fragment FragNull
+            #pragma fragment FragDepth
             #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabBoatSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
 
-            float4 VertDepth(float3 positionOS : POSITION) : SV_POSITION
+            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
+            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+
+            DepthVaryings VertDepth(DepthAttributes IN)
             {
-                return TransformWorldToHClip(TransformObjectToWorld(positionOS));
+                DepthVaryings o;
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(IN.positionOS));
+                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                return o;
             }
-            half4 FragNull() : SV_Target { return 0; }
+            void FragDepth(DepthVaryings i, bool front : SV_IsFrontFace, out float4 outNormalBuffer : SV_Target0)
+            {
+                float3 n = normalize(i.normalWS); n = front ? n : -n;
+                FL_WriteNormalBuffer(n, _Cloth.x > 0.5 ? max(_Roughness, _Cloth.z) : _Roughness, outNormalBuffer);
+            }
             ENDHLSL
         }
     }

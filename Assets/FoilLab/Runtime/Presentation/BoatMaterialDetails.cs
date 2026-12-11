@@ -1,0 +1,327 @@
+// BoatMaterialDetails.cs — the close-up surface of the boats (Docs/HDRP_BOAT_MATERIALS.md). Builds three small tileable detail maps once,
+// on first use, and caches them for the session (no assets, nothing paid, nothing on disk):
+//   - non-skid deck: raised diamond grip on a 6 mm pitch with sand grit, rough and pitted
+//   - carbon / aramid weave: a 2x2 twill of 2 mm tows, the tows lying across each other trading roughness (the carbon "checker")
+//   - gelcoat: a very low orange peel, a few percent of normal and roughness variation
+// Each is 256² linear RGBA with its own mip chain: RG the height slope, B a roughness offset (both 0.5-centred), A cavity (1 = open).
+// The mips are filtered here, not by the GPU: a mip's roughness grows by the slope variance it averaged away (Toksvig), so grit and
+// weave turn into a duller surface at a distance instead of fading back to plastic. Uploaded once and made non-readable.
+// ApplyTo(root) then sets FoilLab/BoatLit's detail, clear coat and albedo cap on a boat's materials by what each part is (its renderer
+// and material names first, the baked colour / roughness / metalness signature when unnamed): painted hull and coachroof, non-skid deck
+// and pads, carbon spars and foils, anodised alloy, laminate sails. Crew, glass, nets, rope, wire and hardware are left alone.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace FoilLab
+{
+    public static class BoatMaterialDetails
+    {
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat }
+        public enum Kind { None, Paint, NonSkid, Carbon, Anodized, Sail }
+
+        public const int Size = 256;
+
+        static Texture2D _nonSkid, _carbon, _gelcoat;
+
+        static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly int _Roughness = Shader.PropertyToID("_Roughness");
+        static readonly int _Metalness = Shader.PropertyToID("_Metalness");
+        static readonly int _Cloth = Shader.PropertyToID("_Cloth");
+        static readonly int _DetailMap = Shader.PropertyToID("_DetailMap");
+        static readonly int _Detail = Shader.PropertyToID("_Detail");
+        static readonly int _Coat = Shader.PropertyToID("_Coat");
+        static readonly int _Transmit = Shader.PropertyToID("_Transmit");
+
+        /// <summary>The cached map for a pattern, built on first use (and again if something destroyed it).</summary>
+        public static Texture2D Get(Pattern p)
+        {
+            switch (p)
+            {
+                case Pattern.NonSkid: return _nonSkid != null ? _nonSkid : (_nonSkid = Build(p));
+                case Pattern.CarbonWeave: return _carbon != null ? _carbon : (_carbon = Build(p));
+                default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
+            }
+        }
+
+        // ---- materials --------------------------------------------------------------------------------------------------------------
+
+        /// <summary>Give every FoilLab/BoatLit material under root its close-up surface. Shared materials are set once; a material that
+        /// any crew renderer uses (under a "Group" node, as the class bakes put the sailors) is left alone, and so is a part that
+        /// Classify can't place. Safe to call again: parts already set classify as they are or as None, which changes nothing.</summary>
+        public static void ApplyTo(Transform root)
+        {
+            if (root == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            var crew = new HashSet<Material>();
+            foreach (var r in renderers)
+                if (UnderCrew(r.transform, root)) foreach (var m in r.sharedMaterials) if (m != null) crew.Add(m);
+            var kinds = new Dictionary<Material, Kind>();
+            foreach (var r in renderers)
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null || crew.Contains(m) || !m.HasProperty(_Detail)) continue;   // BoatLit only
+                    var k = Classify(r.gameObject.name, m);
+                    if (!kinds.TryGetValue(m, out var prev) || prev == Kind.None) kinds[m] = k;
+                }
+            foreach (var kv in kinds) if (kv.Value != Kind.None) Set(kv.Key, kv.Value);
+        }
+
+        static bool UnderCrew(Transform t, Transform root)
+        {
+            for (var p = t; p != null && p != root; p = p.parent)
+                if (p.name == "Group" || p.name.IndexOf("crew", StringComparison.OrdinalIgnoreCase) >= 0 || p.name.IndexOf("sailor", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        static bool Has(string s, params string[] keys)
+        {
+            foreach (var k in keys) if (s.IndexOf(k, StringComparison.Ordinal) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>What a boat part is, from its renderer and material names, else from the baked colour / roughness / metalness.</summary>
+        public static Kind Classify(string rendererName, Material m)
+        {
+            if (m.HasProperty(_Cloth) && m.GetVector(_Cloth).x > 0.5f) return Kind.Sail;   // ClassBoatView's sail cloth
+            string n = ((rendererName ?? "") + " " + (m.name ?? "")).ToLowerInvariant();
+            Color c = m.HasProperty(_BaseColor) ? m.GetColor(_BaseColor) : Color.white;
+            float lum = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+            float rough = m.HasProperty(_Roughness) ? m.GetFloat(_Roughness) : 0.5f;
+            float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
+
+            if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
+                    "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
+                    "steel", "titanium", "chrome", "winch", "block", "shelter", "interior", "antifoul", "fallback")) return Kind.None;
+            if (Has(n, "nonskid", "non_skid", "non-skid", "eva", "grip") || n.StartsWith("pad") || Has(n, "_pad", " pad")) return Kind.NonSkid;
+            if (Has(n, "carbon", "hi_mod", "himod", "wing_flap")) return Kind.Carbon;
+            if (Has(n, "mast", "boom", "spar", "spreader", "pole", "bowsprit", "tiller", "extension"))
+                return metal >= 0.5f || Has(n, "alloy", "alu") ? Kind.Anodized : lum < 0.08f ? Kind.Carbon : Kind.Paint;
+            if (Has(n, "frame", "rack", "beam", "crossbar", "alloy", "alu")) return metal >= 0.5f || Has(n, "alloy", "alu") ? Kind.Anodized : Kind.Paint;
+            if (Has(n, "trim", "gloss", "livery", "coach", "cabin", "hull", "stripe", "topside", "transom", "paint", "gelcoat")) return Kind.Paint;
+            if (Has(n, "foil", "rudder", "board", "keel", "fin", "appendage", "flap", "wing")) return lum < 0.08f ? Kind.Carbon : Kind.Paint;
+            if (Has(n, "deck", "cockpit", "floor", "walk")) return Kind.NonSkid;
+            if (Has(n, "metal", "hardware", "fitting", "part")) return Kind.None;
+            // unnamed baked parts: the classBoats.js carbon signature (near-black, a little metal, satin)
+            if (lum < 0.06f && metal >= 0.15f && metal <= 0.45f && rough <= 0.42f) return Kind.Carbon;
+            return Kind.None;
+        }
+
+        /// <summary>Set one material's detail, coat and albedo cap for its kind (Kind.None clears them back to the plain look).</summary>
+        public static void Set(Material m, Kind k)
+        {
+            if (m == null || !m.HasProperty(_Detail)) return;
+            switch (k)
+            {
+                case Kind.Paint:     // gelcoat / two-pack paint: smooth, coated, faint orange peel, white capped at ~0.84
+                    m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
+                    m.SetVector(_Detail, new Vector4(0.035f, 2f, 0.035f, 0f));
+                    m.SetFloat(_Roughness, 0.13f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(0.9f, 0.95f, 0.84f, 1f));
+                    break;
+                case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
+                    m.SetTexture(_DetailMap, Get(Pattern.NonSkid));
+                    m.SetVector(_Detail, new Vector4(0.45f, 18f, 0.22f, 0.4f));
+                    m.SetFloat(_Roughness, 0.68f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
+                    break;
+                case Kind.Carbon:    // 2x2 twill under a clear coat: satin weave (smoothness ~0.8) with the tows trading roughness
+                    m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
+                    m.SetVector(_Detail, new Vector4(0.18f, 62.5f, 0.16f, 0.3f));
+                    m.SetFloat(_Roughness, 0.2f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(0.85f, 0.93f, 1f, 0f));
+                    break;
+                case Kind.Anodized:  // anodised alloy (the Hobie's spars): keeps its metal, a faint grain and a thin sealed layer
+                    m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
+                    m.SetVector(_Detail, new Vector4(0.02f, 6f, 0.06f, 0f));
+                    m.SetFloat(_Roughness, Mathf.Max(m.GetFloat(_Roughness), 0.3f));
+                    m.SetVector(_Coat, new Vector4(0.5f, 0.85f, 1f, 0f));
+                    break;
+                case Kind.Sail:      // laminate: scrim weave under film, rougher floor than film alone, light through it with the sun behind
+                {
+                    m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
+                    m.SetVector(_Detail, new Vector4(0.08f, 40f, 0.18f, 0.25f));
+                    var cloth = m.GetVector(_Cloth); cloth.z = Mathf.Min(cloth.z, 0.42f); m.SetVector(_Cloth, cloth);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
+                    m.SetVector(_Transmit, new Vector4(0.06f, 0.045f, 0.03f, 0.6f));
+                    break;
+                }
+                default:
+                    m.SetVector(_Detail, Vector4.zero);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
+                    m.SetVector(_Transmit, Vector4.zero);
+                    break;
+            }
+        }
+
+        // ---- maps ------------------------------------------------------------------------------------------------------------------
+
+        static Texture2D Build(Pattern p)
+        {
+            var levels = GenerateMips(p, Size);
+            var t = new Texture2D(Size, Size, TextureFormat.RGBA32, levels.Count, true)
+            {
+                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+                hideFlags = HideFlags.DontSave
+            };
+            for (int i = 0; i < levels.Count; i++) t.SetPixels32(levels[i], i);
+            t.Apply(false, true);   // mips are ours; upload once, drop the CPU copy
+            return t;
+        }
+
+        /// <summary>The map's pixels at every mip (level 0 first), as uploaded. For tests and tools; Get() is the cached texture.</summary>
+        public static List<Color32[]> GenerateMips(Pattern p, int size)
+        {
+            Generate(p, size, out var sx, out var sy, out var rough, out var cav);
+            var m2 = new float[size * size];
+            for (int i = 0; i < m2.Length; i++) m2[i] = sx[i] * sx[i] + sy[i] * sy[i];
+            var levels = new List<Color32[]>();
+            int s = size;
+            while (true)
+            {
+                var px = new Color32[s * s];
+                for (int i = 0; i < px.Length; i++)
+                {
+                    float var = Mathf.Max(0f, m2[i] - sx[i] * sx[i] - sy[i] * sy[i]);   // slope variance averaged away (Toksvig)
+                    px[i] = new Color32(Enc(sx[i]), Enc(sy[i]), Enc(Mathf.Clamp(rough[i] + 0.6f * var, -1f, 1f)), (byte)Mathf.RoundToInt(Mathf.Clamp01(cav[i]) * 255f));
+                }
+                levels.Add(px);
+                if (s == 1) break;
+                int h = s / 2;
+                sx = Down(sx, s); sy = Down(sy, s); rough = Down(rough, s); cav = Down(cav, s); m2 = Down(m2, s);
+                s = h;
+            }
+            return levels;
+        }
+
+        static byte Enc(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + 0.5f * v) * 255f);
+
+        static float[] Down(float[] a, int s)
+        {
+            int h = s / 2; var o = new float[h * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < h; x++)
+                    o[y * h + x] = 0.25f * (a[(2 * y) * s + 2 * x] + a[(2 * y) * s + 2 * x + 1] + a[(2 * y + 1) * s + 2 * x] + a[(2 * y + 1) * s + 2 * x + 1]);
+            return o;
+        }
+
+        /// <summary>Level 0 of a pattern: slopes (normalised so the steepest is 1), roughness offset (-1..1), cavity (0..1). Seamless:
+        /// every feature repeats a whole number of times across the tile and the slopes are taken with wrap-around differences.</summary>
+        public static void Generate(Pattern p, int size, out float[] sx, out float[] sy, out float[] rough, out float[] cav)
+        {
+            int n = size * size;
+            var h = new float[n]; rough = new float[n]; cav = new float[n];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                    int i = y * size + x;
+                    switch (p)
+                    {
+                        case Pattern.NonSkid: NonSkidAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.CarbonWeave: CarbonAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                    }
+                }
+            float mean = 0f;
+            for (int i = 0; i < n; i++) mean += rough[i];
+            mean /= n;
+            for (int i = 0; i < n; i++) rough[i] = Mathf.Clamp(rough[i] - mean, -1f, 1f);   // the material's roughness stays the average
+            sx = new float[n]; sy = new float[n];
+            float max = 1e-6f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int xp = (x + 1) % size, xm = (x + size - 1) % size, yp = (y + 1) % size, ym = (y + size - 1) % size;
+                    int i = y * size + x;
+                    sx[i] = 0.5f * (h[y * size + xp] - h[y * size + xm]);
+                    sy[i] = 0.5f * (h[yp * size + x] - h[ym * size + x]);
+                    max = Mathf.Max(max, Mathf.Max(Mathf.Abs(sx[i]), Mathf.Abs(sy[i])));
+                }
+            for (int i = 0; i < n; i++) { sx[i] /= max; sy[i] /= max; }
+        }
+
+        // diamond grip: raised diamonds on a 45° lattice (8 per tile edge), worn smoother on top, grit everywhere, dirt in the grooves
+        static void NonSkidAt(float u, float v, out float h, out float r, out float c)
+        {
+            const int N = 8;
+            float a = Frac((u + v) * N), b = Frac((u - v) * N);
+            float d = Mathf.Max(Mathf.Abs(a - 0.5f), Mathf.Abs(b - 0.5f));          // 0 at a diamond's centre, 0.5 at the groove
+            float plateau = 1f - Smooth(0.26f, 0.42f, d);
+            float grit = Fbm(u, v, 64, 2, 11) - 0.5f;
+            float sand = Noise(u, v, 128, 29) - 0.5f;
+            h = 0.6f * plateau + 0.5f * grit + 0.3f * sand;
+            r = Mathf.Clamp(0.45f * (1f - plateau) - 0.25f * plateau + 0.5f * grit + 0.3f * sand, -1f, 1f);
+            c = Mathf.Clamp01(0.55f + 0.45f * plateau + 0.3f * grit);
+        }
+
+        // 2x2 twill: 8 tows each way per tile; a tow passes over two and under two, stepping one each row, so the floats line up on a
+        // diagonal. Warp on top reads smoother than weft (fibres along vs across the light), the tows' edges and gaps rougher and darker.
+        static void CarbonAt(float u, float v, out float h, out float r, out float c)
+        {
+            const int T = 8;
+            float tu = u * T, tv = v * T;
+            int i = Mathf.FloorToInt(tu), j = Mathf.FloorToInt(tv);
+            float fu = tu - i, fv = tv - j;
+            bool warp = (((i - j) % 4) + 4) % 4 < 2;
+            float across = warp ? fv : fu, along = warp ? fu : fv;
+            float bulge = Mathf.Sqrt(Mathf.Max(0f, Mathf.Sin(Mathf.PI * across)));
+            float dip = 0.85f + 0.15f * Mathf.Sin(Mathf.PI * along);
+            float fibre = Striation(warp ? v : u, warp ? i : j);
+            h = 0.4f + 0.6f * bulge * dip + 0.05f * fibre;
+            r = Mathf.Clamp((warp ? -0.45f : 0.45f) + 0.6f * (1f - bulge) + 0.2f * fibre, -1f, 1f);
+            c = Mathf.Clamp01(0.45f + 0.55f * bulge);
+        }
+
+        // fine fibre lines across a tow (periodic in the tile), a different phase per tow
+        static float Striation(float across, int tow)
+        {
+            float x = across * Size;
+            int k = Mathf.FloorToInt(x); float f = x - k;
+            float a = Hash(k % Size, tow & 7, 41), b = Hash((k + 1) % Size, tow & 7, 41);
+            return 2f * Mathf.Lerp(a, b, f * f * (3f - 2f * f)) - 1f;
+        }
+
+        // orange peel: very low, broad undulation; roughness varies in separate, larger blotches
+        static void GelcoatAt(float u, float v, out float h, out float r, out float c)
+        {
+            h = Fbm(u, v, 6, 3, 5);
+            r = 2f * Fbm(u, v, 4, 2, 17) - 1f;
+            c = 1f;
+        }
+
+        // ---- periodic noise (lattice period = cells, so a tile wraps exactly) --------------------------------------------------------
+
+        static float Frac(float x) => x - Mathf.Floor(x);
+        static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+
+        static float Hash(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / 16777216f;
+            }
+        }
+
+        static float Noise(float u, float v, int cells, int seed)
+        {
+            float x = u * cells, y = v * cells;
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+            float fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            int x0 = ((ix % cells) + cells) % cells, y0 = ((iy % cells) + cells) % cells, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+            float a = Hash(x0, y0, seed), b = Hash(x1, y0, seed), c = Hash(x0, y1, seed), d = Hash(x1, y1, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        static float Fbm(float u, float v, int cells, int octaves, int seed)
+        {
+            float s = 0f, w = 0.5f, tw = 0f;
+            for (int o = 0; o < octaves; o++) { s += w * Noise(u, v, cells << o, seed + o * 7); tw += w; w *= 0.5f; }
+            return s / tw;
+        }
+    }
+}
