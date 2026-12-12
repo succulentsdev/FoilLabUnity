@@ -108,6 +108,7 @@ namespace FoilLab
             float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
 
             if (Has(n, "braid") && !Has(n, "crew")) return Kind.Rope;   // dyneema running rigging on deck (before the generic rope / line / sheet exclusion)
+            if (Has(n, "cabingelcoat")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
@@ -148,6 +149,12 @@ namespace FoilLab
                     m.SetVector(_Detail, new Vector4(0.01f, 5f, 0.2f, 0f));
                     m.SetFloat(_Roughness, 0.58f); m.SetFloat(_Metalness, 0f);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
+                    if (m.name.IndexOf("satingrey", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // IMOCA secondary deck, seams and line hoods: a clean satin slate grey (smoothness ~0.38), flat normals, only broad +-0.07 weathering
+                        m.SetVector(_Detail, new Vector4(0.005f, 5f, 0.08f, 0f));
+                        m.SetFloat(_Roughness, 0.62f);
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.07f, 1.25f, 0.03f, 0f));
+                    }
                     break;
                 case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
                     if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)

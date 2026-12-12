@@ -465,7 +465,7 @@ def build_coachroof(mats, parent):
         f.append((1 + j, 1 + j + 1, off + j + 1, off + j)); mi.append(0)
     last = off + (len(inner) - 1) * n_up
     f.append(tuple(last + j for j in range(n_up))); mi.append(3)   # back wall of the shelter
-    return new_obj("Coachroof", v, f, uv, [mats["deck"], mats["window"], mats["hardware"], mats["shelter"]], mi,
+    return new_obj("Coachroof", v, f, uv, [mats["cabin"], mats["window"], mats["cabin"], mats["shelter"]], mi,
                    parent=parent)
 
 
@@ -1135,7 +1135,8 @@ def main():
     mats = {
         "livery": material("Livery_Hull", (0.92, 0.93, 0.93), 0.12),
         "deck": material("Deck_Gloss", (0.86, 0.87, 0.88), 0.22),
-        "grip": material("IMOCA_CarbonSatin", (0.0116, 0.0116, 0.0137), 0.5),         # the structural deck: dark satin carbon #1C1C20 (2x2 twill from BoatMaterialDetails)
+        "cabin": material("IMOCA_CabinGelcoat", (0.79, 0.81, 0.83), 0.14),
+        "grip": material("IMOCA_SatinGrey_Paint", (0.028, 0.031, 0.036), 0.62),         # the structural deck: dark satin carbon #1C1C20 (2x2 twill from BoatMaterialDetails)
         "grip2": material("IMOCA_NonSkidCoarse", (0.0235, 0.0235, 0.0270), 0.84),   # raised pads / hatch lids: dead-matte charcoal #2A2A2E
         "seam": material("Deck_Seam_Carbon", (0.010, 0.010, 0.012), 0.5),
         "gap": material("Seam_Gap_Black", (0.0015, 0.0015, 0.002), 0.7),
