@@ -777,51 +777,14 @@ def build_hull(mats, parent):
             uu = min(max((xr[ci] - X_STERN) / LOA, 0.0015), 0.9985)
             sv = S[ci][kh(cj)]
             uvl.data[li].uv = (uu, 0.5 * sv if port else 0.5 + 0.5 * sv)
+    bv = ob.modifiers.new("Bevel", "BEVEL")   # 1.5 cm satin edge highlights on coaming lips, spine, chines and the deck edge
+    bv.limit_method = "ANGLE"
+    bv.angle_limit = math.radians(60)
+    bv.width = 0.015
+    bv.segments = 2
     wn = ob.modifiers.new("WeightedNormals", "WEIGHTED_NORMAL")
     wn.keep_sharp = True
     return ob
-
-
-def surface_z(x, y):
-    pts = raw_half(x)[:ND]
-    return float(np.interp(abs(y), [p[1] for p in pts], [p[2] for p in pts]))
-
-
-def build_windscreens(mats, parent):
-    """Closed manifold tinted aero windscreens molded onto the deck at the front of each trench."""
-    k = (deck_hb(X_T1) - radii(X_T1)[0]) / DECK_N[-1]
-    yi, yo = 0.56 * k, 1.10 * k
-    yc, hw = (yi + yo) / 2, (yo - yi) / 2
-    H, R, C = 0.11, 8, 18
-    verts, faces = [], []
-    for side in (1, -1):
-        # Build front & back offset skins (thickness 10mm) as a single closed prism shell per windscreen
-        th = 0.010
-        front_grid = []
-        back_grid = []
-        for r in range(R):
-            t = r / (R - 1)
-            f_row, b_row = [], []
-            for c in range(C):
-                uu = 2 * c / (C - 1) - 1
-                h = H * max(1 - uu ** 4, 0.0) ** 0.6
-                y = yc + hw * uu * (1 - 0.12 * t)
-                xb = X_T1 + 0.05 + 0.05 * (1 - uu * uu)
-                x = xb - 0.36 * (h / H) * t ** 1.5
-                z = surface_z(xb, y) - 0.004 + max(h, 0.004) * t
-                f_row.append((x, side * y, z))
-                b_row.append((x - th, side * y, z))
-            front_grid.append(f_row)
-            back_grid.append(b_row)
-        # Closed ring per r: front_row (0..C-1) + reversed back_row (C-1..0) -> 2*C loop
-        rings = [front_grid[r] + list(reversed(back_grid[r])) for r in range(R)]
-        if side < 0:
-            rings = [list(reversed(r)) for r in rings]
-        pv, pf, _, _ = loft(rings, close_ring=True, cap_start=True, cap_end=True)
-        off = len(verts)
-        verts += pv
-        faces += [tuple(idx + off for idx in fc) for fc in pf]
-    return new_obj("Windscreens", verts, faces, None, [mats["window"]], parent=parent, sharp_deg=70)
 
 
 def build_foil_pockets(mats, parent):
@@ -1060,7 +1023,6 @@ def deck_track(xc, bow, half, w=0.07, h=0.007, arch=0.0):
 
 def build_deck_gear(mats, parent):
     parts = []
-    parts.append((deck_track(1.40 * SX, -0.22, 0.85), 0))
     xt = X_STERN + 0.75
     half = deck_hb(xt) - 0.22
     parts.append((deck_track(xt, 0.10, half, w=0.09, h=0.020, arch=0.030), 0))
@@ -1068,33 +1030,595 @@ def build_deck_gear(mats, parent):
         parts.append((deck_pad(xt - 0.10, side * (half + 0.06), 0.06, 0.008), 0))
     sx, _, _ = stem_head()
     parts.append((deck_pad(sx - 0.10, 0.0, 0.05, 0.010), 0))
-    k = (deck_hb(X_DIV) - radii(X_DIV)[0]) / DECK_N[-1]
-    x0 = X_DIV - 0.30
-    for side in (1, -1):
-        yc = side * 0.79 * k
-        zc_ = deck_z(x0, abs(yc)) - 0.16
-        R, rr = 0.22, 0.02
-        rings = []
-        for kk in range(21):
-            a = 2 * math.pi * kk / 20
-            c = np.array([x0, yc + R * math.cos(a), zc_ + R * math.sin(a)])
-            rad = np.array([0, math.cos(a), math.sin(a)])
-            rings.append([
-                c + rr * (math.cos(b) * np.array([1.0, 0, 0]) + math.sin(b) * rad)
-                for b in np.linspace(0, 2 * math.pi, 8, endpoint=False)
-            ])
-        parts.append((loft(rings, cap_start=False, cap_end=False), 0))
-        for a in (0.0, 2.094, 4.189):
-            parts.append((tube((x0, yc, zc_), (x0, yc + R * math.cos(a), zc_ + R * math.sin(a)), 0.011, n=8), 0))
-        parts.append((tube((x0, yc, zc_), (X_DIV - 0.05, yc, zc_ + 0.03), 0.032, n=10), 0))
+    # (the old torus + spoke wheels lived here: replaced by the sculpted helm in build_helm)
     v, f, uv, mi = merge(parts)
-    return new_obj("DeckGear", v, f, uv, [mats["hardware"]], mi, parent=parent, weld_dist=5e-5)
+    return new_obj("DeckGear", v, f, uv, [mats["metal"]], mi, parent=parent, weld_dist=5e-5)
 
 
 def build_bowsprit(mats, parent):
     sx, _, sz = stem_head()
     v, f, uv, _ = tube((sx - 0.45, 0, sz - 0.035), (sx + 0.80, 0, sz - 0.02), 0.030, 0.018, n=12)
     return new_obj("Bowsprit", v, f, uv, [mats["hardware"]], parent=parent)
+
+
+# ---------------------------------------------------------------- v14: deck & cockpit detail (AC40 helm / foredeck reference POVs)
+# Hull colours stay (white / blue / black livery). The reference photos only drive texture + geometry: satin carbon cockpit tubs,
+# charcoal EVA non-skid pads, a self-tacking jib track, a flush hatch, a sculpted mast collar, F1-style wheels, telemetry consoles and
+# thick acrylic aero screens. Every new part hugs the built hull (ray-cast against it), so nothing floats or digs in.
+from mathutils.bvhtree import BVHTree
+from mathutils import Euler
+
+_BVH = None
+
+
+def set_hull_bvh(ob):
+    global _BVH
+    me = ob.data
+    _BVH = BVHTree.FromPolygons([tuple(v.co) for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+
+
+def surface_z(x, y):
+    if _BVH is not None:
+        hit = _BVH.ray_cast((float(x), float(y), 4.0), (0.0, 0.0, -1.0))
+        if hit[0] is not None:
+            return float(hit[0].z)
+    pts = raw_half(x)[:ND]
+    return float(np.interp(abs(y), [p[1] for p in pts], [p[2] for p in pts]))
+
+
+def _kk(x):
+    return (deck_hb(x) - radii(x)[0]) / DECK_N[-1]
+
+
+def ycol(x, c):
+    """Half-width (m, +y side) of deck column c at x, with the pod corner inset applied."""
+    return deck_cols(x, _kk(x))[c]
+
+
+def _vf(bm):
+    bm.verts.ensure_lookup_table()
+    idx = {p: i for i, p in enumerate(bm.verts)}
+    v = [tuple(p.co) for p in bm.verts]
+    return v, [tuple(idx[q] for q in f.verts) for f in bm.faces], [(0.0, 0.0)] * len(v), None
+
+
+def rbox(c, size, rot=(0.0, 0.0, 0.0), r=0.004, seg=2):
+    """Box with rounded / chamfered edges (r metres), centred on c, rotated by Euler rot."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for p in bm.verts:
+        p.co.x *= size[0]
+        p.co.y *= size[1]
+        p.co.z *= size[2]
+    if r > 0:
+        bmesh.ops.bevel(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), offset=min(r, 0.45 * min(size)),
+                        segments=seg, affect="EDGES")
+    M = Matrix.Translation(Vector(c)) @ Euler(rot).to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
+    out = _vf(bm)
+    bm.free()
+    return out
+
+
+def disc(c, axis, r, h, n=18):
+    c, axis = np.array(c, float), np.array(axis, float)
+    axis /= np.linalg.norm(axis)
+    return tube(c - axis * h / 2, c + axis * h / 2, r, n=n)
+
+
+def solid_grid(P, depth=0.006):
+    """Closed solid from a top grid P[i][j] (CCW seen from +z): a parallel bottom grid `depth` lower (buried under the hull) and a skirt."""
+    N, M = len(P), len(P[0])
+    verts = [tuple(p) for row in P for p in row]
+    nb = len(verts)
+    verts += [(p[0], p[1], p[2] - depth) for row in P for p in row]
+    ix = lambda i, j: i * M + j
+    faces = [(ix(i, j), ix(i + 1, j), ix(i + 1, j + 1), ix(i, j + 1)) for i in range(N - 1) for j in range(M - 1)]
+    faces += [(nb + ix(i, j + 1), nb + ix(i + 1, j + 1), nb + ix(i + 1, j), nb + ix(i, j)) for i in range(N - 1) for j in range(M - 1)]
+    loop = [(i, 0) for i in range(N)] + [(N - 1, j) for j in range(1, M)] + [(i, M - 1) for i in range(N - 2, -1, -1)] + [(0, j) for j in range(M - 2, 0, -1)]
+    L = len(loop)
+    for k in range(L):
+        a, b = ix(*loop[k]), ix(*loop[(k + 1) % L])
+        faces.append((a, b, nb + b, nb + a))
+    return verts, faces, [(0.0, 0.0)] * len(verts), None
+
+
+def conformal_pad(x0, x1, ylo, yhi, h=0.003, ch=0.004, step=0.10):
+    """Chamfered pad (h metres proud) hugging the hull top between x0..x1 and ylo(x)..yhi(x)."""
+    flo = ylo if callable(ylo) else (lambda x, v=ylo: v)
+    fhi = yhi if callable(yhi) else (lambda x, v=yhi: v)
+    xm = 0.5 * (x0 + x1)
+    L, W = x1 - x0, abs(fhi(xm) - flo(xm))
+    if L < 0.05 or W < 0.04:
+        return None
+    cu, cv = min(ch / L, 0.2), min(ch / W, 0.2)
+    us = [0.0] + list(np.linspace(cu, 1 - cu, max(2, int(L / step)) + 1)) + [1.0]
+    vs = [0.0] + list(np.linspace(cv, 1 - cv, max(2, int(W / step)) + 1)) + [1.0]
+    P = []
+    for ui, u in enumerate(us):
+        x = x0 + u * L
+        lo, hi = flo(x), fhi(x)
+        row = []
+        for vi, v in enumerate(vs):
+            y = lo + v * (hi - lo)
+            edge = ui in (0, len(us) - 1) or vi in (0, len(vs) - 1)
+            row.append((x, y, surface_z(x, y) + (0.0005 if edge else h)))
+        P.append(row)
+    if fhi(xm) < flo(xm):
+        P = [row[::-1] for row in P]
+    return solid_grid(P)
+
+
+def outline_sweep(P, out, up, prof, close=True):
+    """Sweep a closed cross-section prof[(d, h)] along the outline P: d along `out`, h along `up` per point."""
+    rings = [[tuple(np.array(p) + np.array(o) * d + np.array(u) * h) for d, h in prof] for p, o, u in zip(P, out, up)]
+    if close:
+        rings.append(rings[0])
+    return loft(rings, close_ring=True, cap_start=not close, cap_end=not close)
+
+
+def xy_outward(P):
+    """Outward unit normals (xy plane) of a closed outline P (any winding)."""
+    A = np.array([[p[0], p[1]] for p in P])
+    area = 0.5 * np.sum(A[:, 0] * np.roll(A[:, 1], -1) - np.roll(A[:, 0], -1) * A[:, 1])
+    T = np.roll(A, -1, axis=0) - np.roll(A, 1, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+    N = np.stack([T[:, 1], -T[:, 0]], axis=1)
+    if area < 0:
+        N = -N
+    return [(n[0], n[1], 0.0) for n in N]
+
+
+def rrect(cx, cy, hx, hy, r, per=7):
+    """Rounded-rectangle outline, CCW."""
+    pts = []
+    for (ccx, ccy, a0) in ((cx + hx - r, cy + hy - r, 0), (cx - hx + r, cy + hy - r, 90), (cx - hx + r, cy - hy + r, 180), (cx + hx - r, cy - hy + r, 270)):
+        for k in range(per):
+            a = math.radians(a0 + 90 * k / (per - 1))
+            pts.append((ccx + r * math.cos(a), ccy + r * math.sin(a)))
+    return pts
+
+
+def world_uv(ob, per_m=1.0):
+    """Planar UVs by dominant face normal, 1 UV unit = 1/per_m metres: equal texel density on every new part (parts sit at the root's origin)."""
+    me = ob.data
+    uvl = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        n = poly.normal
+        ax = max(range(3), key=lambda a: abs(n[a]))
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv = (co.x, co.y) if ax == 2 else ((co.x, co.z) if ax == 1 else (co.y, co.z))
+            uvl.data[li].uv = (uv[0] * per_m, uv[1] * per_m)
+
+
+def add_obj(name, parts, mats_list, parent, sharp=52, weld=2e-5, uv=True):
+    parts = [(p, m) for p, m in parts if p is not None]
+    if not parts:
+        return None
+    v, f, u, mi = merge(parts)
+    ob = new_obj(name, v, f, u, mats_list, mi, parent=parent, sharp_deg=sharp, weld_dist=weld)
+    if uv:
+        world_uv(ob)
+    return ob
+
+
+def pivot_matrix(name, loc, parent, cols):
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.parent = parent
+    e.location = loc
+    M = Matrix([[cols[0][0], cols[1][0], cols[2][0]], [cols[0][1], cols[1][1], cols[2][1]], [cols[0][2], cols[1][2], cols[2][2]]])
+    e.rotation_euler = M.to_euler()
+    e.empty_display_size = 0.15
+    return e
+
+
+# ---- cockpit: tubs, ribs, footwell steps, coaming rails
+POD_SUBS = ((X_T0, X_DIV), (X_DIV, X_T1))
+
+
+def pod_loop(side):
+    xs = X_T0 + (X_T1 - X_T0) * (0.5 - 0.5 * np.cos(np.linspace(0, math.pi, 90)))
+    inner, outer = [], []
+    for x in xs:
+        yi, yo = ycol(x, 6), ycol(x, 12) + 0.012
+        if yo - yi > 0.05:
+            inner.append((x, side * yi))
+            outer.append((x, side * yo))
+    return inner + outer[::-1]
+
+
+def build_cockpit_detail(mats, parent):
+    carbon, pad = [], []
+    for side in (1, -1):
+        # coaming rail: a rolled satin-carbon lip round the whole pod rim (1.2 cm radius, rounded / bevelled)
+        loop = pod_loop(side)
+        P = [(x, y, surface_z(x, y)) for x, y in loop]
+        prof = [(-0.006, -0.02), (-0.006, 0.004), (-0.002, 0.009), (0.006, 0.0115), (0.014, 0.009), (0.020, 0.004), (0.022, -0.004), (0.022, -0.02)]
+        carbon.append((outline_sweep(P, xy_outward(P), [(0, 0, 1)] * len(P), prof), 0))
+        for (xa, xb) in POD_SUBS:
+            lo = lambda x, s=side: s * ycol(x, 8) if s > 0 else s * ycol(x, 10)
+            hi = lambda x, s=side: s * ycol(x, 10) if s > 0 else s * ycol(x, 8)
+            # cockpit sole: grippy EVA pad
+            pad.append((conformal_pad(xa + 0.32, xb - 0.32, lo, hi, h=0.004, ch=0.006), 0))
+            # footwell step: a satin-carbon tread along the outer wall (6 cm), under the crew's feet
+            slo = lambda x, s=side: s * (ycol(x, 10) + 0.03) if s > 0 else s * (ycol(x, 11) - 0.03)
+            shi = lambda x, s=side: s * (ycol(x, 11) - 0.03) if s > 0 else s * (ycol(x, 10) + 0.03)
+            carbon.append((conformal_pad(xa + 0.45, xb - 0.45, slo, shi, h=0.06, ch=0.012, step=0.12), 0))
+            # moulded cross ribs every ~0.4 m: reads as a structural monocoque, not a smooth bowl
+            n = max(2, int((xb - xa - 0.5) / 0.42))
+            for k in range(n):
+                xr = xa + 0.30 + (xb - xa - 0.60) * (k + 0.5) / n
+                rlo = lambda x, s=side: s * ycol(x, 7) if s > 0 else s * ycol(x, 11)
+                rhi = lambda x, s=side: s * ycol(x, 11) if s > 0 else s * ycol(x, 7)
+                carbon.append((conformal_pad(xr - 0.02, xr + 0.02, rlo, rhi, h=0.016, ch=0.005, step=0.06), 0))
+            # inner-wall panel (towards the spine): shallow chamfered pocket frame
+            plo = lambda x, s=side: s * (ycol(x, 6) + 0.035) if s > 0 else s * (ycol(x, 7) - 0.035)
+            phi = lambda x, s=side: s * (ycol(x, 7) - 0.035) if s > 0 else s * (ycol(x, 6) + 0.035)
+            carbon.append((conformal_pad(xa + 0.40, xb - 0.40, plo, phi, h=0.008, ch=0.006, step=0.12), 0))
+    add_obj("CockpitDetail", carbon, [mats["cockpit"]], parent, sharp=45)
+    add_obj("CockpitPads", pad, [mats["pad"]], parent, sharp=45)
+
+
+# ---- deck: non-skid pads between satin-carbon channels
+def build_deck_pads(mats, parent):
+    hw = lambda x: deck_hb(x)
+    parts = []
+
+    def both(x0, x1, lo, hi, h=0.003):
+        for s in (1, -1):
+            flo = (lambda x, f=lo: f(x)) if s > 0 else (lambda x, f=hi: -f(x))
+            fhi = (lambda x, f=hi: f(x)) if s > 0 else (lambda x, f=lo: -f(x))
+            parts.append((conformal_pad(x0, x1, flo, fhi, h=h, ch=0.005), 0))
+
+    spine_hi = lambda x: ycol(x, 6) - 0.07
+    for a, b in ((-4.15, -3.50), (-3.43, -2.78), (-2.71, -2.06), (-1.99, -1.34), (-1.27, -0.62)):
+        both(a, b, lambda x: 0.045, spine_hi)
+    side_lo, side_hi = (lambda x: ycol(x, 14) + 0.05), (lambda x: hw(x) - 0.13)
+    for a, b in ((-4.20, -3.35), (-3.28, -2.43), (-2.36, -1.51), (-1.44, -0.62)):
+        both(a, b, side_lo, side_hi)
+    both(-5.60, -4.55, lambda x: 0.045, lambda x: hw(x) - 0.18)
+    # foredeck: centre + outer columns split by satin-carbon channels; the hatch takes the centre between x = 2.0 and 2.95
+    ctr_hi, out_lo, out_hi = (lambda x: 0.50 * hw(x) - 0.035), (lambda x: 0.50 * hw(x) + 0.035), (lambda x: hw(x) - 0.16)
+    for a, b in ((0.88, 1.25),):
+        both(a, b, lambda x: 0.045, ctr_hi)
+        both(a, b, out_lo, out_hi)
+    for a, b in ((1.88, 2.52), (2.59, 3.23), (3.30, 3.94), (4.01, 4.62)):
+        both(a, b, out_lo, out_hi)
+    for a, b in ((3.05, 3.60), (3.67, 4.22), (4.29, 4.80)):
+        both(a, b, lambda x: 0.045, ctr_hi)
+    add_obj("DeckPads", parts, [mats["pad"]], parent, sharp=45)
+
+
+# ---- jib track, car, control lines
+JIB_XC, JIB_BOW, JIB_HALF = 1.40 * SX, -0.22, 0.85
+
+
+def jib_x(y):
+    return JIB_XC - JIB_BOW * (1 - (y / JIB_HALF) ** 2)
+
+
+def build_jib_track(mats, parent):
+    track = [(deck_track(JIB_XC, JIB_BOW, JIB_HALF, w=0.05, h=0.016), 0)]
+    for s in (1, -1):
+        y = s * (JIB_HALF + 0.045)
+        z = surface_z(jib_x(y), y)
+        track.append((rbox((jib_x(y), y, z + 0.016), (0.075, 0.06, 0.04), r=0.007), 0))   # end stops
+        track.append((disc((jib_x(y), y, z + 0.038), (0, 0, 1), 0.012, 0.012, 10), 0))
+    add_obj("JibTrack", track, [mats["metal"]], parent, sharp=55)
+
+    xc = jib_x(0.0)
+    zc = surface_z(xc, 0.0) + 0.016
+    piv = pivot_empty("Pivot_JibCar", (xc, 0.0, zc), parent)
+    loc = lambda p: (p[0], p[1], p[2])
+    car = [
+        (rbox((0, 0, 0.012), (0.115, 0.17, 0.026), r=0.007), 0),
+        (rbox((0, 0.085, 0.03), (0.075, 0.018, 0.04), r=0.004), 0),
+        (rbox((0, -0.085, 0.03), (0.075, 0.018, 0.04), r=0.004), 0),
+        (disc((0.0, 0, 0.045), (0, 1, 0), 0.034, 0.03, 16), 0),
+        (rbox((-0.06, 0, 0.04), (0.03, 0.08, 0.03), r=0.005), 0),
+    ]
+    v, f, u, mi = merge(car)
+    c = new_obj("JibCar", v, f, u, [mats["metal"]], mi, parent=piv, sharp_deg=55)
+    world_uv(c)
+    # low-profile control lines: car -> deck fairleads at the mast base, hugging the deck
+    lines = []
+    for s in (1, -1):
+        for off in (-0.012, 0.012):
+            a = (xc - 0.04, s * 0.03 + off)
+            b = (X_MAST + 0.50, s * (0.16 + 0.05 * (1 if off > 0 else 0)))
+            N = 16
+            pts = []
+            for k in range(N + 1):
+                t = k / N
+                x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+                pts.append((x, y, surface_z(x, y) + 0.008 + 0.03 * math.sin(math.pi * t) * (1 - t) ** 0.5 * 0.0))
+            for p0, p1 in zip(pts[:-1], pts[1:]):
+                lines.append((tube(p0, p1, 0.0055, n=6), 0))
+    add_obj("JibLines", lines, [mats["line"]], parent, sharp=70, weld=1e-5)
+
+
+# ---- flush foredeck hatch
+HATCH_C = (2.47, 0.0)
+
+
+def build_hatch(mats, parent):
+    cx, cy = HATCH_C
+    carbon, dark, metal = [], [], []
+    hx, hy, r = 0.31, 0.255, 0.07
+    # gasket channel (dark) between the frame and the lid, frame rolled outside it
+    for (a, b, prof, lst) in (
+        (hx + 0.0, hy + 0.0, [(-0.004, -0.008), (-0.004, 0.0012), (0.012, 0.0012), (0.012, -0.008)], dark),
+        (hx + 0.012, hy + 0.012, [(-0.002, -0.01), (-0.002, 0.0035), (0.004, 0.0055), (0.019, 0.0055), (0.025, 0.0035), (0.025, -0.01)], carbon),
+    ):
+        pts = rrect(cx, cy, a, b, r + (a - hx))
+        P = [(x, y, surface_z(x, y)) for x, y in pts]
+        lst.append((outline_sweep(P, xy_outward(P), [(0, 0, 1)] * len(P), prof), 0))
+    # lid: 2 mm proud, bevelled rim, flush to the frame
+    pts0 = rrect(cx, cy, hx - 0.004, hy - 0.004, r)
+    rings = []
+    for sc, dz in ((1.0, -0.008), (1.0, 0.0006), (0.985, 0.0028), (0.86, 0.0032), (0.66, 0.0032), (0.42, 0.0032), (0.18, 0.0032), (0.02, 0.0032)):
+        rings.append([(cx + (x - cx) * sc, cy + (y - cy) * sc, surface_z(cx + (x - cx) * sc, cy + (y - cy) * sc) + dz) for x, y in pts0])
+    carbon.append((loft(rings, close_ring=True, cap_start=True, cap_end=True), 0))
+    # dual recessed flush twist-latches on the forward edge, hinge barrels aft
+    for s in (1, -1):
+        lx, ly = cx + hx - 0.075, cy + s * 0.12
+        z = surface_z(lx, ly)
+        dark.append((disc((lx, ly, z + 0.0006), (0, 0, 1), 0.034, 0.0045, 20), 0))
+        metal.append((disc((lx, ly, z + 0.0016), (0, 0, 1), 0.026, 0.0024, 20), 0))
+        metal.append((rbox((lx, ly, z + 0.0034), (0.040, 0.008, 0.002), rot=(0, 0, math.radians(35 * s)), r=0.001), 0))
+        hx_, hy_ = cx - hx + 0.03, cy + s * 0.15
+        metal.append((rbox((hx_, hy_, surface_z(hx_, hy_) + 0.0055), (0.045, 0.06, 0.007), r=0.002), 0))
+    add_obj("HatchFrame", carbon, [mats["cockpit"]], parent, sharp=50)
+    add_obj("HatchGasket", dark, [mats["line"]], parent, sharp=50)
+    add_obj("HatchLatches", metal, [mats["metal"]], parent, sharp=50)
+
+
+# ---- mast collar + exit fairleads
+def build_mast_collar(mats, parent):
+    xc = X_MAST - 0.06
+    rings = []
+    for sc, dz in ((1.00, -0.02), (1.00, 0.0), (0.95, 0.03), (0.86, 0.07), (0.80, 0.105), (0.77, 0.12)):
+        ring = []
+        for k in range(40):
+            a = 2 * math.pi * k / 40
+            c, s = math.cos(a), math.sin(a)
+            e = 2.6   # superellipse: an aero fairing, not a round boss
+            x = xc + 0.43 * sc * math.copysign(abs(c) ** (2 / e), c)
+            y = 0.29 * sc * math.copysign(abs(s) ** (2 / e), s)
+            ring.append((x, y, surface_z(x, y) + dz))
+        rings.append(ring)
+    parts = [(loft(rings, close_ring=True, cap_start=True, cap_end=True), 0)]
+    add_obj("MastCollar", parts, [mats["cockpit"]], parent, sharp=60)
+    metal, dark = [], []
+    xl = X_MAST + 0.50
+    for (fx, fy) in ((xl, 0.16), (xl, -0.16), (xl, 0.21), (xl, -0.21), (X_MAST - 0.56, 0.09), (X_MAST - 0.56, -0.09), (X_MAST - 0.62, 0.0)):
+        z = surface_z(fx, fy)
+        metal.append((disc((fx, fy, z + 0.003), (0, 0, 1), 0.026, 0.012, 16), 0))
+        dark.append((disc((fx, fy, z + 0.0095), (0, 0, 1), 0.015, 0.003, 14), 0))
+    add_obj("MastFairleads", metal, [mats["metal"]], parent, sharp=50)
+    add_obj("MastFairleadBores", dark, [mats["line"]], parent, sharp=50)
+
+
+# ---- foil hinges + hull-side fairing lips round the cant-arm pockets
+def build_foil_hinges(mats, parent):
+    lips, metal = [], []
+    for side in (1, -1):
+        zc0 = foil_z() - 0.03
+        pts, outs, ups, P = [], [], [], []
+        for k in range(48):
+            a = 2 * math.pi * k / 48
+            c, s = math.cos(a), math.sin(a)
+            p = 3.2
+            x = X_FOIL + 0.455 * math.copysign(abs(c) ** (2 / p), c)
+            z = zc0 + 0.125 * math.copysign(abs(s) ** (2 / p), s)
+            P.append((x, side * side_y(x, z) - side * 0.0, z))
+        A = np.array([[p[0], p[2]] for p in P])
+        T = np.roll(A, -1, axis=0) - np.roll(A, 1, axis=0)
+        T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+        N = np.stack([T[:, 1], -T[:, 0]], axis=1)
+        if 0.5 * np.sum(A[:, 0] * np.roll(A[:, 1], -1) - np.roll(A[:, 0], -1) * A[:, 1]) < 0:
+            N = -N
+        outs = [(n[0], 0.0, n[1]) for n in N]
+        ups = [(0.0, side * 1.0, 0.0)] * len(P)
+        prof = [(-0.004, -0.014), (-0.004, 0.002), (0.001, 0.0075), (0.016, 0.0075), (0.024, 0.002), (0.024, -0.014)]
+        lips.append((outline_sweep(P, outs, ups, prof), 0))
+        py = side * (side_y(X_FOIL, foil_z()) - PK_D + 0.025)
+        for dx in (-0.40, 0.40):   # clevis ears either side of the arm root, pin through both
+            metal.append((rbox((X_FOIL + dx, py - side * 0.03, foil_z()), (0.03, 0.15, 0.17), r=0.006), 0))
+        metal.append((disc((X_FOIL, py - side * 0.03, foil_z()), (1, 0, 0), 0.030, 0.94, 18), 0))
+        for dx in (-0.47, 0.47):
+            metal.append((disc((X_FOIL + dx, py - side * 0.03, foil_z()), (1, 0, 0), 0.042, 0.012, 18), 0))
+    add_obj("FoilPocketLips", lips, [mats["cockpit"]], parent, sharp=55, uv=True)
+    add_obj("FoilHinges", metal, [mats["metal"]], parent, sharp=55)
+
+
+# ---- aero windscreens (5 mm acrylic) + carbon flanges
+def build_windscreens(mats, parent):
+    H, R, C, th = 0.16, 9, 22, 0.005
+    verts, faces, flange = [], [], []
+    for side, XF in ((s_, xf_) for xf_ in (X_DIV - 0.02, X_T1) for s_ in (1, -1)):
+        yi, yo = 0.56 * _kk(XF), 1.10 * _kk(XF)
+        yc, hw = (yi + yo) / 2, (yo - yi) / 2
+        front, back = [], []
+        for r in range(R):
+            t = r / (R - 1)
+            f_row, b_row = [], []
+            for c in range(C):
+                uu = 2 * c / (C - 1) - 1
+                h = H * max(1 - uu ** 4, 0.0) ** 0.55
+                y = yc + hw * uu * (1 - 0.14 * t)
+                xb = XF + 0.06 + 0.05 * (1 - uu * uu)
+                x = xb - 0.28 * (h / H) * t ** 1.5
+                z = surface_z(xb, side * y) - 0.004 + max(h, 0.004) * t
+                f_row.append((x, side * y, z))
+                b_row.append((x - th, side * y, z - th * 0.4))
+            front.append(f_row)
+            back.append(b_row)
+        rings = [front[r] + list(reversed(back[r])) for r in range(R)]
+        if side < 0:
+            rings = [list(reversed(rr)) for rr in rings]
+        pv, pf, _, _ = loft(rings, close_ring=True, cap_start=True, cap_end=True)
+        off = len(verts)
+        verts += pv
+        faces += [tuple(i + off for i in fc) for fc in pf]
+        # dark carbon mounting flange along the footprint (open strip, capped)
+        P, O, U = [], [], []
+        for c in range(C):
+            uu = 2 * c / (C - 1) - 1
+            xb = XF + 0.06 + 0.05 * (1 - uu * uu) - 0.0025
+            y = yc + hw * uu
+            P.append((xb, side * y, surface_z(xb, side * y)))
+            O.append((1.0, 0.0, 0.0))
+            U.append((0.0, 0.0, 1.0))
+        prof = [(-0.034, -0.012), (-0.034, 0.003), (-0.028, 0.0075), (0.020, 0.0075), (0.026, 0.003), (0.026, -0.012)]
+        flange.append((outline_sweep(P, O, U, prof, close=False), 0))
+    ob = new_obj("Windscreens", verts, faces, None, [mats["glass"]], parent=parent, sharp_deg=70)
+    world_uv(ob)
+    add_obj("WindscreenFlanges", flange, [mats["cockpit"]], parent, sharp=60)
+    return ob
+
+
+# ---- helm: F1-style wheels, telemetry consoles, push-button pods
+def make_telemetry(path, W=1024, H=768):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (W, H), (6, 9, 14))
+    d = ImageDraw.Draw(im)
+    fb, fm, fs = _pick_font(120), _pick_font(64), _pick_font(34)
+    sh = 576   # screen region: top 576 rows (v 0.25..1); button caps below
+    d.rectangle((0, 0, W - 1, sh - 1), fill=(8, 14, 24))
+    d.rectangle((0, 0, W - 1, 46), fill=(14, 28, 44))
+    d.text((18, 6), "FOILING   AUTO", font=fs, fill=(120, 200, 230))
+    d.text((W - 190, 6), "12:41", font=fs, fill=(220, 230, 240))
+    cells = (("SPD", "39.2", "KT", 70), ("TWS", "15.8", "KT", 230), ("ARS", "26.4", "KT", 390))
+    for lab, val, unit, y in cells:
+        d.text((22, y), lab, font=fs, fill=(130, 150, 170))
+        d.text((22, y + 34), val, font=fb, fill=(245, 250, 255))
+        d.text((250, y + 96), unit, font=fs, fill=(130, 150, 170))
+    # two bar gauges (ride height / flap) in the middle
+    for gx, lvl, col in ((470, 0.62, (60, 210, 120)), (540, 0.40, (70, 170, 240))):
+        d.rectangle((gx, 90, gx + 34, 520), outline=(90, 110, 130), width=3)
+        d.rectangle((gx + 4, 520 - int(426 * lvl), gx + 30, 516), fill=col)
+    for lab, val, y in (("HEEL", "1.5", 70), ("FOIL RAKE", "4.1", 230), ("CANT", "24", 390)):
+        d.text((640, y), lab, font=fs, fill=(130, 150, 170))
+        d.text((640, y + 34), val + "°", font=fb, fill=(245, 250, 255))
+    # button caps: FOIL CANT TRIM AUTO, backlit
+    for i, (lab, led) in enumerate((("FOIL", (60, 220, 110)), ("CANT", (60, 220, 110)), ("TRIM", (80, 150, 255)), ("AUTO", (80, 150, 255)))):
+        x0 = i * 256
+        d.rectangle((x0 + 6, sh + 6, x0 + 249, H - 7), fill=(14, 18, 24), outline=(50, 60, 72), width=3)
+        d.rectangle((x0 + 40, sh + 20, x0 + 216, sh + 36), fill=led)
+        tw = d.textlength(lab, font=fm)
+        d.text((x0 + (256 - tw) / 2, sh + 62), lab, font=fm, fill=(235, 242, 250))
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    im.save(path, optimize=True)
+    return path
+
+
+def _quad(P, uvr):
+    (u0, v0, u1, v1) = uvr
+    return list(P), [(0, 1, 2, 3)], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], None
+
+
+def build_wheel(side, mats, parent, Pw, tilt):
+    name = "Port" if side > 0 else "Stbd"
+    c, s = math.cos(tilt), math.sin(tilt)
+    Xl, Yl, Zl = (0, -1, 0), (s, 0, c), (-c, 0, s)
+    piv = pivot_matrix(f"Pivot_Wheel_{name}", Pw, parent, (Xl, Yl, Zl))
+    a, b, flat = 0.150, 0.125, -0.088
+    raw = []
+    for k in range(96):
+        ph = 2 * math.pi * k / 96
+        cc, ss = math.cos(ph), math.sin(ph)
+        raw.append(np.array([a * math.copysign(abs(cc) ** (2 / 2.8), cc), max(b * math.copysign(abs(ss) ** (2 / 2.8), ss), flat)]))
+    pts = np.array(raw)
+    for _ in range(3):
+        pts = 0.25 * np.roll(pts, 1, axis=0) + 0.5 * pts + 0.25 * np.roll(pts, -1, axis=0)
+    seg = np.linalg.norm(np.diff(np.vstack([pts, pts[:1]]), axis=0), axis=1)
+    cum = np.concatenate([[0], np.cumsum(seg)])
+    tt = np.linspace(0, cum[-1], 72, endpoint=False)
+    P = np.stack([np.interp(tt, cum, np.append(pts[:, 0], pts[0, 0])), np.interp(tt, cum, np.append(pts[:, 1], pts[0, 1]))], axis=1)
+    T = np.roll(P, -1, axis=0) - np.roll(P, 1, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    Nn = np.stack([T[:, 1], -T[:, 0]], axis=1)
+    if 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]) < 0:
+        Nn = -Nn
+    rings = []
+    for p, n in zip(P, Nn):
+        g = 1.0 + 0.55 * math.exp(-(p[1] / 0.075) ** 2) * (abs(p[0]) / a) ** 4   # ergonomic grips at the sides
+        ring = []
+        for k in range(12):
+            al = 2 * math.pi * k / 12
+            ring.append((p[0] + n[0] * 0.0125 * g * math.cos(al), p[1] + n[1] * 0.0125 * g * math.cos(al), 0.0095 * g * math.sin(al)))
+        rings.append(ring)
+    rings.append(rings[0])
+    rim = loft(rings, close_ring=True, cap_start=False, cap_end=False)
+    carbon = [(rim, 0)]
+    carbon.append((rbox((0, 0.004, 0.0), (0.27, 0.056, 0.016), r=0.005), 0))                    # centre spoke plate
+    carbon.append((rbox((0, -0.05, -0.002), (0.05, 0.06, 0.020), r=0.005), 0))                 # lower bridge to the flat
+    metal = [(disc((0, 0.0, 0.004), (0, 0, 1), 0.050, 0.030, 24), 1)]
+    metal.append((disc((0, 0.0, 0.021), (0, 0, 1), 0.026, 0.006, 20), 1))                        # quick-release boss
+    for sx in (-1, 1):                                                                            # thumb-button clusters
+        for (bx, by) in ((0.098, 0.030), (0.118, 0.012), (0.098, -0.008), (0.126, 0.040)):
+            metal.append((disc((sx * bx, by, 0.011), (0, 0, 1), 0.0068, 0.008, 10), 1))
+    metal.append((disc((0.0, -0.040, 0.013), (0, 0, 1), 0.014, 0.010, 14), 1))                  # rotary dial
+    v, f, uv, mi = merge(carbon + metal)
+    ob = new_obj(f"Wheel_{name}", v, f, uv, [mats["cockpit"], mats["metal"]], mi, parent=piv, sharp_deg=55)
+    world_uv(ob)
+    col = tube((0, 0, -0.01), (0, 0, -0.30), 0.024, 0.030, n=14)   # steering column cowl running forward / down into the console
+    cob = new_obj(f"WheelColumn_{name}", col[0], col[1], col[2], [mats["cockpit"]], [0] * len(col[1]), parent=piv, sharp_deg=60)
+    return piv
+
+
+def build_helm(mats, parent):
+    X_W = X_DIV - 0.43   # helm on the aft crew pod, console on the divider hump
+    tilt = math.radians(20.0)
+    th = math.radians(-35.0)
+    d = np.array([math.cos(th), 0.0, -math.sin(th)])     # up-slope of the console top, forward / up
+    n = np.array([math.sin(th), 0.0, math.cos(th)])      # its normal, towards the driver (aft / up)
+    u = np.array([0.0, -1.0, 0.0])                       # driver's right (facing the bow)
+    body, bez, pods, caps, scr = [], [], [], [], []
+    for side in (1, -1):
+        yc = side * 0.5 * (ycol(X_W, 6) + ycol(X_W, 11))
+        zrim = surface_z(X_W, side * (ycol(X_W, 6) - 0.03))
+        Pw = np.array([X_W, yc, zrim - 0.09])
+        build_wheel(side, mats, parent, tuple(Pw), tilt)
+        xC = X_W + 0.40
+        Ptop = np.array([xC, yc, Pw[2] - 0.02])
+        body.append((rbox(Ptop - n * 0.25, (0.30, 0.50, 0.50), rot=(0, th, 0), r=0.016, seg=3), 0))   # console housing, 1.6 cm roll on the edges
+        ang = (0, th, 0)
+        hwid, hhgt = 0.150, 0.095
+        for (du, dv, sx, sy) in ((0, hhgt + 0.012, 0.012, 2 * hwid + 0.04), (0, -hhgt - 0.012, 0.012, 2 * hwid + 0.04),
+                                 (-hwid - 0.012, 0, 2 * hhgt + 0.04, 0.012), (hwid + 0.012, 0, 2 * hhgt + 0.04, 0.012)):
+            c = Ptop + u * du + d * dv + n * 0.004
+            bez.append((rbox(c, (sx, sy, 0.012), rot=ang, r=0.003), 0))
+        q = [Ptop + u * (-hwid) + d * (-hhgt) + n * 0.0035, Ptop + u * hwid + d * (-hhgt) + n * 0.0035,
+             Ptop + u * hwid + d * hhgt + n * 0.0035, Ptop + u * (-hwid) + d * hhgt + n * 0.0035]
+        scr.append((_quad([tuple(p) for p in q], (0.0, 0.25, 1.0, 1.0)), 0))
+        # push-button pods flanking the display: FOIL CANT (driver's left = +y) | TRIM AUTO (right)
+        for k, (off, labs) in enumerate(((-0.335, (0, 1)), (0.335, (2, 3)))):
+            Pp = Ptop + u * off + n * 0.002
+            pods.append((rbox(Pp - n * 0.15, (0.075, 0.115, 0.30), rot=ang, r=0.007), 0))
+            for j, li in enumerate(labs):
+                cp = Pp + u * ((-0.027) if j == 0 else 0.027) + n * 0.0083
+                hw_, hh_ = 0.0215, 0.0165
+                pods.append((rbox(cp - n * 0.003, (0.036, 0.045, 0.010), rot=ang, r=0.003), 0))
+                qq = [cp + u * (-hw_) + d * (-hh_) + n * 0.0026, cp + u * hw_ + d * (-hh_) + n * 0.0026,
+                      cp + u * hw_ + d * hh_ + n * 0.0026, cp + u * (-hw_) + d * hh_ + n * 0.0026]
+                caps.append((_quad([tuple(p) for p in qq], (li / 4 + 0.004, 0.0, (li + 1) / 4 - 0.004, 0.25)), 0))
+    add_obj("HelmConsoles", body + bez + pods, [mats["cockpit"]], parent, sharp=50)
+    sv, sf, su, _ = merge(scr + caps)
+    me = bpy.data.meshes.new("TelemetryScreens_Mesh")   # open quads: built raw so finalize_mesh can't flip them away from the driver
+    me.from_pydata([tuple(map(float, q)) for q in sv], [], sf)
+    uvl = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            uvl.data[li].uv = su[me.loops[li].vertex_index]
+    me.materials.append(mats["screen"])
+    ob = bpy.data.objects.new("TelemetryScreens", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = parent
+    return ob
 
 
 # ---------------------------------------------------------------- launch livery
@@ -1108,6 +1632,7 @@ def _pick_font(size):
         "/usr/share/fonts/opentype/inter/Inter-Black.otf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
     ):
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
@@ -1228,22 +1753,49 @@ def build_ac40(out_blend):
     img = bpy.data.images.load(make_livery(os.path.join(tex_dir, "livery_launch.png")))
     img.pack()
 
+    tel = bpy.data.images.load(make_telemetry(os.path.join(tex_dir, "telemetry_atlas.png")))
+    tel.pack()
+    carbon = material("AC40_CarbonSatin", (0.022, 0.022, 0.025), 0.46)   # satin twill carbon (smoothness 0.54; the weave is Unity's detail map)
+    glass = material("AC40_AcrylicGlass", (0.02, 0.025, 0.03), 0.04)
+    bg = glass.node_tree.nodes["Principled BSDF"]
+    bg.inputs["Alpha"].default_value = 0.14
+    bg.inputs["IOR"].default_value = 1.49
+    try:
+        glass.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    screen = tex_material("AC40_TelemetryScreen", tel, 0.22)
+    sb = screen.node_tree.nodes["Principled BSDF"]
+    screen.node_tree.links.new(screen.node_tree.nodes["Image Texture"].outputs["Color"], sb.inputs["Emission Color"])
+    sb.inputs["Emission Strength"].default_value = 1.0
     mats = {
         "livery": tex_material("Livery_Hull", img, 0.10, coat=1.0),
         "deck": tex_material("Deck_Livery", img, 0.45),
         "trim": material("Trim_DeckEdge", (0.02, 0.02, 0.022), 0.32),
-        "cockpit": material("Cockpit_Carbon", (0.022, 0.022, 0.025), 0.75),
-        "hardware": material("Satin_Carbon", (0.03, 0.03, 0.033), 0.40),
+        "cockpit": carbon,
+        "hardware": carbon,
+        "metal": material("AC40_MetalHardware", (0.055, 0.057, 0.062), 0.36, 0.9),   # dark anodised / brushed
+        "pad": material("AC40_NonSkidEVA", (0.042, 0.044, 0.047), 0.79),            # matte charcoal, smoothness 0.21
+        "line": material("AC40_Lines", (0.05, 0.05, 0.055), 0.62),
+        "glass": glass,
+        "screen": screen,
         "foil": material("Foil_Carbon", (0.028, 0.028, 0.031), 0.38),
         "foil_white": material("Foil_White", (0.80, 0.81, 0.82), 0.30),
-        "window": material("Window_Tint", (0.02, 0.025, 0.03), 0.06, 0.3),
     }
     root = bpy.data.objects.new("AC40", None)
     scn.collection.objects.link(root)
 
-    build_hull(mats, root)
+    hull = build_hull(mats, root)
+    set_hull_bvh(hull)
     build_windscreens(mats, root)
     build_foil_pockets(mats, root)
+    build_foil_hinges(mats, root)
+    build_cockpit_detail(mats, root)
+    build_deck_pads(mats, root)
+    build_jib_track(mats, root)
+    build_hatch(mats, root)
+    build_mast_collar(mats, root)
+    build_helm(mats, root)
     build_deck_gear(mats, root)
     build_rudder(mats, root)
     build_foil(1, mats, root)
