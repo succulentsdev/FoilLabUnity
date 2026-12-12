@@ -244,6 +244,9 @@ namespace FoilLab.Sim
         {
             if (!_sea) return;
             if (!on) { _ocean?.Dispose(); _ocean = null; return; }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            synchronous = true;   // WebGL has no worker threads: the grids are built on the calling thread (bit-identical)
+#endif
             if (_ocean != null && _ocean.Synchronous == synchronous) return;
             _ocean?.Dispose();
             _ocean = new SpectralOcean(_field.Params, synchronous);

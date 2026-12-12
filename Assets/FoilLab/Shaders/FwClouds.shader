@@ -12,18 +12,18 @@ Shader "FoilLab/FwClouds"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry-5" }   // renderOrder -5
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry-5" }   // renderOrder -5
         Pass
         {
             Name "FoilLabFwClouds"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull Back
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             static float3 vW, vN;

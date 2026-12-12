@@ -60,7 +60,7 @@ Shader "FoilLab/Terrain"
     }
 
     HLSLINCLUDE
-    #include "Include/FoilLabHDRP.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Include/FoilLabDataTex.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
@@ -98,7 +98,7 @@ Shader "FoilLab/Terrain"
         #if defined(_FL_INSTANCED)
             return FL_LOAD_MATRIX(_FlInstMatrix, id);
         #else
-            return FL_MATRIX_M_ABS;
+            return UNITY_MATRIX_M;
         #endif
     }
 
@@ -123,22 +123,27 @@ Shader "FoilLab/Terrain"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
 
         Pass
         {
             Name "FoilLabTerrainLit"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
             #pragma multi_compile_local _ _FL_FLAT
             #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _FORWARD_PLUS
 
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(), cameraPosition (web), FL_ToWeb
 
             // terrain.js varyings used by the converted haze / fog (web frame)
@@ -340,7 +345,7 @@ Shader "FoilLab/Terrain"
 
                 _glFragColor = float4(toneMapping(c), 1.0);   // <tonemapping_fragment>
                 #if defined(_FL_TREE)
-                    if (!FL_IsPhysical()) ter_post();   // FS_HAZE, then FS_FOG (physical mode: HDRP fogs the opaques)
+                    ter_post();                               // FS_HAZE, then FS_FOG
                     if (fw && _FwLandmark < 0.5) fw_flat(albedo);   // flattenTerrain at <premultiplied_alpha_fragment> (fwAlb: after TREE_FS_AO)
                     else if (fw) _glFragColor.rgb = fwFog(_glFragColor.rgb, vTerWorld);   // landmark pines: unifyMaterial's fog
                 #else
@@ -357,6 +362,43 @@ Shader "FoilLab/Terrain"
             ENDHLSL
         }
 
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On ZTest LEqual ColorMask 0
+            Cull Off   // terrain.js treeMat.shadowSide = DoubleSide (crowns are open shells)
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertShadow
+            #pragma fragment FragNull
+            #pragma multi_compile_local _ _FL_INSTANCED
+            #pragma multi_compile_local _ _FL_KELP
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection, _LightPosition;
+
+            float4 VertShadow(FL_TerrainAttributes IN) : SV_POSITION
+            {
+                float3 posWS, nrmWS;
+                FL_TerrainWorld(IN, posWS, nrmWS);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    float3 L = normalize(_LightPosition - posWS);
+                #else
+                    float3 L = _LightDirection;
+                #endif
+                float4 p = TransformWorldToHClip(ApplyShadowBias(posWS, nrmWS, L));
+                #if UNITY_REVERSED_Z
+                    p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return p;
+            }
+            half4 FragNull() : SV_Target { return 0; }
+            ENDHLSL
+        }
 
         Pass
         {
@@ -366,7 +408,7 @@ Shader "FoilLab/Terrain"
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex VertDepth
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED

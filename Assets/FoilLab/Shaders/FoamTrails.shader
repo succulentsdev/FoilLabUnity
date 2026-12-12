@@ -7,7 +7,7 @@ Shader "FoilLab/FoamTrails"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-8" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-8" "IgnoreProjector" = "True" }
         Pass
         {
             Name "FoilLabFoamTrails"
@@ -17,11 +17,12 @@ Shader "FoilLab/FoamTrails"
             Offset -2, -4
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_TrailVert
             #pragma fragment FL_TrailFrag
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/TrailVaryings.hlsl"
 

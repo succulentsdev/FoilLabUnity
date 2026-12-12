@@ -11,17 +11,17 @@ Shader "FoilLab/UnlitTexture"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             ZWrite On Cull Off
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabUrp.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _FadeColor, _Fade;
             CBUFFER_END

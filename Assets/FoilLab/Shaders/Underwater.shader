@@ -21,7 +21,7 @@ Shader "FoilLab/Underwater"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+400" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+400" "IgnoreProjector" = "True" }
 
         Pass
         {
@@ -33,10 +33,11 @@ Shader "FoilLab/Underwater"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #define FL_NEED_SCENE
+            #include "Include/FoilLabUrp.hlsl"
 
             float4 _ShallowColor, _DeepColor, _AbsorbRGB;
             float _Clarity, _Turbidity, _Mode;

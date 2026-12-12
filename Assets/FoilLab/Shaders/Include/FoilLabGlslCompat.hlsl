@@ -1,9 +1,9 @@
-// FoilLabGlslCompat.hlsl — what three.js gives a ShaderMaterial, rebuilt for HDRP (via FoilLabHDRP.hlsl), so the converted web shaders
+// FoilLabGlslCompat.hlsl — what three.js gives a ShaderMaterial, rebuilt for URP, so the converted web shaders
 // (Shaders/Generated, unity/tools/glsl2hlsl.py) compile and compute the same thing.
 //
 // Frame: the converted shaders keep running in the web build's right-handed frame (wave directions, the moon / sun
 // direction, uniforms from EnvLookData). Positions enter through FL_ToWeb and leave through viewMatrix below, which
-// carries the z mirror into Unity's view space. Include after FoilLabHDRP.hlsl.
+// carries the z mirror into Unity's view space. Include after URP's Core.hlsl and Lighting.hlsl.
 #ifndef FOILLAB_GLSL_COMPAT_INCLUDED
 #define FOILLAB_GLSL_COMPAT_INCLUDED
 
@@ -14,10 +14,10 @@ float3 FL_ToUnity(float3 p) { return float3(p.x, p.y, -p.z); }
 
 // ---- three.js built-ins (web frame) -----------------------------------------------------------------------------
 #define cameraPosition FL_ToWeb(_WorldSpaceCameraPos)
-#define viewMatrix mul(FL_MATRIX_V_ABS, FL_MIRROR_Z)        // web world -> Unity view space (right-handed, -z forward, as three)
+#define viewMatrix mul(UNITY_MATRIX_V, FL_MIRROR_Z)        // web world -> Unity view space (right-handed, -z forward, as three)
 #define projectionMatrix UNITY_MATRIX_P                    // GPU projection (platform-adjusted)
 #define modelViewMatrix mul(UNITY_MATRIX_MV, FL_MIRROR_Z)  // for meshes whose attribute positions went through FL_ToWeb
-#define modelMatrix mul(FL_MIRROR_Z, mul(FL_MATRIX_M_ABS, FL_MIRROR_Z))   // web object -> web world
+#define modelMatrix mul(FL_MIRROR_Z, mul(UNITY_MATRIX_M, FL_MIRROR_Z))   // web object -> web world
 // the renderer writes linear values to Unity's (linear colour space) target; the sRGB encode is the GPU's, as three's
 // linearToOutputTexel is on an sRGB canvas. These shaders are display-referred: URP tonemapping stays off (Volume).
 #define linearToOutputTexel(c) (c)
@@ -38,7 +38,7 @@ float FL_ToneMapKind;
 float3 FL_Col3(float3 c0, float3 c1, float3 c2, float3 v) { return c0 * v.x + c1 * v.y + c2 * v.z; }
 float3 toneMapping(float3 e)
 {
-    if (FL_ToneMapKind < 0.5 || FL_IsPhysical()) return e;   // physical mode: HDRP's exposure and tonemapper finish it
+    if (FL_ToneMapKind < 0.5) return e;
     if (FL_ToneMapKind > 1.5)
     {
         float3 a = FL_Col3(float3(0.6274, 0.0691, 0.0164), float3(0.3293, 0.9195, 0.0880), float3(0.0433, 0.0113, 0.8956), e * toneMappingExposure);
@@ -70,7 +70,8 @@ float4 glsl_mod(float4 x, float4 y) { return x - y * floor(x / y); }
 #if defined(WATER_SUNSHADOW) && defined(SHADER_STAGE_FRAGMENT)
 float sunShadowR(float3 wp, float rad)
 {
-    return FL_MainLightShadow(FL_ToUnity(wp));
+    float4 sc = TransformWorldToShadowCoord(FL_ToUnity(wp));
+    return MainLightRealtimeShadow(sc);
 }
 float sunShadow(float3 wp) { return sunShadowR(wp, 1.5); }
 // shadows.js cascade B (terrain, conifers and landmarks on the near water) arrives with the terrain port
@@ -88,7 +89,6 @@ float wideShadow(float3 wp) { return 1.0; }
 float4 FL_TextureCubeUV(float3 dirWeb, float roughness)
 {
     float mip = PerceptualRoughnessToMipmapLevel(saturate(roughness), 6u);
-    if (FL_IsPhysical()) return float4(FL_SkyRadiance(FL_ToUnity(dirWeb), mip), 1.0);   // HDRP's sky, pre-exposed
     float4 enc = SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, FL_ToUnity(dirWeb), mip);
     return float4(DecodeHDREnvironment(enc, unity_SpecCube0_HDR), 1.0);
 }

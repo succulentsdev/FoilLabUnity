@@ -23,6 +23,8 @@ namespace FoilLab
         public static bool InGame;
         /// <summary>True while on the opaque start menu before the player clicks Sail: heavy gameplay scene views defer initialization until InGame reloads.</summary>
         public static bool DeferWorldForMenu => !InGame;
+        /// <summary>Test / Look-Dev sandbox (InGame too): a bare water patch, the boat and the sky, no terrain, landmarks, buoys, course or venue streaming.</summary>
+        public static bool TestMode;
         public static string Game = "lake", Boat = "hobie", Lake = "cda", Gfx, Map, Look = "default";   // Look: "default" | "stylized" (quality.js readStyle)
         // Map: a fantasy map id (index.js FANTASY_IDS, or "dreaming-river") or null;  Gfx: "ultra" | "high" | "mobile" | null (scene default)
     }

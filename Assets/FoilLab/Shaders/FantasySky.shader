@@ -4,20 +4,21 @@ Shader "FoilLab/FantasySky"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Background" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Background" }
         Pass
         {
             Name "FantasySky"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             ZWrite Off
             Cull Off
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/FantasySkyFS.hlsl"
 

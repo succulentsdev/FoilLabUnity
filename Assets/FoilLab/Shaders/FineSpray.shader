@@ -9,7 +9,7 @@ Shader "FoilLab/FineSpray"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+11" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+11" "IgnoreProjector" = "True" }
         Pass
         {
             Name "FoilLabFineSpray"
@@ -18,11 +18,12 @@ Shader "FoilLab/FineSpray"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_FineVert
             #pragma fragment FL_FineFrag
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/FineVaryings.hlsl"
 

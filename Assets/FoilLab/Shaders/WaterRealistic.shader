@@ -68,7 +68,7 @@ Shader "FoilLab/WaterRealistic"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-10" "IgnoreProjector" = "True" }
 
         Pass
         {
@@ -80,14 +80,17 @@ Shader "FoilLab/WaterRealistic"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fog
             #pragma multi_compile_local _ _FL_WAKE   // set from code at runtime: shader_feature would be stripped from player builds
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabUrp.hlsl"
             #if defined(_FL_REFR)
             #endif
 

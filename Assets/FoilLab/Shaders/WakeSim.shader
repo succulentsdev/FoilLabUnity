@@ -7,18 +7,18 @@ Shader "Hidden/FoilLab/WakeSim"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" }
+        Tags { "RenderPipeline" = "UniversalPipeline" }
         Pass
         {
             Name "FoilLabWakeSim"
             ZTest Always ZWrite Off Cull Off Blend Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_WakeVert
             #pragma fragment FL_WakeFrag
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             struct FL_WakeAttributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };

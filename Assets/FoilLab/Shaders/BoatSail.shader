@@ -24,11 +24,12 @@ Shader "FoilLab/BoatSail"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         // Shared by both passes: the material buffer (identical in every pass for the SRP batcher) and the cloth motion,
         // so the depth prepass puts the sail exactly where the lit pass draws it.
         HLSLINCLUDE
-        #include "Include/FoilLabHDRP.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack;
             float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull;
@@ -52,14 +53,15 @@ Shader "FoilLab/BoatSail"
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
@@ -122,12 +124,10 @@ Shader "FoilLab/BoatSail"
                 dd.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 dd.shadowMask = 1;
                 SurfaceData sd = (SurfaceData)0;
-                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
+                float2 ao = float2(1, 1);
                 sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity * ao.x; sd.alpha = 1;
                 sd.emission = _BaseColor.rgb * 0.05 * _FlSailDay;   // emissive = colour × 0.05 × daylight (glowMats)
-                FL_DirectOcclusion = ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
-                FL_DirectOcclusion = 1.0;
                 c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI * ao.x;
                 // ---- transmission, rim, glow and per-stripe back-light (SAIL_FS_RE), for the sun's light
                 {
@@ -155,38 +155,8 @@ Shader "FoilLab/BoatSail"
             ENDHLSL
         }
 
-        // Depth prepass. Without it HDRP's prepass and depth pyramid miss the sail, and volumetric clouds, fog and
-        // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
-        // target is HDRP's normal buffer, which SSAO reads, so the pass writes the cloth's normal and roughness into it.
-        Pass
-        {
-            Name "DepthForwardOnly"
-            Tags { "LightMode" = "DepthForwardOnly" }
-            ZWrite On
-            Cull [_Cull]
-
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertDepth
-            #pragma fragment FragDepth
-            #include "Include/FoilLabBoatSurface.hlsl"
-
-            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
-            DepthVaryings VertDepth(DepthAttributes IN)
-            {
-                DepthVaryings o;
-                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
-                return o;
-            }
-            void FragDepth(DepthVaryings i, bool front : SV_IsFrontFace, out float4 outNormalBuffer : SV_Target0)
-            {
-                float3 n = normalize(i.normalWS); n = front ? n : -n;
-                FL_WriteNormalBuffer(n, _Roughness, outNormalBuffer);
-            }
-            ENDHLSL
-        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
     }
     Fallback Off
 }

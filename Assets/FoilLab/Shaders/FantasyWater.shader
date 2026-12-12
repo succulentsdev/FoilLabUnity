@@ -6,21 +6,22 @@ Shader "FoilLab/FantasyWater"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-1" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent-1" }
         Pass
         {
             Name "FantasyWater"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite On
             Cull Off
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             // uTime declared by Generated/FantasyWaterFS.hlsl — do not re-declare here
@@ -46,7 +47,7 @@ Shader "FoilLab/FantasyWater"
                 }
                 float3 w = float3(xz.x, 0.0, xz.y) + d * fade;
                 o.w = w; o.r = r;
-                o.positionCS = FL_WorldAbsToHClip(float3(w.x, w.y, -w.z));
+                o.positionCS = mul(UNITY_MATRIX_VP, float4(w.x, w.y, -w.z, 1));
                 return o;
             }
 

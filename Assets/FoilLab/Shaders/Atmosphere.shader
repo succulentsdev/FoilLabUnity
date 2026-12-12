@@ -10,7 +10,7 @@ Shader "FoilLab/Atmosphere"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Background" "Queue" = "Background" "PreviewType" = "Skybox" }
 
         Pass
         {
@@ -19,11 +19,11 @@ Shader "FoilLab/Atmosphere"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex FL_AtmVert
             #pragma fragment FL_AtmFrag
-            #pragma multi_compile_local _ _FL_ATM_BAKE
-            #pragma multi_compile_local _ _FL_ATM_LOW
+            #pragma shader_feature_local _FL_ATM_BAKE
+            #pragma shader_feature_local _FL_ATM_LOW
 
             #if defined(_FL_ATM_LOW)
                 #define ATM_CLOUD_OCT 3
@@ -32,7 +32,8 @@ Shader "FoilLab/Atmosphere"
                 #define ATM_CLOUD_OCT 5
             #endif
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Generated/AtmSkyVaryings.hlsl"
 

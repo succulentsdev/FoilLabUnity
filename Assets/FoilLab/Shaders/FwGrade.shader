@@ -13,16 +13,16 @@ Shader "FoilLab/FwGrade"
 {
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
         ZWrite Off ZTest Always Blend Off Cull Off
         Pass
         {
             Name "FoilLabFwGrade"
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             float uFwGrade, uFwTime, uFwCssVignette;
@@ -51,12 +51,8 @@ Shader "FoilLab/FwGrade"
                 c = lerp(c, c * uP_gradeHighlight * 1.1, smoothstep(0.3, 0.9, l) * uP_gradeAmount);
                 float2 q = vUv - 0.5; c *= 1.0 - uP_vignette * smoothstep(0.25, 0.8, dot(q, q) * 2.0);
                 float gn = frac(sin(dot(floor(i.positionCS.xy) + frac(uFwTime * 7.13) * 97.0, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
-                // grain in sRGB (perceptual) space and clamped: HDRP's float16 buffer keeps the negatives and the dark-end
-                // blow-up that adding it in linear light causes, which URP's target used to clip
-                c = max(c, 0.0);
-                float3 s = LinearToSRGB(c);
-                s += gn * uP_grain * (1.0 - 0.5 * saturate(dot(s, float3(0.3, 0.55, 0.15))));
-                return float4(SRGBToLinear(max(s, 0.0)), 1.0);
+                c += gn * uP_grain * (1.0 - 0.5 * clamp(dot(c, float3(0.3, 0.55, 0.15)), 0.0, 1.0));
+                return float4(c, 1.0);
             }
             ENDHLSL
         }

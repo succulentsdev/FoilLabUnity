@@ -17,21 +17,22 @@ Shader "FoilLab/FantasyParticles"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+4" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+4" }
         Pass
         {
             Name "FantasyParticles"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
             Cull Off
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabDataTex.hlsl"
 
@@ -54,8 +55,8 @@ Shader "FoilLab/FantasyParticles"
                 uint id = vid / 6; float2 c = C[vid % 6];
                 float4 d = FL_LOAD_F4(_FaPt, id); float seed = FL_LOAD_F4(_FaSeed, id).x;
                 float3 wU = float3(d.x, d.y, -d.z);   // web -> Unity
-                float4 cs = FL_WorldAbsToHClip(wU);
-                float depth = max(-mul(FL_MATRIX_V_ABS, float4(wU, 1)).z, 0.5);
+                float4 cs = mul(UNITY_MATRIX_VP, float4(wU, 1));
+                float depth = max(-mul(UNITY_MATRIX_V, float4(wU, 1)).z, 0.5);
                 float px = clamp(uSize * uPixel * (0.6 + 0.8 * seed) / depth, 1.0, 64.0);
                 cs.xy += c * (px / _ScreenParams.xy) * 2.0 * cs.w * float2(1, _ProjectionParams.x);
                 Varyings o; o.positionCS = cs; o.w = float3(d.x, d.y, d.z); o.corner = c * 0.5 + 0.5; o.seed = seed; o.life = d.w;

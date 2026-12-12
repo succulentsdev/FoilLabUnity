@@ -40,6 +40,8 @@ namespace FoilLab
         [SerializeField] FirewatchView firewatch;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
+        /// <summary>Test / Look-Dev: the water is one 150 m x 150 m patch (same material, same live waves) with no horizon rings.</summary>
+        public const float TestPatchHalfExtent = 75f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
         [Tooltip("FoilLab/Underwater: fog and waterline when the camera dips under the surface (found by name when empty).")]
         [SerializeField] Shader underwaterShader;
@@ -146,7 +148,12 @@ namespace FoilLab
             _driver.Spray = _fx.Spray;
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
-            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
+            var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
+            if (FoilLabLaunch.TestMode)
+            {   // Test / Look-Dev: open water only, no baked ground, shore field or ortho (nothing to stream)
+                shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; terrainGround = null;
+                activeGroundPath = activeShorePngPath = activeShoreSdfPath = activeOrthoNearPath = activeOrthoMidPath = null;
+            }
             if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; activeShorePngPath = activeShoreSdfPath = activeOrthoNearPath = activeOrthoMidPath = null; if (lk.HasGround) { terrainGround = lk.ground; activeGroundPath = lk.groundPath; } }
             byte[] shorePngBytes = BytesOf(shoreFieldPng, activeShorePngPath), shoreSdfBytes = BytesOf(shoreSdf, activeShoreSdfPath);
             if (shorePngBytes != null && shoreSdfBytes != null)
@@ -182,7 +189,7 @@ namespace FoilLab
 
             var water = new GameObject("Water");
             water.transform.SetParent(transform, false);
-            _waterMesh = BuildWaterGrid(quality != WaterQuality.High, waterExtent, ResolveMeshTier(meshTier));
+            _waterMesh = BuildWaterGrid(quality != WaterQuality.High, FoilLabLaunch.TestMode ? TestPatchHalfExtent : waterExtent, ResolveMeshTier(meshTier));
             water.AddComponent<MeshFilter>().sharedMesh = _waterMesh;
             var wr = water.AddComponent<MeshRenderer>();
             wr.sharedMaterial = _water;
@@ -362,7 +369,7 @@ namespace FoilLab
                     mainLight.color = new Color(sc[0], sc[1], sc[2]).gamma;
                     mainLight.intensity = EnvLookData.AtmSunIntensity / Mathf.PI;   // three's BRDF_Lambert has the 1/pi, URP's doesn't
                 }
-                FoilLabPipelineGlobals.RequestEnvironmentBake();        // re-render the skybox into the environment cube (HDRP: FoilLabPipelineGlobals)
+                
             }
             else
             {

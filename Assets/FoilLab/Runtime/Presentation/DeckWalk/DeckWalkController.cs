@@ -526,7 +526,7 @@ namespace FoilLab
             _markers.Clear();
             if (_markerMat == null)
             {
-                var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Standard");
+                var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
                 _markerMat = MakeMat(sh, new Color(0.85f, 0.88f, 0.92f));
                 _markerHotMat = MakeMat(sh, new Color(1.00f, 0.66f, 0.16f));
             }

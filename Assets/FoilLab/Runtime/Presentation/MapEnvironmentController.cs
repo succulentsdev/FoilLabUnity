@@ -12,7 +12,7 @@
 using FoilLab.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
 
 namespace FoilLab
 {

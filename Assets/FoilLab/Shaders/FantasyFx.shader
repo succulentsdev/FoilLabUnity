@@ -31,23 +31,24 @@ Shader "FoilLab/FantasyFx"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "FantasyFx"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
             Cull [_Cull]
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
             // the Ultra look and the Stylized look (which rides on Ultra's shading, as materials.js): global keywords, FantasyMapView toggles them
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabDataTex.hlsl"
 
@@ -93,7 +94,7 @@ Shader "FoilLab/FantasyFx"
             Varyings Vert(Attributes IN)
             {
                 Varyings o;
-                float4x4 M = FL_MATRIX_M_ABS; float3 ic = 1; float seed = 0;
+                float4x4 M = UNITY_MATRIX_M; float3 ic = 1; float seed = 0;
                 #if defined(_FL_INSTANCED)
                     M = FL_LOAD_MATRIX(_FlInstMatrix, IN.instanceID); ic = FL_LOAD_F4(_FlInstColor, IN.instanceID).rgb;
                     seed = frac(sin(dot(float2(M._m03, -M._m23), float2(12.9898, 78.233))) * 43758.5453);   // web instanceMatrix[3].xz
@@ -125,7 +126,7 @@ Shader "FoilLab/FantasyFx"
                     }
                     w.z += uTileZ; w.y += uTileY;
                 #endif
-                o.positionCS = FL_WorldAbsToHClip(float3(w.x, w.y, -w.z));
+                o.positionCS = mul(UNITY_MATRIX_VP, float4(w.x, w.y, -w.z, 1));
                 o.w = w; o.n = n; o.l = pl; o.uv = IN.uv; o.ic = ic; o.seed = seed;
                 return o;
             }

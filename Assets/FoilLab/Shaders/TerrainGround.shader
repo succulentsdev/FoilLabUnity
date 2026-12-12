@@ -21,21 +21,24 @@ Shader "FoilLab/TerrainGround"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
 
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull Back
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_local _ _FL_GROUND_LITE
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -144,7 +147,7 @@ Shader "FoilLab/TerrainGround"
                 if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * d.normalWS.y + 0.5) * s.albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 c *= uLightScale;                                      // FS_LIGHTSCALE (no emissive)
                 _glFragColor = float4(toneMapping(c), 1.0);            // <tonemapping_fragment>
-                if (!FL_IsPhysical()) ter_post();   // FS_HAZE, then FS_FOG (physical mode: HDRP fogs the opaques)
+                ter_post();                                            // FS_HAZE, then FS_FOG
                 if (fw) fw_flat(fwAlb);                                // flattenTerrain at <premultiplied_alpha_fragment>
                 return _glFragColor;
             }
@@ -152,40 +155,8 @@ Shader "FoilLab/TerrainGround"
             ENDHLSL
         }
 
-        // Depth prepass, same curvature drop as the lit pass. Without it HDRP's prepass and depth pyramid miss the
-        // hills, and volumetric clouds and fog composite over them as if they were sky.
-        Pass
-        {
-            Name "DepthOnly"
-            Tags { "LightMode" = "DepthOnly" }
-            ZWrite On ColorMask R
-            Cull Back
-
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertDepth
-            #pragma fragment FragNull
-            #include "Include/FoilLabHDRP.hlsl"
-            #include "Include/FoilLabGlslCompat.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float _Roughness, _EnvMapIntensity;
-            CBUFFER_END
-
-            float FL_CurvatureDrop(float3 worldPos, float3 camPos) { float2 d = worldPos.xz - camPos.xz; return dot(d, d) * (0.87 / (2.0 * 4459700.0)); }
-
-            float4 VertDepth(float3 positionOS : POSITION) : SV_POSITION
-            {
-                float3 posWS = TransformObjectToWorld(positionOS);
-                float3 w = FL_ToWeb(posWS);
-                float drop = FL_CurvatureDrop(w, cameraPosition);
-                float3 drawn = posWS; drawn.y -= drop;
-                return TransformWViewToHClip(TransformWorldToView(drawn));
-            }
-            half4 FragNull() : SV_Target { return 0; }
-            ENDHLSL
-        }
-
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
     }
     Fallback Off
 }

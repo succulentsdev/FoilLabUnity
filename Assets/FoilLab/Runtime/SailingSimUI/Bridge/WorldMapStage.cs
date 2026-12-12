@@ -7,7 +7,9 @@
 //          water plane, turning slowly under worldMap.js's hemisphere and sun (BoatLit, vertex colours).
 using System.Collections.Generic;
 using System.IO;
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System.Threading.Tasks;
+#endif
 using FoilLab;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -86,39 +88,59 @@ namespace SailingSim.UI.Bridge
             _chartMatProto = new Material(sh); _owned.Add(_chartMatProto);
             _chartMatProto.SetColor("_FadeColor", ChartBg);
 
-            var dir = Path.Combine(Application.streamingAssetsPath, "menu");
-            var idxPath = Path.Combine(dir, "chart-index.json");
-            if (!File.Exists(idxPath)) { Debug.LogWarning("WorldMapStage: no " + idxPath); return; }
-            var idx = JsonUtility.FromJson<Index>(File.ReadAllText(idxPath));
-            var quad = Quad(); _owned.Add(quad);
-            for (int i = 0; i < idx.patches.Length; i++)
+            MenuFiles.Fetch("chart-index.json", idxBytes =>
             {
-                var p = idx.patches[i];
-                string filePath = Path.Combine(dir, p.file);
-                bool world = i == 0;
-                Texture2D tex = world ? LoadTex(filePath, TextureWrapMode.Repeat, true) : null;
-                if (world && tex == null) continue;
-                if (!world && !File.Exists(filePath)) continue;
-                var m = new Material(_chartMatProto) { name = p.file };
-                if (tex != null) { m.mainTexture = tex; m.SetTexture("_BaseMap", tex); }
-                _owned.Add(m);
-                float x0 = p.box[0], y0 = p.box[1], w = p.box[2] - p.box[0], h = p.box[3] - p.box[1];
-                foreach (float off in world ? new[] { -1000f, 0f, 1000f } : new[] { 0f })
+                if (idxBytes == null) { Debug.LogWarning("WorldMapStage: no menu/chart-index.json"); return; }
+                var idx = JsonUtility.FromJson<Index>(System.Text.Encoding.UTF8.GetString(idxBytes));
+                var quad = Quad(); _owned.Add(quad);
+                for (int i = 0; i < idx.patches.Length; i++) AddPatch(idx.patches[i], i == 0, quad);
+                MenuStage.SetLayer(_chartRoot.gameObject, MenuStage.ChartLayer);
+                Place();
+            });
+        }
+
+        // one chart plane (the world one is fetched and decoded now, repeated either side; finer patches load when the view reaches them)
+        void AddPatch(Patch p, bool world, Mesh quad)
+        {
+            if (_chartRoot == null) return;   // the stage was torn down while the index was in flight
+            string rel = p.file;
+            if (world)
+            {
+                MenuFiles.Fetch(rel, bytes =>
                 {
-                    var go = new GameObject(p.file); go.transform.SetParent(_chartRoot, false);
-                    go.transform.localPosition = new Vector3(x0 + off, 0, -y0); go.transform.localScale = new Vector3(w, 1, h);
-                    go.AddComponent<MeshFilter>().sharedMesh = quad;
-                    var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off;
-                    if (!world) go.SetActive(false);
-                    _layers.Add(new Layer
-                    {
-                        X0 = x0, Y0 = y0, W = w, Go = go, Renderer = mr, Mat = m,
-                        Tex = tex, FilePath = filePath, World = world, Loaded = world
-                    });
-                }
+                    if (_chartRoot == null) return;
+                    var tex = DecodeTex(bytes, rel, TextureWrapMode.Repeat, true);
+                    if (tex == null) return;
+                    _owned.Add(tex);
+                    MakePlanes(p, rel, true, tex, quad);
+                    MenuStage.SetLayer(_chartRoot.gameObject, MenuStage.ChartLayer);
+                    Place();
+                });
+                return;
             }
-            MenuStage.SetLayer(_chartRoot.gameObject, MenuStage.ChartLayer);
-            Place();
+            if (!MenuFiles.Exists(rel)) return;
+            MakePlanes(p, rel, false, null, quad);
+        }
+
+        void MakePlanes(Patch p, string rel, bool world, Texture2D tex, Mesh quad)
+        {
+            var m = new Material(_chartMatProto) { name = p.file };
+            if (tex != null) { m.mainTexture = tex; m.SetTexture("_BaseMap", tex); }
+            _owned.Add(m);
+            float x0 = p.box[0], y0 = p.box[1], w = p.box[2] - p.box[0], h = p.box[3] - p.box[1];
+            foreach (float off in world ? new[] { -1000f, 0f, 1000f } : new[] { 0f })
+            {
+                var go = new GameObject(p.file); go.transform.SetParent(_chartRoot, false);
+                go.transform.localPosition = new Vector3(x0 + off, 0, -y0); go.transform.localScale = new Vector3(w, 1, h);
+                go.AddComponent<MeshFilter>().sharedMesh = quad;
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off;
+                if (!world) go.SetActive(false);
+                _layers.Add(new Layer
+                {
+                    X0 = x0, Y0 = y0, W = w, Go = go, Renderer = mr, Mat = m,
+                    Tex = tex, FilePath = rel, World = world, Loaded = world
+                });
+            }
         }
 
         // a unit quad in the chart frame: (0, 0, 0) = the box's north-west corner, x east to 1, z south to -1; v = 1 at the north edge
@@ -129,14 +151,6 @@ namespace SailingSim.UI.Bridge
             m.SetUVs(0, new[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 0) });
             m.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0); m.RecalculateBounds(); m.bounds = new Bounds(new Vector3(0.5f, 0, -0.5f), new Vector3(1, 0.01f, 1));
             return m;
-        }
-
-        Texture2D LoadTex(string path, TextureWrapMode wrap, bool srgb)
-        {
-            if (!File.Exists(path)) return null;
-            var t = DecodeTex(File.ReadAllBytes(path), Path.GetFileName(path), wrap, srgb);
-            if (t != null) _owned.Add(t);
-            return t;
         }
 
         static Texture2D DecodeTex(byte[] bytes, string name, TextureWrapMode wrap, bool srgb)
@@ -225,13 +239,17 @@ namespace SailingSim.UI.Bridge
                     {
                         l.Loading = true;
                         l.BytesReady = false;
-                        string path = l.FilePath;
+                        string rel = l.FilePath;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                        MenuFiles.Fetch(rel, bytes => { l.PendingBytes = bytes; l.BytesReady = true; });   // no threads on WebGL; the download is the async part
+#else
                         Task.Run(() =>
                         {
-                            try { l.PendingBytes = File.ReadAllBytes(path); }
+                            try { string full = Path.Combine(Application.streamingAssetsPath, "menu", rel); l.PendingBytes = File.ReadAllBytes(full); }
                             catch { l.PendingBytes = null; }
                             finally { l.BytesReady = true; }
                         });
+#endif
                     }
                 }
                 l.Go.SetActive(on && l.Loaded);
@@ -254,14 +272,25 @@ namespace SailingSim.UI.Bridge
         public bool ShowModel(string id)
         {
             BuildModelStage();
-            if (id == _modelId) return _modelSpin.childCount > 0;
+            if (id == _modelId) return _modelSpin.childCount > 0 || Application.platform == RuntimePlatform.WebGLPlayer;
             _modelId = id;
             for (int i = _modelSpin.childCount - 1; i >= 0; i--) Destroy(_modelSpin.GetChild(i).gameObject);
             if (id == null || !Dem.TryGetValue(id, out var dem)) return false;
-            var path = Path.Combine(Application.streamingAssetsPath, "menu", "dem-" + id + ".png");
-            if (!File.Exists(path)) return false;
+            string rel = "dem-" + id + ".png";
+            if (!MenuFiles.Exists(rel)) return false;
+            bool ok = false;
+            MenuFiles.Fetch(rel, bytes =>
+            {
+                if (id != _modelId || bytes == null) return;
+                ok = BuildModel(id, dem, bytes);
+            });
+            return ok || Application.platform == RuntimePlatform.WebGLPlayer;   // on WebGL the model appears when the download lands
+        }
+
+        bool BuildModel(string id, Vector2 dem, byte[] bytes)
+        {
             var img = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
-            if (!img.LoadImage(File.ReadAllBytes(path))) { Destroy(img); return false; }
+            if (!img.LoadImage(bytes)) { Destroy(img); return false; }
             int n = img.width; var px = img.GetPixels32(); Destroy(img);
             float At(float u, float v)
             {

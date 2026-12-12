@@ -11,7 +11,7 @@ using System.Globalization;
 using FoilLab.Sim.Weather;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 #if FOILLAB_INPUT_SYSTEM
 using UnityEngine.InputSystem;

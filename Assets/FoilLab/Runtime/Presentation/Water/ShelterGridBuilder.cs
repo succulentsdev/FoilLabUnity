@@ -44,7 +44,12 @@ namespace FoilLab
             return g;
         }
 
+        #if UNITY_WEBGL && !UNITY_EDITOR
+        // WebGL runs one thread: build inline (the task is already complete when it returns)
+        public static Task<ShelterGrid> BuildAsync(ShoreField shore, double windToward) => Task.FromResult(Build(shore, windToward));
+#else
         public static Task<ShelterGrid> BuildAsync(ShoreField shore, double windToward) => Task.Run(() => Build(shore, windToward));
+#endif
 
         /// <summary>Terrain grid size (m) and resolution: 6144 m square at 12 m texels round the start, so the boat's usual sailing
         /// area has its shore. Beyond it the sea is open water at the sea state's reference depth.</summary>
@@ -67,6 +72,10 @@ namespace FoilLab
             return g;
         }
 
+        #if UNITY_WEBGL && !UNITY_EDITOR
+        public static Task<ShelterGrid> BuildAsync(TerrainQueries q, double cx, double cz, double windToward) => Task.FromResult(Build(q, cx, cz, windToward));
+#else
         public static Task<ShelterGrid> BuildAsync(TerrainQueries q, double cx, double cz, double windToward) => Task.Run(() => Build(q, cx, cz, windToward));
+#endif
     }
 }

@@ -1,30 +1,8 @@
-// FoilLabBoatSurface.hlsl — the shared bits of FoilLab/BoatLit and FoilLab/BoatSail that tie them into HDRP's screen-space
-// passes, plus BoatLit's procedural detail maps (BoatMaterialDetails.cs builds and assigns them).
-//   - FL_ScreenAO: HDRP's SSAO for this pixel, read as HDRP's own forward materials read it (GetScreenSpaceDiffuseOcclusion):
-//     the texture holds 1 - AO, and is black (no occlusion) when SSAO is off or the camera is a capture camera.
-//   - FL_WriteNormalBuffer: the depth prepass's colour target is HDRP's normal buffer (forward rendering), which SSAO reads; a pass
-//     that leaves it unwritten hands SSAO garbage normals.
+// FoilLabBoatSurface.hlsl — BoatLit / BoatSail's procedural detail maps (BoatMaterialDetails.cs builds and assigns them), URP.
 //   - FL_DetailTriplanar / FL_DetailPlanar: the 256² tileable detail maps (RG height slope, B roughness offset, all 0.5-centred;
 //     A cavity, 1 = open), laid out in metres on the object so the grain stays on the boat as it moves.
 #ifndef FOILLAB_BOAT_SURFACE_INCLUDED
 #define FOILLAB_BOAT_SURFACE_INCLUDED
-
-#include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/NormalBuffer.hlsl"
-
-// x: indirect (ambient) occlusion, y: direct occlusion (HDRP's directLightingStrength), both 1 = open
-float2 FL_ScreenAO(float4 positionCS)
-{
-    float ao = 1.0 - LOAD_TEXTURE2D_X(_AmbientOcclusionTexture, uint2(positionCS.xy)).x;
-    return float2(ao, lerp(1.0, ao, _AmbientOcclusionParam.w));
-}
-
-void FL_WriteNormalBuffer(float3 normalWS, float perceptualRoughness, out float4 outNormalBuffer)
-{
-    NormalData nd;
-    nd.normalWS = normalize(normalWS);
-    nd.perceptualRoughness = saturate(perceptualRoughness);
-    EncodeIntoNormalBuffer(nd, outNormalBuffer);
-}
 
 struct FLDetail
 {
@@ -63,7 +41,7 @@ FLDetail FL_DetailPlanar(TEXTURE2D_PARAM(tex, smp), float2 p, float tilesPerM)
 
 float3 FL_ObjectScale()
 {
-    float3x3 m = (float3x3)FL_MATRIX_M_ABS;
+    float3x3 m = (float3x3)UNITY_MATRIX_M;
     return max(float3(length(float3(m[0][0], m[1][0], m[2][0])), length(float3(m[0][1], m[1][1], m[2][1])), length(float3(m[0][2], m[1][2], m[2][2]))), 1e-5);
 }
 
@@ -71,7 +49,7 @@ float3 FL_ObjectScale()
 // strength = the slope a texel value of 1 stands for. M = R·S, so the rotation alone is M·(g / S).
 float3 FL_DetailBend(float3 n, float3 slopeOS, float strength)
 {
-    float3 g = mul((float3x3)FL_MATRIX_M_ABS, slopeOS / FL_ObjectScale());
+    float3 g = mul((float3x3)UNITY_MATRIX_M, slopeOS / FL_ObjectScale());
     g -= dot(g, n) * n;
     return normalize(n - strength * g);
 }

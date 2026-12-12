@@ -73,15 +73,21 @@ namespace SailingSim.UI
 
         // ------------------------------------------------------------------ photos (StreamingAssets/menu)
         static readonly Dictionary<string, Texture2D> _photos = new Dictionary<string, Texture2D>();
-        public static Texture2D Photo(string file)
+        /// <summary>A StreamingAssets/menu picture. <paramref name="done"/> runs at once if it is loaded (always, off the web) and
+        /// when the download finishes on WebGL; null if it is missing.</summary>
+        public static void Photo(string file, Action<Texture2D> done)
         {
-            if (string.IsNullOrEmpty(file)) return null;
-            if (_photos.TryGetValue(file, out var t) && t != null) return t;
-            var path = Path.Combine(Application.streamingAssetsPath, "menu", file);
-            if (!File.Exists(path)) return _photos[file] = null;
-            t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4, hideFlags = HideFlags.HideAndDontSave };
-            if (!t.LoadImage(File.ReadAllBytes(path))) { UnityEngine.Object.Destroy(t); return _photos[file] = null; }
-            return _photos[file] = t;
+            if (string.IsNullOrEmpty(file)) { done(null); return; }
+            if (_photos.TryGetValue(file, out var t) && t != null) { done(t); return; }
+            MenuFiles.Fetch(file, bytes =>
+            {
+                if (_photos.TryGetValue(file, out var c) && c != null) { done(c); return; }
+                if (bytes == null) { done(null); return; }
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+                if (!tex.LoadImage(bytes)) { UnityEngine.Object.Destroy(tex); done(null); return; }
+                _photos[file] = tex;
+                done(tex);
+            });
         }
 
         /// <summary>background-size: cover inside a rounded mask. Returns the mask rect; the image is its child "Img".</summary>
@@ -91,7 +97,8 @@ namespace SailingSim.UI
             mask.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             var ri = UIKit.Rect("Img", mask.transform); UIKit.Stretch(ri);
             var raw = ri.gameObject.AddComponent<RawImage>(); raw.raycastTarget = false;
-            raw.texture = Photo(file); raw.enabled = raw.texture != null;
+            raw.enabled = false;
+            Photo(file, t => { if (raw != null) { raw.texture = t; raw.enabled = t != null; } });
             ri.gameObject.AddComponent<CoverFit>();
             return mask.rectTransform;
         }

@@ -23,7 +23,7 @@
 using FoilLab.Sim.Weather;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace FoilLab
@@ -99,7 +99,7 @@ namespace FoilLab
         bool _pending;
 
         Volume _volume; VolumeProfile _profile;
-        Fog _fog; ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
+        ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
 
         // what the scene had before the first pick, for Ctrl+F7
         bool _saved; string _fwPreset; bool _fwWater, _envDay = true; WaterStyleControls.Style _waterStyle; float _expComp = 0f; double _timeScale = 1.0;
@@ -260,10 +260,7 @@ namespace FoilLab
             _wb.temperature.Override(look.Temperature);
             _wb.tint.Override(look.Tint);
             _vig.intensity.Override(look.Vignette);
-            // haze: only the global fog's mean free path; SkyWeatherController keeps the colour, height, anisotropy and
-            // the mist / marine-layer slabs
-            _fog.active = _baseHazeM > 0f;
-            if (_baseHazeM > 0f) _fog.meanFreePath.Override(_baseHazeM / Mathf.Max(_fogMul, 0.05f));
+            // haze: URP has no volume fog; the controller's fog density follows look.fogMul
             _volume.gameObject.SetActive(true);
         }
 
@@ -279,8 +276,6 @@ namespace FoilLab
                 _ca.contrast.Override(Mathf.Clamp(_baseContrast + _contrastBias, -100f, 100f));
                 _ca.saturation.Override(Mathf.Clamp(_baseSaturation + _saturationBias, -100f, 100f));
             }
-            if (_fog != null && _baseHazeM > 0f)
-                _fog.meanFreePath.Override(_baseHazeM / Mathf.Max(_fogMul, 0.05f));
         }
 
         /// <summary>Set the sim clock so the sun stands at <paramref name="targetDeg"/>: the first time on the chosen side of
@@ -320,7 +315,6 @@ namespace FoilLab
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.name = "FoilLab Look (runtime)";
             // overrides = false: only the parameters set below override; the rest fall through to the volumes underneath
-            _fog = _profile.Add<Fog>(false);
             _ca = _profile.Add<ColorAdjustments>(false);
             _wb = _profile.Add<WhiteBalance>(false);
             _vig = _profile.Add<Vignette>(false);

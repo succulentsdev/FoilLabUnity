@@ -1,12 +1,11 @@
 // MenuStage.cs — an off-screen 3D stage for the menus (the fleet row, the world chart, the lake model): a disabled camera
-// that sees only layer 30, rendered by hand into a RenderTexture (HDRP captures go outside its render loop, as the planar
-// mirror does) under a fixed studio light, so the menu looks the same at noon and at night. For the capture the FoilLab
-// shaders' scene globals (sun, hemisphere fill, ambient SH, tone mapping, physical mode, cloud shadow) are swapped for the
-// studio's and put back after it. The stage renders supersampled into a mipped target, so the UI's downscale is smooth
-// (HDRP's anti-aliasing is post-processing, which captures don't run).
+// that sees only layer 30, rendered by hand into a RenderTexture under a fixed studio light (URP: the scene's main light and
+// ambient are swapped for the studio's for the capture and put back), so the menu looks the same at noon and at night. For the capture the FoilLab
+// shaders' scene globals (hemisphere fill, tone mapping, cloud shadow) are swapped for the studio's and put back after it.
+// The stage renders supersampled into a mipped target, so the UI's downscale is smooth.
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
 
 namespace FoilLab
 {
@@ -43,22 +42,13 @@ namespace FoilLab
         public readonly Camera Camera;
         public RenderTexture Target { get; private set; }
         public Studio Light = Studio.Fleet;
-        readonly RenderPipeline.StandardRequest _renderReq = new RenderPipeline.StandardRequest();
         public float Supersample = 1.5f;
-        readonly HDAdditionalCameraData _hd;
         bool _rendering;
 
         static readonly int SunDirId = Shader.PropertyToID("_FlMainLightDir"), SunColId = Shader.PropertyToID("_FlMainLightColor");
-        static readonly int PhysicalId = Shader.PropertyToID("_FlPhysical"), CaptureExposureId = Shader.PropertyToID("_FlCaptureExposure");
         static readonly int ToneKindId = Shader.PropertyToID("FL_ToneMapKind"), ToneExpId = Shader.PropertyToID("toneMappingExposure");
         static readonly int HemiSkyId = Shader.PropertyToID("_FlHemiSky"), HemiGroundId = Shader.PropertyToID("_FlHemiGround");
         static readonly int CloudShadowId = Shader.PropertyToID("_FlCloudShadowParams");
-        static readonly int[] ShIds =
-        {
-            Shader.PropertyToID("_FlSHAr"), Shader.PropertyToID("_FlSHAg"), Shader.PropertyToID("_FlSHAb"),
-            Shader.PropertyToID("_FlSHBr"), Shader.PropertyToID("_FlSHBg"), Shader.PropertyToID("_FlSHBb"), Shader.PropertyToID("_FlSHC"),
-        };
-        static readonly Vector4[] SavedSh = new Vector4[7];
 
         public readonly int StageLayer;
 
@@ -71,21 +61,18 @@ namespace FoilLab
             Camera.cullingMask = 1 << layer;
             Camera.clearFlags = CameraClearFlags.SolidColor;
             Camera.backgroundColor = background;
-            Camera.allowHDR = true; Camera.allowMSAA = false;
+            Camera.allowHDR = false; Camera.allowMSAA = false;
             Camera.fieldOfView = fov;
-            _hd = go.AddComponent<HDAdditionalCameraData>();
-            _hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
-            _hd.backgroundColorHDR = background;
-            HdrpCameraSetup.StripForCapture(_hd);
-            var mask = _hd.renderingPathCustomFrameSettingsOverrideMask; var fs = _hd.renderingPathCustomFrameSettings;
-            mask.mask[(uint)FrameSettingsField.ExposureControl] = true; fs.SetEnabled(FrameSettingsField.ExposureControl, false);   // exposure 1: the colours are final
-            _hd.renderingPathCustomFrameSettingsOverrideMask = mask; _hd.renderingPathCustomFrameSettings = fs;
+            var ud = go.AddComponent<UniversalAdditionalCameraData>();
+            ud.renderShadows = true; ud.renderPostProcessing = false;
+            ud.requiresColorOption = CameraOverrideOption.Off; ud.requiresDepthOption = CameraOverrideOption.Off;
+            ud.antialiasing = AntialiasingMode.None;
         }
 
         /// <summary>Keep the stage's layer out of a scene camera (the main camera; the planar mirror copies its mask).</summary>
         public static void Hide(Camera cam) { if (cam != null) cam.cullingMask &= ~AllLayers; }
 
-        /// <summary>Render the stage at w × h UI pixels (× Supersample). Call from LateUpdate, outside HDRP's render loop.</summary>
+        /// <summary>Render the stage at w × h UI pixels (× Supersample). Call from LateUpdate.</summary>
         public void Render(int w, int h)
         {
             if (_rendering || w < 4 || h < 4) return;
@@ -93,7 +80,7 @@ namespace FoilLab
             if (Target == null || Target.width != rw || Target.height != rh)
             {
                 if (Target != null) { Target.Release(); Object.Destroy(Target); }
-                Target = new RenderTexture(rw, rh, 24, RenderTextureFormat.ARGBHalf) { name = Camera.name, useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear };
+                Target = new RenderTexture(rw, rh, 24, SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32) { name = Camera.name, useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear };
                 Target.Create();
             }
             Camera.aspect = (float)rw / rh;
@@ -101,35 +88,35 @@ namespace FoilLab
             Hide(Camera.main);
 
             var s = Light;
-            float physical = Shader.GetGlobalFloat(PhysicalId), capExp = Shader.GetGlobalFloat(CaptureExposureId);
             float toneKind = Shader.GetGlobalFloat(ToneKindId), toneExp = Shader.GetGlobalFloat(ToneExpId);
             Vector4 hemiSky = Shader.GetGlobalVector(HemiSkyId), hemiGround = Shader.GetGlobalVector(HemiGroundId), cloud = Shader.GetGlobalVector(CloudShadowId);
-            for (int i = 0; i < 7; i++) SavedSh[i] = Shader.GetGlobalVector(ShIds[i]);
+
+            // the scene's main light and ambient, swapped for the studio's
+            var sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
+            Quaternion sunRot = default; Color sunCol = default; float sunInt = 0; bool sunUseTemp = false; LightShadows sunSh = default;
+            if (sun != null)
+            {
+                sunRot = sun.transform.rotation; sunCol = sun.color; sunInt = sun.intensity; sunUseTemp = sun.useColorTemperature; sunSh = sun.shadows;
+                sun.transform.rotation = Quaternion.LookRotation(-s.SunDir, Vector3.up);
+                sun.useColorTemperature = false;
+                float m = Mathf.Max(s.Sun.r, s.Sun.g, s.Sun.b, 1e-4f);
+                sun.color = new Color(s.Sun.r / m, s.Sun.g / m, s.Sun.b / m); sun.intensity = m; sun.shadows = LightShadows.None;
+            }
+            var ambMode = RenderSettings.ambientMode; var ambCol = RenderSettings.ambientLight; bool fog = RenderSettings.fog;
+            RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = s.Ambient; RenderSettings.fog = false;
 
             _rendering = true;
-            FoilLabPipelineGlobals.StudioOverride = true;
-            FoilLabPipelineGlobals.StudioSunDir = new Vector4(s.SunDir.x, s.SunDir.y, s.SunDir.z, 0);
-            FoilLabPipelineGlobals.StudioSunColor = new Vector4(s.Sun.r, s.Sun.g, s.Sun.b, 1);
-            Shader.SetGlobalFloat(PhysicalId, 0f); Shader.SetGlobalFloat(CaptureExposureId, 0f);
             Shader.SetGlobalFloat(ToneKindId, s.ToneKind); Shader.SetGlobalFloat(ToneExpId, s.Exposure);
             Shader.SetGlobalVector(HemiSkyId, (Vector4)s.HemiSky); Shader.SetGlobalVector(HemiGroundId, (Vector4)s.HemiGround);
             Shader.SetGlobalVector(CloudShadowId, Vector4.zero);
-            // flat ambient: only the L0 terms (URP's SH layout keeps them in the w of SHAr / SHAg / SHAb)
-            Shader.SetGlobalVector(ShIds[0], new Vector4(0, 0, 0, s.Ambient.r)); Shader.SetGlobalVector(ShIds[1], new Vector4(0, 0, 0, s.Ambient.g));
-            Shader.SetGlobalVector(ShIds[2], new Vector4(0, 0, 0, s.Ambient.b));
-            for (int i = 3; i < 7; i++) Shader.SetGlobalVector(ShIds[i], Vector4.zero);
-            try
-            {
-                _renderReq.destination = Target;
-                if (RenderPipeline.SupportsRenderRequest(Camera, _renderReq)) RenderPipeline.SubmitRenderRequest(Camera, _renderReq);
-            }
+            try { Camera.Render(); }
             finally
             {
-                FoilLabPipelineGlobals.StudioOverride = false;
-                Shader.SetGlobalFloat(PhysicalId, physical); Shader.SetGlobalFloat(CaptureExposureId, capExp);
                 Shader.SetGlobalFloat(ToneKindId, toneKind); Shader.SetGlobalFloat(ToneExpId, toneExp);
                 Shader.SetGlobalVector(HemiSkyId, hemiSky); Shader.SetGlobalVector(HemiGroundId, hemiGround); Shader.SetGlobalVector(CloudShadowId, cloud);
-                for (int i = 0; i < 7; i++) Shader.SetGlobalVector(ShIds[i], SavedSh[i]);
+                RenderSettings.ambientMode = ambMode; RenderSettings.ambientLight = ambCol; RenderSettings.fog = fog;
+                if (sun != null) { sun.transform.rotation = sunRot; sun.color = sunCol; sun.intensity = sunInt; sun.useColorTemperature = sunUseTemp; sun.shadows = sunSh; }
                 _rendering = false;
             }
         }

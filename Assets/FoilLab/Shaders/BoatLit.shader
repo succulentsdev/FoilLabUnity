@@ -3,9 +3,9 @@
 // (getHemisphereLightIrradiance: mix(ground, sky, 0.5·n.y + 0.5) × intensity, through BRDF_Lambert = albedo / π), then
 // three's per-material tone mapping (FoilLabGlslCompat toneMapping: AgX by day, ACES at night, as EnvironmentView sets).
 // EnvironmentView sets the fill globally per mode (_FlHemiSky / _FlHemiGround, linear × intensity).
-// Close-up surface (BoatMaterialDetails.cs sets it per material, Docs/HDRP_BOAT_MATERIALS.md): a tileable detail map (non-skid grit,
+// Close-up surface (BoatMaterialDetails.cs sets it per material, Docs): a tileable detail map (non-skid grit,
 // carbon twill, gelcoat orange peel) bending the normal and varying the roughness, a clear coat over the base (gelcoat, varnished
-// carbon), a cap on white albedo, light through dark laminate sails, and HDRP's SSAO (the depth prepass writes HDRP's normal buffer).
+// carbon), a cap on white albedo, light through dark laminate sails, (URP: no SSAO term; ShadowCaster and DepthOnly come from URP/Lit).
 Shader "FoilLab/BoatLit"
 {
     Properties
@@ -39,20 +39,23 @@ Shader "FoilLab/BoatLit"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull [_Cull]
             Blend [_SrcBlend] [_DstBlend]
             ZWrite [_ZWrite]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #include "Include/FoilLabHDRP.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
@@ -154,8 +157,7 @@ Shader "FoilLab/BoatLit"
                         albedo *= lerp(1.0, _Deck.w, deckUp) * lerp(1.0, lerp(1.0, dk.cavity, 0.4), deckUp);
                     }
                 }
-                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
-                FL_DirectOcclusion = ao.y * FL_SunContactShadow(i.positionCS);
+                float2 ao = float2(1, 1);
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;
@@ -169,7 +171,6 @@ Shader "FoilLab/BoatLit"
                 s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * ao.x; s.alpha = 1;
                 s.clearCoatMask = _Coat.x * (1.0 - deckUp); s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
-                FL_DirectOcclusion = 1.0;
                 if (_Cloth.x > 0.5)
                 {   // sun behind the sail: light through the cloth, brightest looking toward the sun, blocked by the batten pockets
                     if (_Transmit.w > 0.0)
@@ -202,45 +203,8 @@ Shader "FoilLab/BoatLit"
             ENDHLSL
         }
 
-        // Depth prepass. Without it HDRP's prepass and depth pyramid miss the hull, and volumetric clouds, fog and
-        // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
-        // target is HDRP's normal buffer, which SSAO reads, so the pass writes the boat's normal and roughness into it.
-        Pass
-        {
-            Name "DepthForwardOnly"
-            Tags { "LightMode" = "DepthForwardOnly" }
-            ZWrite On
-            Cull [_Cull]
-
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertDepth
-            #pragma fragment FragDepth
-            #include "Include/FoilLabHDRP.hlsl"
-            #include "Include/FoilLabBoatSurface.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
-            CBUFFER_END
-
-            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
-            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
-
-            DepthVaryings VertDepth(DepthAttributes IN)
-            {
-                DepthVaryings o;
-                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(IN.positionOS));
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
-                return o;
-            }
-            void FragDepth(DepthVaryings i, bool front : SV_IsFrontFace, out float4 outNormalBuffer : SV_Target0)
-            {
-                float3 n = normalize(i.normalWS); n = front ? n : -n;
-                FL_WriteNormalBuffer(n, _Cloth.x > 0.5 ? max(_Roughness, _Cloth.z) : _Roughness, outNormalBuffer);
-            }
-            ENDHLSL
-        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
     }
     Fallback Off
 }
