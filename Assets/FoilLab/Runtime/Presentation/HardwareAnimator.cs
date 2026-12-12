@@ -49,7 +49,7 @@ namespace FoilLab
 
         Transform _root; Item[] _items = new Item[0]; int _n;
         Mesh _torus; Material _matMetal, _matDark, _matLed; MaterialPropertyBlock _mpb; ManualHelm _helm;
-        bool _hobie; float _prevFurl = -1, _prevCant0, _prevCant1; bool _cantInit; float _prevRud; bool _rudInit;
+        string _classId; bool _hobie; float _prevFurl = -1, _prevCant0, _prevCant1; bool _cantInit; float _prevRud; bool _rudInit;
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor"), BaseId = Shader.PropertyToID("_BaseColor");
 
         static readonly Color Off = new Color(0.02f, 0.02f, 0.02f), Green = new Color(0.1f, 1f, 0.25f), Amber = new Color(1f, 0.55f, 0.05f), Cyan = new Color(0.1f, 0.7f, 1f);
@@ -81,11 +81,15 @@ namespace FoilLab
 
         // ------------------------------------------------------------------ build (once per boat)
 
+        /// <summary>Rebuild the deck hardware now (a glb that draws its own tiller / furler drum just loaded).</summary>
+        public void RebuildNow() { if (isActiveAndEnabled) Rebuild(); }
+
         void Rebuild()
         {
             Clear();
             if (runner == null || runner.Sim == null || FoilLabLaunch.DeferWorldForMenu) return;
             var boat = runner.Sim.Boat;
+            _classId = boat.Id;
             _hobie = boat.Id == "hobie";
             var L = DeckLayouts.For(boat);
             if (L == null || L.Stations.Count == 0) return;
@@ -135,7 +139,7 @@ namespace FoilLab
             switch (s.Kind)
             {
                 case DeckStationKind.Helm:
-                    if (s.Label == "Tiller") { if (_hobie) return; BuildTiller(ref it, at, (float)s.Y); }
+                    if (s.Label == "Tiller") { if (_hobie || GlbHardwareDriver.Owns(_classId, "Tiller")) return; BuildTiller(ref it, at, (float)s.Y); }
                     else BuildWheel(ref it, at, floor);
                     break;
                 case DeckStationKind.JibFurl: BuildFurler(ref it, at, floor); break;
@@ -182,6 +186,11 @@ namespace FoilLab
         {
             it.Part = Part.Furler;
             var body = Node("furler", _root, at + new Vector3(0, 0.1f, 0));
+            if (GlbHardwareDriver.Owns(_classId, "Furler_Drum"))
+            {   // the glb draws and spins its own drum: keep only the state LED and an (invisible) spin node
+                it.Spin = Node("drum", body, Vector3.zero); MakeLed(ref it, body, new Vector3(0.09f, 0.02f, 0f));
+                return;
+            }
             Prim(PrimitiveType.Cylinder, "base", body, new Vector3(0, -0.06f, 0), new Vector3(0.1f, 0.03f, 0.1f), _matMetal);
             var drum = Node("drum", body, Vector3.zero);
             Prim(PrimitiveType.Cylinder, "drumBody", drum, Vector3.zero, new Vector3(0.12f, 0.045f, 0.12f), _matDark);

@@ -107,6 +107,9 @@ namespace FoilLab
             float rough = m.HasProperty(_Roughness) ? m.GetFloat(_Roughness) : 0.5f;
             float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
 
+            if (Has(n, "f27_whitegelcoat")) return Kind.Gelcoat;   // Corsair F27 set: glossy white fibreglass on the floats, beams and cabin parts (not satin paint)
+            if (Has(n, "f27_brushedmetal")) return Kind.Metal;
+            if (Has(n, "f27_blackanodized")) return Kind.Anodized;
             if (Has(n, "braid") && !Has(n, "crew")) return Kind.Rope;   // dyneema running rigging on deck (before the generic rope / line / sheet exclusion)
             if (Has(n, "cabingelcoat", "livery_navy")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",

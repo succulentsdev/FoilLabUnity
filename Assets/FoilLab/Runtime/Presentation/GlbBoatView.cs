@@ -74,6 +74,7 @@ namespace FoilLab
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
                 SwapMaterials(holder); HideGlbSpars(holder.transform);
+                GlbHardwareDriver.Attach(holder, runner, cls);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
                 if (holder.activeSelf) classView.GlbLoaded();
