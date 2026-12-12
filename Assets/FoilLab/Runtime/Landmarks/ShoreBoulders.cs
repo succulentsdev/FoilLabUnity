@@ -124,6 +124,62 @@ namespace FoilLab
             lod.SetLODs(new[] { new LOD(lodThreshold, new Renderer[] { mr }) }); lod.RecalculateBounds();
         }
 
+        // USS Midway: the Sketchfab 1945 model (Assets/StreamingAssets/landmarks/uss-midway.glb, 400k tris, textures embedded) through
+        // glTFast, re-shaded with the landmark material (fog, Firewatch) so it sits in the scene like the rest. Its box stand-in stays
+        // up until the glb is in, and for good if glTFast is missing or the load fails.
+        async void LoadMidway(GeoFrame g, Material baseMat)
+        {
+            if (GlbBoatView.Loader == null) { Debug.Log("LakeShoreProps: glTFast is not installed; keeping the USS Midway stand-in"); return; }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            string path = Application.streamingAssetsPath.TrimEnd('/') + "/landmarks/uss-midway.glb";
+#else
+            string path = System.IO.Path.Combine(Application.streamingAssetsPath, "landmarks", "uss-midway.glb");
+#endif
+            var holder = new GameObject("uss midway"); holder.transform.SetParent(transform, false); holder.SetActive(false);
+            var (pos, rot, scale) = VenueProps.MidwayPose(g);
+            holder.transform.localPosition = pos; holder.transform.localRotation = rot; holder.transform.localScale = Vector3.one * scale;
+            try
+            {
+                if (!await GlbBoatView.Loader(path, holder.transform)) { Debug.LogWarning("LakeShoreProps: could not load " + path); Destroy(holder); return; }
+            }
+            catch (Exception ex) { Debug.LogWarning("LakeShoreProps: USS Midway: " + ex.Message); if (holder != null) Destroy(holder); return; }
+            if (this == null || holder == null) return;
+            var cache = new Dictionary<Material, Material>();
+            var renderers = holder.GetComponentsInChildren<Renderer>(true);
+            foreach (var r in renderers)
+            {
+                var src = r.sharedMaterials; var dst = new Material[src.Length];
+                for (int i = 0; i < src.Length; i++) dst[i] = src[i] == null ? baseMat : cache.TryGetValue(src[i], out var m) ? m : cache[src[i]] = LandmarkFromGltf(baseMat, src[i]);
+                r.sharedMaterials = dst; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = true;   // like the other props
+            }
+            var lod = holder.AddComponent<LODGroup>(); lod.SetLODs(new[] { new LOD(0.0015f, renderers) }); lod.RecalculateBounds();
+            holder.SetActive(true);
+            var blocks = transform.Find(VenueProps.MidwayStandIn); if (blocks != null) Destroy(blocks.gameObject);
+            Debug.Log($"LakeShoreProps: USS Midway glb in ({renderers.Length} renderers, {cache.Count} materials)");
+        }
+
+        // glTFast's shader-graph material (glTF property names) -> a FoilLab/Terrain landmark material: base colour map and factor,
+        // the metallicRoughness map (roughness G, metalness B, as three's roughnessMap / metalnessMap), double sided, BLEND as a 0.5 clip.
+        static Material LandmarkFromGltf(Material baseMat, Material s)
+        {
+            var m = new Material(baseMat) { name = "midway " + s.name };
+            m.SetFloat("_VertexColors", 0); m.SetFloat("_Cull", (float)CullMode.Off); m.SetFloat("_EnvIntensity", 0.6f);
+            var c = s.HasProperty("baseColorFactor") ? s.GetColor("baseColorFactor") : s.HasProperty("_BaseColor") ? s.GetColor("_BaseColor") : Color.white;
+            m.SetColor("_BaseColor", new Color(c.r, c.g, c.b, 1));
+            var tex = s.HasProperty("baseColorTexture") ? s.GetTexture("baseColorTexture") : s.HasProperty("_BaseMap") ? s.GetTexture("_BaseMap") : null;
+            if (tex != null)
+            {
+                m.SetTexture("_Map", tex);
+                if (s.HasProperty("baseColorTexture_ST")) { var st = s.GetVector("baseColorTexture_ST"); m.SetVector("_MapUv0", new Vector4(st.x, 0, st.z, 0)); m.SetVector("_MapUv1", new Vector4(0, st.y, st.w, 0)); }   // (scale xy, offset zw) as three's uv matrix
+            }
+            var rm = s.HasProperty("metallicRoughnessTexture") ? s.GetTexture("metallicRoughnessTexture") : null;
+            if (rm != null) m.SetTexture("_RMMap", rm);
+            m.SetFloat("_Metalness", s.HasProperty("metallicFactor") ? s.GetFloat("metallicFactor") : 0f);
+            m.SetFloat("_Roughness", s.HasProperty("roughnessFactor") ? s.GetFloat("roughnessFactor") : 1f);
+            if (s.renderQueue >= (int)RenderQueue.Transparent || (s.HasProperty("alphaCutoff") && s.IsKeywordEnabled("_ALPHATEST_ON"))) m.SetFloat("_AlphaClip", 0.5f);
+            return m;
+        }
+
         // San Francisco Bay: everything is 4-9 km away, so these are silhouettes. Positions are real lat / lon through GeoFrame (checked against the DEM:
         // the Golden Gate centre is water, its north tower is on the Marin shore, Alcatraz and Telegraph Hill are land).
         void SfBay(TerrainQueries q, GeoFrame g, Material mat)
@@ -185,7 +241,11 @@ namespace FoilLab
             }
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
-            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue) VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod), mat);
+            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue)
+            {
+                VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod), mat);
+                if (venue.Id == "sandiego") LoadMidway(venue.Frame, mat);
+            }
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
                 var centre = c.BridgeAt.Value; var axis = g.North;   // the real bridge runs N-S
