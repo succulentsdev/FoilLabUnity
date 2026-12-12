@@ -124,6 +124,22 @@ Shader "FoilLab/WaterRealistic"
             TEXTURE2D(uShore); SAMPLER(sampler_uShore);
             TEXTURE2D(uWake); SAMPLER(sampler_uWake);
             TEXTURE2D(uPlanarTex); SAMPLER(sampler_uPlanarTex);
+            // Catmull-Rom bicubic read of the wake field (5 bilinear taps). Plain bilinear is only C0: the slope taken from it is
+            // constant per texel, which drew square blocks in the sun glints beside the hull, and its foam edge stair-stepped.
+            float4 WakeBicubic(float2 uv)
+            {
+                float2 sz = rcp(uWakeTexel).xx, t = uv * sz, c = floor(t - 0.5) + 0.5, f = t - c;
+                float2 f2 = f * f, f3 = f2 * f;
+                float2 w0 = -0.5 * f3 + f2 - 0.5 * f, w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * f3 - 0.5 * f2, w2 = 1.0 - w0 - w1 - w3;
+                float2 s12 = w1 + w2, o12 = w2 / s12, i = 1.0 / sz;
+                float2 t0 = (c - 1.0) * i, t12 = (c + o12) * i, t3 = (c + 2.0) * i;
+                float4 r = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, float2(t12.x, t0.y), 0.0) * (s12.x * w0.y)
+                         + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, float2(t0.x, t12.y), 0.0) * (w0.x * s12.y)
+                         + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, t12, 0.0) * (s12.x * s12.y)
+                         + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, float2(t3.x, t12.y), 0.0) * (w3.x * s12.y)
+                         + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, float2(t12.x, t3.y), 0.0) * (s12.x * w3.y);
+                return r;
+            }
 
             // web frame (the sim's frame, z mirrored) <-> Unity world
             float3 ToWeb(float3 p) { return float3(p.x, p.y, -p.z); }
@@ -416,11 +432,12 @@ Shader "FoilLab/WaterRealistic"
                     float wm = smoothstep(0.0, 0.15, min(we.x, we.y));
                     float2 cuv = saturate(wuv);
                     float tx = uWakeTexel, texM = max(uWakeTexel * uWakeSize, 1e-3);
-                    wk = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv, 0.0) * wm;
-                    float hE = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(tx, 0.0), 0.0).r;
-                    float hW = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(tx, 0.0), 0.0).r;
-                    float hN = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(0.0, tx), 0.0).r;
-                    float hS = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(0.0, tx), 0.0).r;
+                    wk = WakeBicubic(cuv) * wm;
+                    float hE = WakeBicubic(cuv + float2(tx, 0.0)).r;
+                    float hW = WakeBicubic(cuv - float2(tx, 0.0)).r;
+                    float hN = WakeBicubic(cuv + float2(0.0, tx)).r;
+                    float hS = WakeBicubic(cuv - float2(0.0, tx)).r;
+                    wk.ba = max(wk.ba, 0.0);   // Catmull-Rom can ring slightly negative at a foam edge
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * (1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint));
                 }
                 #endif
@@ -608,7 +625,7 @@ Shader "FoilLab/WaterRealistic"
                     inter *= smoothstep(0.30, 0.75, fn + (1.0 - saturate(thick / _FoamDepth)) * 0.45) * _FoamAmount * interFade;
                     // contact collar: a thin, broken ring of white water hugging every hull, strut and foil that breaks the surface,
                     // wider and denser where the wake field holds churned water
-                    collar = (1.0 - smoothstep(0.02, 0.10 + 0.25 * wakeAir, thick)) * smoothstep(0.0, 0.015, thick + 0.01);
+                    collar = (1.0 - smoothstep(0.02, 0.10 + 0.25 * wakeAir, thick)) * smoothstep(-0.01, 0.045 + 0.03 * fn, thick + 0.01);   // soft, noise-modulated start: scene depth is per screen pixel
                     collar *= smoothstep(0.25, 0.6, fn + 0.3) * saturate(0.45 + 1.5 * wakeAir + contact) * _ContactFoam * interFade;
                 #endif
                 float foam = saturate(max(max(max(cap, inter), max(streak, shoreFoam)), max(max(wakeFoam, contact), collar)))

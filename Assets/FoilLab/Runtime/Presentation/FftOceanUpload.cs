@@ -47,11 +47,11 @@ namespace FoilLab
                     _d[c, l] = new Texture2D(n, n, TextureFormat.RGBAFloat, false, true)
                     { name = $"FFT ocean D{c}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
                     _n[c, l] = new Texture2D(n, n, TextureFormat.RGBAHalf, true, true)
-                    { name = $"FFT ocean N{c}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+                    { name = $"FFT ocean N{c}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
                 }
             for (int l = 0; l < 2; l++)
                 _s[l] = new Texture2D(n2, n2, TextureFormat.RGHalf, true, true)
-                { name = $"FFT ocean S2.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+                { name = $"FFT ocean S2.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             _dBuf = new float[nr * nr * 4];
             _nBuf = new ushort[SpectralOcean.MipChainLength(nr, 4)];
             _sBuf = new ushort[SpectralOcean.MipChainLength(n2, 2)];
