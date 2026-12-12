@@ -102,7 +102,7 @@ namespace FoilLab
 
         static void Boot(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
         {
-            if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
+            if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.TestMode || FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
             var go = new GameObject("Lake shore props"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, s); go.AddComponent<LakeShoreProps>();
         }
 
@@ -133,7 +133,7 @@ namespace FoilLab
             var a = g.ToWeb(37.7890, -122.3880); var b = g.ToWeb(37.8100, -122.3635);   // Bay Bridge west crossing, Rincon Hill to Yerba Buena Island (simplified truss)
             var d = (b - a); float len = d.magnitude; d /= len;
             Add("bay bridge", BridgeMesh.Build(q, (a + b) * 0.5f, d, -len * 0.5f, len * 0.5f, BridgeMesh.BayBridge), mat);
-            Add("skyline", SkylineMesh.Build(q, g, SkylineMesh.SanFrancisco), mat);
+            foreach (var (m, f) in SkylineMesh.BuildFacades(q, g, SkylineMesh.SanFrancisco)) Add("skyline", m, f >= 0 ? CityFacades.Material(mat, f) : mat);
             Add("alcatraz", AlcatrazMesh.Build(q, g), mat);
             Add("oaks", OakMesh.Build(q, -5000, 5000, -5000, 5000, 20251210, 2200), mat, 0.003f);   // Marin, Angel Island, SF hills: sparse grass-and-oak country
         }

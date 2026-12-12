@@ -30,6 +30,23 @@ namespace FoilLab
             new Tower { Lat = 37.8024, Lon = -122.4058, Height = 64, Foot = 11, Taper = 0, Colour = White },    // Coit Tower
         };
 
+        /// <summary>The towers split by facade set (CityFacadeLibrary entry index, deterministic by position): walls take a +-10 % tint, roofs flat gravel.
+        /// Without a library: one mesh, index -1, the hand-picked colours.</summary>
+        public static System.Collections.Generic.List<(Mesh mesh, int facade)> BuildFacades(TerrainQueries q, GeoFrame g, Tower[] towers)
+        {
+            var kits = new System.Collections.Generic.Dictionary<int, MeshKit>(); var res = new System.Collections.Generic.List<(Mesh, int)>();
+            foreach (var t0 in towers)
+            {
+                uint h = CityFacades.Hash((float)t0.Lat * 1000f, (float)t0.Lon * 1000f, 0);
+                int f = CityFacades.Pick(t0.Height, h);   // brick stays low-rise only
+                var t = t0; if (f >= 0) t.Colour = CityFacades.Tint(h);
+                if (!kits.TryGetValue(f, out var k)) kits[f] = k = new MeshKit();
+                Add(k, q, g, new[] { t });
+            }
+            foreach (var kv in kits) res.Add((kv.Value.ToMesh("skyline " + kv.Key), kv.Key));
+            return res;
+        }
+
         public static Mesh Build(TerrainQueries q, GeoFrame g, Tower[] towers) { var k = new MeshKit(); Add(k, q, g, towers); return k.ToMesh("skyline"); }
 
         public static void Add(MeshKit k, TerrainQueries q, GeoFrame g, Tower[] towers)

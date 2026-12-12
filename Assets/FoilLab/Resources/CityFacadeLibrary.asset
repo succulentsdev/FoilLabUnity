@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3755c003d954a2a44b217cb85355f465, type: 3}
+  m_Name: CityFacadeLibrary
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.CityFacadeLibrary
+  entries:
+  - name: Facade023A_2K-JPG
+    albedo: {fileID: 2800000, guid: 51bd809babb8f84468c010e336cf8014, type: 3}
+    normal: {fileID: 2800000, guid: 91aadb0fd62f6694ba4042070eae67ac, type: 3}
+    mask: {fileID: 2800000, guid: f2b5ad13528543643871df0f9379b92c, type: 3}
+    realMetres: 26
+    glassTint: {r: 0.10224175, g: 0.2050787, b: 0.25415218, a: 1}
+    stoneTint: {r: 0.5711249, g: 0.5394796, b: 0.47932023, a: 0.8}
+  - name: officebuildingfacadeforcity
+    albedo: {fileID: 2800000, guid: 451e1921997bff045ad847623e813cb9, type: 3}
+    normal: {fileID: 2800000, guid: 6ebd112a2c532554685e1d91ba79751a, type: 3}
+    mask: {fileID: 2800000, guid: 6592fec45f0f8af46a01813977843c2a, type: 3}
+    realMetres: 20
+    glassTint: {r: 0.06847818, g: 0.14702728, b: 0.22322798, a: 1}
+    stoneTint: {r: 0.71569365, g: 0.6724432, b: 0.5972019, a: 0.9}
+  - name: officebuildingfacadeforcity2
+    albedo: {fileID: 2800000, guid: 81f0fe52ee8ec9a43b1871e4235046e1, type: 3}
+    normal: {fileID: 2800000, guid: 72a09a6e513d30b43b90b5de003c41f1, type: 3}
+    mask: {fileID: 2800000, guid: 3d7e05b27918f9e4c8f838cc0089f843, type: 3}
+    realMetres: 22
+    glassTint: {r: 0.06847818, g: 0.14702728, b: 0.22322798, a: 1}
+    stoneTint: {r: 0.5711249, g: 0.5394796, b: 0.47932023, a: 0.8}
+  - name: OfficeBuildingFacadeForCityGood
+    albedo: {fileID: 2800000, guid: 5bbb3bc267c4c6f47a4052a01ebf5dc4, type: 3}
+    normal: {fileID: 2800000, guid: 5cdf0d569e072dd43873f2c160c8fa55, type: 3}
+    mask: {fileID: 2800000, guid: bf9c4838312a8be4ea463998f1e1a751, type: 3}
+    realMetres: 26
+    glassTint: {r: 0.06847818, g: 0.14702728, b: 0.22322798, a: 1}
+    stoneTint: {r: 0.62396044, g: 0.56471163, b: 0.47932023, a: 0.9}
+  - name: redbrickbuildingforcity
+    albedo: {fileID: 2800000, guid: 99167844d3916e545b8551082d144ad1, type: 3}
+    normal: {fileID: 2800000, guid: 79c40eb6cb9bb7b43927548a79379b3e, type: 3}
+    mask: {fileID: 2800000, guid: 9544aba1cf8cb99449fdfe7d8af0719d, type: 3}
+    realMetres: 16
+    glassTint: {r: 0.14702728, g: 0.23074007, b: 0.29613832, a: 0.6}
+    stoneTint: {r: 0.5711249, g: 0.5394796, b: 0.47932023, a: 0}

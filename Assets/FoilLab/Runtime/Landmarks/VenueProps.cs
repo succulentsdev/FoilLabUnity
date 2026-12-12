@@ -25,7 +25,7 @@ namespace FoilLab
             var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
             var detail = db != null ? VenueDetail.Read(db) : null;
             if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
-            if (sky != null) { int i = 0; foreach (var m in VenueSkyline.Build(q, VenueSkyline.Read(sky), v.Id, detail?.Covered)) add("skyline " + i++, m, 0.004f, null); }
+            if (sky != null) { int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, VenueSkyline.Read(sky), v.Id, detail?.Covered, baseMat != null)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null); }
             if (detail != null)
             {
                 var mats = new Dictionary<string, Material>(); int i = 0;

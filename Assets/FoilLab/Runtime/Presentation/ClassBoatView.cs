@@ -96,9 +96,14 @@ namespace FoilLab
             {
                 bool skip = false; for (var t = r.transform.parent; t != null && t != root; t = t.parent) if (t.name.StartsWith("glb-") || t.name == "CockpitKit") skip = true;
                 if (skip) continue;
-                var b = r.bounds; float top = float.NegativeInfinity;
-                for (int i = 0; i < 8; i++) top = Mathf.Max(top, inv.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z)).y);
-                if (top <= maxY) r.enabled = false;
+                var b = r.bounds; float top = float.NegativeInfinity, xMax = float.NegativeInfinity, xMin = float.PositiveInfinity;
+                for (int i = 0; i < 8; i++)
+                {
+                    var lp = inv.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    top = Mathf.Max(top, lp.y); xMax = Mathf.Max(xMax, lp.x); xMin = Mathf.Min(xMin, lp.x);
+                }
+                // the bake's black rudder blades hang off the transom (x < -8.8 m, under 1 m long) and reach above the deck line: hide them too
+                if (top <= maxY || (xMax < -8.8f && xMax - xMin < 1.0f && top <= maxY + 3f)) r.enabled = false;
             }
         }
 
@@ -127,6 +132,13 @@ namespace FoilLab
                 var path = new List<int>(); for (var t = m.Nodes[i]; t != m.Root; t = t.parent) path.Add(t.GetSiblingIndex());
                 var c = go.transform; for (int k = path.Count - 1; k >= 0; k--) c = c.GetChild(path[k]);
                 Put(c, m.Rest[i]);
+            }
+            // the live model carries its glb hull (glb-<slug>) as a child: Instantiate copied it, still pointing at the ORIGINAL's glTFast meshes. FleetStage destroys a copy's glb meshes when the carousel
+            // hides, which would free the live boat's hull (invisible after unpausing). The copy gets its own glb from GlbBoatView.LoadOnto, so drop the duplicate now.
+            for (int i = go.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = go.transform.GetChild(i);
+                if (ch.name.StartsWith("glb-")) { ch.gameObject.SetActive(false); Destroy(ch.gameObject); }
             }
             foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // the copy shows the baked jib at rest
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = true;   // undo HideMeshes / first-person hiding

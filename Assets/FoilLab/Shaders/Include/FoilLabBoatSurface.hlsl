@@ -26,6 +26,16 @@ void FL_WriteNormalBuffer(float3 normalWS, float perceptualRoughness, out float4
     EncodeIntoNormalBuffer(nd, outNormalBuffer);
 }
 
+// HDRP's contact shadows for the sun (the first contact-shadow light, mask bit 0): 1 = lit. The buffer is a 1x1 black / unbound texture when
+// contact shadows are off or the camera is a capture camera (StripForCapture), which reads as 'no occluder', so the fallback is 1.
+// Applied to the direct sun term only (via FL_DirectOcclusion); sky, reflections and fill stay unshadowed.
+float FL_SunContactShadow(float4 positionCS)
+{
+    uint packed = LOAD_TEXTURE2D_X(_ContactShadowTexture, uint2(positionCS.xy)).x;
+    float fade = float(packed >> 24) / 255.0;   // CONTACT_SHADOW_MASK_BITS = 24, 8 fade bits (LightLoopDef.hlsl UnpackContactShadowData)
+    return 1.0 - ((packed & 1u) != 0u ? fade * _ContactShadowOpacity : 0.0);
+}
+
 struct FLDetail
 {
     float3 slopeOS;   // height gradient (object space, already tangent to the surface), × strength

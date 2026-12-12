@@ -1,6 +1,6 @@
 // ShotTool.cs — headless screenshots for look work: opens the scene, plays it, and writes PNGs of the main camera at fixed times.
 //   Unity.exe -batchmode -projectPath <p> -executeMethod FoilLab.EditorTools.ShotTool.Begin   (no -nographics: it needs the GPU)
-// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat), FOILLAB_SHOT_LOOK (fixed viewpoint, see below).
+// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_SUN (sun elevation deg), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat), FOILLAB_SHOT_LOOK (fixed viewpoint, see below).
 using System;
 using System.IO;
 using UnityEditor;
@@ -55,6 +55,9 @@ namespace FoilLab.EditorTools
                 _times = Array.ConvertAll(t, s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture));
                 var sz = (Environment.GetEnvironmentVariable("FOILLAB_SHOT_SIZE") ?? "1920x1080").Split('x'); _w = int.Parse(sz[0]); _h = int.Parse(sz[1]);
                 var run = UnityEngine.Object.FindFirstObjectByType<SimRunner>(); if (run != null) run.Paused = false;   // the title menu pauses the sim
+                var sun = Environment.GetEnvironmentVariable("FOILLAB_SHOT_SUN");   // sun elevation in degrees (afternoon side): 50 = midday, 5 = golden hour
+                if (!string.IsNullOrEmpty(sun) && UnityEngine.Object.FindFirstObjectByType<WeatherDriver>() is WeatherDriver wd && wd.Weather != null)
+                { VisualPresets.SetSunElevation(wd.Weather, double.Parse(sun, System.Globalization.CultureInfo.InvariantCulture), false); wd.Weather.Clock.Paused = true; }
                 _t0 = EditorApplication.timeSinceStartup;
             }
             if (_next >= _times.Length) { SessionState.SetBool(Key, false); EditorApplication.Exit(0); return; }

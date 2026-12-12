@@ -159,6 +159,8 @@ namespace FoilLab
             _tm = _profile.Add<Tonemapping>(true);
             _ilc = _profile.Add<IndirectLightingController>(true);
             _ca = _profile.Add<ColorAdjustments>(true);
+            var cs = _profile.Add<ContactShadows>(true);   // the boats' micro-shadows (BoatLit reads HDRP's contact-shadow buffer): boat-sized reach
+            cs.enable.Override(true); cs.length.Override(0.15f); cs.opacity.Override(0.9f); cs.maxDistance.Override(35f); cs.fadeDistance.Override(6f);
             _volume.profile = _profile;
 
             _ve.skyType.Override((int)SkyType.PhysicallyBased);
@@ -167,6 +169,7 @@ namespace FoilLab
 
             _pb.type.Override(PhysicallyBasedSkyModel.EarthAdvanced);
             _pb.atmosphericScattering.Override(true);
+            _pb.groundTint.Override(new Color(0.03f, 0.075f, 0.10f));   // the sky cube's lower hemisphere (what the boats reflect below the horizon) is dark sea, not HDRP's default tan ground: curved white hulls pick up a blue band
 
             _vc.enable.Override(false);
             _vc.shadows.Override(false);
@@ -412,6 +415,7 @@ namespace FoilLab
                     _sun = go.AddComponent<Light>(); _sun.type = LightType.Directional;
                 }
                 if (!_sun.TryGetComponent(out _sunHd)) _sunHd = _sun.gameObject.AddComponent<HDAdditionalLightData>();
+                _sunHd.useContactShadow.useOverride = true; _sunHd.useContactShadow.@override = true;   // the sun casts the contact shadows BoatLit reads
             }
             if (!_sunSaved && _sun != null)
             {

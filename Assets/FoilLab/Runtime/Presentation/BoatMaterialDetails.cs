@@ -87,7 +87,9 @@ namespace FoilLab
         {
             if (!lib.TryGet("fiberglass", out var e)) return;
             m.SetTexture(_DetailMap, e.detail);
-            m.SetVector(_Detail, new Vector4(0.15f, 12f, 2f, 0.3f));   // 12 tiles / m (8 cm tile); the scan's contrast is low, so the gains are high
+            // authentic hand-laid gelcoat: no fine grain. One broad tile (1.8 / m, ~0.55 m): a slope of 0.02 bends reflected horizon lines a little (mould waviness),
+            // and the scan's roughness (+-0.018 about its mean) x1.5 gives +-0.05-0.08 of dried water spots and wax streaks. Cavity is left almost alone.
+            m.SetVector(_Detail, new Vector4(0.008f, 1.8f, 0.8f, 0f));
         }
 
         // ---- scanned PBR maps (Editor/BoatLitPbrPacker.cs) ----------------------------------------------------------------------------
@@ -106,6 +108,10 @@ namespace FoilLab
         // The IMOCA 60 rules (grip, satin grey, solar, rope, stainless) were removed: it is back on the procedural matte maps. Add rules here to opt a material into a scan.
         static readonly PbrRule[] PbrRules =
         {
+            // metal masts and booms: the scanned matte metal, tinted per boat (smoothness ~0.4, metal 0.9, a 20 cm tile of fine brushed grain)
+            new PbrRule("mast_anodized_black", "mattemetal", new Color(0.075f, 0.08f, 0.09f, 1f), 0.42f, 0.5f, 5f, 1.5f, 0.85f, 0.2f),   // Hobie 16: black-anodised alloy
+            new PbrRule("f27_brushedmetal", "mattemetal", new Color(0.74f, 0.76f, 0.78f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.9f, 0.2f),       // Corsair F27: natural mill-finish alloy mast, boom, diamonds
+            new PbrRule("anodized_spar", "mattemetal", new Color(0.70f, 0.72f, 0.75f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.88f, 0.2f),         // Laser / ILCA: silver anodised alloy
             new PbrRule("lifeline", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("shroud", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("stanchion", "polishedaluminum", Keep, 0.8f, 0.15f, 14f, 2f, 0.95f, 0.2f),
@@ -201,8 +207,17 @@ namespace FoilLab
                 case Kind.Gelcoat:   // moulded white fibreglass: liquid-glossy under a full clear coat, faint roughness breakup (water spots, buffing streaks), normals near flat; albedo capped ~0.82
                     m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
                     m.SetVector(_Detail, new Vector4(0.008f, 4f, 0.16f, 0f));
-                    m.SetFloat(_Roughness, 0.13f); m.SetFloat(_Metalness, 0f);
-                    m.SetVector(_Coat, new Vector4(1f, 0.94f, 0.82f, 1f));
+                    m.SetFloat(_Roughness, 0.10f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(1f, 0.93f, 0.66f, 1f));   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
+                    if (m.name.IndexOf("gelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(_BaseColor))
+                        m.SetColor(_BaseColor, new Color(0.63f, 0.645f, 0.62f, 1f));   // marine gelcoat off-white, linear 0.63 = sRGB ~#D0D2CE (was 0.84 = #ECECE9, which clipped the midday tonemapper and flattened the curves)
+                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.03f, 1.8f, 0f, 0f));   // faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
+                    if (m.name.IndexOf("f27_whitegelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // Corsair F27: a cooler, cleaner white (sRGB ~#D5D8D9) so sail shade doesn't turn it clay-grey, a touch more sky in the gloss and fill, +-0.04 roughness breakup
+                        m.SetColor(_BaseColor, new Color(0.67f, 0.69f, 0.70f, 1f));
+                        m.SetFloat("_EnvIntensity", 1.25f);
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.04f, 1.8f, 0f, 0f));
+                    }
                     break;
                 case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture
                     m.SetTexture(_DetailMap, Get(Pattern.Dry));
@@ -233,6 +248,8 @@ namespace FoilLab
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;
                     }
+                    if (m.name.IndexOf("f27_greynonskid", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(_BaseColor))
+                        m.SetColor(_BaseColor, new Color(0.50f, 0.515f, 0.525f, 1f));   // F27 pads follow the gelcoat down (was 0.66-0.69 under 0.84): the same grey-to-white step
                     m.SetTexture(_DetailMap, Get(Pattern.NonSkid));
                     m.SetVector(_Detail, new Vector4(0.45f, 18f, 0.22f, 0.4f));
                     m.SetFloat(_Roughness, m.name.IndexOf("ac40_nonskid", System.StringComparison.OrdinalIgnoreCase) >= 0 ? 0.79f : 0.75f); m.SetFloat(_Metalness, 0f);   // AC40 EVA pads: smoothness 0.21
