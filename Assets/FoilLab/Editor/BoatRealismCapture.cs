@@ -114,6 +114,8 @@ namespace FoilLab.EditorTools
                 (new Vector3(0.40f * L, deckY + 1.7f, 0f), new Vector3(0f, deckY + 0.5f, 0f), 70f),
                 // 10 the coachroof and its windows from the foredeck, slightly to starboard
                 (new Vector3(0.06f * L, deckY + 1.5f, 1.7f), new Vector3(-0.17f * L, deckY + 0.8f, 0f), 62f),
+                // 11 astern: the transom and the rudders from behind and above
+                (new Vector3(-0.78f * L, deckY + 2.2f, 3.2f), new Vector3(-0.5f * L, deckY - 0.2f, 0f), 62f),
             };
         }
 

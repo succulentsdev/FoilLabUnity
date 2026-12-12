@@ -108,7 +108,7 @@ namespace FoilLab
             float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
 
             if (Has(n, "braid") && !Has(n, "crew")) return Kind.Rope;   // dyneema running rigging on deck (before the generic rope / line / sheet exclusion)
-            if (Has(n, "cabingelcoat")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
+            if (Has(n, "cabingelcoat", "livery_navy")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
@@ -359,9 +359,10 @@ namespace FoilLab
         {
             float big = Smooth(0.30f, 0.75f, Noise(u, v, 64, 91)), mid = Smooth(0.30f, 0.75f, Noise(u, v, 128, 93));
             float wear = Fbm(u, v, 3, 2, 101) - 0.5f;
+            float grain = Smooth(0.35f, 0.8f, Noise(u, v, 20, 103)) - 0.5f;   // ~12 px clusters in roughness and cavity only: the contrast that survives mips 1-3
             h = 0.75f * big + 0.45f * mid;
-            r = Mathf.Clamp(0.45f * (big - 0.5f) + 0.3f * (mid - 0.5f) + 0.12f * wear, -1f, 1f);
-            c = Mathf.Clamp01(0.75f - 0.3f * big - 0.15f * mid + 0.05f * wear);
+            r = Mathf.Clamp(0.45f * (big - 0.5f) + 0.3f * (mid - 0.5f) + 0.35f * grain + 0.12f * wear, -1f, 1f);
+            c = Mathf.Clamp01(0.75f - 0.3f * big - 0.15f * mid - 0.3f * grain + 0.05f * wear);
         }
 
         // braided rope (dyneema double braid): diagonal plaits both ways, 6 per tile, a faint fuzz; the slope reads as a tight repeating braid on a 15 mm line

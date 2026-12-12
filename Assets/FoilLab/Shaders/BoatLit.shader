@@ -89,6 +89,7 @@ Shader "FoilLab/BoatLit"
                 if (_Coat.z < 0.999)   // white paint reflects ~0.82-0.85 of the light, never 1: cap the brightest channel, keep the hue
                     albedo *= min(1.0, _Coat.z / max(Max3(albedo.r, albedo.g, albedo.b), 1e-4));
                 float rough = _Roughness, pocket = 0.0, reinf = 0.0;
+                float matteMask = 0.0, detailCav = 1.0;
                 bool detailOn = _Detail.y > 0.0;
                 if (_Cloth.x > 0.5)
                 {
@@ -121,9 +122,24 @@ Shader "FoilLab/BoatLit"
                     FLDetail dt;
                     if (_Cloth.x > 0.5) dt = FL_DetailPlanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), i.positionOS.xy * sc.xy, _Detail.y);
                     else dt = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), i.positionOS * sc, normalize(i.normalOS), _Detail.y);
+                    // matte surfaces (non-skid pads, satin paint): a second, 4x coarser and 37-degree-rotated sample takes over from the fine grit with distance and
+                    // at grazing angles, so the roughness / cavity breakup survives the mips instead of averaging to a flat sheet (the fine grit alone is gone by ~3 m)
+                    matteMask = saturate((_Roughness - 0.70) / 0.12);
+                    if (matteMask > 0.001 && _Cloth.x < 0.5)
+                    {
+                        float3 vdir = normalize(_WorldSpaceCameraPos - i.positionWS);
+                        float camDist = distance(_WorldSpaceCameraPos, i.positionWS);
+                        float wMacro = matteMask * saturate(max(saturate((camDist - 1.5) / 6.0), 0.65 * (1.0 - saturate(dot(nGeo, vdir)))));
+                        float3 pm = i.positionOS * sc; pm = float3(0.7986 * pm.x - 0.6018 * pm.z, pm.y, 0.6018 * pm.x + 0.7986 * pm.z);   // 37 degrees about the deck normal
+                        FLDetail dm = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), pm, normalize(i.normalOS), _Detail.y * 0.24);
+                        dt.slopeOS = lerp(dt.slopeOS, dm.slopeOS * 0.8, wMacro);
+                        dt.rough = lerp(dt.rough, dm.rough * 1.25, wMacro);
+                        dt.cavity = lerp(dt.cavity, saturate(0.5 + (dm.cavity - 0.5) * 1.4), wMacro);
+                    }
                     n = FL_DetailBend(n, dt.slopeOS, _Detail.x);
                     rough = saturate(rough + _Detail.z * dt.rough);
                     albedo *= lerp(1.0, dt.cavity, _Detail.w);
+                    detailCav = dt.cavity;
                 }
                 if (_Macro.x > 0.0)
                 {   // broad weathering (dried salt film, foot-traffic scuffs, hand-laid variation): two octaves of world-metre noise in roughness and a little albedo
@@ -157,7 +173,13 @@ Shader "FoilLab/BoatLit"
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * ao.x; s.alpha = 1;
+                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; if (matteMask > 0.001)
+                {   // a rough surface gets more diffuse, not shinier, at grazing angles: roughen toward smoothness ~0.08 and let the grit cavity shadow the indirect / specular light
+                    float gz = pow(1.0 - saturate(dot(n, d.viewDirectionWS)), 2.5);
+                    s.smoothness = lerp(s.smoothness, 0.08, 0.8 * matteMask * gz);
+                    s.occlusion *= lerp(1.0, saturate(detailCav * 1.15), 0.7 * matteMask) * (1.0 - 0.4 * matteMask * gz);
+                }
+                s.alpha = 1;
                 s.clearCoatMask = _Coat.x * (1.0 - deckUp); s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 FL_DirectOcclusion = 1.0;
