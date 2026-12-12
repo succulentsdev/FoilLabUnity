@@ -124,7 +124,7 @@ namespace FoilLab
 
         void Awake()
         {
-            if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
+            if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.TestMode) { enabled = false; return; }
             string activeBakePath = bakePath;
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? FindLakeInScene(FoilLabLaunch.Lake);
             if (IsLandmarksView && FoilLabLaunch.Lake != "cda")   // the landmarks instance (no DEMs): CdA's resort has no place on another lake

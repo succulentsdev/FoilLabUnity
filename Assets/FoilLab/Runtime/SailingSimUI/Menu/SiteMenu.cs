@@ -39,7 +39,8 @@ namespace SailingSim.UI
         const float Col = 1000f;
 
         BoatProfileSO[] _boats; FleetEntry[] _fleet; VenueProfileSO[] _venues; IFleetStage _fleetStage; IWorldMapStage _mapStage;
-        Action<Picks> _launch; Picks _p; string _device;
+        Action<Picks> _launch, _launchTest; Picks _p; string _device;
+        Image _testBtn; TMP_Text _testLabel;
         Canvas _canvas; RectTransform _root, _title, _setup, _scroll, _content;
         RectTransform _whereLake, _whereFantasy, _boatStep; float _hLake, _hFantasy, _hBoat;
         TMP_Text _eyebrow, _heading, _sumB, _sumS, _nextLabel; Image _back, _next; CanvasGroup _nextGroup;
@@ -49,11 +50,11 @@ namespace SailingSim.UI
         readonly List<(Image box, string id)> _gfxOpts = new List<(Image, string)>(), _lookOpts = new List<(Image, string)>();
         string _screen = "title", _step = "where"; bool _rigging;
 
-        public static SiteMenu Create(BoatProfileSO[] boats, FleetEntry[] fleet, VenueProfileSO[] venues, IFleetStage fleetStage, IWorldMapStage mapStage, Picks start, string device, Action<Picks> launch)
+        public static SiteMenu Create(BoatProfileSO[] boats, FleetEntry[] fleet, VenueProfileSO[] venues, IFleetStage fleetStage, IWorldMapStage mapStage, Picks start, string device, Action<Picks> launch, Action<Picks> launchTest = null)
         {
             var go = new GameObject("SiteMenu"); go.SetActive(false);
             var m = go.AddComponent<SiteMenu>();
-            m._boats = boats; m._fleet = fleet; m._venues = venues; m._fleetStage = fleetStage; m._mapStage = mapStage; m._p = start; m._device = device; m._launch = launch;
+            m._boats = boats; m._fleet = fleet; m._venues = venues; m._fleetStage = fleetStage; m._mapStage = mapStage; m._p = start; m._device = device; m._launch = launch; m._launchTest = launchTest;
             go.SetActive(true);
             return m;
         }
@@ -180,8 +181,8 @@ namespace SailingSim.UI
             var sbr = sb.rectTransform; sbr.anchorMin = Vector2.zero; sbr.anchorMax = new Vector2(1, 0); sbr.pivot = new Vector2(0.5f, 0); sbr.sizeDelta = new Vector2(0, 80); sbr.anchoredPosition = Vector2.zero;
             var line = UIKit.Img(sbr, "Line", null, SiteKit.Line); line.rectTransform.anchorMin = new Vector2(0, 1); line.rectTransform.anchorMax = new Vector2(1, 1); line.rectTransform.pivot = new Vector2(0.5f, 1); line.rectTransform.sizeDelta = new Vector2(0, 1); line.rectTransform.anchoredPosition = Vector2.zero;
             var inner = UIKit.Rect("Inner", sbr); inner.anchorMin = new Vector2(0.5f, 0); inner.anchorMax = new Vector2(0.5f, 1); inner.pivot = new Vector2(0.5f, 0.5f); inner.sizeDelta = new Vector2(Col, 0); inner.anchoredPosition = Vector2.zero;
-            _sumB = SiteKit.Text(inner, "", 15, SiteKit.Ink, true); UIKit.Place(_sumB.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(0, 1), new Vector2(Col - 260, 20));
-            _sumS = SiteKit.Text(inner, "", 13, SiteKit.Muted); UIKit.Place(_sumS.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 1), new Vector2(0, -1), new Vector2(Col - 260, 18));
+            _sumB = SiteKit.Text(inner, "", 15, SiteKit.Ink, true); UIKit.Place(_sumB.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(0, 1), new Vector2(Col - 470, 20));
+            _sumS = SiteKit.Text(inner, "", 13, SiteKit.Muted); UIKit.Place(_sumS.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 1), new Vector2(0, -1), new Vector2(Col - 470, 18));
             _sumB.overflowMode = _sumS.overflowMode = TextOverflowModes.Ellipsis;
             var glow = UIKit.Img(inner, "SailGlow", UIKit.RoundRect(24), SiteKit.A(SiteKit.Accent, 0.22f), true);
             _next = SiteKit.Box(inner, "Sail", 15, SiteKit.Accent, UIKit.Clear, true);
@@ -190,6 +191,14 @@ namespace SailingSim.UI
             UIKit.Place(glow.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(8, -8), new Vector2(186, 64));
             _nextGroup = _next.gameObject.AddComponent<CanvasGroup>();
             SiteKit.Clickable(_next.gameObject, Next);
+            if (_launchTest != null)
+            {   // Test / Look-Dev: the boat on a bare patch of live water, no venue to load (to the left of Sail)
+                _testBtn = SiteKit.Box(inner, "TestMode", 15, SiteKit.A(SiteKit.Ink, 0.08f), SiteKit.Line, true);
+                _testLabel = SiteKit.Text(_testBtn.transform, "Test / Look-Dev", 15, SiteKit.Ink, true, TextAlignmentOptions.Center); UIKit.Stretch(_testLabel.rectTransform);
+                UIKit.Place(_testBtn.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-190, 0), new Vector2(180, 52));
+                SiteKit.Clickable(_testBtn.gameObject, TestNext);
+                var th = _testBtn.gameObject.AddComponent<SiteKit.Hover>(); th.UseColours = true; th.Box = _testBtn; th.Normal = SiteKit.A(SiteKit.Ink, 0.08f); th.Hot = SiteKit.A(SiteKit.Ink, 0.16f);
+            }
             var nh = _next.gameObject.AddComponent<SiteKit.Hover>(); nh.UseColours = true; nh.Box = _next; nh.Normal = SiteKit.Accent; nh.Hot = Color.Lerp(SiteKit.Accent, Color.white, 0.07f);
         }
 
@@ -361,6 +370,7 @@ namespace SailingSim.UI
             else { _sumB.text = _boats[Mathf.Clamp(_p.Boat, 0, _boats.Length - 1)].DisplayName; _sumS.text = whereName + " · " + gfxName; }
             _nextLabel.text = _rigging ? "Rigging…" : where ? "Pick a boat  ›" : "⛵  Sail";
             float w = _nextLabel.GetPreferredValues().x + 50;
+            if (_testBtn != null) _testBtn.rectTransform.anchoredPosition = new Vector2(-(w + 16), 0);
             _next.rectTransform.sizeDelta = new Vector2(w, 52); _next.transform.parent.Find("SailGlow").GetComponent<RectTransform>().sizeDelta = new Vector2(w + 16, 64);
             bool ok = v != null && v.available && !_rigging;
             _nextGroup.alpha = ok ? 1f : 0.55f; _nextGroup.interactable = ok;
@@ -383,6 +393,14 @@ namespace SailingSim.UI
             if (_step == "where") { _step = "boat"; Show("setup"); return; }
             _rigging = true; Refresh();
             _launch(_p);
+        }
+
+        /// <summary>Test / Look-Dev: sail the picked boat on a bare water patch (works from either step; the venue is not needed).</summary>
+        void TestNext()
+        {
+            if (_rigging || _screen != "setup" || _launchTest == null) return;
+            _rigging = true; Refresh();
+            _launchTest(_p);
         }
 
         void Update()

@@ -31,6 +31,11 @@ namespace SailingSim.UI.Bridge
         float _target, _pos, _clock; bool _snap = true;
         ClassBoatView _cls; BoatBakeView _hobie; GlbBoatView _glb; int _busy;
 
+        /// <summary>In-game carousel: once hidden for a moment, destroy the boat copies (and their own glb meshes) and let ClassBoatView free the
+        /// models nobody shows any more; they are rebuilt lazily, nearest first, the next time the row is shown. The start menu keeps them.</summary>
+        public bool DropWhenHidden;
+        float _hiddenFor; int _releaseIn;
+
         public Texture Texture => _stage?.Target;
         public bool Visible { get; set; }
         public float Position => _pos;
@@ -237,7 +242,18 @@ namespace SailingSim.UI.Bridge
 
         void LateUpdate()
         {
-            if (!Visible) { if (_root != null && _root.gameObject.activeSelf) _root.gameObject.SetActive(false); return; }
+            if (!Visible)
+            {
+                if (_root != null && _root.gameObject.activeSelf) _root.gameObject.SetActive(false);
+                if (DropWhenHidden && _built)
+                {
+                    _hiddenFor += Time.unscaledDeltaTime;
+                    if (_hiddenFor > 0.5f && _releaseIn == 0) DropModels();
+                    if (_releaseIn > 0 && --_releaseIn == 0 && _cls != null) _cls.ReleaseUnused();   // a frame later: the copies are gone by then
+                }
+                return;
+            }
+            _hiddenFor = 0;
             if (!_built) Build();
             if (_stage == null || _slots.Count == 0) return;
             if (!_root.gameObject.activeSelf) _root.gameObject.SetActive(true);
@@ -270,6 +286,26 @@ namespace SailingSim.UI.Bridge
                 s.T.localRotation = Quaternion.Euler(0, (Yaw - Mathf.Sin(_clock * 0.25f + i * 0.9f) * 0.05f) * Mathf.Rad2Deg, -Mathf.Sin(_clock * 0.6f + i) * 0.02f * Mathf.Rad2Deg);
             }
             _stage.Render(_w, _h);
+        }
+
+        void DropModels()
+        {
+            bool any = false;
+            foreach (var s in _slots)
+            {
+                if (!s.ModelBuilt || s.Loading) continue;
+                if (s.Model != null)
+                {
+                    foreach (var mf in s.Model.GetComponentsInChildren<MeshFilter>(true))
+                    {   // the copy's glb brought its own meshes (the baked parts' are shared with the original)
+                        bool inGlb = false; for (var t = mf.transform.parent; t != null && t != s.Model; t = t.parent) if (t.name.StartsWith("glb-")) inGlb = true;
+                        if (inGlb && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+                    }
+                    Destroy(s.Model.gameObject);
+                }
+                s.Model = null; s.ModelBuilt = false; s.Glb = s.B.Id == "hobie" || _glb == null; any = true;
+            }
+            if (any) _releaseIn = 3;
         }
 
         void OnDestroy()

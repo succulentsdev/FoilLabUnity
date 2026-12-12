@@ -57,7 +57,10 @@ namespace FoilLab
         }
 
         /// <summary>Create the sim (and sea) for a boat class; null keeps the settings' class.</summary>
-        public void Build(string boatClass = null)
+        public void Build(string boatClass = null) => Build(boatClass, null, null, null);
+
+        /// <summary>Build the sim and sea for a class, starting at (px, pz) when given (else the venue's start; the origin in Test Mode).</summary>
+        public void Build(string boatClass, double? px, double? pz, int? tackSide)
         {
             var s = settings;
             Waves?.SetSpectral(false);   // stops the old sea's background thread
@@ -72,8 +75,12 @@ namespace FoilLab
             Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves) { EaseCant = true, SmoothBoom = true };
             _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
             s.controls.SmallCatRealistic = s.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
-            var start = GeoFrame.StartFor(FoilLabLaunch.Lake);
-            Sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.controls), U0 = s.startSpeed, Model = s.physicsModel, Px = start?.x, Pz = start?.y });
+            var start = FoilLabLaunch.TestMode ? null : GeoFrame.StartFor(FoilLabLaunch.Lake);
+            Sim.Reset(new ResetOptions
+            {
+                Controls = ControlPatch.From(s.controls), U0 = px.HasValue ? 2.0 : s.startSpeed, Model = s.physicsModel,
+                Px = px ?? start?.x, Pz = pz ?? start?.y, TackSide = tackSide,
+            });
             _appliedControls = s.controls.Clone();
             if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
             Demo = null;
@@ -88,6 +95,18 @@ namespace FoilLab
         {
             settings.boatClass = id;
             Build(id);
+        }
+
+        /// <summary>The pause menu's live swap: the new class is built where the old boat is (same spot, same tack, controls kept; the
+        /// speed and every dynamic state start fresh), without reloading the scene. Views rebuild through <see cref="Rebuilt"/>.</summary>
+        public void SwapBoatClass(string id)
+        {
+            if (Sim == null || string.IsNullOrEmpty(id) || Sim.Boat.Id == id) return;
+            var o = Sim.Out;
+            double px = o.Px, pz = o.Pz; int tack = o.CrewSide >= 0 ? 1 : -1;
+            if (double.IsNaN(px + pz) || double.IsInfinity(px + pz)) { px = 0; pz = 0; }
+            settings.boatClass = id;
+            Build(id, px, pz, tack);
         }
 
         /// <summary>runtime.js windBegin: set TWS / TWA for one step and return the undo. Null on the lakes.</summary>
