@@ -12,6 +12,7 @@ namespace FoilLab
     {
         const float S = (float)TerrainQueries.S;
         public const float LaneClear = 90f;
+        public const string MidwayStandIn = "uss midway blocks";
         static readonly Color White = new Color(.62f, .62f, .60f), Sandstone = new Color(.42f, .34f, .24f), Granite = new Color(.30f, .29f, .28f), Brick = new Color(.26f, .11f, .07f),
             Red = new Color(.45f, .04f, .03f), Lantern = new Color(.05f, .06f, .07f), NavyGrey = new Color(.22f, .24f, .26f), DeckGrey = new Color(.12f, .12f, .13f),
             Concrete = new Color(.46f, .45f, .43f), Timber = new Color(.22f, .16f, .10f), Hull = new Color(.60f, .60f, .58f), Roof = new Color(.18f, .10f, .08f);
@@ -34,13 +35,14 @@ namespace FoilLab
             var k = new MeshKit();
             switch (v.Id)
             {
-                case "sandiego": SanDiego(k, q, g); break;
+                case "sandiego": SanDiego(k, q, g); NavyPier(k, g); break;
                 case "auckland": Auckland(k, q, g); break;
                 case "newport": Newport(k, q, g); break;
                 case "solent": Solent(k, q, g); break;
                 case "kiel": Kiel(k, q, g); break;
             }
             if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f, null);
+            if (v.Id == "sandiego") { var mk2 = new MeshKit(); MidwayBlocks(mk2, g); add(MidwayStandIn, mk2.ToMesh("uss midway blocks"), 0.0015f, null); }
             var lanes = Lanes(v); var mk = new MeshKit();
             foreach (var (lat, lon, heading, len) in Marinas(v.Id)) Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * 1000));
             if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
@@ -146,8 +148,23 @@ namespace FoilLab
             for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + Mathf.PI / 4; var f = npl + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3.2f; k.Beam(new Vector3(f.x, ny - 1, f.y), new Vector3(npl.x, ny + 13.5f, npl.y), 0.22f, White); }
             Oct(k, npl, ny + 7f, ny + 10.5f, 1.1f, White);
             Lighthouse(k, npl, ny + 13.5f, 1.5f, 1.4f, White, White, 0);
-            // USS Midway (CV-41) at Navy Pier: 296 m hull, 78 m flight deck, island to starboard; the pier along her north side
-            var mid = g.ToWeb(32.7137, -117.1751); float yaw = Yaw(g, 268); var ax = g.Dir(268); var ac = new Vector2(-ax.y, ax.x);
+        }
+
+        // USS Midway (CV-41) at Navy Pier, bow to the west, island to starboard on the pier (north) side. The ship itself is the
+        // assets/landmarks glb (LakeShoreProps.LoadMidway); MidwayBlocks is its box stand-in, shown until (or if never) that loads.
+        public const double MidwayLat = 32.7137, MidwayLon = -117.1751, MidwayHeading = 268;
+        const float MidwayLengthReal = 295.2f, MidwayGlbLength = 196.815f;   // CV-41 as built (1945); the glb's bow-to-stern extent
+
+        /// <summary>Where the Midway glb goes in Unity world: its origin (waterline, midships) at y 0, bow (glb +z) along MidwayHeading.</summary>
+        public static (Vector3 pos, Quaternion rot, float scale) MidwayPose(GeoFrame g)
+        {
+            var mid = g.ToWeb(MidwayLat, MidwayLon); var ax = g.Dir(MidwayHeading);   // web frame: z south, so Unity z = -web z
+            return (new Vector3(mid.x, 0f, -mid.y), Quaternion.Euler(0f, Mathf.Atan2(ax.x, -ax.y) * Mathf.Rad2Deg, 0f), MidwayLengthReal * S / MidwayGlbLength);
+        }
+
+        static void MidwayBlocks(MeshKit k, GeoFrame g)
+        {
+            var mid = g.ToWeb(MidwayLat, MidwayLon); float yaw = Yaw(g, MidwayHeading); var ax = g.Dir(MidwayHeading); var ac = new Vector2(-ax.y, ax.x);
             k.BoxYaw(new Vector3(mid.x, 1.8f, mid.y), yaw, new Vector3(96f, 5.8f, 12f), NavyGrey);                 // hull to the hangar deck
             k.BoxYaw(new Vector3(mid.x + ax.x * 98f, 2.5f, mid.y + ax.y * 98f), yaw, new Vector3(8f, 5f, 7f), NavyGrey);   // bow
             k.BoxYaw(new Vector3(mid.x, 9.6f, mid.y), yaw, new Vector3(100f, 2.2f, 15f), NavyGrey);                // hangar
@@ -160,6 +177,11 @@ namespace FoilLab
                 var a = mid - ax * (70f - i * 18f) - ac * 9f;
                 k.BoxYaw(new Vector3(a.x, 13.4f, a.y), yaw, new Vector3(5f, 0.6f, 0.8f), NavyGrey); k.BoxYaw(new Vector3(a.x, 13.4f, a.y), yaw, new Vector3(1.2f, 0.25f, 4.5f), NavyGrey);
             }
+        }
+
+        static void NavyPier(MeshKit k, GeoFrame g)
+        {
+            var mid = g.ToWeb(MidwayLat, MidwayLon); float yaw = Yaw(g, MidwayHeading); var ax = g.Dir(MidwayHeading); var ac = new Vector2(-ax.y, ax.x);
             var pier = mid + ac * 34f; k.BoxYaw(new Vector3(pier.x, 1.2f, pier.y), yaw, new Vector3(120f, 1.6f, 12f), Concrete);
         }
 
