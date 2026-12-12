@@ -27,6 +27,7 @@ Shader "FoilLab/BoatLit"
         _Detail ("Detail: x slope strength, y tiles per m (0 = off), z roughness amplitude, w cavity darkening", Vector) = (0, 0, 0, 0)
         _Coat ("Clear coat: x mask, y smoothness, z albedo cap (1 = none), w coat follows the detail (1) or lies smooth over it (0)", Vector) = (0, 0.95, 1, 0)
         [NoScaleOffset] _DeckMap ("Deck map (linear, as the detail map): non-skid for a decked hull", 2D) = "grey" {}
+        _Macro ("Macro weathering: x roughness amp, y tiles per m, z albedo amp", Vector) = (0, 1.2, 0, 0)
         _Deck ("Decked hull: x on, y tiles per m, z slope strength, w albedo scale on upward-facing surfaces", Vector) = (0, 18, 0.4, 0.84)
         _Transmit ("Sail translucency: rgb tint floor (linear), w strength (0 = the older back-light)", Vector) = (0, 0, 0, 0)
     }
@@ -49,7 +50,7 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Macro;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -123,6 +124,14 @@ Shader "FoilLab/BoatLit"
                     n = FL_DetailBend(n, dt.slopeOS, _Detail.x);
                     rough = saturate(rough + _Detail.z * dt.rough);
                     albedo *= lerp(1.0, dt.cavity, _Detail.w);
+                }
+                if (_Macro.x > 0.0)
+                {   // broad weathering (dried salt film, foot-traffic scuffs, hand-laid variation): two octaves of world-metre noise in roughness and a little albedo
+                    float3 mp = i.positionOS * FL_ObjectScale();
+                    float mn = ClothNoise(mp.xz * _Macro.y) * 0.65 + ClothNoise(mp.xz * _Macro.y * 2.7 + 13.0) * 0.35 + 0.0 * mp.y;
+                    float mv = (mn - 0.5) * 2.0;
+                    rough = saturate(rough + _Macro.x * mv);
+                    albedo *= 1.0 + _Macro.z * mv;
                 }
                 float deckUp = 0.0;
                 if (_Deck.x > 0.5)
@@ -199,7 +208,7 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Macro;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
 
