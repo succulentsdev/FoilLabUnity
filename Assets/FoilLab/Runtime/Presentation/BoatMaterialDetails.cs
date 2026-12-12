@@ -136,10 +136,6 @@ namespace FoilLab
                     m.SetVector(_Detail, new Vector4(0.008f, 4f, 0.16f, 0f));
                     m.SetFloat(_Roughness, 0.13f); m.SetFloat(_Metalness, 0f);
                     m.SetVector(_Coat, new Vector4(1f, 0.94f, 0.82f, 1f));
-                    if (m.HasProperty(_Deck) && (m.name.IndexOf("hull", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0))
-                    {   // reference photos (IMOCA decks): matte light-grey non-skid over the whole upward-facing deck, glossy white topsides
-                        m.SetTexture(_DeckMap, Get(Pattern.Stipple)); m.SetVector(_Deck, new Vector4(1f, 6f, 0.30f, 0.80f));
-                    }
                     break;
                 case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture
                     m.SetTexture(_DetailMap, Get(Pattern.Dry));
@@ -148,6 +144,14 @@ namespace FoilLab
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     break;
                 case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
+                    if (m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // a racing yacht's painted charcoal deck (IMOCA foredeck photos): satin (smoothness ~0.22), fine random grit, no lattice
+                        m.SetTexture(_DetailMap, Get(Pattern.Stipple));
+                        m.SetVector(_Detail, new Vector4(0.22f, 7f, 0.18f, 0.3f));
+                        m.SetFloat(_Roughness, 0.78f); m.SetFloat(_Metalness, 0f);
+                        m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
+                        break;
+                    }
                     m.SetTexture(_DetailMap, Get(Pattern.NonSkid));
                     m.SetVector(_Detail, new Vector4(0.45f, 18f, 0.22f, 0.4f));
                     m.SetFloat(_Roughness, 0.75f); m.SetFloat(_Metalness, 0f);

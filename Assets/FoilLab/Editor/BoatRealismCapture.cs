@@ -108,6 +108,8 @@ namespace FoilLab.EditorTools
                 // extras (FOILLAB_CAP_EXTRA=1): 6 standing in the cockpit looking forward at the cockpit's forward bulkhead, 7 close on the helm hardware
                 (new Vector3(hx - 0.4f, hy + 1.65f, 0), new Vector3(hx + 3.2f, hy + 0.75f, 0), 70f),
                 (new Vector3(hx + 0.9f, hy + 0.9f, 0.35f * rz), new Vector3(hx - 0.3f, hy + 0.35f, rz), 60f),
+                // 8 high over the foredeck looking aft at the mast and coachroof (the sunset foredeck reference)
+                (new Vector3(0.44f * L, deckY + 2.8f, 0.8f), new Vector3(0.12f * L, deckY, 0.1f), 64f),
             };
         }
 
