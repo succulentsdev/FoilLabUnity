@@ -152,7 +152,8 @@ namespace FoilLab
 
         // USS Midway (CV-41) at Navy Pier, bow to the west, island to starboard on the pier (north) side. The ship itself is the
         // assets/landmarks glb (LakeShoreProps.LoadMidway); MidwayBlocks is its box stand-in, shown until (or if never) that loads.
-        public const double MidwayLat = 32.7137, MidwayLon = -117.1751, MidwayHeading = 268;
+        // Centerline from the OSM footprint (way 25965018): the starboard deck edge lies along Navy Pier's south face, bow due west.
+        public const double MidwayLat = 32.71382, MidwayLon = -117.1752, MidwayHeading = 270;
         const float MidwayLengthReal = 295.2f, MidwayGlbLength = 196.815f;   // CV-41 as built (1945); the glb's bow-to-stern extent
 
         /// <summary>Where the Midway glb goes in Unity world: its origin (waterline, midships) at y 0, bow (glb +z) along MidwayHeading.</summary>
@@ -181,8 +182,8 @@ namespace FoilLab
 
         static void NavyPier(MeshKit k, GeoFrame g)
         {
-            var mid = g.ToWeb(MidwayLat, MidwayLon); float yaw = Yaw(g, MidwayHeading); var ax = g.Dir(MidwayHeading); var ac = new Vector2(-ax.y, ax.x);
-            var pier = mid + ac * 34f; k.BoxYaw(new Vector3(pier.x, 1.2f, pier.y), yaw, new Vector3(120f, 1.6f, 12f), Concrete);
+            var pier = g.ToWeb(32.71446, -117.17478);   // Navy Pier (OSM): 333 x 67 m, square to the Embarcadero, from Harbor Drive to 32.71416..32.71476
+            k.BoxYaw(new Vector3(pier.x, 1.2f, pier.y), Yaw(g, 270), new Vector3(166.5f * S, 1.6f, 33.3f * S), Concrete);
         }
 
         static void Auckland(MeshKit k, TerrainQueries q, GeoFrame g)
