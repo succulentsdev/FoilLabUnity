@@ -160,7 +160,7 @@ namespace FoilLab
                     if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // raised 3D non-skid pads (IMOCA foredeck): dead matte (smoothness ~0.16), a tactile pebble / sand grit, salt and wear blotching in the roughness
                         m.SetTexture(_DetailMap, Get(Pattern.Pebble));
-                        m.SetVector(_Detail, new Vector4(0.8f, 4f, 0.30f, 0.3f));   // one tile = 25 cm: even fine pebbles, readable from standing height
+                        m.SetVector(_Detail, new Vector4(0.30f, 6f, 0.16f, 0.10f));   // one tile = 17 cm: fine pebbles ~2.5 mm / 1.3 mm, subtle micro-relief that shows through the light, not sandpaper
                         m.SetFloat(_Roughness, 0.84f); m.SetFloat(_Metalness, 0f);
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;

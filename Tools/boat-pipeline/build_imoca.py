@@ -1165,7 +1165,7 @@ def main():
         "cabin": material("IMOCA_CabinGelcoat", (0.79, 0.81, 0.83), 0.14),
         "rubber": material("IMOCA_RubberGasket", (0.008, 0.008, 0.009), 0.85),
         "grip": material("IMOCA_SatinGrey_Paint", (0.028, 0.031, 0.036), 0.62),         # the structural deck: dark satin carbon #1C1C20 (2x2 twill from BoatMaterialDetails)
-        "grip2": material("IMOCA_NonSkidCoarse", (0.0235, 0.0235, 0.0270), 0.84),   # raised pads / hatch lids: dead-matte charcoal #2A2A2E
+        "grip2": material("IMOCA_NonSkidCoarse", (0.0185, 0.0195, 0.0235), 0.80),   # raised pads / hatch lids: dead-matte charcoal #2A2A2E
         "seam": material("Deck_Seam_Carbon", (0.010, 0.010, 0.012), 0.5),
         "gap": material("Seam_Gap_Black", (0.0015, 0.0015, 0.002), 0.7),
         "rope_grey": material("IMOCA_BraidedRope_Grey", (0.085, 0.088, 0.092), 0.85),
