@@ -28,7 +28,7 @@ namespace FoilLab
         [Serializable] sealed class Extra { public int node; public int face = -1; public int swapAt = -1; }
         [Serializable] sealed class MapInfo { public int map = -1; }
         // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
-        sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; }
+        internal sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; }
 
         internal struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
         internal sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
