@@ -54,6 +54,7 @@ Shader "FoilLab/BoatLit"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #define _CLEARCOAT 1   // URP evaluates SurfaceData.clearCoat* only with this; there is no separate clear-coat normal
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
@@ -169,7 +170,7 @@ Shader "FoilLab/BoatLit"
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * ao.x; s.alpha = 1;
-                s.clearCoatMask = _Coat.x * (1.0 - deckUp); s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
+                s.clearCoatMask = _Coat.x * (1.0 - deckUp); s.clearCoatSmoothness = _Coat.y;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 if (_Cloth.x > 0.5)
                 {   // sun behind the sail: light through the cloth, brightest looking toward the sun, blocked by the batten pockets

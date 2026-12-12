@@ -20,6 +20,9 @@ Shader "FoilLab/FantasyWater"
             #pragma fragment Frag
             #pragma multi_compile _ FA_ULTRA
             #pragma multi_compile _ FA_STYLIZED
+            #if defined(FA_STYLIZED) && !defined(FA_ULTRA)
+                #define FA_ULTRA   // Stylized always runs with Ultra (FantasyMapView.WantUltra); the Stylized-only variant needs Ultra's depth uniforms to compile
+            #endif
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"

@@ -19,7 +19,6 @@ float _FlMirrorExposure;
 bool FL_IsPhysical() { return false; }
 float FL_Exposure() { return 1.0; }
 float FL_PhysExposure() { return 1.0; }
-float GetCurrentExposureMultiplier() { return 1.0; }
 float3 FL_SkyRadiance(float3 dirWS, float mip) { return 0.0.xxx; }
 float3 FL_HdrpFog(float3 c, float3 positionWS) { return c; }
 
