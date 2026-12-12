@@ -116,13 +116,15 @@ namespace FoilLab.Sim
     {
         public double T, U, W, Yc, Vy, Th, Q, Ph, P, R, Psi, PsiTarget, Px, Pz;
         public int TackSide = 1, TackCmd = 1, JibTack = 1;
+        // sail swing through a tack / gybe (FoilSim.SmoothBoom): the drawn boom / jib angles, their speeds, the swing span, time since a gybe slam
+        public double Boom, BoomVel, BoomSpan, JibBoom, JibBoomVel, JibSpan, SlamT = 9; public bool BoomInit, MainSwing, JibSwing; public int Maneuver;
         public double Ease, EaseI, Hike = 1;
         public CrewPos Crew;
         public V3 CgB;
         public bool Capsized;
         public double ReT; public bool WasWet, WasVent;
         public double RakeTrim, RakeUsed, Flap, FlapI, FlapRoll, Elev, CantUp, RollI;
-        public double[] Cant;                 // null until the first reset (cgBoat reads it before reset clears it)
+        public double[] Cant, CantVel;        // null until the first reset (cgBoat reads it before reset clears it)
         public double TackT; public bool CantDisp;
         public double Delta, HelmI;           // rudder angle (rad), helmsman integral (rad)
         public double Accum;
@@ -145,6 +147,12 @@ namespace FoilLab.Sim
         public readonly double[] LiftSide = new double[2], WetSide = new double[2], Cant = new double[2], VentK = new double[2];
         public readonly bool[] Ventilating = new bool[2], VentRudder = new bool[2];
         public double Aws, Awa, Tws, MainAngle, JibAngle, Ease, MainLuff, JibLuff, MainLoad, JibLoad, JibFurl;
+        /// <summary>0 none, 1 a tack (sails crossing close to the wind), 2 a gybe (running: the boom swings across fast).</summary>
+        public int Maneuver;
+        /// <summary>How fast the main boom is swinging, rad/s (0 when set): audio / VFX read it for the flog and the gybe slam.</summary>
+        public double BoomSwingRate;
+        /// <summary>True for ~0.1 s after a gybing boom fetches up on its sheet (long enough for any frame to see it).</summary>
+        public bool GybeSlam;
         public Contact[] Contacts = Array.Empty<Contact>();
         public readonly List<Piercing> Piercings = new List<Piercing>(16);
         public double Flight, HullDepthMax;

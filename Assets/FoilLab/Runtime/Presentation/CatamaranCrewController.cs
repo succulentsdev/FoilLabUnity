@@ -53,7 +53,7 @@ namespace FoilLab
 
         // Jib furl/stow: [E] near the jib toggles the target; the sim's JibFurl ramps to it (drives sail area, so power, heel and balance)
         const float JibInteractRadius = 2.4f, JibFurlRate = 0.6f;   // m (crew to jib CE, plan view); furl units per second
-        float _jibFurlTarget = 1f;
+        float _jibFurlTarget = 1f; double _jibFurlVel;
 
         // Cached OnGUI prompt resources (allocated once on demand, freed in OnDestroy)
         Texture2D _pillTex, _keyTex, _borderTex;
@@ -227,7 +227,7 @@ namespace FoilLab
             if (runner.Settings != null && runner.Settings.controls != null && sim.Boat.Rig.JibArea > 0)
             {
                 var ctl = runner.Settings.controls;
-                ctl.JibFurl = Mathf.MoveTowards((float)ctl.JibFurl, _jibFurlTarget, JibFurlRate * (float)dt);
+                double jf = ctl.JibFurl; FoilLab.Sim.Actuator.Ease(ref jf, ref _jibFurlVel, _jibFurlTarget, dt, FoilLab.Sim.DeckInteraction.FurlSeconds); ctl.JibFurl = jf;
             }
 
             if (!manualCrewActive)

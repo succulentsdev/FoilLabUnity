@@ -37,6 +37,11 @@ namespace FoilLab.Sim
         /// <summary>Jib furler: toggle between rolled away (0) and fully out (1); the control ramps toward the target.</summary>
         public static double FurlTarget(double jibFurl) => jibFurl > 0.5 ? 0 : 1;
 
+        /// <summary>Full furl / unfurl of the jib, s (eased at both ends by Actuator).</summary>
+        public const double FurlSeconds = 2.8;
+        /// <summary>Full ride-height / rake travel, s.</summary>
+        public const double RakeSeconds = 0.45;
+
         public static double Ramp(double v, double target, double rate, double dt)
         {
             double d = rate * dt;

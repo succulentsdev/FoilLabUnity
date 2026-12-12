@@ -160,6 +160,56 @@ namespace FoilLab.Sim
             return new V3(p.x, C.PivotY + dz * sa + dy * ca, sg * C.PivotZ + dz * ca - dy * sa);
         }
 
+        /// <summary>Foil cant / board travel eases in and out at the stops (a trapezoid velocity profile over CantParams.Travel) instead of the
+        /// linear ramp. Off by default so the three.js parity tests keep their linear ramp; the game turns it on.</summary>
+        public bool EaseCant;
+
+        /// <summary>The main and jib swing across the boat through a tack or gybe (eased, with the sail empty mid-swing and a load jolt when a
+        /// gybing boom fetches up) instead of flipping side in one step. Off by default so the parity tests keep the one-step flip.</summary>
+        public bool SmoothBoom;
+
+        // ---- tack / gybe: the sails swing across through the centreline ----
+        const double TackSwingSec = 0.9, GybeSwingSec = 0.6, JibSwingSec = 0.7, SlamGain = 0.4, SlamTau = 0.15;
+
+        /// <summary>Carry the drawn main and jib angles (signed, + to the side the sail lies on) toward the wind's target. A normal trim follows it
+        /// exactly; a flip of side (more than a sheeting angle across) swings eased over TackSwingSec / GybeSwingSec, and until the sail is across
+        /// it is empty (fill 0 → 1). A gybing boom that fetches up adds a brief load jolt.</summary>
+        void SwingSails(double dt, double awaAbs, double mainTgt, double jibTgt, out double mainFill, out double jibFill, out bool slamNow)
+        {
+            var st = St; slamNow = false;
+            if (!st.BoomInit) { st.Boom = mainTgt; st.JibBoom = jibTgt; st.BoomVel = st.JibBoomVel = 0; st.BoomInit = true; }
+            bool gybe = awaAbs > 1.2;   // wind abaft the beam: the boom comes across hard
+            st.SlamT += Math.Max(dt, 0);
+            double was = st.Boom; bool wasSwing = st.MainSwing;
+            mainFill = Swing(ref st.Boom, ref st.BoomVel, ref st.BoomSpan, ref st.MainSwing, mainTgt, dt, gybe ? GybeSwingSec : TackSwingSec);
+            jibFill = Swing(ref st.JibBoom, ref st.JibBoomVel, ref st.JibSpan, ref st.JibSwing, jibTgt, dt, JibSwingSec);
+            if (st.MainSwing && !wasSwing) st.Maneuver = gybe ? 2 : 1;
+            if (wasSwing && !st.MainSwing)
+            {
+                if (st.BoomSpan > 1.0) { st.SlamT = 0; slamNow = true; }
+                if (!st.JibSwing) st.Maneuver = 0;
+            }
+            else if (!st.MainSwing && !st.JibSwing) st.Maneuver = 0;
+            if (st.SlamT < 1.0) mainFill *= 1 + SlamGain * Math.Exp(-st.SlamT / SlamTau);
+        }
+
+        static double Swing(ref double ang, ref double vel, ref double span, ref bool swinging, double tgt, double dt, double seconds)
+        {
+            if (!swinging)
+            {
+                if (tgt * ang < 0 && Math.Abs(tgt - ang) > 0.12) { swinging = true; span = Math.Abs(tgt - ang); vel = 0; }
+                else { ang = tgt; vel = 0; return 1; }
+            }
+            Actuator.Ease(ref ang, ref vel, tgt, dt, seconds, span);
+            if (Math.Abs(tgt - ang) < 1e-4) { swinging = false; ang = tgt; vel = 0; return 1; }
+            double s = 1 - Math.Min(1, Math.Abs(tgt - ang) / Math.Max(span, 1e-6));
+            return s * s * (3 - 2 * s);
+        }
+
+        // roller-furled jib: tack distance as a multiple of mast-to-CE (HobieSails' geometry), CE drop at full furl (fraction of CE height),
+        // peak lift loss of a half-furled sail, roll diameter at full furl for a 3.2 m² jib (m), luff length per sqrt(area)
+        const double JibTackK = 2.4, JibFurlCeDrop = 0.10, JibFurlShapeLoss = 0.25, JibRollDiam = 0.12, JibLuffK = 2.2;
+
         void UpdateCant(double dt)
         {
             var C = Boat.Foil?.Cant;
@@ -176,7 +226,8 @@ namespace FoilLab.Sim
                 double tgt = Ctl.CantHold == CantHold.BothDown ? 0
                     : Ctl.CantHold == CantHold.WindwardUp ? (side == ww && St.TackT > C.BothDownT ? 1 : 0)
                     : side == ww && !St.CantDisp && St.TackT > C.BothDownT ? 1 : 0;
-                St.Cant[side] = dt > 0 ? St.Cant[side] + Clamp(tgt - St.Cant[side], -rate, rate) : St.Cant[side];
+                if (EaseCant && dt > 0 && St.CantVel != null) { double cv = St.Cant[side], cvel = St.CantVel[side]; Actuator.Ease(ref cv, ref cvel, tgt, dt, C.Travel); St.Cant[side] = cv; St.CantVel[side] = cvel; }
+                else St.Cant[side] = dt > 0 ? St.Cant[side] + Clamp(tgt - St.Cant[side], -rate, rate) : St.Cant[side];
             }
             foreach (var s in _segsMain)
             {
@@ -326,7 +377,7 @@ namespace FoilLab.Sim
             st.RakeTrim = 0;
             st.RakeUsed = Ctl.Rake;
             st.Flap = 0; st.FlapI = 0; st.FlapRoll = 0; st.Elev = 0; st.CantUp = 0;
-            st.Cant = new double[2]; st.TackT = 99; st.CantDisp = true; st.R = 0;
+            st.Cant = new double[2]; st.CantVel = new double[2]; st.BoomInit = false; st.MainSwing = st.JibSwing = false; st.SlamT = 9; st.Maneuver = 0; st.TackT = 99; st.CantDisp = true; st.R = 0;
             st.Delta = 0; st.HelmI = 0;
             UpdateCant(0);
             Waves?.SetPhysLength(0.6 * Boat.Hull.Length);
@@ -651,21 +702,44 @@ namespace FoilLab.Sim
             }
             SailCoeffs(awaAbs - dMain, SP, out double mainCL, out _, out double mainLuff);
             SailCoeffs(awaAbs - dJib, SP, out double jibCL, out _, out double jibLuff);
+            double mainFill = 1, jibFill = 1, mainDraw = dMain * _lee, jibDraw = dJib * _lee; bool slamNow = false;
+            if (SmoothBoom)
+            {
+                double jibSide = dyn ? -st.JibTack : _lee;
+                SwingSails(dt, awaAbs, dMain * _lee, dJib * jibSide, out mainFill, out jibFill, out slamNow);
+                mainDraw = st.Boom; jibDraw = st.JibBoom;
+            }
             double furl = Clamp(Ctl.JibFurl, 0, 1);
+            // a partly furled jib: the cloth rolls onto the stay, so the luff stays put and the sail shrinks toward it (CE moves forward and a
+            // little down), a part-rolled sail sets worse than a cut one (shape loss, worst at half furl), and the roll itself is a cylinder in the wind
+            var jibCE = Boat.Rig.JibCE; double jibArea = Boat.Rig.JibArea * furl;
+            if (furl < 1)
+            {
+                double tackX = Boat.Rig.MastX + (jibCE.x - Boat.Rig.MastX) * JibTackK;
+                jibCE = new V3(tackX + furl * (jibCE.x - tackX), jibCE.y * (1 - JibFurlCeDrop * (1 - furl)), jibCE.z);
+                jibArea *= 1 - JibFurlShapeLoss * 4 * furl * (1 - furl);
+            }
+            jibArea *= jibFill;
             _drive = 0; _sideF = 0;
             double twistK = 1 - H.TwistCE * Clamp(st.Ease / (40 * D2R), 0, 1);
             double wingDp = Boat.Rig.Trim == SailTrim.Awa ? Clamp(1 - st.Ease / ((Boat.Rig.DepowerDeg ?? 35) * D2R), 0.1, 1) : 1;
             if (_rz)
             {
                 BeginAero(tws, twaS, heelLee, awaAbs);
-                SailForceRealism(0, dt, dMain, Boat.Rig.MainArea, Boat.Rig.MainCE, Boat.Rig.MastTopY, _lee, twistK, wingDp, SP);
-                if (furl > 0.02) SailForceRealism(1, dt, dJib, Boat.Rig.JibArea * furl, Boat.Rig.JibCE, Boat.Rig.HoundsY, dyn ? -st.JibTack : _lee, twistK, wingDp, SP);
+                SailForceRealism(0, dt, dMain, Boat.Rig.MainArea * mainFill, Boat.Rig.MainCE, Boat.Rig.MastTopY, _lee, twistK, wingDp, SP);
+                if (furl > 0.02) SailForceRealism(1, dt, dJib, jibArea, jibCE, Boat.Rig.HoundsY, dyn ? -st.JibTack : _lee, twistK, wingDp, SP);
                 EndAero();
             }
             else
             {
-                SailForce(dMain, Boat.Rig.MainArea, Boat.Rig.MainCE, _lee, dyn, twistK, wingDp, heelCos, SP);
-                if (furl > 0.02) SailForce(dJib, Boat.Rig.JibArea * furl, Boat.Rig.JibCE, dyn ? -st.JibTack : _lee, dyn, twistK, wingDp, heelCos, SP);
+                SailForce(dMain, Boat.Rig.MainArea * mainFill, Boat.Rig.MainCE, _lee, dyn, twistK, wingDp, heelCos, SP);
+                if (furl > 0.02) SailForce(dJib, jibArea, jibCE, dyn ? -st.JibTack : _lee, dyn, twistK, wingDp, heelCos, SP);
+            }
+            if (furl < 1 && Boat.Rig.JibArea > 0)
+            {   // the furled roll on the stay: a cylinder (Cd ~ 1) as long as the luff, thicker the more is rolled up; no drag when fully out
+                double rollD = JibRollDiam * Math.Sqrt(1 - furl) * Math.Sqrt(Boat.Rig.JibArea / 3.2), luffLen = JibLuffK * Math.Sqrt(Boat.Rig.JibArea);
+                double Froll = qa * rollD * luffLen;
+                ApplyAt(ToLevel(new V3(jibCE.x, jibCE.y, 0)), new V3(-Froll * Math.Cos(awa), 0, -Froll * Math.Sin(awa)));
             }
             // windage of platform / crew along the apparent wind
             {
@@ -726,7 +800,7 @@ namespace FoilLab.Sim
             o.Cant[0] = st.Cant != null ? st.Cant[0] : 0; o.Cant[1] = st.Cant != null ? st.Cant[1] : 0;
             o.PlaneLift = planeLift; o.RideTarget = rideTarget; o.LiftPct = (_liftVert / (m * G)) * 100; o.Buoy = buoy; o.WaveDrag = waveDrag;
             o.FoilDrag = _foilDrag; o.Drive = _drive; o.SideF = _sideF;
-            o.Aws = aws; o.Awa = awa; o.Tws = tws; o.MainAngle = dMain * _lee; o.JibAngle = dJib * _lee; o.Ease = st.Ease;
+            o.Aws = aws; o.Awa = awa; o.Tws = tws; o.MainAngle = mainDraw; o.JibAngle = jibDraw; o.Maneuver = st.Maneuver; o.BoomSwingRate = st.MainSwing ? Math.Abs(st.BoomVel) : 0; o.GybeSlam = slamNow || st.SlamT < 0.1; o.Ease = st.Ease;
             o.MainLuff = mainLuff; o.JibLuff = jibLuff;
             o.MainLoad = Clamp(mainCL / SP.ClMax, 0, 1); o.JibLoad = Clamp(jibCL / SP.ClMax, 0, 1);
             o.JibFurl = furl;

@@ -49,6 +49,11 @@ namespace FoilLab
         [SerializeField, Range(0f, 1f)] float waveHeaveFollow = 0.2f;
         [SerializeField, Range(0f, 2f)] float shakeIntensity = 1f;
         [SerializeField, Range(0.03f, 0.25f)] float helmNearClip = 0.08f;
+        [Tooltip("How upright the helm's head stays when the boat heels (1 = the horizon never tilts, 0 = the class's own roll share). The eye still "
+            + "moves with the hull; only the head's roll is counter-rotated, as a sailor's neck and inner ear do. Eases off in a knockdown.")]
+        [SerializeField, Range(0f, 1f)] float helmUpright = 0.75f;
+        [Tooltip("Heel (deg) where the head starts to give way to the hull's roll and where it has fully (a capsize).")]
+        [SerializeField] Vector2 helmUprightGiveWay = new Vector2(40f, 75f);
         [Header("Helm Mouse Look")]
         [Tooltip("Continuously follow mouse movement in Helm view without snapping back.")]
         [SerializeField] bool helmFollowMouse = true;
@@ -645,6 +650,12 @@ namespace FoilLab
             Vector3 fwdU = rotU * Vector3.right;
             double instHeading = (fwdU.x * fwdU.x + fwdU.z * fwdU.z) > 1e-5f ? Math.Atan2(fwdU.z, fwdU.x) : o.Heading;
             double effRoll = _horizon.EffectiveRollRad(CameraModel.PresetFpv, prof);
+            {   // the head stays upright: counter-rotate most of the roll, handing back to the hull's tilt in a knockdown
+                double heelDeg = Math.Abs(_horizon.RollRad) * SimMath.R2D;
+                double g = Clamp((heelDeg - helmUprightGiveWay.x) / Math.Max(1.0, helmUprightGiveWay.y - helmUprightGiveWay.x), 0, 1);
+                double keep = helmUpright * (1 - g * g * (3 - 2 * g));
+                effRoll *= 1 - keep;
+            }
             double effPitch = _horizon.EffectivePitchRad(CameraModel.PresetFpv, prof);
             Quaternion horRotU = SimToUnity.BoatRotation(effRoll, instHeading, effPitch);
 

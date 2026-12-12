@@ -69,7 +69,7 @@ namespace FoilLab
                 Waves.SetAmpScale(s.waveAmplitude);
             }
             else Waves = null;
-            Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves);
+            Sim = new FoilSim(boatClass ?? s.boatClass, s.controls, Waves) { EaseCant = true, SmoothBoom = true };
             _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
             s.controls.SmallCatRealistic = s.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
             var start = GeoFrame.StartFor(FoilLabLaunch.Lake);

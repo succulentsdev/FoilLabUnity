@@ -65,6 +65,7 @@ namespace FoilLab
         bool _easeYawHome;
         bool _cursorFree;
         float _jibTarget = -1;                          // furler target while it rolls (−1: idle)
+        double _jibVel, _rakeVel; float _rakeTarget = float.NaN;   // eased actuator speeds; ride-height target while the rake moves
         string _toast; float _toastUntil;
 
         // camera blending
@@ -140,6 +141,12 @@ namespace FoilLab
         }
 
         // ------------------------------------------------------------------ enter / leave
+
+        /// <summary>Look-Dev: step onto the deck from code (false on a boat that cannot be walked).</summary>
+        public bool TryEnterDeck() { if (_mode != Mode.Off) return true; Enter(); return _mode != Mode.Off; }
+        /// <summary>Look-Dev: leave the deck without restoring the rig's earlier preset.</summary>
+        public void LeaveDeck() { if (_mode != Mode.Off) Leave(false); }
+        public bool CanWalk => CanWalkHere;
 
         bool CanWalkHere => runner != null && runner.Sim != null && DeckLayouts.IsWalkable(runner.Sim.Boat.Id) && cam != null;
 
@@ -257,8 +264,13 @@ namespace FoilLab
 
             if (_jibTarget >= 0)
             {   // the furler rolls the jib away / out at the crew's rate; the sim's jib area follows the same frame
-                c.JibFurl = DeckInteraction.Ramp(c.JibFurl, _jibTarget, 0.6, Time.deltaTime);
-                if (Math.Abs(c.JibFurl - _jibTarget) < 1e-6) _jibTarget = -1;
+                double jf = c.JibFurl; Actuator.Ease(ref jf, ref _jibVel, _jibTarget, Time.deltaTime, DeckInteraction.FurlSeconds); c.JibFurl = jf;
+                if (Math.Abs(c.JibFurl - _jibTarget) < 1e-6) { _jibTarget = -1; _jibVel = 0; }
+            }
+            if (!float.IsNaN(_rakeTarget))
+            {   // ride-height flap / rake trim: quick but eased (the sim's rake follows each frame)
+                double rk = c.Rake; Actuator.Ease(ref rk, ref _rakeVel, _rakeTarget, Time.deltaTime, DeckInteraction.RakeSeconds, 8); c.Rake = rk;
+                if (Math.Abs(c.Rake - _rakeTarget) < 1e-6) { _rakeTarget = float.NaN; _rakeVel = 0; }
             }
         }
 
@@ -418,8 +430,8 @@ namespace FoilLab
                     Toast(c.CantHold == CantHold.Auto ? "Foil cant: automatic." : c.CantHold == CantHold.WindwardUp ? "Foil cant: windward foil held up." : "Foil cant: both foils held down.");
                     break;
                 case DeckStationKind.RideHeight:
-                    c.Rake = DeckInteraction.NextRide(c.Rake);
-                    Toast(c.Rake > 5 ? "Ride height: high." : c.Rake < 3 ? "Ride height: low." : "Ride height: normal.");
+                    _rakeTarget = (float)DeckInteraction.NextRide(float.IsNaN(_rakeTarget) ? c.Rake : _rakeTarget);
+                    Toast(_rakeTarget > 5 ? "Ride height: high." : _rakeTarget < 3 ? "Ride height: low." : "Ride height: normal.");
                     break;
             }
         }
