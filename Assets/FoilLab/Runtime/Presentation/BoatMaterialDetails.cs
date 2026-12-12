@@ -150,7 +150,7 @@ namespace FoilLab
                     if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // raised 3D non-skid pads (IMOCA foredeck): dead matte (smoothness ~0.16), a tactile pebble / sand grit, salt and wear blotching in the roughness
                         m.SetTexture(_DetailMap, Get(Pattern.Pebble));
-                        m.SetVector(_Detail, new Vector4(0.8f, 16f, 0.24f, 0.35f));
+                        m.SetVector(_Detail, new Vector4(0.65f, 3f, 0.28f, 0.35f));   // one tile = 33 cm: the swells stay ~2 cm, readable from 10 m
                         m.SetFloat(_Roughness, 0.84f); m.SetFloat(_Metalness, 0f);
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;
@@ -227,7 +227,7 @@ namespace FoilLab
             var levels = GenerateMips(p, Size);
             var t = new Texture2D(Size, Size, TextureFormat.RGBA32, levels.Count, true)
             {
-                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : 0f,
                 hideFlags = HideFlags.DontSave
             };
             for (int i = 0; i < levels.Count; i++) t.SetPixels32(levels[i], i);
@@ -336,14 +336,15 @@ namespace FoilLab
             c = Mathf.Clamp01(0.8f - 0.35f * grain + 0.25f * sand + 0.2f * mottle);
         }
 
-        // raised coarse non-skid pads (IMOCA foredeck): rounded pebbles at two scales over a sand, strong relief, broad salt / wear blotches in the roughness
+        // raised coarse non-skid pads (IMOCA foredeck), three scales so it survives the mips from standing height: ~2 cm pebble swells (16 cells) carry the
+        // roughness / cavity breakup, ~7 mm pebbles (48) the visible grain, ~2.5 mm sand (128) the close-up grit; broad salt / wear blotches over all
         static void PebbleAt(float u, float v, out float h, out float r, out float c)
         {
-            float big = Smooth(0.38f, 0.82f, Noise(u, v, 48, 91)), mid = Smooth(0.40f, 0.85f, Noise(u, v, 96, 93)), sand = Noise(u, v, 192, 97) - 0.5f;
-            float wear = Fbm(u, v, 4, 3, 101) - 0.5f;
-            h = 0.6f * big + 0.35f * mid + 0.25f * sand;
-            r = Mathf.Clamp(0.3f * big + 0.25f * mid + 0.3f * sand + 0.35f * wear, -1f, 1f);
-            c = Mathf.Clamp01(0.7f - 0.25f * big - 0.15f * mid + 0.2f * wear);
+            float swell = Smooth(0.30f, 0.80f, Noise(u, v, 16, 89)), big = Smooth(0.38f, 0.82f, Noise(u, v, 48, 91)), mid = Smooth(0.40f, 0.85f, Noise(u, v, 128, 93));
+            float sand = Noise(u, v, 224, 97) - 0.5f, wear = Fbm(u, v, 4, 3, 101) - 0.5f;
+            h = 0.45f * swell + 0.6f * big + 0.3f * mid + 0.15f * sand;
+            r = Mathf.Clamp(0.55f * swell + 0.4f * big + 0.2f * mid + 0.15f * sand + 0.4f * wear, -1f, 1f);
+            c = Mathf.Clamp01(0.7f - 0.3f * swell - 0.25f * big - 0.1f * mid + 0.2f * wear);
         }
 
         // braided rope (dyneema double braid): diagonal plaits both ways, 6 per tile, a faint fuzz; the slope reads as a tight repeating braid on a 15 mm line
