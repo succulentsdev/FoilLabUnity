@@ -37,6 +37,9 @@ namespace SailingSim.UI
 
         /// <summary>Code hooks (take priority over the UnityEvents / scene defaults).</summary>
         public Action RestartOverride, ChangeBoatVenueOverride;
+        /// <summary>"RACE VS AI" opens the host's race setup; the button is hidden while this is null.</summary>
+        public Action RaceVsAiOverride;
+        UIButtonFx _raceBtn;
         public bool IsOpen { get; private set; }
 
         Canvas _canvas; CanvasGroup _overlay, _mainGroup, _settingsGroup;
@@ -89,6 +92,7 @@ namespace SailingSim.UI
             _card.localScale = Vector3.one * 0.94f;
             UIAnimator.ScaleTo(_card, 1f, 0.45f, UIAnimator.Overshoot);
             DisarmQuit();
+            if (_raceBtn != null) _raceBtn.gameObject.SetActive(RaceVsAiOverride != null);
         }
 
         public void Close()
@@ -110,6 +114,8 @@ namespace SailingSim.UI
             if (onRestart.GetPersistentEventCount() > 0) { onRestart.Invoke(); UIAnimator.Fade(_overlay, 0f, 0.2f); }
             else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
+
+        void RaceVsAi() { Close(); RaceVsAiOverride?.Invoke(); }
 
         void ChangeBoatVenue()
         {
@@ -184,6 +190,7 @@ namespace SailingSim.UI
             UIKit.VStack(list, 14, 0, 0, 0, 0, TextAnchor.LowerCenter);
             Btn(list, "RESUME", BtnStyle.Primary, Close);
             Btn(list, "RESTART", BtnStyle.Secondary, Restart);
+            _raceBtn = Btn(list, "RACE VS AI", BtnStyle.Secondary, RaceVsAi);
             Btn(list, "CHANGE BOAT / VENUE", BtnStyle.Secondary, ChangeBoatVenue);
             Btn(list, "SETTINGS", BtnStyle.Secondary, () => ShowSettings(true));
             _quitBtn = Btn(list, "QUIT TO DESKTOP", BtnStyle.Ghost, QuitPressed); _quitLabel = _quitBtn.label;

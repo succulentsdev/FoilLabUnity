@@ -30,12 +30,13 @@ namespace FoilLab
         // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
         sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; }
 
-        struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
-        sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
-        sealed class Model
+        internal struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
+        internal sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
+        internal sealed class Model
         {
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
+            public MeshRenderer[] JibR; public bool JibShown = true; public int JibNode = -1;   // the jib's renderers (furl hides them)
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
             public readonly List<SailFaces> Sails = new List<SailFaces>();
@@ -224,16 +225,25 @@ namespace FoilLab
 
         void LateUpdate()
         {
-            if (_active == null || runner == null || runner.Sim == null) return;
-            var m = _active; var o = runner.Sim.Out;
-            runner.GetInterpolatedPose(out var pos, out var rot); m.Root.SetPositionAndRotation(pos, rot);
+            if (_active != null && runner != null && runner.Sim != null)
+            {
+                runner.GetInterpolatedPose(out var pos, out var rot); _active.Root.SetPositionAndRotation(pos, rot);
+                Animate(_active, runner.Sim.Out, Time.deltaTime);
+            }
+            for (int i = 0; i < _ai.Count; i++) _ai[i].Pose(this);
+        }
+
+        // each moving node: its track's sample (a node has one driver, see extract_class_boats.mjs)
+        void Animate(Model m, in SimOutput o, float dt)
+        {
             float side = o.CrewSide < 0 ? -1 : 1;
-            m.Side = m.Init ? m.Side + (side - m.Side) * (1 - Mathf.Exp(-Time.deltaTime / m.Tau)) : side; m.Init = true;
+            m.Side = m.Init ? m.Side + (side - m.Side) * (1 - Mathf.Exp(-dt / m.Tau)) : side; m.Init = true;
             float rud = Mathf.Clamp((float)(-o.RudderDeg * Math.PI / 180), -0.6f, 0.6f);
             int mode = o.CrewMode == CrewMode.Trapeze ? 2 : o.CrewMode == CrewMode.Hike ? 1 : 0;
-            // each moving node: its track's sample (a node has one driver, see extract_class_boats.mjs)
-            foreach (var (node, t) in m.Tracks)
+            var tracks = m.Tracks;
+            for (int k = 0; k < tracks.Count; k++)
             {
+                var (node, t) = tracks[k];
                 Trs x;
                 switch (t.Driver)
                 {
@@ -247,9 +257,77 @@ namespace FoilLab
                         x = new Trs { p = Vector3.Lerp(a.p, b.p, u), q = Quaternion.Slerp(a.q, b.q, u), s = Vector3.Lerp(a.s, b.s, u) }; break;
                     }
                 }
+                if (t.Driver == 'J' && (m.JibNode < 0 || m.JibNode == node))
+                {   m.JibNode = node;   // the first J node is the jib's group (its mesh child inherits the scale)
+                      // jib furl: the roller-furled cloth winds onto the forestay, so the chord (local x, the foot) shrinks toward the tack; gone when fully furled
+                    if (m.JibR == null) m.JibR = m.Nodes[node].GetComponentsInChildren<MeshRenderer>(true);
+                    float f = Mathf.Clamp01((float)o.JibFurl); x.s.x *= Mathf.Max(f, 0.02f);
+                    bool show = f > 0.02f; if (m.JibShown != show) { m.JibShown = show; for (int r = 0; r < m.JibR.Length; r++) if (m.JibR[r] != null) m.JibR[r].enabled = show; }
+                }
                 Put(m.Nodes[node], x);
             }
             SetTack(m);
+        }
+
+        // ---- AI race boats: a clone of the class model (same meshes and materials, so no new GPU data), posed from its own FoilSim.
+        readonly List<AiInstance> _ai = new List<AiInstance>();
+
+        /// <summary>A lightweight copy of the player's class model for an AI boat; null while that class has no baked model.</summary>
+        public AiInstance CreateAi(string classId, Color accent)
+        {
+            if (classId == null || !_models.TryGetValue(classId, out var src) || src.Bare || src.Root == null) return null;
+            var go = Instantiate(src.Root.gameObject, _root); go.name = "AI " + classId; go.SetActive(true);
+            var m = new Model { Root = go.transform, Rest = src.Rest, Tracks = src.Tracks, Tau = src.Tau, Nodes = new Transform[src.Nodes.Length] };
+            for (int i = 0; i < src.Nodes.Length; i++) m.Nodes[i] = Remap(src.Root, go.transform, src.Nodes[i]);
+            for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
+            var inst = new AiInstance(m, go);
+            Tint(go, accent);
+            _ai.Add(inst); return inst;
+        }
+
+        public void RemoveAi(AiInstance a) { if (a == null) return; _ai.Remove(a); if (a.Go != null) Destroy(a.Go); }
+        public void ClearAi() { for (int i = _ai.Count - 1; i >= 0; i--) if (_ai[i].Go != null) Destroy(_ai[i].Go); _ai.Clear(); }
+
+        static Transform Remap(Transform srcRoot, Transform dstRoot, Transform n)
+        {
+            var path = new List<int>();
+            for (var t = n; t != srcRoot; t = t.parent) path.Add(t.GetSiblingIndex());
+            var d = dstRoot; for (int i = path.Count - 1; i >= 0; i--) d = d.GetChild(path[i]);
+            return d;
+        }
+
+        static void Tint(GameObject go, Color accent)
+        {
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string n = r.gameObject.name.ToLowerInvariant();
+                float k = n.Contains("sail") || n.Contains("main") || n.Contains("jib") || n.Contains("wing") ? 0.9f : n.StartsWith("hull") ? 0.4f : 0f;
+                var mat = r.sharedMaterial; if (k <= 0 || mat == null || !mat.HasProperty("_BaseColor")) continue;
+                var c = Color.Lerp(mat.GetColor("_BaseColor"), accent, k);
+                r.GetPropertyBlock(mpb); mpb.SetColor("_BaseColor", c); r.SetPropertyBlock(mpb); mpb.Clear();
+            }
+        }
+
+        /// <summary>One AI boat's view: its pose is pushed once per fixed step and interpolated per frame.</summary>
+        public sealed class AiInstance
+        {
+            internal readonly Model M; public readonly GameObject Go; FoilSim _sim;
+            Vector3 _p0, _p1; Quaternion _r0 = Quaternion.identity, _r1 = Quaternion.identity; bool _have;
+            internal AiInstance(Model m, GameObject go) { M = m; Go = go; }
+            public void Bind(FoilSim sim) { _sim = sim; _have = false; }
+            public void Push(in SimOutput o)
+            {
+                _p0 = _p1; _r0 = _r1; SimToUnity.BoatPose(o, out _p1, out _r1);
+                if (!_have) { _p0 = _p1; _r0 = _r1; _have = true; }
+            }
+            internal void Pose(ClassBoatView v)
+            {
+                if (_sim == null || !_have || Go == null) return;
+                float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+                M.Root.SetPositionAndRotation(Vector3.LerpUnclamped(_p0, _p1, a), Quaternion.SlerpUnclamped(_r0, _r1, a));
+                v.Animate(M, _sim.Out, Time.deltaTime);
+            }
         }
     }
 }

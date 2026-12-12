@@ -153,6 +153,7 @@ namespace SailingSim.UI.Bridge
             var pauseGo = new GameObject("Pause"); pauseGo.transform.SetParent(transform, false);
             var pause = pauseGo.AddComponent<PauseMenuController>();
             pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            if (FoilLabLaunch.Game != "fantasy") pause.RaceVsAiOverride = FoilLab.AiRaceController.ShowSetup;
             pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
         }
 

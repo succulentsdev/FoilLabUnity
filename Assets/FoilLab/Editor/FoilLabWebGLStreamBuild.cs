@@ -41,10 +41,21 @@ namespace FoilLab
 
         public int callbackOrder => 0;
 
+        // Scene processing can run in a different process/domain than the post-build step, so the queued paths go through a file too.
+        static string ListFile => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Temp", "FoilLabStreamPaths.txt"));
+        static void Queue(string rel)
+        {
+            ExportedPaths.Add(rel);
+            try { Directory.CreateDirectory(Path.GetDirectoryName(ListFile)); File.AppendAllText(ListFile, rel + "\n"); } catch (Exception) { }
+        }
+
         public void OnPreprocessBuild(BuildReport report)
         {
             if (report != null && report.summary.platform == BuildTarget.WebGL)
+            {
                 ExportedPaths.Clear();
+                try { if (File.Exists(ListFile)) File.Delete(ListFile); } catch (Exception) { }
+            }
         }
 
         public void OnProcessScene(Scene scene, BuildReport report)
@@ -66,7 +77,9 @@ namespace FoilLab
 
         public void OnPostprocessBuild(BuildReport report)
         {
-            if (report == null || report.summary.platform != BuildTarget.WebGL || ExportedPaths.Count == 0) return;
+            if (report == null || report.summary.platform != BuildTarget.WebGL) return;
+            try { if (File.Exists(ListFile)) foreach (var l in File.ReadAllLines(ListFile)) if (l.Length > 0) ExportedPaths.Add(l.Trim()); } catch (Exception) { }
+            if (ExportedPaths.Count == 0) { Debug.LogWarning("FoilLabWebGLStreamBuild: nothing queued for StreamingAssets/baked."); return; }
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string dstRoot = Path.Combine(report.summary.outputPath, "StreamingAssets", "baked");
@@ -147,7 +160,7 @@ namespace FoilLab
             string rel = assetPath.Substring(BakedPrefix.Length).Replace('\\', '/');
             pathProp.stringValue = rel;
             assetProp.objectReferenceValue = null;
-            ExportedPaths.Add(rel);
+            Queue(rel);
             return true;
         }
     }
