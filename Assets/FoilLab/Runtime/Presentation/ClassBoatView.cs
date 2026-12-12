@@ -170,6 +170,7 @@ namespace FoilLab
                 SetupSailCloth(m);
                 SetTack(m);
                 BoatMaterialDetails.ApplyTo(m.Root);   // paint, non-skid, carbon and laminate detail (Docs/HDRP_BOAT_MATERIALS.md)
+                BoatCockpitKit.Attach(m.Root, id);   // helm hardware where the bake has none (after ApplyTo: the kit sets its own finishes)
                 m.Root.gameObject.SetActive(false);
                 _models[id] = m;
             }

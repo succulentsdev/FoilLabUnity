@@ -2,7 +2,7 @@
 // on first use, and caches them for the session (no assets, nothing paid, nothing on disk):
 //   - non-skid deck: raised diamond grip on a 6 mm pitch with sand grit, rough and pitted
 //   - carbon / aramid weave: a 2x2 twill of 2 mm tows, the tows lying across each other trading roughness (the carbon "checker")
-//   - gelcoat: a very low orange peel, a few percent of normal and roughness variation
+//   - gelcoat: broad, soft mould waviness (no grain), for liquid-smooth white fibreglass; dry: a faint stipple for satin paint and wraps
 // Each is 256² linear RGBA with its own mip chain: RG the height slope, B a roughness offset (both 0.5-centred), A cavity (1 = open).
 // The mips are filtered here, not by the GPU: a mip's roughness grows by the slope variance it averaged away (Toksvig), so grit and
 // weave turn into a duller surface at a distance instead of fading back to plastic. Uploaded once and made non-readable.
@@ -17,12 +17,12 @@ namespace FoilLab
 {
     public static class BoatMaterialDetails
     {
-        public enum Pattern { NonSkid, CarbonWeave, Gelcoat }
-        public enum Kind { None, Paint, NonSkid, Carbon, Anodized, Sail }
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry }
+        public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil }
 
         public const int Size = 256;
 
-        static Texture2D _nonSkid, _carbon, _gelcoat;
+        static Texture2D _nonSkid, _carbon, _gelcoat, _dry;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int _Roughness = Shader.PropertyToID("_Roughness");
@@ -32,6 +32,8 @@ namespace FoilLab
         static readonly int _Detail = Shader.PropertyToID("_Detail");
         static readonly int _Coat = Shader.PropertyToID("_Coat");
         static readonly int _Transmit = Shader.PropertyToID("_Transmit");
+        static readonly int _DeckMap = Shader.PropertyToID("_DeckMap");
+        static readonly int _Deck = Shader.PropertyToID("_Deck");
 
         /// <summary>The cached map for a pattern, built on first use (and again if something destroyed it).</summary>
         public static Texture2D Get(Pattern p)
@@ -40,6 +42,7 @@ namespace FoilLab
             {
                 case Pattern.NonSkid: return _nonSkid != null ? _nonSkid : (_nonSkid = Build(p));
                 case Pattern.CarbonWeave: return _carbon != null ? _carbon : (_carbon = Build(p));
+                case Pattern.Dry: return _dry != null ? _dry : (_dry = Build(p));
                 default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
             }
         }
@@ -83,6 +86,16 @@ namespace FoilLab
         /// <summary>What a boat part is, from its renderer and material names, else from the baked colour / roughness / metalness.</summary>
         public static Kind Classify(string rendererName, Material m)
         {
+            var k = ClassifyPart(rendererName, m);
+            if (k != Kind.Paint) return k;
+            string n = ((rendererName ?? "") + " " + (m.name ?? "")).ToLowerInvariant();
+            Color c = m.HasProperty(_BaseColor) ? m.GetColor(_BaseColor) : Color.white;
+            // unpainted white fibreglass: a light hull / coachroof / topside, or named for it; coloured and dark panels, graphics and wraps stay satin paint
+            return Has(n, "gelcoat") || (Has(n, "hull", "coach", "cabin", "topside", "transom") && Mathf.Min(c.r, Mathf.Min(c.g, c.b)) >= 0.55f) ? Kind.Gelcoat : Kind.Paint;
+        }
+
+        static Kind ClassifyPart(string rendererName, Material m)
+        {
             if (m.HasProperty(_Cloth) && m.GetVector(_Cloth).x > 0.5f) return Kind.Sail;   // ClassBoatView's sail cloth
             string n = ((rendererName ?? "") + " " + (m.name ?? "")).ToLowerInvariant();
             Color c = m.HasProperty(_BaseColor) ? m.GetColor(_BaseColor) : Color.white;
@@ -92,18 +105,21 @@ namespace FoilLab
 
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
-                    "steel", "titanium", "chrome", "winch", "block", "shelter", "interior", "antifoul", "fallback")) return Kind.None;
+                    "shelter", "interior", "antifoul", "fallback")) return Kind.None;
+            if (Has(n, "steel", "titanium", "chrome", "winch", "block", "cleat", "pedestal", "grinder", "stanchion", "lifeline", "fairlead", "shackle") && !Has(n, "carbon")) return Kind.Metal;
             if (Has(n, "nonskid", "non_skid", "non-skid", "eva", "grip") || n.StartsWith("pad") || Has(n, "_pad", " pad")) return Kind.NonSkid;
+            if (Has(n, "foilarm", "foil_arm", "rudder", "foil_himod", "foil_hi", "keel", "appendage") && !Has(n, "pocket", "slot")) return Kind.Foil;   // wet-sanded composite foils, ahead of the generic carbon rule
             if (Has(n, "carbon", "hi_mod", "himod", "wing_flap")) return Kind.Carbon;
             if (Has(n, "mast", "boom", "spar", "spreader", "pole", "bowsprit", "tiller", "extension"))
                 return metal >= 0.5f || Has(n, "alloy", "alu") ? Kind.Anodized : lum < 0.08f ? Kind.Carbon : Kind.Paint;
             if (Has(n, "frame", "rack", "beam", "crossbar", "alloy", "alu")) return metal >= 0.5f || Has(n, "alloy", "alu") ? Kind.Anodized : Kind.Paint;
             if (Has(n, "trim", "gloss", "livery", "coach", "cabin", "hull", "stripe", "topside", "transom", "paint", "gelcoat")) return Kind.Paint;
-            if (Has(n, "foil", "rudder", "board", "keel", "fin", "appendage", "flap", "wing")) return lum < 0.08f ? Kind.Carbon : Kind.Paint;
+            if (Has(n, "foil", "rudder", "board", "keel", "fin", "appendage", "flap", "wing")) return Kind.Foil;
             if (Has(n, "deck", "cockpit", "floor", "walk")) return Kind.NonSkid;
             if (Has(n, "metal", "hardware", "fitting", "part")) return Kind.None;
             // unnamed baked parts: the classBoats.js carbon signature (near-black, a little metal, satin)
             if (lum < 0.06f && metal >= 0.15f && metal <= 0.45f && rough <= 0.42f) return Kind.Carbon;
+            if (lum < 0.05f && metal < 0.1f && rough >= 0.42f && rough <= 0.55f) return Kind.Carbon;   // the Cup bakes' unnamed spars (mast, boom): near-black, no metal, satin
             return Kind.None;
         }
 
@@ -111,31 +127,59 @@ namespace FoilLab
         public static void Set(Material m, Kind k)
         {
             if (m == null || !m.HasProperty(_Detail)) return;
+            if (m.HasProperty(_Deck)) m.SetVector(_Deck, Vector4.zero);   // only a gelcoat hull turns its upward faces into deck
             switch (k)
             {
-                case Kind.Paint:     // gelcoat / two-pack paint: smooth, coated, faint orange peel, white capped at ~0.84
+                case Kind.Gelcoat:   // moulded white fibreglass: liquid-glossy under a full clear coat, faint roughness breakup (water spots, buffing streaks), normals near flat; albedo capped ~0.82
                     m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
-                    m.SetVector(_Detail, new Vector4(0.035f, 2f, 0.035f, 0f));
+                    m.SetVector(_Detail, new Vector4(0.008f, 4f, 0.16f, 0f));
                     m.SetFloat(_Roughness, 0.13f); m.SetFloat(_Metalness, 0f);
-                    m.SetVector(_Coat, new Vector4(0.9f, 0.95f, 0.84f, 1f));
+                    m.SetVector(_Coat, new Vector4(1f, 0.94f, 0.82f, 1f));
+                    if (m.HasProperty(_Deck) && (m.name.IndexOf("hull", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0))
+                    {   // reference photos (IMOCA decks): matte light-grey non-skid over the whole upward-facing deck, glossy white topsides
+                        m.SetTexture(_DeckMap, Get(Pattern.NonSkid)); m.SetVector(_Deck, new Vector4(1f, 45f, 0.14f, 0.80f));
+                    }
+                    break;
+                case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture
+                    m.SetTexture(_DetailMap, Get(Pattern.Dry));
+                    m.SetVector(_Detail, new Vector4(0.01f, 5f, 0.2f, 0f));
+                    m.SetFloat(_Roughness, 0.58f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     break;
                 case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
                     m.SetTexture(_DetailMap, Get(Pattern.NonSkid));
                     m.SetVector(_Detail, new Vector4(0.45f, 18f, 0.22f, 0.4f));
-                    m.SetFloat(_Roughness, 0.68f); m.SetFloat(_Metalness, 0f);
+                    m.SetFloat(_Roughness, 0.75f); m.SetFloat(_Metalness, 0f);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                     break;
-                case Kind.Carbon:    // 2x2 twill under a clear coat: satin weave (smoothness ~0.8) with the tows trading roughness
+                case Kind.Carbon:    // 2x2 twill, satin (smoothness ~0.52), no wet clear coat, flat normals: the weave shows in roughness (±0.28) and 7% tone
                     m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
-                    m.SetVector(_Detail, new Vector4(0.18f, 62.5f, 0.16f, 0.3f));
-                    m.SetFloat(_Roughness, 0.2f); m.SetFloat(_Metalness, 0f);
-                    m.SetVector(_Coat, new Vector4(0.85f, 0.93f, 1f, 0f));
+                    m.SetVector(_Detail, new Vector4(0.03f, 62.5f, 0.28f, 0.07f));
+                    m.SetFloat(_Roughness, 0.48f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(0f, 0.93f, 1f, 0f));
+                    if (m.HasProperty(_Deck) && m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // a Cup hull in one carbon mesh: its upward-facing deck is matte woven grey cloth over glossy black topsides (AC75 deck photos)
+                        m.SetTexture(_DeckMap, Get(Pattern.CarbonWeave)); m.SetVector(_Deck, new Vector4(1f, 14f, 0.2f, 1.25f));
+                    }
                     break;
                 case Kind.Anodized:  // anodised alloy (the Hobie's spars): keeps its metal, a faint grain and a thin sealed layer
-                    m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
+                    m.SetTexture(_DetailMap, Get(Pattern.Dry));
                     m.SetVector(_Detail, new Vector4(0.02f, 6f, 0.06f, 0f));
-                    m.SetFloat(_Roughness, Mathf.Max(m.GetFloat(_Roughness), 0.3f));
+                    m.SetFloat(_Roughness, Mathf.Clamp(m.GetFloat(_Roughness), 0.32f, 0.42f));   // brushed satin: smoothness 0.58-0.68
+                    m.SetFloat(_Metalness, Mathf.Max(m.GetFloat(_Metalness), 0.9f));
                     m.SetVector(_Coat, new Vector4(0.5f, 0.85f, 1f, 0f));
+                    break;
+                case Kind.Metal:     // deck hardware (winches, blocks, cleats, pedestals, rails): satin stainless / alloy, metallic, a faint brushing grain, smoothness ~0.66
+                    m.SetTexture(_DetailMap, Get(Pattern.Dry));
+                    m.SetVector(_Detail, new Vector4(0.02f, 8f, 0.1f, 0.05f));
+                    m.SetFloat(_Roughness, 0.34f); m.SetFloat(_Metalness, 0.92f);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
+                    break;
+                case Kind.Foil:      // wet-sanded composite foils and rudders: smoothness ~0.88 under a full clear coat, near-flat normals, a faint polish breakup
+                    m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
+                    m.SetVector(_Detail, new Vector4(0.006f, 3f, 0.08f, 0f));
+                    m.SetFloat(_Roughness, 0.12f); m.SetFloat(_Metalness, 0f);
+                    m.SetVector(_Coat, new Vector4(1f, 0.95f, 1f, 0.5f));
                     break;
                 case Kind.Sail:      // laminate: scrim weave under film, rougher floor than film alone, light through it with the sun behind
                 {
@@ -220,6 +264,7 @@ namespace FoilLab
                     {
                         case Pattern.NonSkid: NonSkidAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.CarbonWeave: CarbonAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.Dry: DryAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
                     }
                 }
@@ -285,8 +330,17 @@ namespace FoilLab
         // orange peel: very low, broad undulation; roughness varies in separate, larger blotches
         static void GelcoatAt(float u, float v, out float h, out float r, out float c)
         {
-            h = Fbm(u, v, 6, 3, 5);
-            r = 2f * Fbm(u, v, 4, 2, 17) - 1f;
+            h = Fbm(u, v, 2, 2, 5);   // 2 and 4 cells per tile: at 0.5 tiles/m, 1-2 m undulations, nothing fine
+            // roughness only: faint water spots and salt film (blotches ~1/8 of a tile) and fine buffing streaks, a few percent
+            float streak = Noise(u + 0.15f * Noise(u, v, 6, 53), v, 96, 61);
+            r = 0.7f * (2f * Fbm(u, v, 16, 2, 17) - 1f) + 0.3f * (2f * streak - 1f); c = 1f;
+        }
+
+        // dry paint / wrap film: a faint fine stipple, rough only, no gloss
+        static void DryAt(float u, float v, out float h, out float r, out float c)
+        {
+            h = Fbm(u, v, 32, 2, 23);
+            r = 0.6f * (2f * Fbm(u, v, 4, 3, 31) - 1f) + 0.4f * (2f * Noise(u, v, 48, 37) - 1f);   // broad salt / wear blotches under a fine stipple
             c = 1f;
         }
 

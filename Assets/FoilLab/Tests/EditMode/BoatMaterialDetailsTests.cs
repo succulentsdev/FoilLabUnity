@@ -32,6 +32,32 @@ namespace FoilLab.Tests
         }
 
         [Test]
+        public void FinishesMatchTheRealisticTargets()
+        {
+            var sh = Shader.Find("FoilLab/BoatLit");
+            if (sh == null) Assert.Ignore("FoilLab/BoatLit not available");
+            var m = new Material(sh);
+            try
+            {
+                void Check(BoatMaterialDetails.Kind k, float smoothLo, float smoothHi, float metalLo, float slopeMax)
+                {
+                    m.SetFloat("_Roughness", 0.5f); m.SetFloat("_Metalness", 0f); BoatMaterialDetails.Set(m, k);
+                    float sm = 1f - m.GetFloat("_Roughness"), me = m.GetFloat("_Metalness");
+                    Assert.That(sm, Is.InRange(smoothLo - 0.001f, smoothHi + 0.001f), k + " smoothness"); Assert.GreaterOrEqual(me, metalLo, k + " metal");
+                    Assert.LessOrEqual(m.GetVector("_Detail").x, slopeMax, k + " normal slope");
+                }
+                Check(BoatMaterialDetails.Kind.Carbon, 0.50f, 0.58f, 0f, 0.03f);
+                Check(BoatMaterialDetails.Kind.Paint, 0.38f, 0.46f, 0f, 0.03f);
+                Check(BoatMaterialDetails.Kind.NonSkid, 0.18f, 0.26f, 0f, 1f);
+                Check(BoatMaterialDetails.Kind.Gelcoat, 0.85f, 0.90f, 0f, 0.01f);
+                Check(BoatMaterialDetails.Kind.Foil, 0.85f, 0.90f, 0f, 0.01f);
+                Check(BoatMaterialDetails.Kind.Anodized, 0.55f, 0.70f, 0.85f, 0.03f);
+                Check(BoatMaterialDetails.Kind.Metal, 0.55f, 0.70f, 0.85f, 0.03f);
+            }
+            finally { Object.DestroyImmediate(m); }
+        }
+
+        [Test]
         public void PartsAreClassifiedByName()
         {
             var sh = Shader.Find("FoilLab/BoatLit");
@@ -51,6 +77,11 @@ namespace FoilLab.Tests
                 Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("Mesh", "Satin_Carbon"));
                 Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("", "boat MeshStandardMaterial", 0.02f, 0.35f, 0.3f));
                 Assert.AreEqual(BoatMaterialDetails.Kind.Anodized, K("Mesh", "Mast_Alloy", 0.5f, 0.3f, 1f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Metal, K("winch_main", "boat MeshStandardMaterial", 0.6f, 0.3f, 0.9f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Foil, K("foil_main", "boat MeshStandardMaterial", 0.03f, 0.3f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Foil, K("FoilArm_Port", "Foil_HiMod_Carbon", 0.3f, 0.48f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("FoilPockets", "Aero_Carbon_UD", 1f, 0.48f));
+                Assert.AreEqual(BoatMaterialDetails.Kind.Carbon, K("", "boat MeshStandardMaterial", 0.02f, 0.48f, 0f));   // an unnamed Cup spar
                 Assert.AreEqual(BoatMaterialDetails.Kind.None, K("Mesh", "Window_Tint"));
                 Assert.AreEqual(BoatMaterialDetails.Kind.None, K("Mesh", "Hull_Antifouling"));
                 Assert.AreEqual(BoatMaterialDetails.Kind.None, K("tramp_ac75", "boat MeshStandardMaterial", 0.03f, 0.8f));

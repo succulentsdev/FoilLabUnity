@@ -26,6 +26,8 @@ Shader "FoilLab/BoatLit"
         [NoScaleOffset] _DetailMap ("Detail map (linear: RG slope, B roughness, A cavity)", 2D) = "grey" {}
         _Detail ("Detail: x slope strength, y tiles per m (0 = off), z roughness amplitude, w cavity darkening", Vector) = (0, 0, 0, 0)
         _Coat ("Clear coat: x mask, y smoothness, z albedo cap (1 = none), w coat follows the detail (1) or lies smooth over it (0)", Vector) = (0, 0.95, 1, 0)
+        [NoScaleOffset] _DeckMap ("Deck map (linear, as the detail map): non-skid for a decked hull", 2D) = "grey" {}
+        _Deck ("Decked hull: x on, y tiles per m, z slope strength, w albedo scale on upward-facing surfaces", Vector) = (0, 18, 0.4, 0.84)
         _Transmit ("Sail translucency: rgb tint floor (linear), w strength (0 = the older back-light)", Vector) = (0, 0, 0, 0)
     }
     SubShader
@@ -47,11 +49,12 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
+            TEXTURE2D(_DeckMap); SAMPLER(sampler_DeckMap);
             float3 _FlHemiSky, _FlHemiGround;
 
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -121,8 +124,20 @@ Shader "FoilLab/BoatLit"
                     rough = saturate(rough + _Detail.z * dt.rough);
                     albedo *= lerp(1.0, dt.cavity, _Detail.w);
                 }
+                float deckUp = 0.0;
+                if (_Deck.x > 0.5)
+                {   // a decked hull in one mesh (the glb boats): upward-facing surfaces (deck, coachroof top) take a matte non-skid over the gloss topsides
+                    deckUp = smoothstep(0.80, 0.92, normalize(i.normalOS).y);
+                    if (deckUp > 0.001)
+                    {
+                        FLDetail dk = FL_DetailTriplanar(TEXTURE2D_ARGS(_DeckMap, sampler_DeckMap), i.positionOS * FL_ObjectScale(), normalize(i.normalOS), _Deck.y);
+                        n = FL_DetailBend(n, dk.slopeOS, _Deck.z * deckUp);
+                        rough = saturate(lerp(rough, 0.74, deckUp) + 0.22 * dk.rough * deckUp);
+                        albedo *= lerp(1.0, _Deck.w, deckUp) * lerp(1.0, lerp(1.0, dk.cavity, 0.4), deckUp);
+                    }
+                }
                 float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
-                FL_DirectOcclusion = ao.y;
+                FL_DirectOcclusion = ao.y * FL_SunContactShadow(i.positionCS);
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;
@@ -134,7 +149,7 @@ Shader "FoilLab/BoatLit"
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * ao.x; s.alpha = 1;
-                s.clearCoatMask = _Coat.x; s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
+                s.clearCoatMask = _Coat.x * (1.0 - deckUp); s.clearCoatSmoothness = _Coat.y; s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 FL_DirectOcclusion = 1.0;
                 if (_Cloth.x > 0.5)
@@ -184,7 +199,7 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
 

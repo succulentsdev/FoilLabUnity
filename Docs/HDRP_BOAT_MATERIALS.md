@@ -86,3 +86,21 @@ falls short in Play mode, that switch is the next step.
    `FoilLabHDRPVolume.asset`.
 8. Deck walking and the E interactables still work (ClassBoatView only gained one line after `SetTack`), the per-tack sail lettering
    still swaps, and clouds no longer draw over the sails (the depth prepass fix).
+
+## Realism pass, batch 1 (IMOCA 60, AC75)
+
+- `BoatMaterialDetails`: new kinds `Metal` (winches, blocks, cleats, rails, steel / titanium: metallic 0.92, smoothness ~0.66) and `Foil` (wet-sanded, smoothness 0.88, full coat);
+  anodised alloy is now metallic >= 0.9, smoothness 0.58-0.68.
+- `BoatCockpitKit`, from class references (Yachting World's Charal tour, Wikimedia Commons IMOCA cockpit photos, America's Cup / Yachting World AC75 write-ups):
+  IMOCA = no wheels (modern foilers steer with a tiller from a folding seat): carbon tiller + extension and a seat each side, three screens on the cuddy's aft face; the grinder pedestal and winches are in the bake.
+  AC75 = the mandated small wheel with a button cluster and rate dial, a low dash console, a hooded display, and trimmer consoles (screen, joystick, buttons) at the sheet stations; no grinders or winch drums.
+  Proportions are estimates (no close-up AC75 helm photo was found); the readouts are static textures. Built once on the class model's root by `ClassBoatView`.
+- `DeckLayouts`: sunk cockpits and pods get stair treads (0.30 m rise, 0.34 m run) so every floor change on the way in or out is under `StepUp`; `DeckWalkTests.DeckToHelm_HasNoStepBiggerThanStepUp`.
+- `Editor/BoatRealismCapture`: five fixed boat-local first-person shots per boat under frozen golden-hour light, plus a plan view with the deck walk map burned in (`FOILLAB_CAP_MASK=1`).
+
+### IMOCA 60 finished (batch 1)
+- Deck: BoatLit `_Deck` blend on upward faces of the glb gelcoat (non-skid 45 tiles/m, slope 0.14, albedo x0.80, no clear coat); topsides stay gloss.
+- Cockpit kit (BoatCockpitKit): per-side folding seat and carbon tiller with extension; three readouts (TWS / speed / TWA, decorative) hung under the cuddy roof's aft edge (glb Coachroof overhangs to x = -7.5, underside ~2.75), tipped 18 deg to the helm; two banks of five line clutches on the roof's aft end. The glb CockpitGear already carries the pedestal grinder and pit winches.
+- Fixed: kit Box / Torus / Quad meshes were wound inside-out (pale, speckled parts); Hardware_Carbon parts mis-classed as Metal.
+- Capture tool: `FOILLAB_CAP_EXTRA=1` adds views 6 (cockpit looking forward) and 7 (helm hardware close-up); the dump prints sim-frame bounds and a UV stretch audit; `FOILLAB_CAP_PROBE=<part>` logs a centreline profile of one part. Plan view now frames the whole hull.
+- Known: glb UV stretch is high on Hull (p95 42x median), keel and rudders; detail maps are triplanar so only the livery base map is affected. The walk map lets you stand under the cuddy roof with ~1.1-1.25 m headroom (real crews crouch); no crouch pose yet.

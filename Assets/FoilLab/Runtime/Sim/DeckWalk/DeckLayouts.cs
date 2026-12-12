@@ -30,6 +30,7 @@ namespace FoilLab.Sim
             {
                 case "imoca":
                     Mono(L, -8.75, 8.7, 2.85, h.DeckY, 0.02);
+                    StepRing(L, "cockpit", prof.HelmDeckY, h.DeckY, -8.6, -4.8, 1.9, 1.6, true);
                     L.Regions.Add(new DeckRegion("cockpit", prof.HelmDeckY, -8.6, -1.9, -4.8, -1.6, -4.8, 1.6, -8.6, 1.9));
                     L.Blockers.Add(new DeckBlocker("coachroof", -4.8, -2.0, -1.3, 1.3, h.DeckY + 0.55));
                     Mast(L, b.Rig.MastX, 0, h.DeckY);
@@ -54,7 +55,7 @@ namespace FoilLab.Sim
                     break;
                 case "ac75":
                     Mono(L, -10.4, 10.4, 2.5, h.DeckY, 0.0);
-                    Pods(L, -10.0, -2.8, 0.75, 1.95, prof.HelmDeckY);
+                    SunkPods(L, h.DeckY, -10.3, -10.0, -2.8, 0.75, 1.95, prof.HelmDeckY);
                     Mast(L, b.Rig.MastX, 0, h.DeckY);
                     Helms(L, prof, 0.85, 1, 1);
                     CupPods(L, cant, ride, -1.31, 1.31, -6.4, -4.6, -7.4, -3.4);
@@ -134,6 +135,43 @@ namespace FoilLab.Sim
                 xBow, Math.Max(0.12 * w, 0.35), xAft + 0.86 * len, 0.5 * w, xAft + 0.7 * len, 0.88 * w, mid, w, xAft, 0.82 * w);
             r.SlopeX = sheer; r.RefX = mid;
             L.Regions.Add(r);
+        }
+
+        const double StepRise = 0.30, StepRun = 0.34;   // a stair tread every 0.3 m of drop and 0.34 m of run: well under StepUp, so you walk in and out of a sunk cockpit
+
+        // Treads between a deck and a sunk floor: bands stepped down from the deck, drawn before the sunk region itself so the floor overrides them. All four sides when
+        // `allSides`; else the two ends and the inboard side only (the outboard side is the hull edge, never widened).
+        static void Treads(DeckLayout L, string name, double deckY, double floorY, double x0, double x1, double zIn, double zOut, bool allSides, double xMin)
+        {
+            double drop = deckY - floorY; if (drop <= StepRise) return;
+            int n = (int)Math.Ceiling(drop / StepRise) - 1; double step = drop / (n + 1);
+            for (int k = n; k >= 1; k--)
+            {
+                double e = k * StepRun, y = floorY + k * step;
+                double zi = zIn - e, zo = allSides ? zOut + e : zOut;   // zIn < zOut: the inboard edge moves toward the centreline
+                if (zi < 0.05) zi = 0.05;
+                L.Regions.Add(new DeckRegion(name + " step " + k + " port", y, Math.Max(x0 - e, xMin), -zi, x1 + e, -zi, x1 + e, -zo, Math.Max(x0 - e, xMin), -zo));
+                L.Regions.Add(new DeckRegion(name + " step " + k + " starboard", y, Math.Max(x0 - e, xMin), zi, x1 + e, zi, x1 + e, zo, Math.Max(x0 - e, xMin), zo));
+            }
+        }
+
+        // A centreline cockpit (IMOCA): one polygon ring a tread wide around it, at the middle level between the deck and the sole.
+        static void StepRing(DeckLayout L, string name, double floorY, double deckY, double x0, double x1, double halfAft, double halfFwd, bool _)
+        {
+            double drop = deckY - floorY; if (drop <= StepRise) return;
+            int n = (int)Math.Ceiling(drop / StepRise) - 1; double step = drop / (n + 1);
+            for (int k = n; k >= 1; k--)
+            {
+                double e = k * StepRun, y = floorY + k * step;
+                L.Regions.Add(new DeckRegion(name + " step " + k, y, x0 - 0.15, -(halfAft + e), x1 + e, -(halfFwd + e), x1 + e, halfFwd + e, x0 - 0.15, halfAft + e));
+            }
+        }
+
+        // Cup pods with treads (the old Pods plus the steps in and out).
+        static void SunkPods(DeckLayout L, double deckY, double xAftLimit, double x0, double x1, double zIn, double zOut, double floorY)
+        {
+            Treads(L, "pod", deckY, floorY, x0, x1, zIn, zOut, false, xAftLimit);
+            Pods(L, x0, x1, zIn, zOut, floorY);
         }
 
         // The Cup monohulls' sunken crew pods, one each side, between |z| = zIn and zOut.

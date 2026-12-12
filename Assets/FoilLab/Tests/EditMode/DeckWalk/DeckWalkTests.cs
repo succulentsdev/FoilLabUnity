@@ -21,6 +21,25 @@ namespace FoilLab.Tests
             for (int k = 0; k < n; k++) m.Step(i, dt);
         }
 
+        // from the deck to the helm seat and back along the boat's own plan, no single floor change is bigger than a step
+        [TestCase("imoca")]
+        [TestCase("ac75")]
+        public void DeckToHelm_HasNoStepBiggerThanStepUp(string id)
+        {
+            var b = BoatClasses.Create(id); var L = DeckLayouts.For(b); var h = L.Stations[L.IndexOf(DeckStationKind.Helm)];
+            foreach (var (x0, z0) in new[] { (h.X + 2.5, h.Z * 0.0), (h.X - 1.0, 0.0), (h.StandX, h.StandZ) })
+            {
+                double prev = double.NaN;
+                for (int i = 0; i <= 400; i++)
+                {
+                    double t = i / 400.0, x = x0 + (h.SeatX - x0) * t, z = z0 + (h.SeatZ - z0) * t;
+                    if (!L.FloorAt(x, z, out double y)) { prev = double.NaN; continue; }
+                    if (!double.IsNaN(prev)) Assert.LessOrEqual(Math.Abs(y - prev), L.StepUp, $"{id}: floor jumps {prev:F2} -> {y:F2} at ({x:F2}, {z:F2})");
+                    prev = y;
+                }
+            }
+        }
+
         [TestCaseSource(nameof(Walkable))]
         public void WalkableClass_HasDeckHelmAndStationsOnIt(string id)
         {
