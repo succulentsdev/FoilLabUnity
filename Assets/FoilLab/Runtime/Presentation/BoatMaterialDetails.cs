@@ -25,6 +25,7 @@ namespace FoilLab
         static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly int _Macro = Shader.PropertyToID("_Macro");
         static readonly int _Roughness = Shader.PropertyToID("_Roughness");
         static readonly int _Metalness = Shader.PropertyToID("_Metalness");
         static readonly int _Cloth = Shader.PropertyToID("_Cloth");
@@ -132,6 +133,7 @@ namespace FoilLab
         public static void Set(Material m, Kind k)
         {
             if (m == null || !m.HasProperty(_Detail)) return;
+            if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0f, 1.2f, 0f, 0f));
             if (m.HasProperty(_Deck)) m.SetVector(_Deck, Vector4.zero);   // only a gelcoat hull turns its upward faces into deck
             switch (k)
             {
@@ -174,6 +176,13 @@ namespace FoilLab
                     m.SetVector(_Detail, new Vector4(0.03f, 62.5f, 0.28f, 0.07f));
                     m.SetFloat(_Roughness, m.name.IndexOf("ac40_carbonsatin", System.StringComparison.OrdinalIgnoreCase) >= 0 ? 0.46f : 0.48f); m.SetFloat(_Metalness, 0f);   // AC40 satin carbon: smoothness 0.54
                     m.SetVector(_Coat, new Vector4(0f, 0.93f, 1f, 0f));
+                    if (m.name.IndexOf("imoca_carbonsatin", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // IMOCA structural deck / line hoods: weathered marine satin (smoothness ~0.32, never a mirror blob), flat normals, a 6 mm twill readable at 1.5-3 m, plus 0.8 m salt / scuff breakup
+                        m.SetVector(_Detail, new Vector4(0.03f, 16f, 0.22f, 0.12f));
+                        m.SetFloat(_Roughness, 0.68f);
+                        m.SetVector(_Coat, new Vector4(0f, 0.9f, 1f, 0f));
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.12f, 1.25f, 0.10f, 0f));
+                    }
                     if (m.HasProperty(_Deck) && m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // a Cup hull in one carbon mesh: its upward-facing deck is matte woven grey cloth over glossy black topsides (AC75 deck photos)
                         m.SetTexture(_DeckMap, Get(Pattern.CarbonWeave)); m.SetVector(_Deck, new Vector4(1f, 14f, 0.2f, 1.25f));
@@ -228,7 +237,7 @@ namespace FoilLab
             var levels = GenerateMips(p, Size);
             var t = new Texture2D(Size, Size, TextureFormat.RGBA32, levels.Count, true)
             {
-                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : 0f,
+                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : p == Pattern.CarbonWeave ? -0.4f : 0f,
                 hideFlags = HideFlags.DontSave
             };
             for (int i = 0; i < levels.Count; i++) t.SetPixels32(levels[i], i);

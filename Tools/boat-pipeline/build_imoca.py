@@ -976,13 +976,13 @@ def build_deck_detail(mats, parent):
     # M: 0 carbon, 1 steel, 2 carbon, 3 webbing, 4 net, 5 solar glass, 6 cell lines, 7 coarse pad, 8 bubble, 9 black gap, 10 rope grey, 11 rope rust
     def edge_y(x, off): return max(sheer_hb(x) - off, 0.2)
     # --- layer 2: raised non-skid pads (corridor: wide, few breaks; outboard: different breaks each side, so it never reads as a grid)
-    corr = (0.30, 1.60, 3.55, 6.15, 7.00)
+    corr = (-0.15, 1.60, 3.55, 6.15, 7.60)
     for a, b in zip(corr, corr[1:]):
         p = _pad(a, b, lambda x: 0.0, lambda x: min(0.52, sheer_hb(x) - 0.40), 0)
         if p: parts.append((p, 7))
-    for sd, br in ((1, (0.30, 2.00, 4.30, 6.50)), (-1, (0.30, 1.20, 3.40, 5.60, 6.90))):
+    for sd, br in ((1, (-0.15, 2.00, 4.30, 6.50)), (-1, (-0.15, 1.20, 3.40, 5.60, 6.90))):
         for a, b in zip(br, br[1:]):
-            p = _pad(a, b, lambda x: 0.56, lambda x: sheer_hb(x) - 0.46, sd)
+            p = _pad(a, b, lambda x: 0.56, lambda x: sheer_hb(x) - 0.28, sd)
             if p: parts.append((p, 7))
     # --- hatches
     _hatch(4.75, 0.50, 0.40, parts, steel)
