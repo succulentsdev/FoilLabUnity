@@ -112,6 +112,8 @@ namespace FoilLab.EditorTools
                 (new Vector3(0.44f * L, deckY + 2.8f, 0.8f), new Vector3(0.12f * L, deckY, 0.1f), 64f),
                 // 9 player-height on the foredeck looking aft (the in-game foredeck reference)
                 (new Vector3(0.40f * L, deckY + 1.7f, 0f), new Vector3(0f, deckY + 0.5f, 0f), 70f),
+                // 10 the coachroof and its windows from the foredeck, slightly to starboard
+                (new Vector3(0.06f * L, deckY + 1.5f, 1.7f), new Vector3(-0.17f * L, deckY + 0.8f, 0f), 62f),
             };
         }
 

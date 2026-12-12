@@ -405,8 +405,8 @@ def build_coachroof(mats, parent):
     """Long low cockpit tunnel: sits on the cambered deck, wrap-around tinted glass with dark mullions,
     open aft end forming a deep shelter over the forward cockpit."""
     x0, x1 = X_ROOF_AFT, X_ROOF_TOE
-    n_up, e_side, e_top = 25, 0.30, 0.22
-    xs = np.linspace(x0, x1, 48)
+    n_up, e_side, e_top = 41, 0.30, 0.22
+    xs = np.linspace(x0, x1, 96)
     angs = np.linspace(0, math.pi, n_up)
 
     def prof(x):
@@ -447,10 +447,25 @@ def build_coachroof(mats, parent):
         win = False
         if 0.42 < frac < 0.88 and 0.10 < s_ < 0.84 and h > 0.18:
             win = abs(math.cos(a)) > 0.45 or s_ > 0.60
-        if win and (i % 8 == 5 or 0.40 < abs(math.cos(a)) < 0.50):
+        if win and (i % 16 == 10 or 0.40 < abs(math.cos(a)) < 0.50):
             mi.append(2)                                   # mullions and windscreen pillars
         else:
             mi.append(1 if win else 0)
+    # black rubber gasket frames: a bead along every edge where a glazed pane meets anything else (the white mullions, the dome)
+    nf = nr - 1
+    nrow = len(xs) - 1
+    def mat_at(i, j): return mi[i * nf + j] if 0 <= i < nrow and 0 <= j < nf else -1
+    gask = []
+    for i in range(nrow):
+        for j in range(nf):
+            if mi[i * nf + j] != 1: continue
+            for (di, dj, e0, e1) in ((0, -1, (i, j), (i + 1, j)), (0, 1, (i, j + 1), (i + 1, j + 1)), (-1, 0, (i, j), (i, j + 1)), (1, 0, (i + 1, j), (i + 1, j + 1))):
+                if mat_at(i + di, j + dj) == 1: continue
+                a, b = np.array(v[e0[0] * nr + e0[1]]), np.array(v[e1[0] * nr + e1[1]])
+                gask.append(tube(a + np.array([0, 0, 0.004]), b + np.array([0, 0, 0.004]), 0.0085, n=5))
+    for (pv, pf, puv, _) in gask:
+        off_ = len(v); v += pv; uv += puv
+        f += [tuple(k + off_ for k in face) for face in pf]; mi += [4] * len(pf)
     # inner skin of the shelter, joined to the outer skin by a lip at the open aft end
     xi = [x for x in xs if x <= X_COCKPIT] or [xs[0], xs[1]]
     inner = []
@@ -465,7 +480,7 @@ def build_coachroof(mats, parent):
         f.append((1 + j, 1 + j + 1, off + j + 1, off + j)); mi.append(0)
     last = off + (len(inner) - 1) * n_up
     f.append(tuple(last + j for j in range(n_up))); mi.append(3)   # back wall of the shelter
-    return new_obj("Coachroof", v, f, uv, [mats["cabin"], mats["window"], mats["cabin"], mats["shelter"]], mi,
+    return new_obj("Coachroof", v, f, uv, [mats["cabin"], mats["window"], mats["cabin"], mats["shelter"], mats["rubber"]], mi,
                    parent=parent)
 
 
@@ -1136,6 +1151,7 @@ def main():
         "livery": material("Livery_Hull", (0.92, 0.93, 0.93), 0.12),
         "deck": material("Deck_Gloss", (0.86, 0.87, 0.88), 0.22),
         "cabin": material("IMOCA_CabinGelcoat", (0.79, 0.81, 0.83), 0.14),
+        "rubber": material("IMOCA_RubberGasket", (0.008, 0.008, 0.009), 0.85),
         "grip": material("IMOCA_SatinGrey_Paint", (0.028, 0.031, 0.036), 0.62),         # the structural deck: dark satin carbon #1C1C20 (2x2 twill from BoatMaterialDetails)
         "grip2": material("IMOCA_NonSkidCoarse", (0.0235, 0.0235, 0.0270), 0.84),   # raised pads / hatch lids: dead-matte charcoal #2A2A2E
         "seam": material("Deck_Seam_Carbon", (0.010, 0.010, 0.012), 0.5),
@@ -1155,7 +1171,7 @@ def main():
         "hivis": material("Appendage_HiVis", (1.0, 0.0595, 0.0), 0.3),          # #FF4500 safety orange
         "foil": material("Foil_HiVis", (1.0, 0.0595, 0.0), 0.25),
         "navy": material("Livery_Navy", (0.0056, 0.0116, 0.0262), 0.15),         # #111C2D
-        "window": material("Window_Tint", (0.015, 0.02, 0.028), 0.04, 0.0),
+        "window": material("Window_Tint", (0.012, 0.018, 0.03), 0.09, 0.0),
         "steel": material("IMOCA_StainlessMetal", (0.78, 0.79, 0.80), 0.22, 1.0),
     }
     os.makedirs(ROOT, exist_ok=True)
