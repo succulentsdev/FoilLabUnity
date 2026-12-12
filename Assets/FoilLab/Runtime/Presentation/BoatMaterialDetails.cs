@@ -17,12 +17,12 @@ namespace FoilLab
 {
     public static class BoatMaterialDetails
     {
-        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry }
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple }
         public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil }
 
         public const int Size = 256;
 
-        static Texture2D _nonSkid, _carbon, _gelcoat, _dry;
+        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int _Roughness = Shader.PropertyToID("_Roughness");
@@ -43,6 +43,7 @@ namespace FoilLab
                 case Pattern.NonSkid: return _nonSkid != null ? _nonSkid : (_nonSkid = Build(p));
                 case Pattern.CarbonWeave: return _carbon != null ? _carbon : (_carbon = Build(p));
                 case Pattern.Dry: return _dry != null ? _dry : (_dry = Build(p));
+                case Pattern.Stipple: return _stipple != null ? _stipple : (_stipple = Build(p));
                 default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
             }
         }
@@ -137,7 +138,7 @@ namespace FoilLab
                     m.SetVector(_Coat, new Vector4(1f, 0.94f, 0.82f, 1f));
                     if (m.HasProperty(_Deck) && (m.name.IndexOf("hull", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0 || m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0))
                     {   // reference photos (IMOCA decks): matte light-grey non-skid over the whole upward-facing deck, glossy white topsides
-                        m.SetTexture(_DeckMap, Get(Pattern.NonSkid)); m.SetVector(_Deck, new Vector4(1f, 45f, 0.14f, 0.80f));
+                        m.SetTexture(_DeckMap, Get(Pattern.Stipple)); m.SetVector(_Deck, new Vector4(1f, 6f, 0.30f, 0.80f));
                     }
                     break;
                 case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture
@@ -265,6 +266,7 @@ namespace FoilLab
                         case Pattern.NonSkid: NonSkidAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.CarbonWeave: CarbonAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Dry: DryAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.Stipple: StippleAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
                     }
                 }
@@ -298,6 +300,17 @@ namespace FoilLab
             h = 0.6f * plateau + 0.5f * grit + 0.3f * sand;
             r = Mathf.Clamp(0.45f * (1f - plateau) - 0.25f * plateau + 0.5f * grit + 0.3f * sand, -1f, 1f);
             c = Mathf.Clamp01(0.55f + 0.45f * plateau + 0.3f * grit);
+        }
+
+        // painted non-skid (IMOCA / race decks): a random stipple of grit in satin paint, no lattice: sparse raised grains over a fine sand, broad faint mottling
+        static void StippleAt(float u, float v, out float h, out float r, out float c)
+        {
+            float coarse = Noise(u, v, 96, 53), fine = Noise(u, v, 192, 67), sand = Noise(u, v, 256, 71) - 0.5f;
+            float grain = Smooth(0.62f, 0.78f, coarse) * 0.8f + Smooth(0.7f, 0.9f, fine) * 0.5f;   // sparse raised grains
+            float mottle = Fbm(u, v, 6, 3, 83) - 0.5f;
+            h = 0.55f * grain + 0.3f * sand;
+            r = Mathf.Clamp(0.5f * grain + 0.35f * sand + 0.25f * mottle, -1f, 1f);
+            c = Mathf.Clamp01(0.8f - 0.35f * grain + 0.25f * sand + 0.2f * mottle);
         }
 
         // 2x2 twill: 8 tows each way per tile; a tow passes over two and under two, stepping one each row, so the floats line up on a

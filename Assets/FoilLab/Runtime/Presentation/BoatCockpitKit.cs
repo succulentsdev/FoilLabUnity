@@ -46,11 +46,21 @@ namespace FoilLab
             for (int s = -1; s <= 1; s += 2)
             {
                 double z = s * prof.HelmRailZ;
-                // folding seat: a carbon-framed pad, 0.45 m up, on two legs
-                Add("SeatPad", Box(0.40f, 0.05f, 0.36f), grip, U(hx - 0.05, floor + 0.45, z), Quaternion.identity);
-                Add("SeatBack", Box(0.04f, 0.30f, 0.34f), grip, U(hx - 0.27, floor + 0.62, z), Quaternion.Euler(0, 0, -8f));
-                Add("SeatLeg", Cylinder(0.018f, 0.018f, 0.45f, 8), carbon, U(hx + 0.10, floor + 0.225, z - 0.13), Quaternion.identity);
-                Add("SeatLeg", Cylinder(0.018f, 0.018f, 0.45f, 8), carbon, U(hx + 0.10, floor + 0.225, z + 0.13), Quaternion.identity);
+                // fold-down helm seat (as in the class photos): a moulded carbon shell with a thin padded cushion and a raked back pad, on a slim tubular frame that
+                // splays to the sole; the cushion tips a few degrees aft, the back leans back ~12 degrees
+                var foam = Mat(sh, new Color(0.035f, 0.035f, 0.04f), BoatMaterialDetails.Kind.None); foam.SetFloat("_Roughness", 0.8f); foam.SetFloat("_EnvIntensity", 0.4f);
+                double sx = hx - 0.05, sy = floor + 0.44;
+                Add("SeatShell", Box(0.44f, 0.03f, 0.40f), carbon, U(sx, sy, z), Quaternion.Euler(0, 0, 3f));
+                Add("SeatCushion", Box(0.40f, 0.05f, 0.36f), foam, U(sx, sy + 0.04, z), Quaternion.Euler(0, 0, 3f));
+                Add("SeatCushionEdge", Box(0.36f, 0.04f, 0.34f), foam, U(sx, sy + 0.075, z), Quaternion.Euler(0, 0, 3f));
+                Add("SeatBackShell", Box(0.03f, 0.34f, 0.40f), carbon, U(sx - 0.22, sy + 0.20, z), Quaternion.Euler(0, 0, -12f));
+                Add("SeatBackPad", Box(0.05f, 0.30f, 0.35f), foam, U(sx - 0.195, sy + 0.21, z), Quaternion.Euler(0, 0, -12f));
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    Add("SeatFrame", Cylinder(0.014f, 0.014f, 0.50f, 8), metal, U(sx + 0.14, sy - 0.22, z + k * 0.17), Quaternion.Euler(0, 0, 12f));   // front legs, splayed forward
+                    Add("SeatFrame", Cylinder(0.014f, 0.014f, 0.47f, 8), metal, U(sx - 0.14, sy - 0.215, z + k * 0.17), Quaternion.Euler(0, 0, -10f));
+                }
+                Add("SeatCross", Cylinder(0.012f, 0.012f, 0.34f, 8), metal, U(sx, sy - 0.30, z), Quaternion.Euler(90f, 0, 0));
                 // tiller: a stout arm from the rudder head aft, then an extension angled up and forward to a rubber grip, within the skipper's reach
                 double tz = z * 0.62, ty = floor + 0.30;
                 Add("TillerArm", Box(1.05f, 0.04f, 0.04f), carbon, U(hx - 0.95 + 0.525 + 0.0, ty, tz), Quaternion.identity);
