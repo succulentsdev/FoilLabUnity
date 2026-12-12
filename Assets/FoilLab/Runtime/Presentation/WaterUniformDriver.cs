@@ -332,6 +332,8 @@ namespace FoilLab
             if (Spray != null)
             {
                 var fwd = new V3(BoatFwdX, 0, BoatFwdZ);
+                // the apparent wind blows the mist aft and to leeward (boat frame x bow, z starboard → web frame)
+                Spray.AirK = SprayWindGain; Spray.AirX = fwd.x * o.AirFlowX - fwd.z * o.AirFlowZ; Spray.AirZ = fwd.z * o.AirFlowX + fwd.x * o.AirFlowZ;
                 Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
                 foreach (var p in _pierce)
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
@@ -347,6 +349,7 @@ namespace FoilLab
             const double FIELD_FOAM = 0.6;
             double sp = SimMath.Clamp(speed / 4, 0, 1.2), sf = SimMath.Clamp(speed / 8.5, 0, 1.2);
             Span<char> id = stackalloc char[24];
+            if (BowWaveGain > 0) BowWaveSources(o, boatPos, speed, roll, heading, pitch, id);   // first, so the 24-source cap never drops it
             foreach (var p in _pierce)
             {
                 bool rud = p.station == 'R';
@@ -381,6 +384,50 @@ namespace FoilLab
             }
             double back = WakeW * 0.25;
             WakeCentreX = boatPos.x - BoatFwdX * back; WakeCentreZ = boatPos.z - BoatFwdZ * back;
+        }
+
+        /// <summary>Bow-wave strength: 0 turns the stagnation crest / flank crests off (the wake field is then the web build's).</summary>
+        public double BowWaveGain = 1;
+        /// <summary>Share of the apparent wind new spray droplets pick up (0 = the web build's still-air spray).</summary>
+        public double SprayWindGain = 0.3;
+
+        /// <summary>A displacement bow's own wave, as extra wake-field sources (the field's wave equation spreads them into the
+        /// divergent V): a stagnation crest just ahead of the stem (negative push = lifts the surface) flanked by outward crests, with
+        /// side troughs abeam. Scales with speed and the bow's immersion, and fades to nothing as the hull clears the water (Flight →
+        /// 1), leaving only the foil-strut and rudder sources. Sources sit on or outside each hull's side, never inboard.</summary>
+        void BowWaveSources(SimOutput o, V3 boatPos, double speed, double roll, double heading, double pitch, Span<char> id)
+        {
+            var hull = _evSim != null && _evSim.Boat != null ? _evSim.Boat.Hull : null;
+            if (hull == null) return;
+            double wet = 1 - SimMath.Clamp(o.Flight, 0, 1);
+            double k = SimMath.Clamp(o.BowImmersion * 6, 0, 1) * wet * Smooth(0.8, 5, speed) * BowWaveGain
+                     + 0.5 * SimMath.Clamp(o.SlamIntensity, 0, 1) * wet * BowWaveGain;   // a plunge heaps the water for a moment
+            if (k < 0.01) return;
+            double half = hull.HalfLength, hb = 0.09 * hull.Length;
+            int nh = hull.CentreZ > 0.01 ? 2 : 1;
+            double sp = SimMath.Clamp(speed / 4, 0.4, 1.4);
+            for (int h = 0; h < nh; h++)
+            {
+                double zc = nh == 2 ? (h == 0 ? -hull.CentreZ : hull.CentreZ) : 0;
+                // stagnation crest at the stem
+                var stem = Rotate(new V3(half + 0.12, 0, zc), roll, heading, pitch) + boatPos;
+                id[0] = 'b'; id[1] = 'c'; id[2] = (char)('0' + h);
+                AddWakeSource((5 << 24) | (h << 4), WakeFieldStepper.PhaseOf(id.Slice(0, 3)), stem.x, stem.z, 0.30 + 0.05 * hull.Length / 4,
+                    -26 * k * sp, 8 * k, 6 * k, 0.15);
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    // outward flank crest just abaft the stem and a side trough further aft, both outside the hull's half-beam
+                    double zo = zc + sd * (hb + 0.18);
+                    var fl = Rotate(new V3(half * 0.78, 0, zo), roll, heading, pitch) + boatPos;
+                    id[0] = 'b'; id[1] = 'f'; id[2] = (char)('0' + h); id[3] = (char)('0' + (sd > 0 ? 1 : 0));
+                    AddWakeSource((5 << 24) | (h << 4) | (sd > 0 ? 2 : 1), WakeFieldStepper.PhaseOf(id.Slice(0, 4)), fl.x, fl.z, 0.28,
+                        -15 * k * sp, 10 * k, 5 * k, 0.2);
+                    var tr = Rotate(new V3(half * 0.30, 0, zc + sd * (hb + 0.30)), roll, heading, pitch) + boatPos;
+                    id[1] = 't';
+                    AddWakeSource((5 << 24) | (h << 4) | (sd > 0 ? 4 : 3), WakeFieldStepper.PhaseOf(id.Slice(0, 4)), tr.x, tr.z, 0.34,
+                        8 * k * sp, 3 * k, 2 * k, 0.1);
+                }
+            }
         }
 
         void AddWakeSource(int key, double phase, double x, double z, double r, double push, double foam, double bub, double osc)

@@ -18,6 +18,9 @@ namespace FoilLab
         public int DirtyLo = int.MaxValue, DirtyHi = -1;
         public int Emitted, Live;
         public bool Visible = true;
+        /// <summary>Apparent-wind air velocity (web frame, m/s, relative to the boat) and how much of it new droplets pick up
+        /// (mist more than drops). AirK 0 (default) leaves emission exactly the web build's.</summary>
+        public double AirX, AirZ, AirK;
 
         readonly bool _small;
         readonly double _sprayRate;
@@ -45,6 +48,7 @@ namespace FoilLab
 
         void Emit(double px, double py, double pz, double vx, double vy, double vz, double t, double life, double size, double bright)
         {
+            if (AirK > 0) { double wk = AirK * Clamp(size / 0.03, 0.3, 1.6); vx += AirX * wk; vz += AirZ * wk; }
             int i = _head; _head = (i + 1) % Max;
             Pos[i * 3] = (float)px; Pos[i * 3 + 1] = (float)py; Pos[i * 3 + 2] = (float)pz;
             Vel[i * 3] = (float)vx; Vel[i * 3 + 1] = (float)vy; Vel[i * 3 + 2] = (float)vz;

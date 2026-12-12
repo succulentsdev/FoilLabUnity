@@ -160,6 +160,13 @@ namespace FoilLab.Sim
         public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension, CrewCrouch;
         public int CrewStance; public bool TrapezeHooked, CanHookTrapeze, SmallCatRealisticActive;
         public double BowImmersion, SternImmersion;
+        /// <summary>Bow/stern immersion plus water-deflection inputs. Zero while the hulls are clear of the water.</summary>
+        public double HullWettedLength;          // m of hull length touching the water (0 flying)
+        public double BowVerticalEntrySpeed;     // m/s the bow is plunging into the surface (>0 down; filtered)
+        public double SlamIntensity;             // 0..1 spike on a bow plunge, decays over ~0.3 s
+        public double FoilStrutSpeed;            // m/s through the water while a strut/rudder pierces the surface
+        public double FoilStrutImmersion;        // m of the deepest piercing strut below the surface (approx.)
+        public double AirFlowX, AirFlowZ;        // apparent-wind air velocity in the boat's heading frame (+x bow, +z starboard), m/s
         public double WindKt, WindShiftDeg, Puff, RudderDeg, YawRate, TwaTrue, Myaw;
         public bool Capsized;
         public FoilType Foil; public string BoatClass;

@@ -174,6 +174,38 @@ namespace FoilLab.Sim
         /// <summary>Carry the drawn main and jib angles (signed, + to the side the sail lies on) toward the wind's target. A normal trim follows it
         /// exactly; a flip of side (more than a sheeting angle across) swings eased over TackSwingSec / GybeSwingSec, and until the sail is across
         /// it is empty (fill 0 → 1). A gybing boom that fetches up adds a brief load jolt.</summary>
+        // ---- bow immersion / slam / strut telemetry (drives the water deflection, spray and audio; read-only, no allocation) ----
+        double _bowPrev = double.NaN, _bowEntry, _slam;
+        void FillBowTelemetry(SimOutput o, double dt)
+        {
+            double flightK = 1 - o.Flight;
+            if (!_rz) _wetLen = Boat.Hull.Length * flightK;
+            if (dt > 0 && !double.IsNaN(_bowPrev))
+            {
+                double rate = (_bowImm - _bowPrev) / dt;
+                _bowEntry += (rate - _bowEntry) * Clamp(dt / 0.06, 0, 1);   // 60 ms low-pass: the raw rate is noisy
+            }
+            else if (dt > 0) _bowEntry = 0;
+            if (dt > 0)
+            {
+                _bowPrev = _bowImm;
+                double spike = Clamp(_bowEntry / 1.5, 0, 1) * Clamp(Math.Abs(St.U) / 3.0, 0, 1) * flightK;
+                _slam = Math.Max(_slam * Math.Exp(-dt / 0.3), spike);
+            }
+            o.HullWettedLength = _wetLen;
+            o.BowVerticalEntrySpeed = Math.Max(_bowEntry, 0) * flightK;
+            o.SlamIntensity = _slam;
+            double strut = 0;
+            foreach (var p in o.Piercings)
+            {
+                double l = Math.Max((p.Seg.A - p.Local).Length, (p.Seg.B - p.Local).Length);
+                if (l > strut) strut = Math.Min(l, p.Seg.LenFull > 0 ? p.Seg.LenFull : l);
+            }
+            o.FoilStrutImmersion = strut;
+            o.FoilStrutSpeed = strut > 0 ? Math.Abs(St.U) : 0;
+            o.AirFlowX = -_fx; o.AirFlowZ = -_fz;
+        }
+
         void SwingSails(double dt, double awaAbs, double mainTgt, double jibTgt, out double mainFill, out double jibFill, out bool slamNow)
         {
             var st = St; slamNow = false;
@@ -377,7 +409,7 @@ namespace FoilLab.Sim
             st.RakeTrim = 0;
             st.RakeUsed = Ctl.Rake;
             st.Flap = 0; st.FlapI = 0; st.FlapRoll = 0; st.Elev = 0; st.CantUp = 0;
-            st.Cant = new double[2]; st.CantVel = new double[2]; st.BoomInit = false; st.MainSwing = st.JibSwing = false; st.SlamT = 9; st.Maneuver = 0; st.TackT = 99; st.CantDisp = true; st.R = 0;
+            _bowPrev = double.NaN; _bowEntry = 0; _slam = 0; st.Cant = new double[2]; st.CantVel = new double[2]; st.BoomInit = false; st.MainSwing = st.JibSwing = false; st.SlamT = 9; st.Maneuver = 0; st.TackT = 99; st.CantDisp = true; st.R = 0;
             st.Delta = 0; st.HelmI = 0;
             UpdateCant(0);
             Waves?.SetPhysLength(0.6 * Boat.Hull.Length);
@@ -820,6 +852,7 @@ namespace FoilLab.Sim
             o.CanHookTrapeze = DirectCrew.Active && DirectCrew.CanHookTrapeze;
             o.SmallCatRealisticActive = Boat.Realism.SmallCatRealistic;
             o.BowImmersion = _bowImm; o.SternImmersion = _sternImm;
+            FillBowTelemetry(o, dt);
             o.WindKt = st.TwsNow / KT; o.WindShiftDeg = st.ShiftNow * R2D; o.Puff = st.WindN;
             o.RudderDeg = st.Delta * R2D; o.YawRate = st.R; o.TwaTrue = Math.Abs(twaS) * R2D; o.Myaw = _M.y;
             o.VentK[0] = st.Vent[0].K; o.VentK[1] = st.Vent[1].K;

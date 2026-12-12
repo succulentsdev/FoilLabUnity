@@ -23,7 +23,7 @@ namespace FoilLab.Sim
         double[] _eta = Array.Empty<double>(), _kxL = Array.Empty<double>(), _kd = Array.Empty<double>();
         Contact[] _contactsR = Array.Empty<Contact>();
         double _wetRest = 1, _gMax, _latDmp, _hullScale, _canoeDepth, _stShift;
-        double _residDrag, _fricDrag, _bowImm, _sternImm;
+        double _residDrag, _fricDrag, _bowImm, _sternImm, _wetLen;
         bool _hullBuiltSmallCat;
         double _hullBuiltRestDraft = double.NaN, _hullBuiltHalfBeam = double.NaN, _hullBuiltDesignMass = double.NaN;
         // clipping scratch (Reset only)
@@ -270,7 +270,7 @@ namespace FoilLab.Sim
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var R = Boat.Realism;
             double m = Boat.Mass.Total;
             buoy = 0; wetArea = 0; nWet = 0; _fricDrag = 0; _gzM = 0; _clrM = 0; _clrF = 0; _rudStall = false;
-            _bowImm = 0; _sternImm = 0;
+            _bowImm = 0; _sternImm = 0; _wetLen = 0;
             int n = _nSt; double dx = hull.Length / n, cth = Math.Max(0.3, _cth), cph = Math.Cos(st.Ph);
             double re = Math.Max(1e5, Math.Abs(st.U) * hull.Length / NuWater), lg = Math.Log10(re) - 2;
             double cf = 0.075 / (lg * lg) * (1 + R.FormK);
@@ -282,6 +282,7 @@ namespace FoilLab.Sim
             double frSquat = R.SquatK > 0 ? Clamp((fr - 0.22) / 0.40, 0, 1) * (1 - 0.55 * Clamp((fr - 0.85) / 0.60, 0, 1)) : 0;
             for (int hIdx = 0; hIdx < _nHulls; hIdx++)
             {
+                double wl = 0;
                 double z0 = _nHulls == 2 ? (hIdx == 0 ? -hull.CentreZ : hull.CentreZ) : 0;
                 for (int i = 0; i < n; i++)
                 {
@@ -294,7 +295,9 @@ namespace FoilLab.Sim
                     double imm = Math.Max(0, _kd[i] * cth);
                     if (_stU[i] >= 0.5 && imm > _bowImm) _bowImm = imm;
                     if (_stU[i] <= -0.5 && imm > _sternImm) _sternImm = imm;
+                    if (imm > 0.003) wl += dx;
                 }
+                if (wl > _wetLen) _wetLen = wl;
                 for (int i = 0; i < n; i++)
                 {
                     Lookup(i, st.Ph, _kd[i], out double a, out double cy, out double cz, out double g, out double bwl, out double pmax);
