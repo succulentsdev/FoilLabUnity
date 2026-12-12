@@ -72,6 +72,63 @@ namespace FoilLab
                     if (!kinds.TryGetValue(m, out var prev) || prev == Kind.None) kinds[m] = k;
                 }
             foreach (var kv in kinds) if (kv.Value != Kind.None) Set(kv.Key, kv.Value);
+            var lib = BoatPbrLibrary.Load();
+            if (lib != null && Environment.GetEnvironmentVariable("FOILLAB_NO_PBR") != "1")   // FOILLAB_NO_PBR=1: the procedural maps, for before / after captures
+                foreach (var kv in kinds)
+                {
+                    if (Environment.GetEnvironmentVariable("FOILLAB_PBR_LOG") == "1") Debug.Log("PBRLOG " + root.name + " | " + kv.Key.name + " | " + kv.Value);
+                    if (!ApplyPbr(kv.Key, lib) && kv.Value == Kind.Gelcoat) ApplyGelcoatScan(kv.Key, lib);
+                }
+        }
+
+        /// <summary>White fibreglass (every Kind.Gelcoat part): the scanned "fiberglass" map under the same full clear coat as before, so the gloss
+        /// stays and the surface gains real orange-peel and polish variation.</summary>
+        static void ApplyGelcoatScan(Material m, BoatPbrLibrary lib)
+        {
+            if (!lib.TryGet("fiberglass", out var e)) return;
+            m.SetTexture(_DetailMap, e.detail);
+            m.SetVector(_Detail, new Vector4(0.15f, 12f, 2f, 0.3f));   // 12 tiles / m (8 cm tile); the scan's contrast is low, so the gains are high
+        }
+
+        // ---- scanned PBR maps (Editor/BoatLitPbrPacker.cs) ----------------------------------------------------------------------------
+        // One rule per boat material name (substring, lower case): the packed map, tint, target smoothness, normal strength, tiles per metre,
+        // roughness amplitude, metalness (-1 = leave) and whether the scan's albedo replaces the colour. Order matters: first match wins.
+        struct PbrRule
+        {
+            public string Key, Map; public Color Tint; public float Smooth, Bump, Tiles, RoughAmp, Metal, Cavity; public bool Albedo, Coat;
+            public PbrRule(string key, string map, Color tint, float smooth, float bump, float tiles, float rough = 0.5f, float metal = -1f, float cavity = 0.25f, bool albedo = false, bool coat = false)
+            { Key = key; Map = map; Tint = tint; Smooth = smooth; Bump = bump; Tiles = tiles; RoughAmp = rough; Metal = metal; Cavity = cavity; Albedo = albedo; Coat = coat; }
+        }
+
+        static readonly Color Keep = new Color(-1f, 0f, 0f, 0f);   // r < 0: keep the material's own colour
+        // Scan rules follow the same principles as the gelcoat: tiles are dense (a scan is ~5-25 cm of real surface, so 8-40 per metre, never a few per boat),
+        // gains are high (scans have low contrast), and nothing is sampled through the mesh UVs (they stretch): detail is triplanar in metres on the object.
+        // The IMOCA 60 rules (grip, satin grey, solar, rope, stainless) were removed: it is back on the procedural matte maps. Add rules here to opt a material into a scan.
+        static readonly PbrRule[] PbrRules =
+        {
+            new PbrRule("lifeline", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
+            new PbrRule("shroud", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
+            new PbrRule("stanchion", "polishedaluminum", Keep, 0.8f, 0.15f, 14f, 2f, 0.95f, 0.2f),
+        };
+
+        /// <summary>If the material is one the scanned library covers, swap its procedural detail for the packed map (smoothness, tint and
+        /// normal strength per rule). Returns whether a rule applied.</summary>
+        public static bool ApplyPbr(Material m, BoatPbrLibrary lib)
+        {
+            if (m == null || lib == null || !m.HasProperty(_Detail)) return false;
+            string n = (m.name ?? "").ToLowerInvariant();
+            foreach (var r in PbrRules)
+            {
+                if (n.IndexOf(r.Key, StringComparison.Ordinal) < 0 || !lib.TryGet(r.Map, out var e)) continue;
+                m.SetTexture(_DetailMap, e.detail);
+                m.SetVector(_Detail, new Vector4(r.Bump, r.Tiles, r.RoughAmp, r.Cavity));
+                m.SetFloat(_Roughness, 1f - r.Smooth);
+                if (r.Metal >= 0f) m.SetFloat(_Metalness, r.Metal);
+                if (r.Tint.r >= 0f) m.SetColor(_BaseColor, r.Tint);
+                m.SetVector(_Coat, r.Coat ? new Vector4(1f, 0.95f, 1f, 0.5f) : new Vector4(0f, 0.95f, 1f, 0f));
+                return true;
+            }
+            return false;
         }
 
         static bool UnderCrew(Transform t, Transform root)
@@ -154,7 +211,7 @@ namespace FoilLab
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     if (m.name.IndexOf("satingrey", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // IMOCA secondary deck, seams and line hoods: a clean satin slate grey (smoothness ~0.38), flat normals, only broad +-0.07 weathering
-                        m.SetVector(_Detail, new Vector4(0.04f, 14f, 0.20f, 0.15f));   // fine matte-paint micro-grain: scatters grazing highlights, not bumpy
+                        m.SetVector(_Detail, new Vector4(0.10f, 12f, 0.28f, 0.22f));   // fine matte-paint micro-grain: scatters grazing highlights, not bumpy
                         m.SetFloat(_Roughness, 0.75f);                                    // smoothness ~0.25, still sleeker than the dead-matte pads
                         if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.16f, 3f, 0.05f, 0f));   // +-0.16 over ~0.3-1 m patches plus fore-aft wipe streaks
                     }
@@ -163,7 +220,7 @@ namespace FoilLab
                     if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // raised 3D non-skid pads (IMOCA foredeck): dead matte (smoothness ~0.16), a tactile pebble / sand grit, salt and wear blotching in the roughness
                         m.SetTexture(_DetailMap, Get(Pattern.Pebble));
-                        m.SetVector(_Detail, new Vector4(0.30f, 6f, 0.16f, 0.10f));   // one tile = 17 cm: fine pebbles ~2.5 mm / 1.3 mm, subtle micro-relief that shows through the light, not sandpaper
+                        m.SetVector(_Detail, new Vector4(0.8f, 4f, 0.30f, 0.3f));   // one tile = 25 cm: fine pebbles ~2.5 mm / 1.3 mm, subtle micro-relief that shows through the light, not sandpaper
                         m.SetFloat(_Roughness, 0.84f); m.SetFloat(_Metalness, 0f);
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;

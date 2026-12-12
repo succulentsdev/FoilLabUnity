@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bbf93964d6ffdb4c82d821b664885e0, type: 3}
+  m_Name: BoatPbrLibrary
+  m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.BoatPbrLibrary
+  entries:
+  - name: alttrampolinefabric
+    detail: {fileID: 2800000, guid: bf71e6d3d43a03b4195fc6921c0c6827, type: 3}
+    albedo: {fileID: 2800000, guid: 9a5761c622f419941a1f497804e92271, type: 3}
+    meanRoughness: 0.88590276
+  - name: denimtexturebutcanbeusedforcatamarantrampolines
+    detail: {fileID: 2800000, guid: 41835c18f69ea534fb79bc467c455d45, type: 3}
+    albedo: {fileID: 2800000, guid: f715aa9e293bb6b48a689f6e11e88f6e, type: 3}
+    meanRoughness: 0.7877105
+  - name: diamondshapedgriptexture
+    detail: {fileID: 2800000, guid: 4f45edc4cf257b446835f9d1e4b0cd2c, type: 3}
+    albedo: {fileID: 2800000, guid: 64f496670dced6542885a0aaa65f831b, type: 3}
+    meanRoughness: 0.34269735
+  - name: fiberglass
+    detail: {fileID: 2800000, guid: ff56dcb9350066040a9ded838d5fd050, type: 3}
+    albedo: {fileID: 2800000, guid: a1ca4dc477da56641a9127aad609b6ee, type: 3}
+    meanRoughness: 0.09539099
+  - name: foamornonslipmaterial
+    detail: {fileID: 2800000, guid: 014b9296365c36442b55545791f89101, type: 3}
+    albedo: {fileID: 2800000, guid: 1a3f0dfac2de18348b4f198af7e50766, type: 3}
+    meanRoughness: 0.6441171
+  - name: gripmaterial_0020_2k_FMNYNn
+    detail: {fileID: 2800000, guid: 67bca200930dfb3429d88d8470bca744, type: 3}
+    albedo: {fileID: 2800000, guid: bff7ad24d9fa9204a8812219e3a651ca, type: 3}
+    meanRoughness: 0.4029007
+  - name: mattemetal
+    detail: {fileID: 2800000, guid: 9622e70064ad3304fa3e9259dd3358f6, type: 3}
+    albedo: {fileID: 2800000, guid: 365cc6642616fb44aba12a51d59cac90, type: 3}
+    meanRoughness: 0.649173
+  - name: polishedaluminum
+    detail: {fileID: 2800000, guid: a68517858d51c724a99c2eb03c0582fe, type: 3}
+    albedo: {fileID: 2800000, guid: 054267153d1d98c449c230254503971f, type: 3}
+    meanRoughness: 0.25700396
+  - name: scratchedaluminum
+    detail: {fileID: 2800000, guid: e2fe90b874744cd45a867fad43ae9015, type: 3}
+    albedo: {fileID: 2800000, guid: c077a0a66e3b6e2408de163ce2a971de, type: 3}
+    meanRoughness: 0.15128212
+  - name: scuffedplasticpossiblefiberglass
+    detail: {fileID: 2800000, guid: eb6b370a243e53b44a2b93129a8e98c5, type: 3}
+    albedo: {fileID: 2800000, guid: 4f42fb113a9100342876080d9b8ec552, type: 3}
+    meanRoughness: 0.20541865
+  - name: solarpaneltexture
+    detail: {fileID: 2800000, guid: dc0ac87fc2ba744419a1b8d2bf792beb, type: 3}
+    albedo: {fileID: 2800000, guid: 7f1b9a7603f38174598621bb9bcf76ac, type: 3}
+    meanRoughness: 0.50216866
+  - name: standardrope
+    detail: {fileID: 2800000, guid: b78f2105b7eae834a8302f2dfa11918e, type: 3}
+    albedo: {fileID: 2800000, guid: 34ef23509b73c7742a93ba35c97d740f, type: 3}
+    meanRoughness: 0.6740942
+  - name: steelcable
+    detail: {fileID: 2800000, guid: 0f878dd353947cf4aaecff46f26c245c, type: 3}
+    albedo: {fileID: 2800000, guid: f73976da6ae0f104780784151fc6bc49, type: 3}
+    meanRoughness: 0.6427798
+  - name: weavepatterntrampolinefabric
+    detail: {fileID: 2800000, guid: 93279356a8cf51840b7f4756807a1a65, type: 3}
+    albedo: {fileID: 2800000, guid: beabab50feb8f9e4685529865b358f39, type: 3}
+    meanRoughness: 0.5259789
