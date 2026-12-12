@@ -36,8 +36,15 @@ namespace FoilLab
         readonly List<Material> _mats = new List<Material>();
         Manifest _man;
 
-        void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
-        void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
+        void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; if (classView != null) classView.ModelReleased += Forget; }
+        void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; if (classView != null) classView.ModelReleased -= Forget; }
+
+        /// <summary>ClassBoatView released a class's model (and the glb hung on it): load it afresh next time that class is shown.</summary>
+        void Forget(string classId)
+        {
+            if (_man?.boats == null) return;
+            foreach (var b in _man.boats) if (b.classId == classId) _loaded.Remove(b.slug);
+        }
         void Awake() { if (manifest != null) _man = JsonUtility.FromJson<Manifest>(manifest.text); }
         void Start() { if (!FoilLabLaunch.DeferWorldForMenu) Refresh(); }
         void OnDestroy() { foreach (var m in _mats) if (m != null) Destroy(m); }
@@ -66,7 +73,7 @@ namespace FoilLab
                 classView.HideMeshes(e.replace);   // before the glb joins the model (a bare root has none to hide)
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                SwapMaterials(holder);
+                SwapMaterials(holder); HideGlbSpars(holder.transform);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
                 if (holder.activeSelf) classView.GlbLoaded();
@@ -98,9 +105,37 @@ namespace FoilLab
             }
             holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);
             holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-            SwapMaterials(holder);
+            SwapMaterials(holder); HideGlbSpars(holder.transform);
             holder.SetActive(true);
             return true;
+        }
+
+        /// <summary>Some glbs (ILCA, 49er, AC75, Gitana 17, Corsair F27) carry their own static Mast and Boom, but the class bake already has an
+        /// animated mast, boom and sails: with both drawn the boat shows two masts. The bake's rig stays (it swings with the sheet); the glb's twin is hidden.</summary>
+        static void HideGlbSpars(Transform glb)
+        {
+            foreach (var t in glb.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Mast" || t.name == "Boom")
+                    foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+        }
+
+        /// <summary>Clear acrylic and lit screens (the AC40 cockpit): BoatLit has no alpha of its own, so these two switch on its glass blend / map emission by material name.</summary>
+        static void SpecialSurface(Material m, string name)
+        {
+            if (name.IndexOf("AcrylicGlass", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                m.SetVector("_BaseColor", new Vector4(0.012f, 0.016f, 0.02f, 1));
+                m.SetFloat("_Roughness", 0.04f); m.SetFloat("_Metalness", 0f);
+                m.SetVector("_Glass", new Vector4(1, 0.06f, 0.85f, 0));
+                m.SetFloat("_SrcBlend", 1); m.SetFloat("_DstBlend", 10); m.SetFloat("_ZWrite", 0);   // One, OneMinusSrcAlpha
+                m.renderQueue = 3000;
+            }
+            else if (name.IndexOf("TelemetryScreen", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                m.SetFloat("_EmitBase", 1);
+                m.SetColor("_EmissionColor", new Color(1.1f, 1.1f, 1.1f, 1));
+                m.SetFloat("_Roughness", 0.2f); m.SetFloat("_Metalness", 0f);
+            }
         }
 
         void SwapMaterials(GameObject go)
@@ -135,6 +170,7 @@ namespace FoilLab
                         m.SetFloat("_Metalness", s.HasProperty("metallicFactor") ? s.GetFloat("metallicFactor") : s.HasProperty("_Metallic") ? s.GetFloat("_Metallic") : 0f);
                         m.SetFloat("_Roughness", s.HasProperty("roughnessFactor") ? s.GetFloat("roughnessFactor") : s.HasProperty("_Smoothness") ? 1f - s.GetFloat("_Smoothness") : 0.5f);
                         m.SetFloat("_EnvIntensity", 1);
+                        SpecialSurface(m, s.name);
                         _mats.Add(m); cache[s] = m;
                     }
                     dst[i] = m;

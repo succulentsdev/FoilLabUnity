@@ -1,0 +1,93 @@
+// ClassJib.cs — the Hobie 14's furling jib (JibRig: sheet spring, camber, luff flutter, chord collapsing toward the luff, the roll growing on the
+// stay) drawn on a baked class boat. Its corners come from the class bake's own jib mesh (tack = the jib group's origin, head = the highest
+// vertex, clew = the vertex farthest from the luff), the baked jib is hidden, and the cloth reuses the baked jib's material. Buffers are made
+// once; Update only rewrites the vertices.
+using FoilLab.Sim;
+using UnityEngine;
+
+namespace FoilLab
+{
+    internal sealed class ClassJib
+    {
+        public const string ObjectName = "procJib";
+        readonly JibRig _rig; readonly GameObject _go, _clothA, _clothB; readonly Mesh _a, _b, _roll;
+        readonly Vector3[] _v, _nA, _nB, _rv, _rn; readonly Material _rollMat;
+        float _lastFurl = float.NaN; bool _first = true;
+
+        public static ClassJib Create(Transform parent, Vector3 tack, Mesh src, MeshRenderer[] baked)
+        {
+            var verts = src.vertices; if (verts.Length < 8) return null;
+            Vector3 head = verts[0]; for (int i = 1; i < verts.Length; i++) if (verts[i].y > head.y) head = verts[i];
+            if (head.magnitude < 0.5f) return null;
+            var ax = head.normalized; Vector3 clew = verts[0]; float best = -1;
+            for (int i = 0; i < verts.Length; i++) { var p = verts[i]; float d = (p - Vector3.Dot(p, ax) * ax).sqrMagnitude; if (d > best) { best = d; clew = p; } }
+            if (best < 0.01f) return null;
+            var T = new double[] { tack.x, tack.y, -tack.z };
+            var H = new double[] { tack.x + head.x, tack.y + head.y, -(tack.z + head.z) };
+            var C = new double[] { tack.x + clew.x, tack.y + clew.y, -(tack.z + clew.z) };
+            return new ClassJib(parent, new JibRig(T, H, C), baked);
+        }
+
+        ClassJib(Transform parent, JibRig rig, MeshRenderer[] baked)
+        {
+            _rig = rig;
+            _go = new GameObject(ObjectName); _go.transform.SetParent(parent, false);
+            var matA = baked[0].sharedMaterial; var matB = baked.Length > 1 ? baked[1].sharedMaterial : matA;
+            int n = JibRig.Rows * JibRig.Cols; _v = new Vector3[n]; _nA = new Vector3[n]; _nB = new Vector3[n];
+            var tris = (int[])rig.Index.Clone(); SimToUnity.FlipWinding(tris);
+            var rev = new int[tris.Length]; for (int i = 0; i < tris.Length; i += 3) { rev[i] = tris[i]; rev[i + 1] = tris[i + 2]; rev[i + 2] = tris[i + 1]; }
+            var uv = new Vector2[n]; for (int i = 0; i < n; i++) uv[i] = new Vector2(rig.Coord[i * 2], rig.Coord[i * 2 + 1]);
+            var bounds = new Bounds(Vector3.zero, Vector3.one * (float)rig.LuffLength * 2.2f);
+            _a = Cloth("jibA", tris, uv, bounds, matA, out _clothA); _b = Cloth("jibB", rev, uv, bounds, matB, out _clothB);
+            _rv = new Vector3[rig.RollPos.Length / 3]; _rn = new Vector3[_rv.Length];
+            _roll = new Mesh { name = "jibRoll" }; _roll.MarkDynamic(); _roll.vertices = _rv;
+            var rt = (int[])rig.RollIndex.Clone(); SimToUnity.FlipWinding(rt); _roll.triangles = rt; _roll.bounds = bounds;
+            _rollMat = new Material(matA); var rg = new GameObject("jibRoll"); rg.transform.SetParent(_go.transform, false);
+            rg.AddComponent<MeshFilter>().sharedMesh = _roll; var rr = rg.AddComponent<MeshRenderer>(); rr.sharedMaterial = _rollMat; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            for (int i = 0; i < baked.Length; i++) if (baked[i] != null) baked[i].enabled = false;   // the baked jib gives way to this one
+        }
+
+        Mesh Cloth(string name, int[] tris, Vector2[] uv, Bounds b, Material mat, out GameObject go)
+        {
+            var m = new Mesh { name = name }; m.MarkDynamic(); m.vertices = _v; m.triangles = tris; m.uv = uv; m.bounds = b;
+            go = new GameObject(name); go.transform.SetParent(_go.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            return m;
+        }
+
+        public void Update(in SimOutput o, float dt)
+        {
+            _rig.Update(new JibInput
+            {
+                T = o.T, Dt = _first ? 0 : dt, CrewSide = o.CrewSide, Tws = o.Tws, Aws = o.Aws, MainAngle = o.MainAngle, JibAngle = o.JibAngle,
+                JibLoad = o.JibLoad, JibLuff = o.JibLuff, JibFurl = o.JibFurl,
+            });
+            _first = false;
+            bool vis = _rig.Visible;
+            if (_clothA.activeSelf != vis) { _clothA.SetActive(vis); _clothB.SetActive(vis); }
+            if (vis)
+            {
+                var p = _rig.Pos; var nn = _rig.Normal;
+                for (int i = 0; i < _v.Length; i++)
+                {
+                    _v[i] = new Vector3(p[i * 3], p[i * 3 + 1], -p[i * 3 + 2]);
+                    _nA[i] = new Vector3(nn[i * 3], nn[i * 3 + 1], -nn[i * 3 + 2]); _nB[i] = -_nA[i];
+                }
+                _a.SetVertices(_v); _a.SetNormals(_nA); _b.SetVertices(_v); _b.SetNormals(_nB);
+            }
+            float f = (float)o.JibFurl;
+            if (f != _lastFurl)
+            {
+                _lastFurl = f; var rp = _rig.RollPos; var rnn = _rig.RollNormal;
+                for (int i = 0; i < _rv.Length; i++) { _rv[i] = new Vector3(rp[i * 3], rp[i * 3 + 1], -rp[i * 3 + 2]); _rn[i] = new Vector3(rnn[i * 3], rnn[i * 3 + 1], -rnn[i * 3 + 2]); }
+                _roll.SetVertices(_rv); _roll.SetNormals(_rn);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_a != null) Object.Destroy(_a); if (_b != null) Object.Destroy(_b); if (_roll != null) Object.Destroy(_roll);
+            if (_rollMat != null) Object.Destroy(_rollMat); if (_go != null) Object.Destroy(_go);
+        }
+    }
+}

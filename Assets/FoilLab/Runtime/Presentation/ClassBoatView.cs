@@ -44,6 +44,7 @@ namespace FoilLab
         {
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
+            public ClassJib Jib; public int JibState;   // the procedural furling jib (0 not tried, 1 built, 2 none)
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
             public readonly List<SailFaces> Sails = new List<SailFaces>();
@@ -127,6 +128,7 @@ namespace FoilLab
                 var c = go.transform; for (int k = path.Count - 1; k >= 0; k--) c = c.GetChild(path[k]);
                 Put(c, m.Rest[i]);
             }
+            foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // the copy shows the baked jib at rest
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = true;   // undo HideMeshes / first-person hiding
             go.SetActive(true);
             return go;
@@ -142,6 +144,7 @@ namespace FoilLab
 
         static void FreeAssets(Model m)
         {
+            if (m.Jib != null) { m.Jib.Dispose(); m.Jib = null; m.JibState = 0; }
             foreach (var x in m.Meshes) if (x != null) Destroy(x);
             foreach (var x in m.Mats) if (x != null) Destroy(x);
             foreach (var x in m.Texs) if (x != null) Destroy(x);
@@ -392,7 +395,22 @@ namespace FoilLab
                     }
                 }
                 Put(m.Nodes[node], x);
+                if (t.Driver == 'J' && m.JibState == 0) InitJib(m, node, t);   // the first J track is the jib's group
             }
+            m.Jib?.Update(o, dt);
+        }
+
+        /// <summary>Swap the baked jib for the procedural furling jib (ClassJib): its corners come from the baked jib mesh, its group's origin is the tack.</summary>
+        static void InitJib(Model m, int groupNode, Track t)
+        {
+            m.JibState = 2; int meshIdx = -1;
+            foreach (var (n, tr) in m.Tracks) if (tr.Driver == 'J' && n != groupNode) { meshIdx = n; break; }
+            if (meshIdx < 0 || m.Nodes[groupNode].parent == null) return;
+            foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // a copy's twin of another model's jib
+            var baked = m.Nodes[meshIdx].GetComponentsInChildren<MeshRenderer>(true); var mf = m.Nodes[meshIdx].GetComponentInChildren<MeshFilter>(true);
+            if (baked.Length == 0 || mf == null || mf.sharedMesh == null || t.S.Length == 0) return;
+            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked);
+            if (m.Jib != null) m.JibState = 1;
         }
 
         // ---- AI race boats: a CloneModel copy (same meshes and materials, so no new GPU data), posed from its own FoilSim.
@@ -417,7 +435,7 @@ namespace FoilLab
             _ai.Add(inst); return inst;
         }
 
-        public void RemoveAi(AiInstance a) { if (a == null) return; _ai.Remove(a); if (a.Go != null) Destroy(a.Go); }
+        public void RemoveAi(AiInstance a) { if (a == null) return; _ai.Remove(a); a.M.Jib?.Dispose(); if (a.Go != null) Destroy(a.Go); }
 
         static void Tint(GameObject go, Color accent)
         {
