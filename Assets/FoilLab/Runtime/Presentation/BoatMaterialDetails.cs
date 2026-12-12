@@ -147,8 +147,8 @@ namespace FoilLab
                     if (m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // a racing yacht's painted charcoal deck (IMOCA foredeck photos): satin (smoothness ~0.22), fine random grit, no lattice
                         m.SetTexture(_DetailMap, Get(Pattern.Stipple));
-                        m.SetVector(_Detail, new Vector4(0.22f, 7f, 0.18f, 0.3f));
-                        m.SetFloat(_Roughness, 0.78f); m.SetFloat(_Metalness, 0f);
+                        m.SetVector(_Detail, new Vector4(0.34f, 9f, 0.20f, 0.3f));   // tight pebbled grit; pads read matte (smoothness ~0.18) against the satin-carbon seams
+                        m.SetFloat(_Roughness, 0.82f); m.SetFloat(_Metalness, 0f);
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;
                     }
