@@ -82,7 +82,23 @@ namespace FoilLab
         {
             if (_active == null) return;
             _active.HasGlb = true;
+            if (_activeId == "imoca") HideBakedAppendages(2.0f);
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
+        }
+
+        /// <summary>The glb carries its own foils, rudders and keel: hide the bake's blocky stand-ins, i.e. its renderers that lie wholly below the deck line
+        /// (model-local y up to <paramref name="maxY"/>), leaving the bake's mast, sails and cockpit gear (and this kit's own parts) alone.</summary>
+        void HideBakedAppendages(float maxY)
+        {
+            var root = _active.Root; var inv = root.worldToLocalMatrix;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool skip = false; for (var t = r.transform.parent; t != null && t != root; t = t.parent) if (t.name.StartsWith("glb-") || t.name == "CockpitKit") skip = true;
+                if (skip) continue;
+                var b = r.bounds; float top = float.NegativeInfinity;
+                for (int i = 0; i < 8; i++) top = Mathf.Max(top, inv.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z)).y);
+                if (top <= maxY) r.enabled = false;
+            }
         }
 
         /// <summary>Hide the model's meshes with these names (none given: the ones named hull*), as attachClassHulls does for a glb hull.</summary>
