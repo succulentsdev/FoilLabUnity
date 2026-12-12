@@ -451,6 +451,16 @@ def build_coachroof(mats, parent):
             mi.append(2)                                   # mullions and windscreen pillars
         else:
             mi.append(1 if win else 0)
+    # recess the glazing: a vertex whose surrounding faces are all panes sinks 3 cm toward the cabin axis, so each pane sits in a bevelled reveal inside its gasket and mullions
+    sunk = 0
+    for i in range(1, nrow_ := len(xs) - 1):
+        for k in range(1, nr - 1):
+            nb = [(i - 1, k - 1), (i - 1, k), (i, k - 1), (i, k)]
+            if all(0 <= a_ < nrow_ and 0 <= b_ < nr - 1 and mi[a_ * (nr - 1) + b_] == 1 for a_, b_ in nb):
+                x_, y_, z_ = v[i * nr + k]
+                zc = deck_z(x_, 0) + 0.35
+                d_ = np.array([0.0, -y_, zc - z_]); d_ /= max(np.linalg.norm(d_), 1e-9)
+                v[i * nr + k] = (x_, y_ + 0.03 * d_[1], z_ + 0.03 * d_[2]); sunk += 1
     # black rubber gasket frames: a bead along every edge where a glazed pane meets anything else (the white mullions, the dome)
     nf = nr - 1
     nrow = len(xs) - 1
@@ -1085,9 +1095,11 @@ def build_deck_detail(mats, parent):
     zs = 0.011
     for sd in (1, -1):
         cx, cy, hl, hw = 0.85, sd * 1.15, 0.55, 0.22
-        parts.append((loft([_ring(cx, cy, hl, hw, 0.0, zs - 0.004, 0.03), _ring(cx, cy, hl, hw, 0.0, zs + 0.002, 0.03), _ring(cx, cy, hl, hw, 0.012, zs + 0.002, 0.03)],
+        parts.append((loft([_ring(cx, cy, hl, hw, 0.0, zs - 0.004, 0.03), _ring(cx, cy, hl, hw, 0.0, zs + 0.007, 0.03), _ring(cx, cy, hl, hw, 0.014, zs + 0.007, 0.03), _ring(cx, cy, hl, hw, 0.016, zs + 0.0005, 0.03)],
                            cap_start=False, cap_end="ngon"), 0))                                                           # frame
-        parts.append((loft([_ring(cx, cy, hl, hw, 0.012, zs + 0.001, 0.03), _ring(cx, cy, hl, hw, 0.014, zs + 0.0035, 0.03)],
+        parts.append((loft([_ring(cx, cy, hl, hw, 0.016, zs - 0.002, 0.03), _ring(cx, cy, hl, hw, 0.016, zs + 0.0005, 0.03)],
+                           cap_start=False, cap_end="ngon"), 9))                                                           # dark backing under the glass
+        parts.append((loft([_ring(cx, cy, hl, hw, 0.016, zs + 0.0006, 0.03), _ring(cx, cy, hl, hw, 0.018, zs + 0.0035, 0.03)],
                            cap_start=False, cap_end="ngon"), 5))                                                           # glass
         for k in range(1, 12):
             xk = cx - hl + k * (2 * hl / 12)

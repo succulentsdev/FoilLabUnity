@@ -30,12 +30,6 @@ Shader "FoilLab/BoatLit"
         _Macro ("Macro weathering: x roughness amp, y tiles per m, z albedo amp", Vector) = (0, 1.2, 0, 0)
         _Deck ("Decked hull: x on, y tiles per m, z slope strength, w albedo scale on upward-facing surfaces", Vector) = (0, 18, 0.4, 0.84)
         _Transmit ("Sail translucency: rgb tint floor (linear), w strength (0 = the older back-light)", Vector) = (0, 0, 0, 0)
-        [Header(Glass and screens (GlbBoatView sets them by material name))]
-        _Glass ("Clear glass: x on, y base alpha, z fresnel alpha boost", Vector) = (0, 0.1, 0.9, 0)
-        _EmitBase ("Emission follows the albedo map (a lit screen)", Float) = 0
-        [HideInInspector] _SrcBlend ("Src blend", Float) = 1
-        [HideInInspector] _DstBlend ("Dst blend", Float) = 0
-        [HideInInspector] _ZWrite ("ZWrite", Float) = 1
     }
     SubShader
     {
@@ -45,8 +39,6 @@ Shader "FoilLab/BoatLit"
             Name "ForwardLit"
             Tags { "LightMode" = "ForwardOnly" }
             Cull [_Cull]
-            Blend [_SrcBlend] [_DstBlend]
-            ZWrite [_ZWrite]
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -58,8 +50,8 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Macro;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
@@ -93,8 +85,7 @@ Shader "FoilLab/BoatLit"
             {
                 float3 n = normalize(i.normalWS); n = front ? n : -n;
                 float3 nGeo = n;
-                float3 baseTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                float3 albedo = _BaseColor.rgb * i.vcol * baseTex;
+                float3 albedo = _BaseColor.rgb * i.vcol * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
                 if (_Coat.z < 0.999)   // white paint reflects ~0.82-0.85 of the light, never 1: cap the brightest channel, keep the hue
                     albedo *= min(1.0, _Coat.z / max(Max3(albedo.r, albedo.g, albedo.b), 1e-4));
                 float rough = _Roughness, pocket = 0.0, reinf = 0.0;
@@ -137,7 +128,7 @@ Shader "FoilLab/BoatLit"
                 if (_Macro.x > 0.0)
                 {   // broad weathering (dried salt film, foot-traffic scuffs, hand-laid variation): two octaves of world-metre noise in roughness and a little albedo
                     float3 mp = i.positionOS * FL_ObjectScale();
-                    float mn = ClothNoise(mp.xz * _Macro.y) * 0.65 + ClothNoise(mp.xz * _Macro.y * 2.7 + 13.0) * 0.35 + 0.0 * mp.y;
+                    float mn = ClothNoise(mp.xz * _Macro.y * 0.4) * 0.4 + ClothNoise(mp.xz * _Macro.y * 1.1 + 13.0) * 0.3 + ClothNoise(float2(mp.x * _Macro.y * 0.5, mp.z * _Macro.y * 6.0) + 5.0) * 0.3;   // patches, finer patches, fore-aft wipe streaks
                     float mv = (mn - 0.5) * 2.0;
                     rough = saturate(rough + _Macro.x * mv);
                     albedo *= 1.0 + _Macro.z * mv;
@@ -193,11 +184,8 @@ Shader "FoilLab/BoatLit"
                 float wk; float3 dif = albedo * (1.0 - _Metalness), spc = lerp(0.04.xxx, albedo, _Metalness);
                 c += BoatPatchAdd(i.positionWS, n, d.viewDirectionWS, dif, spc, _Wet.xy, wk) * ao.x;   // boat.js patchBounce
                 c *= wk;
-                c += _EmissionColor.rgb * lerp(float3(1, 1, 1), baseTex, _EmitBase);   // _EmitBase: a lit screen shows its own map
-                float glassA = 1.0;
-                if (_Glass.x > 0.5)   // clear acrylic: mostly see-through, reflections and a Fresnel rim (premultiplied: Blend One OneMinusSrcAlpha)
-                    glassA = saturate(_Glass.y + _Glass.z * pow(1.0 - saturate(dot(n, d.viewDirectionWS)), 4.0));
-                return float4(toneMapping(c), glassA);
+                c += _EmissionColor.rgb;
+                return float4(toneMapping(c), 1.0);
             }
             ENDHLSL
         }
@@ -220,8 +208,8 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Macro;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };

@@ -151,9 +151,9 @@ namespace FoilLab
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     if (m.name.IndexOf("satingrey", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // IMOCA secondary deck, seams and line hoods: a clean satin slate grey (smoothness ~0.38), flat normals, only broad +-0.07 weathering
-                        m.SetVector(_Detail, new Vector4(0.005f, 5f, 0.08f, 0f));
-                        m.SetFloat(_Roughness, 0.62f);
-                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.07f, 1.25f, 0.03f, 0f));
+                        m.SetVector(_Detail, new Vector4(0.04f, 14f, 0.20f, 0.15f));   // fine matte-paint micro-grain: scatters grazing highlights, not bumpy
+                        m.SetFloat(_Roughness, 0.75f);                                    // smoothness ~0.25, still sleeker than the dead-matte pads
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.16f, 3f, 0.05f, 0f));   // +-0.16 over ~0.3-1 m patches plus fore-aft wipe streaks
                     }
                     break;
                 case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
