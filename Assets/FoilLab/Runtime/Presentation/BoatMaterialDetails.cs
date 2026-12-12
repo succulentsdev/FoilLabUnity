@@ -108,7 +108,7 @@ namespace FoilLab
             float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
 
             if (Has(n, "braid") && !Has(n, "crew")) return Kind.Rope;   // dyneema running rigging on deck (before the generic rope / line / sheet exclusion)
-            if (Has(n, "cabingelcoat")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
+            if (Has(n, "cabingelcoat", "livery_navy")) return Kind.Gelcoat;   // the IMOCA coachroof: glossy white fibreglass (before the generic "cabin" paint rule)
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
