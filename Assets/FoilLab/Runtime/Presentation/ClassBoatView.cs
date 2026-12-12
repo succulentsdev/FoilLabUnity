@@ -36,21 +36,31 @@ namespace FoilLab
         [Serializable] sealed class Extra { public int node; public int face = -1; public int swapAt = -1; }
         [Serializable] sealed class MapInfo { public int map = -1; }
         // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
-        sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; public float Height; }
+        internal sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; public float Height; }
 
-        struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
-        sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
-        sealed class Model
+        internal struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
+        internal sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
+        internal sealed class Model
         {
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
             public readonly List<SailFaces> Sails = new List<SailFaces>();
+            // everything this model created (so releasing it frees exactly its own meshes, materials and textures)
+            public readonly List<Mesh> Meshes = new List<Mesh>(); public readonly List<Material> Mats = new List<Material>(); public readonly List<Texture2D> Texs = new List<Texture2D>();
+            public int Clones;   // live menu copies (FleetStage) still sharing those assets
+        }
+
+        /// <summary>Marks a CloneModel copy so its model is not released while the copy still shares its meshes and materials.</summary>
+        sealed class CloneTag : MonoBehaviour
+        {
+            public ClassBoatView Owner; public string Id;
+            void OnDestroy() { if (Owner != null) Owner.CloneGone(Id); }
         }
 
         readonly Dictionary<string, Model> _models = new Dictionary<string, Model>();
-        readonly List<Mesh> _meshes = new List<Mesh>(); readonly List<Material> _mats = new List<Material>(); readonly List<Texture2D> _texs = new List<Texture2D>();
+        readonly Dictionary<string, TextAsset> _bakeById = new Dictionary<string, TextAsset>();
         readonly List<MeshRenderer> _fpHidden = new List<MeshRenderer>();
         Transform _root; Model _active; string _activeId;
 
@@ -61,6 +71,11 @@ namespace FoilLab
 
         /// <summary>The shown class model's root (null when none): GlbBoatView hangs the glb hull on it.</summary>
         public Transform ActiveRoot => _active?.Root;
+
+        /// <summary>Raised after a class's model (and every asset it owns) was destroyed, so a glb hung on it can be forgotten (GlbBoatView).</summary>
+        public event Action<string> ModelReleased;
+        /// <summary>How many class models are built right now (tests, diagnostics).</summary>
+        public int BuiltCount => _models.Count;
 
         /// <summary>GlbBoatView: a glb now hangs on the active root; the stand-in drops the parts it replaces.</summary>
         public void GlbLoaded()
@@ -85,8 +100,10 @@ namespace FoilLab
         /// <summary>The menu's fleet row: a copy of a class's baked model at its rest pose (shared meshes and materials), or null.</summary>
         public GameObject CloneModel(string id, Transform parent)
         {
-            if (!_models.TryGetValue(id, out var m) || m.Bare) return null;
+            var m = Ensure(id);
+            if (m == null || m.Bare) return null;
             var go = Instantiate(m.Root.gameObject, parent, false);
+            var tag = go.AddComponent<CloneTag>(); tag.Owner = this; tag.Id = id; m.Clones++;
             go.name = id; go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity;
             for (int i = 0; i < m.Nodes.Length; i++)
             {   // the copy's node i: same sibling-index path below the root as the original's
@@ -101,9 +118,45 @@ namespace FoilLab
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
-        void Awake() { Build(); }
+        void Awake() { IndexBakes(); }
         void Start() { Refresh(); }
-        void OnDestroy() { foreach (var m in _meshes) if (m != null) Destroy(m); foreach (var m in _mats) if (m != null) Destroy(m); foreach (var t in _texs) if (t != null) Destroy(t); }
+        void OnDestroy() { foreach (var m in _models.Values) FreeAssets(m); }
+
+        void CloneGone(string id) { if (_models.TryGetValue(id, out var m) && m.Clones > 0) m.Clones--; }
+
+        static void FreeAssets(Model m)
+        {
+            foreach (var x in m.Meshes) if (x != null) Destroy(x);
+            foreach (var x in m.Mats) if (x != null) Destroy(x);
+            foreach (var x in m.Texs) if (x != null) Destroy(x);
+            m.Meshes.Clear(); m.Mats.Clear(); m.Texs.Clear();
+        }
+
+        /// <summary>Destroy every built model except the shown one (and any a menu copy still shares): its objects, meshes, materials and textures.
+        /// The next time that class is shown (or cloned) it is built again from its bake.</summary>
+        public void ReleaseUnused()
+        {
+            List<string> gone = null;
+            foreach (var kv in _models)
+            {
+                var m = kv.Value;
+                if (m == _active || m.Clones > 0) continue;
+                (gone ?? (gone = new List<string>())).Add(kv.Key);
+            }
+            if (gone == null) return;
+            foreach (var id in gone)
+            {
+                var m = _models[id]; _models.Remove(id);
+                if (m.Root != null)
+                {   // a glb hung on the root brought its own meshes (glTFast's); materials are GlbBoatView's
+                    foreach (var mf in m.Root.GetComponentsInChildren<MeshFilter>(true))
+                        if (mf.sharedMesh != null && !m.Meshes.Contains(mf.sharedMesh)) Destroy(mf.sharedMesh);
+                    Destroy(m.Root.gameObject);
+                }
+                FreeAssets(m);
+                ModelReleased?.Invoke(id);
+            }
+        }
 
         static Trs Decompose(float[] e)
         {
@@ -117,63 +170,74 @@ namespace FoilLab
             return new Trs { p = new Vector3(M(0, 3), M(1, 3), M(2, 3)), q = q, s = new Vector3(sx, sy, sz) };
         }
 
-        void Build()
+        void IndexBakes()
         {
-            if (bakes == null || bakes.Length == 0) return;
+            _bakeById.Clear();
+            if (bakes == null) return;
+            foreach (var ta in bakes) if (ta != null && ta.name.StartsWith("class-")) _bakeById[ta.name.Substring(6)] = ta;
+        }
+
+        /// <summary>The class's model, built from its bake on first use (null when the class has no bake).</summary>
+        Model Ensure(string id)
+        {
+            if (id == null) return null;
+            if (_models.TryGetValue(id, out var have)) return have;
+            if (_bakeById.Count == 0 && bakes != null && bakes.Length > 0) IndexBakes();
+            return _bakeById.TryGetValue(id, out var ta) ? BuildModel(id, ta) : null;
+        }
+
+        Model BuildModel(string id, TextAsset ta)
+        {
             var shader = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");
-            _root = new GameObject("ClassBoat").transform; _root.SetParent(transform, false);
-            foreach (var ta in bakes)
+            if (_root == null) { _root = new GameObject("ClassBoat").transform; _root.SetParent(transform, false); }
+            var B = TerrainBake.Read(ta.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            var info = Newtonsoft.Json.JsonConvert.DeserializeObject<Root>(B.Root);
+            var m = new Model { Tau = Mathf.Max(info.tau, 0.05f), Nodes = new Transform[info.nodes.Length], Rest = new Trs[info.nodes.Length] };
+            m.Root = new GameObject(id).transform; m.Root.SetParent(_root, false);
+            for (int i = 0; i < info.nodes.Length; i++)
             {
-                if (ta == null || !ta.name.StartsWith("class-")) continue;
-                string id = ta.name.Substring(6);
-                var B = TerrainBake.Read(ta.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-                var info = Newtonsoft.Json.JsonConvert.DeserializeObject<Root>(B.Root);
-                var m = new Model { Tau = Mathf.Max(info.tau, 0.05f), Nodes = new Transform[info.nodes.Length], Rest = new Trs[info.nodes.Length] };
-                m.Root = new GameObject(id).transform; m.Root.SetParent(_root, false);
-                for (int i = 0; i < info.nodes.Length; i++)
-                {
-                    var n = info.nodes[i]; var go = new GameObject(i == 0 ? "root" : n.name);
-                    go.transform.SetParent(i == 0 ? m.Root : m.Nodes[n.parent], false);
-                    m.Nodes[i] = go.transform; m.Rest[i] = Decompose(n.rest);
-                }
-                foreach (var t in info.tracks)
-                {
-                    var tr = new Track { Driver = t.driver[0], Xs = t.xs, S = new Trs[t.ms.Length] };
-                    for (int k = 0; k < t.ms.Length; k++) tr.S[k] = Decompose(t.ms[k]);
-                    m.Tracks.Add((t.node, tr));
-                }
-                var mats = new Material[B.Materials.Count]; var texs = new Texture2D[B.Textures.Count];
-                Texture MapOf(int mat)
-                {
-                    int i = JsonUtility.FromJson<MapInfo>(B.Materials[mat].json).map;
-                    if (i < 0 || i >= texs.Length) return null;
-                    return texs[i] ?? (texs[i] = BoatBakeView.Tex(B.Textures[i], _texs));
-                }
-                foreach (var e in B.Meshes)
-                {
-                    var ex = JsonUtility.FromJson<Extra>(e.Extra);
-                    var go = new GameObject(e.Name); go.transform.SetParent(m.Nodes[ex != null ? ex.node : 0], false);
-                    go.AddComponent<MeshFilter>().sharedMesh = BoatBakeView.BuildMesh(e, _meshes);
-                    var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = BoatBakeView.Mat(shader, B.Materials[e.Material], _mats, MapOf(e.Material)));
-                    if (ex != null && ex.face >= 0)
-                    {   // the sail's two faces (front, back) come as two entries on the same node; pair them up by node
-                        var sf = m.Sails.Find(q => q.Node == ex.node) ?? AddSail(m, ex);
-                        sf.Height = Mathf.Max(sf.Height, go.GetComponent<MeshFilter>().sharedMesh.bounds.size.y);
-                        if (ex.face == 0) { sf.Front = mr.sharedMaterial; sf.A = MapOf(e.Material); } else { sf.Back = mr.sharedMaterial; sf.B = MapOf(e.Material); }
-                    }
-                    mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                    mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
-                    m.BakedRenderers.Add(mr);
-                }
-                for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
-                SetupSailCloth(m);
-                SetTack(m);
-                BoatMaterialDetails.ApplyTo(m.Root);   // paint, non-skid, carbon and laminate detail (Docs/HDRP_BOAT_MATERIALS.md)
-                BoatCockpitKit.Attach(m.Root, id);   // helm hardware where the bake has none (after ApplyTo: the kit sets its own finishes)
-                m.Root.gameObject.SetActive(false);
-                _models[id] = m;
+                var n = info.nodes[i]; var go = new GameObject(i == 0 ? "root" : n.name);
+                go.transform.SetParent(i == 0 ? m.Root : m.Nodes[n.parent], false);
+                m.Nodes[i] = go.transform; m.Rest[i] = Decompose(n.rest);
             }
+            foreach (var t in info.tracks)
+            {
+                var tr = new Track { Driver = t.driver[0], Xs = t.xs, S = new Trs[t.ms.Length] };
+                for (int k = 0; k < t.ms.Length; k++) tr.S[k] = Decompose(t.ms[k]);
+                m.Tracks.Add((t.node, tr));
+            }
+            var mats = new Material[B.Materials.Count]; var texs = new Texture2D[B.Textures.Count];
+            Texture MapOf(int mat)
+            {
+                int i = JsonUtility.FromJson<MapInfo>(B.Materials[mat].json).map;
+                if (i < 0 || i >= texs.Length) return null;
+                return texs[i] ?? (texs[i] = BoatBakeView.Tex(B.Textures[i], m.Texs));
+            }
+            foreach (var e in B.Meshes)
+            {
+                var ex = JsonUtility.FromJson<Extra>(e.Extra);
+                var go = new GameObject(e.Name); go.transform.SetParent(m.Nodes[ex != null ? ex.node : 0], false);
+                go.AddComponent<MeshFilter>().sharedMesh = BoatBakeView.BuildMesh(e, m.Meshes);
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = BoatBakeView.Mat(shader, B.Materials[e.Material], m.Mats, MapOf(e.Material)));
+                if (ex != null && ex.face >= 0)
+                {   // the sail's two faces (front, back) come as two entries on the same node; pair them up by node
+                    var sf = m.Sails.Find(q => q.Node == ex.node) ?? AddSail(m, ex);
+                    sf.Height = Mathf.Max(sf.Height, go.GetComponent<MeshFilter>().sharedMesh.bounds.size.y);
+                    if (ex.face == 0) { sf.Front = mr.sharedMaterial; sf.A = MapOf(e.Material); } else { sf.Back = mr.sharedMaterial; sf.B = MapOf(e.Material); }
+                }
+                mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
+                m.BakedRenderers.Add(mr);
+            }
+            for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
+            SetupSailCloth(m);
+            SetTack(m);
+            BoatMaterialDetails.ApplyTo(m.Root);   // paint, non-skid, carbon and laminate detail (Docs/HDRP_BOAT_MATERIALS.md)
+            BoatCockpitKit.Attach(m.Root, id);     // helm wheels, pedestals, instrument pods, winch drums where the bake has none (after ApplyTo: the kit sets its own finishes)
+            m.Root.gameObject.SetActive(false);
+            _models[id] = m;
+            return m;
         }
 
         /// <summary>Sail materials: the cloth inset at luff and leech (the bake's u runs 0 at the luff to 1 at the leech on every row, so
@@ -249,7 +313,7 @@ namespace FoilLab
             RestoreFirstPersonOcclusion();
             string id = runner != null && runner.Sim != null ? runner.Sim.Boat.Id : null;
             foreach (var kv in _models) kv.Value.Root.gameObject.SetActive(false);
-            _active = id != null && _models.TryGetValue(id, out var m) ? m : null; _activeId = id;
+            _active = Ensure(id); _activeId = id;
             if (_active == null && id != null && id != "hobie")
             {   // no bake for this class: an empty posed root, so its glb (if the manifest has one) has somewhere to hang
                 if (_root == null) { _root = new GameObject("ClassBoat").transform; _root.SetParent(transform, false); }
@@ -258,6 +322,7 @@ namespace FoilLab
                 _models[id] = _active = bare;
             }
             if (_active != null) { _active.Root.gameObject.SetActive(true); _active.Init = false; }
+            ReleaseUnused();   // the previous boat's meshes, materials and textures go with it
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
         }
 
@@ -277,16 +342,26 @@ namespace FoilLab
 
         void LateUpdate()
         {
-            if (_active == null || runner == null || runner.Sim == null) return;
-            var m = _active; var o = runner.Sim.Out;
-            runner.GetInterpolatedPose(out var pos, out var rot); m.Root.SetPositionAndRotation(pos, rot);
+            if (_active != null && runner != null && runner.Sim != null)
+            {
+                runner.GetInterpolatedPose(out var pos, out var rot); _active.Root.SetPositionAndRotation(pos, rot);
+                Animate(_active, runner.Sim.Out, Time.deltaTime);
+                SetTack(_active);
+            }
+            for (int i = 0; i < _ai.Count; i++) _ai[i].Pose(this);
+        }
+
+        // each moving node: its track's sample (a node has one driver, see extract_class_boats.mjs)
+        void Animate(Model m, in SimOutput o, float dt)
+        {
             float side = o.CrewSide < 0 ? -1 : 1;
-            m.Side = m.Init ? m.Side + (side - m.Side) * (1 - Mathf.Exp(-Time.deltaTime / m.Tau)) : side; m.Init = true;
+            m.Side = m.Init ? m.Side + (side - m.Side) * (1 - Mathf.Exp(-dt / m.Tau)) : side; m.Init = true;
             float rud = Mathf.Clamp((float)(-o.RudderDeg * Math.PI / 180), -0.6f, 0.6f);
             int mode = o.CrewMode == CrewMode.Trapeze ? 2 : o.CrewMode == CrewMode.Hike ? 1 : 0;
-            // each moving node: its track's sample (a node has one driver, see extract_class_boats.mjs)
-            foreach (var (node, t) in m.Tracks)
+            var tracks = m.Tracks;
+            for (int k = 0; k < tracks.Count; k++)
             {
+                var (node, t) = tracks[k];
                 Trs x;
                 switch (t.Driver)
                 {
@@ -302,7 +377,64 @@ namespace FoilLab
                 }
                 Put(m.Nodes[node], x);
             }
-            SetTack(m);
+        }
+
+        // ---- AI race boats: a CloneModel copy (same meshes and materials, so no new GPU data), posed from its own FoilSim.
+        readonly List<AiInstance> _ai = new List<AiInstance>();
+
+        /// <summary>A lightweight copy of a class model for an AI boat; null while that class has no baked model.</summary>
+        public AiInstance CreateAi(string classId, Color accent)
+        {
+            var src = classId != null ? Ensure(classId) : null;
+            if (src == null || src.Bare || _root == null) return null;
+            var go = CloneModel(classId, _root); if (go == null) return null;
+            go.name = "AI " + classId;
+            var m = new Model { Root = go.transform, Rest = src.Rest, Tracks = src.Tracks, Tau = src.Tau, Nodes = new Transform[src.Nodes.Length] };
+            for (int i = 0; i < src.Nodes.Length; i++)
+            {
+                var path = new List<int>(); for (var t = src.Nodes[i]; t != src.Root; t = t.parent) path.Add(t.GetSiblingIndex());
+                var c = go.transform; for (int k = path.Count - 1; k >= 0; k--) c = c.GetChild(path[k]);
+                m.Nodes[i] = c;
+            }
+            var inst = new AiInstance(m, go);
+            Tint(go, accent);
+            _ai.Add(inst); return inst;
+        }
+
+        public void RemoveAi(AiInstance a) { if (a == null) return; _ai.Remove(a); if (a.Go != null) Destroy(a.Go); }
+
+        static void Tint(GameObject go, Color accent)
+        {
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string n = r.gameObject.name.ToLowerInvariant();
+                float k = n.Contains("sail") || n.Contains("main") || n.Contains("jib") || n.Contains("wing") ? 0.9f : n.StartsWith("hull") ? 0.4f : 0f;
+                var mat = r.sharedMaterial; if (k <= 0 || mat == null || !mat.HasProperty("_BaseColor")) continue;
+                var c = Color.Lerp(mat.GetColor("_BaseColor"), accent, k);
+                r.GetPropertyBlock(mpb); mpb.SetColor("_BaseColor", c); r.SetPropertyBlock(mpb); mpb.Clear();
+            }
+        }
+
+        /// <summary>One AI boat's view: its pose is pushed once per fixed step and interpolated per frame.</summary>
+        public sealed class AiInstance
+        {
+            internal readonly Model M; public readonly GameObject Go; FoilSim _sim;
+            Vector3 _p0, _p1; Quaternion _r0 = Quaternion.identity, _r1 = Quaternion.identity; bool _have;
+            internal AiInstance(Model m, GameObject go) { M = m; Go = go; }
+            public void Bind(FoilSim sim) { _sim = sim; _have = false; }
+            public void Push(in SimOutput o)
+            {
+                _p0 = _p1; _r0 = _r1; SimToUnity.BoatPose(o, out _p1, out _r1);
+                if (!_have) { _p0 = _p1; _r0 = _r1; _have = true; }
+            }
+            internal void Pose(ClassBoatView v)
+            {
+                if (_sim == null || !_have || Go == null) return;
+                float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+                M.Root.SetPositionAndRotation(Vector3.LerpUnclamped(_p0, _p1, a), Quaternion.SlerpUnclamped(_r0, _r1, a));
+                v.Animate(M, _sim.Out, Time.deltaTime);
+            }
         }
     }
 }

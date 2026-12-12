@@ -57,15 +57,18 @@ namespace FoilLab
         [SerializeField] TextAsset shoreFieldPng, shoreSdf;
         [Tooltip("?lake= sailing areas other than CdA (Data/Baked/terrain/terrain-high-<id>.bytes, areas/<id>-near|mid|far.png.bytes, terrain-ground-<id>.bytes). Picked by FoilLabLaunch.Lake; no shore field there.")]
         [SerializeField] LakeAssets[] lakes;
-        [HideInInspector] [SerializeField] string bakePath;
+        [HideInInspector] [SerializeField] string bakePath, demNearPath, demMidPath, demFarPath, shoreFieldPngPath, shoreSdfPath;
 
         int NoReflectLayer => environment != null ? environment.NoReflectLayer : 4;
         public TerrainQueries Queries { get; private set; }
         /// <summary>True when this lake's baked data is wired (the menu's Lake picker lists only those).</summary>
         public bool HasLake(string id) => LakeAssets.Find(lakes, id) != null;
         /// <summary>True if any TerrainView in the scene has baked data for the lake (the scene holds two: the terrain one with lakes[] and the landmarks one without).</summary>
-        public static bool AnyHasLake(string id) { foreach (var t in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (t.HasLake(id)) return true; return false; }
+        public static bool AnyHasLake(string id) { foreach (var t in FindObjectsByType<TerrainView>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (t.HasLake(id)) return true; return false; }
+        public static LakeAssets FindLakeInScene(string id) { foreach (var t in FindObjectsByType<TerrainView>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { var l = LakeAssets.Find(t.lakes, id); if (l != null) return l; } return null; }
         public TerrainBake Bake { get; private set; }
+        bool _built, _isLandmarks;
+        bool IsLandmarksView => demNear == null && string.IsNullOrEmpty(demNearPath);
 
         sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
         // landmarks (bake v2): renderers that update() culls or applyMode shows by night, the glows, the accent lights
@@ -75,7 +78,7 @@ namespace FoilLab
         Texture2D[] _tex;
         Material _glowMat; Texture2D _glows; int _glowCount; Bounds _glowBounds;
         readonly List<(Light l, float day, float night)> _accents = new List<(Light, float, float)>();
-        bool Landmarks => Bake != null && Bake.Version >= 2;
+        bool Landmarks => _isLandmarks || (Bake != null && Bake.Version >= 2);
         [System.Serializable] sealed class MeshExtra { public bool nightOnly; public float hideBeyond; public float[] bs; }
         [System.Serializable] sealed class LmLight { public float[] p, color; public float distance, decay, day, night; }
         [System.Serializable] sealed class LmRoot { public LmLight[] lights; }
@@ -94,11 +97,19 @@ namespace FoilLab
             if (string.IsNullOrEmpty(lakeId) || lakeId == "cda")
             {
                 if (!string.IsNullOrEmpty(bakePath)) paths.Add(bakePath);
+                if (!IsLandmarksView)
+                {
+                    if (!string.IsNullOrEmpty(demNearPath)) paths.Add(demNearPath);
+                    if (!string.IsNullOrEmpty(demMidPath)) paths.Add(demMidPath);
+                    if (!string.IsNullOrEmpty(demFarPath)) paths.Add(demFarPath);
+                    if (!string.IsNullOrEmpty(shoreFieldPngPath)) paths.Add(shoreFieldPngPath);
+                    if (!string.IsNullOrEmpty(shoreSdfPath)) paths.Add(shoreSdfPath);
+                }
                 return;
             }
-            var lk = LakeAssets.Find(lakes, lakeId);
+            var lk = LakeAssets.Find(lakes, lakeId) ?? FindLakeInScene(lakeId);
             if (lk == null) return;
-            if (demNear == null)
+            if (IsLandmarksView)
             {
                 if (!string.IsNullOrEmpty(lk.landmarksPath)) paths.Add(lk.landmarksPath);
                 return;
@@ -113,14 +124,15 @@ namespace FoilLab
 
         void Awake()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
             string activeBakePath = bakePath;
-            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
-            if (demNear == null && FoilLabLaunch.Lake != "cda")   // the landmarks instance (no DEMs): CdA's resort has no place on another lake
+            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? FindLakeInScene(FoilLabLaunch.Lake);
+            if (IsLandmarksView && FoilLabLaunch.Lake != "cda")   // the landmarks instance (no DEMs): CdA's resort has no place on another lake
             {
                 if (lk == null || !lk.HasLandmarks) return;   // a harbour area brings its own (harbors.js)
                 bake = lk.landmarks; activeBakePath = lk.landmarksPath; lk = null;
             }
-            string demNearP = null, demMidP = null, demFarP = null;
+            string demNearP = demNearPath, demMidP = demMidPath, demFarP = demFarPath, shorePngP = shoreFieldPngPath, shoreSdfP = shoreSdfPath;
             if (lk != null)
             {
                 bake = lk.bake ?? bake;
@@ -128,23 +140,25 @@ namespace FoilLab
                 demNear = lk.demNear; demNearP = lk.demNearPath;
                 demMid = lk.demMid; demMidP = lk.demMidPath;
                 demFar = lk.demFar; demFarP = lk.demFarPath;
-                shoreFieldPng = null; shoreSdf = null;
+                shoreFieldPng = null; shoreSdf = null; shorePngP = null; shoreSdfP = null;
             }
             byte[] dn = BytesOf(demNear, demNearP), dm = BytesOf(demMid, demMidP), df = BytesOf(demFar, demFarP);
             if (dn != null && dm != null && df != null)
             {
-                ShoreField shore = null;
-                if (shoreFieldPng != null && shoreSdf != null)
-                    shore = new ShoreField(EnvironmentView.DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
+                ShoreField shore = environment != null ? environment.Shore : null;
+                if (shore == null)
+                {
+                    byte[] sp = BytesOf(shoreFieldPng, shorePngP), ss = BytesOf(shoreSdf, shoreSdfP);
+                    if (sp != null && ss != null)
+                        shore = new ShoreField(EnvironmentView.DecodeShorePng(sp), ShoreField.ReadSdf(ss));
+                }
                 Queries = new TerrainQueries(Dem(dn, out int wn), wn, Dem(dm, out int wm), wm, Dem(df, out int wf), wf, shore);
             }
             if (terrainShader == null) { Debug.LogWarning("TerrainView: assign the terrain bake and FoilLab/Terrain"); return; }
             byte[] bakeBytes = BytesOf(bake, activeBakePath);
             if (bakeBytes != null)
             {
-                Bake = TerrainBake.Read(bakeBytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-                Build();
-                ApplyMode();
+                FinishLoad(bakeBytes);
             }
             else if (!string.IsNullOrEmpty(activeBakePath))
             {
@@ -156,13 +170,23 @@ namespace FoilLab
             }
         }
 
+        void FinishLoad(byte[] bakeBytes)
+        {
+            Bake = TerrainBake.Read(bakeBytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j),
+                skipMesh: drawGround ? null : (System.Predicate<string>)IsGround, computeHash: false);
+            _isLandmarks = Bake.Version >= 2;
+            Build();
+            ApplyMode();
+            _built = true;
+            Bake.Meshes.Clear();
+            Bake.Textures.Clear();
+        }
+
         async void LoadBakeAsync(string path)
         {
             var bytes = await FoilLabBakedStream.LoadAsync(path);
             if (this == null || bytes == null) return;
-            Bake = TerrainBake.Read(bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-            Build();
-            ApplyMode();
+            FinishLoad(bytes);
         }
 
         static byte[] Dem(byte[] raw, out int w)
@@ -516,7 +540,7 @@ namespace FoilLab
 
         void Update()
         {
-            if (Bake == null) return;
+            if (!_built) return;
             if (Landmarks) UpdateLandmarks();
             if (environment != null)
             {

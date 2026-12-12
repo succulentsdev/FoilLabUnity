@@ -45,6 +45,16 @@ namespace FoilLab
         /// <summary>A game camera the effects apply to: not the scene view, previews or the planar-reflection / environment cameras (which render into textures).</summary>
         internal static bool IsViewCamera(Camera c) => c != null && c.cameraType == CameraType.Game && c.targetTexture == null;
 
+        internal static bool NeedSceneCopy => PlanarAndRefraction.RefractionActive || Godrays.Active || UnderwaterPass.AnyActive;
+
+        internal static bool IsSceneCopyCamera(Camera c)
+        {
+            if (c == null || c.targetTexture != null || c.cameraType == CameraType.Preview || c.cameraType == CameraType.Reflection) return false;
+            if (c.cameraType == CameraType.SceneView) return true;
+            if (c.cameraType == CameraType.Game) return c == PlanarAndRefraction.ViewCamera || c == Godrays.ViewCamera || c.CompareTag("MainCamera");
+            return false;
+        }
+
         /// <summary>xr: HDRP's TEXTURE2D_X layout (a texture array) for textures read with the _X macros; false for plain 2D
         /// textures that the FoilLab shaders declare as TEXTURE2D (binding an array there reads zeros on D3D12 / Vulkan).</summary>
         internal static RTHandle Fixed(RTHandle rt, int w, int h, GraphicsFormat fmt, FilterMode filter, string name, bool xr = true)
@@ -62,25 +72,60 @@ namespace FoilLab
     [System.Serializable] sealed class SceneCopyPass : CustomPass
     {
         static readonly int ColorId = Shader.PropertyToID("_FlSceneColor"), DepthId = Shader.PropertyToID("_FlSceneDepth"), SrcId = Shader.PropertyToID("_FlDepthSrc");
-        Material _copyDepth; RTHandle _color, _depth;
+        sealed class Targets
+        {
+            public Camera Cam;
+            public RTHandle Color, Depth;
+            public void Release() { Color?.Release(); Depth?.Release(); Color = Depth = null; }
+        }
+        Material _copyDepth;
+        readonly System.Collections.Generic.Dictionary<int, Targets> _targets = new System.Collections.Generic.Dictionary<int, Targets>();
+        readonly System.Collections.Generic.List<int> _deadKeys = new System.Collections.Generic.List<int>();
+        int _pruneCountdown;
 
         protected override void Setup(ScriptableRenderContext ctx, CommandBuffer cmd) => _copyDepth = FoilLabCustomPasses.Mat("Hidden/FoilLab/CopyDepth");
 
         protected override void Execute(CustomPassContext ctx)
         {
-            if (_copyDepth == null || ctx.hdCamera.camera.cameraType == CameraType.Preview) return;
+            var cam = ctx.hdCamera.camera;
+            if (_copyDepth == null || !FoilLabCustomPasses.NeedSceneCopy || !FoilLabCustomPasses.IsSceneCopyCamera(cam)) return;
+            int id = cam.GetInstanceID();
+            if (!_targets.TryGetValue(id, out var t))
+            {
+                t = new Targets { Cam = cam };
+                _targets[id] = t;
+            }
+            else if (t.Cam == null) t.Cam = cam;
             int w = ctx.hdCamera.actualWidth, h = ctx.hdCamera.actualHeight;
-            _color = FoilLabCustomPasses.Fixed(_color, w, h, GraphicsFormat.B10G11R11_UFloatPack32, FilterMode.Bilinear, "FoilLab Scene Color", xr: false);
-            _depth = FoilLabCustomPasses.Fixed(_depth, w, h, GraphicsFormat.R32_SFloat, FilterMode.Point, "FoilLab Scene Depth", xr: false);
-            Blitter.BlitCameraTexture(ctx.cmd, ctx.cameraColorBuffer, _color);
+            t.Color = FoilLabCustomPasses.Fixed(t.Color, w, h, GraphicsFormat.B10G11R11_UFloatPack32, FilterMode.Bilinear, "FoilLab Scene Color", xr: false);
+            t.Depth = FoilLabCustomPasses.Fixed(t.Depth, w, h, GraphicsFormat.R32_SFloat, FilterMode.Point, "FoilLab Scene Depth", xr: false);
+            Blitter.BlitCameraTexture(ctx.cmd, ctx.cameraColorBuffer, t.Color);
             ctx.cmd.SetGlobalTexture(SrcId, ctx.cameraDepthBuffer);
-            CoreUtils.SetRenderTarget(ctx.cmd, _depth, ClearFlag.None);
+            CoreUtils.SetRenderTarget(ctx.cmd, t.Depth, ClearFlag.None);
             Blitter.BlitTexture(ctx.cmd, FoilLabCustomPasses.Identity, _copyDepth, 0);
-            ctx.cmd.SetGlobalTexture(ColorId, _color);
-            ctx.cmd.SetGlobalTexture(DepthId, _depth);
+            ctx.cmd.SetGlobalTexture(ColorId, t.Color);
+            ctx.cmd.SetGlobalTexture(DepthId, t.Depth);
+            if (++_pruneCountdown >= 120) { _pruneCountdown = 0; PruneDeadTargets(); }
         }
 
-        protected override void Cleanup() { CoreUtils.Destroy(_copyDepth); _color?.Release(); _depth?.Release(); }
+        void PruneDeadTargets()
+        {
+            if (_targets.Count == 0) return;
+            _deadKeys.Clear();
+            foreach (var kv in _targets) if (kv.Value.Cam == null) _deadKeys.Add(kv.Key);
+            for (int i = 0; i < _deadKeys.Count; i++)
+            {
+                int key = _deadKeys[i];
+                if (_targets.TryGetValue(key, out var t)) { t.Release(); _targets.Remove(key); }
+            }
+        }
+
+        protected override void Cleanup()
+        {
+            CoreUtils.Destroy(_copyDepth);
+            foreach (var kv in _targets) kv.Value.Release();
+            _targets.Clear();
+        }
     }
 
     [System.Serializable] sealed class GodraysPass : CustomPass

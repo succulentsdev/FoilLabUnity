@@ -57,6 +57,26 @@ namespace FoilLab
             Set(so, "m_RenderPipelineSettings.supportVolumetricClouds", true);  // volumetric clouds from the weather sim
             Set(so, "m_RenderPipelineSettings.supportMotionVectors", false);
             Set(so, "m_RenderPipelineSettings.supportWater", false);
+            Set(so, "m_RenderPipelineSettings.supportShadowMask", false);
+            Set(so, "m_RenderPipelineSettings.supportSubsurfaceScattering", false);
+            Set(so, "m_RenderPipelineSettings.supportWaterExclusion", false);
+            Set(so, "m_RenderPipelineSettings.supportWaterDecals", false);
+            Set(so, "m_RenderPipelineSettings.supportDistortion", false);
+            Set(so, "m_RenderPipelineSettings.supportTransparentBackface", false);
+            Set(so, "m_RenderPipelineSettings.supportTransparentDepthPrepass", false);
+            Set(so, "m_RenderPipelineSettings.supportTransparentDepthPostpass", false);
+            Set(so, "m_RenderPipelineSettings.supportDecals", false);
+            Set(so, "m_RenderPipelineSettings.lightProbeSystem", 0);
+            Set(so, "m_RenderPipelineSettings.supportProbeVolumeScenarioBlending", false);
+            Set(so, "m_RenderPipelineSettings.lightLoopSettings.cookieAtlasSize", 512);
+            Set(so, "m_RenderPipelineSettings.lightLoopSettings.reflectionProbeTexCacheSize", 512);
+            Set(so, "m_RenderPipelineSettings.lightLoopSettings.maxDecalsOnScreen", 1);
+            Set(so, "m_RenderPipelineSettings.hdShadowInitParams.punctualLightShadowAtlas.shadowAtlasResolution", 512);
+            Set(so, "m_RenderPipelineSettings.hdShadowInitParams.areaLightShadowAtlas.shadowAtlasResolution", 512);
+            Set(so, "m_RenderPipelineSettings.hdShadowInitParams.cachedPunctualLightShadowAtlas", 512);
+            Set(so, "m_RenderPipelineSettings.hdShadowInitParams.cachedAreaLightShadowAtlas", 512);
+            Set(so, "m_RenderPipelineSettings.decalSettings.atlasWidth", 256);
+            Set(so, "m_RenderPipelineSettings.decalSettings.atlasHeight", 256);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
             return asset;

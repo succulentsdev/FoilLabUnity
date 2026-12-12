@@ -170,8 +170,11 @@ namespace FoilLab
         {
             if (volume == null)
                 foreach (var vo in FindObjectsByType<Volume>(FindObjectsSortMode.None))
-                    if (vo.profile != null && vo.profile.Has<Bloom>()) { volume = vo; break; }
-            return volume != null && volume.profile != null && volume.profile.TryGet(out Bloom b) ? b : null;
+                {
+                    if (vo.GetComponentInParent<SkyWeatherController>() != null) continue;
+                    if (vo.sharedProfile != null && vo.sharedProfile.Has<Bloom>()) { volume = vo; break; }
+                }
+            return volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out Bloom b) ? b : null;
         }
 
         static void Style(VisualElement e, Action<IStyle> f) => f(e.style);

@@ -39,6 +39,7 @@ namespace FoilLab
 
         void Awake()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
             P = new Palette();
             _skyMat = new Material(skyShader != null ? skyShader : Shader.Find("FoilLab/FwSky")) { name = "FoilLab Fw Sky (runtime)" };
             var sky = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -137,8 +138,11 @@ namespace FoilLab
         {
             if (volume == null)
                 foreach (var vo in FindObjectsByType<Volume>(FindObjectsSortMode.None))
-                    if (vo.profile != null && vo.profile.Has<Bloom>()) { volume = vo; break; }
-            return volume != null && volume.profile != null && volume.profile.TryGet(out Bloom bl) ? bl : null;
+                {
+                    if (vo.GetComponentInParent<SkyWeatherController>() != null) continue;
+                    if (vo.sharedProfile != null && vo.sharedProfile.Has<Bloom>()) { volume = vo; break; }
+                }
+            return volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out Bloom bl) ? bl : null;
         }
     }
 }

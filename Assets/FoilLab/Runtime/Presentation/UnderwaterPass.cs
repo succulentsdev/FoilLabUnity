@@ -27,6 +27,7 @@ namespace FoilLab
         readonly Mesh _mesh;
         readonly Material _mul, _add;
         public bool Active { get; private set; }
+        public static bool AnyActive { get; private set; }
 
         public UnderwaterPass(Camera cam, Shader shader, int layer)
         {
@@ -60,12 +61,12 @@ namespace FoilLab
         /// camera, copy the water optics, and switch on only when the lens is near or under the water.</summary>
         public void Update(Camera cam, Material water, WaveModel waves, double t)
         {
-            if (cam == null || waves == null) { _r.enabled = Active = false; return; }
+            if (cam == null || waves == null) { _r.enabled = Active = AnyActive = false; return; }
             var cw = SimToUnity.ToSim(cam.transform.position);   // web frame
             double h0 = waves.HeightAt(cw.x, cw.z, t);
             double hx = waves.HeightAt(cw.x + 1, cw.z, t), hz = waves.HeightAt(cw.x, cw.z + 1, t);
             bool on = cw.y - h0 < OnAbove;
-            _r.enabled = Active = on;
+            _r.enabled = Active = AnyActive = on;
             if (!on) return;
 
             // near-plane quad: 1.5 × near ahead, sized to cover the frustum there with a margin
@@ -99,6 +100,7 @@ namespace FoilLab
 
         public void Dispose()
         {
+            AnyActive = false;
             if (_go != null) UnityEngine.Object.Destroy(_go);
             if (_mesh != null) UnityEngine.Object.Destroy(_mesh);
             if (_mul != null) UnityEngine.Object.Destroy(_mul);

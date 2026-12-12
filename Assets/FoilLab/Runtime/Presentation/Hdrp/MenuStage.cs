@@ -43,6 +43,7 @@ namespace FoilLab
         public readonly Camera Camera;
         public RenderTexture Target { get; private set; }
         public Studio Light = Studio.Fleet;
+        readonly RenderPipeline.StandardRequest _renderReq = new RenderPipeline.StandardRequest();
         public float Supersample = 1.5f;
         readonly HDAdditionalCameraData _hd;
         bool _rendering;
@@ -119,8 +120,8 @@ namespace FoilLab
             for (int i = 3; i < 7; i++) Shader.SetGlobalVector(ShIds[i], Vector4.zero);
             try
             {
-                var req = new RenderPipeline.StandardRequest { destination = Target };
-                if (RenderPipeline.SupportsRenderRequest(Camera, req)) RenderPipeline.SubmitRenderRequest(Camera, req);
+                _renderReq.destination = Target;
+                if (RenderPipeline.SupportsRenderRequest(Camera, _renderReq)) RenderPipeline.SubmitRenderRequest(Camera, _renderReq);
             }
             finally
             {

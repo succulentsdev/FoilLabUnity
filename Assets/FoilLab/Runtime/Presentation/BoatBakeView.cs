@@ -37,6 +37,7 @@ namespace FoilLab
         /// <summary>The menu's fleet row: a copy of the Hobie's baked hull with the J foils, or null.</summary>
         public GameObject CloneModel(Transform parent)
         {
+            EnsureBuilt();
             if (_root == null) return null;
             var go = Instantiate(_root.gameObject, parent, false);
             go.name = "hobie"; go.transform.localPosition = Vector3.zero; go.transform.localRotation = Quaternion.identity;
@@ -47,8 +48,9 @@ namespace FoilLab
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
-        void Awake() { Build(); }
-        void Start() { Refresh(); }
+        void Awake() { }
+        void Start() { if (!FoilLabLaunch.DeferWorldForMenu) Refresh(); }
+        void EnsureBuilt() { if (_root == null) Build(); }
 
         void OnDestroy()
         {
@@ -76,7 +78,8 @@ namespace FoilLab
 
         void Refresh()
         {
-            bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
+            bool hobie = !FoilLabLaunch.DeferWorldForMenu && runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
+            if (hobie) EnsureBuilt();
             if (_root != null) _root.gameObject.SetActive(hobie);
             if (hobie) ShowFoil();
             var dbg = GetComponent<BoatDebugView>();
@@ -87,7 +90,7 @@ namespace FoilLab
         {
             if (bake == null) { Debug.LogWarning("BoatBakeView: assign the boat bake (Data/Baked/boat/boat-hobie.bytes)"); return; }
             var shader = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");
-            var B = TerrainBake.Read(bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            var B = TerrainBake.Read(bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j), computeHash: false);
             _root = new GameObject("BoatBake").transform;
             _root.SetParent(transform, false);
             var mats = new Material[B.Materials.Count];

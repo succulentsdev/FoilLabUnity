@@ -28,13 +28,15 @@ namespace FoilLab
 {
     public enum SkyQualityTier { HighPC = 0, MidPCSteamDeck = 1 }
 
-    [DefaultExecutionOrder(400)]   // after EnvironmentView (100) and MapEnvironmentController (300)
+    [DefaultExecutionOrder(-50)]   // after WeatherDriver (-110), before FoilLabPipelineRunner (0) and EnvironmentView (100) so ExternalSky & PhysicalOverride engage on Frame 1
     public sealed class SkyWeatherController : MonoBehaviour
     {
         [Tooltip("HDRP physical sky, clouds, fog and lux lighting. Off = the legacy three.js look.")]
         public bool physical = true;
         [Tooltip("Cloud shadows on the water, boat and terrain (and HDRP's own volumetric cloud shadows).")]
         public bool cloudShadows = true;
+        [Tooltip("Enable HDRP VolumetricClouds raymarching and cloud-map bakes (off by default for FPS; PhysicallyBasedSky, CloudLayer and Fog remain active).")]
+        public bool enableVolumetricClouds = false;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
         [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
         public float exposureCompensation = 0f;
@@ -43,9 +45,21 @@ namespace FoilLab
         /// <summary>The live look-dev knobs (F4 panel). Baseline = no change.</summary>
         [System.NonSerialized] public GraphicsLook look = GraphicsLook.Baseline;
         public float minEV100 = -2.5f, maxEV100 = 16f;
+        [Tooltip("Automatic (histogram) exposure bounds by day, EV100: the floor lets heavy overcast brighten up, the ceiling keeps full sun from blowing out. Night / twilight opens the floor to minEV100.")]
+        public float dayLimitMinEV100 = 10f, dayLimitMaxEV100 = 15.5f;
+        [Tooltip("Adaptation speeds of the histogram exposure (HDRP units; higher is quicker).")]
+        public float adaptDarkToLight = 2.5f, adaptLightToDark = 1.5f;
+        [Tooltip("High sun (full by ~35°, none below 15°): EV added on top of the compensation so white hulls and sails read white, the day-lit counterpart of lowSunRelief.")]
+        public float middayLift = 0.4f;
+        [Tooltip("High sun: colour-grade punch added to the Colour Adjustments (contrast, saturation; -100..100) so ACES doesn't leave midday flat.")]
+        public float middayContrast = 10f, middaySaturation = 10f;
+        [Tooltip("High sun: share of the aerosol (haze) density removed so the midday sky reads clean blue, not grey-blue.")]
+        [Range(0f, 0.6f)] public float middayAerosolCut = 0.3f;
+        [Tooltip("Strength of the cloud shadow on the FoilLab shaders (water, boat): 1 blocks the sun fully, lower lets the sky fill show.")]
+        [Range(0f, 1f)] public float cloudShadowStrength = 0.7f;
         [Tooltip("Seconds for the exposure to settle (the eye's adaptation).")]
         public float exposureAdaptSeconds = 1.5f;
-        [Range(0f, 2f)] public float indirectDiffuseMultiplier = 1f, reflectionMultiplier = 1f;
+        [Range(0f, 2f)] public float indirectDiffuseMultiplier = 1.4f, reflectionMultiplier = 1f;
 
         WeatherDriver _driver;
         Volume _volume;
@@ -74,6 +88,9 @@ namespace FoilLab
         double _bakeSlabBottom, _bakeSlabTop, _slabBottom = 900, _slabTop = 3200;
         double _shadowCx, _shadowCz, _shadowOx, _shadowOz, _appliedShadowCx, _appliedShadowCz, _appliedShadowOx, _appliedShadowOz;
         bool _haveShadow, _haveMap, _haveSky;
+        bool _lastShadowActive;
+        float _lastVcWindKmh = float.NaN, _lastVcWindOri = float.NaN;
+        double _lastMapKey = double.NaN, _lastSkyKey = double.NaN, _lastShadowKey = double.NaN;
 
         static readonly int PhysicalId = Shader.PropertyToID("_FlPhysical");
         static readonly int CloudShadowId = Shader.PropertyToID("_FlCloudShadow"), CloudShadowParamsId = Shader.PropertyToID("_FlCloudShadowParams");
@@ -142,7 +159,7 @@ namespace FoilLab
             _tm = _profile.Add<Tonemapping>(true);
             _ilc = _profile.Add<IndirectLightingController>(true);
             _ca = _profile.Add<ColorAdjustments>(true);
-            _volume.sharedProfile = _profile;
+            _volume.profile = _profile;
 
             _ve.skyType.Override((int)SkyType.PhysicallyBased);
             _ve.cloudType.Override((int)CloudType.CloudLayer);
@@ -151,7 +168,9 @@ namespace FoilLab
             _pb.type.Override(PhysicallyBasedSkyModel.EarthAdvanced);
             _pb.atmosphericScattering.Override(true);
 
-            _vc.enable.Override(true);
+            _vc.enable.Override(false);
+            _vc.shadows.Override(false);
+            _lastVcWindKmh = float.NaN; _lastVcWindOri = float.NaN;
             _vc.cloudControl.Override(VolumetricClouds.CloudControl.Manual);
             _vc.cloudMapSpeedMultiplier.Override(0f);   // the map is placed by tiling / offset, never scrolled by HDRP
             _vc.shapeSpeedMultiplier.Override(1f); _vc.erosionSpeedMultiplier.Override(1f);
@@ -167,7 +186,7 @@ namespace FoilLab
             _vc.scatteringTint.Override(new Color(0f, 0f, 0f));
             _vc.altitudeDistortion.Override(0.25f);
             _vc.shadowDistance.Override(8000f);
-            _vc.shadowOpacity.Override(0.8f);
+            _vc.shadowOpacity.Override(0.45f);   // was 0.8: heavy cloud cover dropped near-black patches over the boat
 
             _cl.upperHemisphereOnly.Override(true);
             _cl.layers.Override(CloudMapMode.Double);
@@ -183,7 +202,10 @@ namespace FoilLab
             _fog.multipleScatteringIntensity.Override(0.5f);
             _fog.denoisingMode.Override(FogDenoisingMode.Gaussian);
 
-            _exp.mode.Override(ExposureMode.Fixed);
+            _exp.mode.Override(ExposureMode.AutomaticHistogram);
+            _exp.meteringMode.Override(MeteringMode.CenterWeighted);
+            _exp.adaptationMode.Override(AdaptationMode.Progressive);
+            _exp.histogramPercentages.Override(new Vector2(40f, 90f));
             _tm.mode.Override(TonemappingMode.ACES);
 
             _mist = NewLocalFog("FoilLab Mist");
@@ -226,20 +248,23 @@ namespace FoilLab
             _rowsPerFrame = hi ? 8 : 6;
             _mapRowsPerFrame = hi ? 4 : 3;
             _shadowExtent = hi ? 4000f : 3000f;
-            if (mapRes != _mapRes || _mapTex == null)
+            if (enableVolumetricClouds)
             {
-                _mapRes = mapRes; _mapBuf = new float[4 * mapRes * mapRes];
-                if (_mapTex != null) Free(_mapTex);
-                _mapTex = NewTex(mapRes, mapRes, TextureFormat.RGBAFloat, TextureWrapMode.Repeat, "FoilLab Cloud Map");
-                _haveMap = false; _mapRow = -1;
-            }
-            if (_lutTex == null) { _lutBuf = new float[4 * LutW * LutH]; _lutTex = NewTex(LutW, LutH, TextureFormat.RGBAFloat, TextureWrapMode.Clamp, "FoilLab Cloud LUT"); }
-            if (shadowRes != _shadowRes || _shadowTex == null)
-            {
-                _shadowRes = shadowRes; _shadowBuf = new float[shadowRes * shadowRes];
-                if (_shadowTex != null) Free(_shadowTex);
-                _shadowTex = NewTex(shadowRes, shadowRes, TextureFormat.RFloat, TextureWrapMode.Clamp, "FoilLab Cloud Shadow");
-                _haveShadow = false; _shadowRow = -1;
+                if (mapRes != _mapRes || _mapTex == null)
+                {
+                    _mapRes = mapRes; _mapBuf = new float[4 * mapRes * mapRes];
+                    if (_mapTex != null) Free(_mapTex);
+                    _mapTex = NewTex(mapRes, mapRes, TextureFormat.RGBAFloat, TextureWrapMode.Repeat, "FoilLab Cloud Map");
+                    _haveMap = false; _mapRow = -1; _lastMapKey = double.NaN;
+                }
+                if (_lutTex == null) { _lutBuf = new float[4 * LutW * LutH]; _lutTex = NewTex(LutW, LutH, TextureFormat.RGBAFloat, TextureWrapMode.Clamp, "FoilLab Cloud LUT"); }
+                if (shadowRes != _shadowRes || _shadowTex == null)
+                {
+                    _shadowRes = shadowRes; _shadowBuf = new float[shadowRes * shadowRes];
+                    if (_shadowTex != null) Free(_shadowTex);
+                    _shadowTex = NewTex(shadowRes, shadowRes, TextureFormat.RFloat, TextureWrapMode.Clamp, "FoilLab Cloud Shadow");
+                    _haveShadow = false; _shadowRow = -1; _lastShadowKey = double.NaN;
+                }
             }
             if (skyW != _skyW || _skyTex[0] == null || _skyTex[1] == null)
             {
@@ -250,7 +275,7 @@ namespace FoilLab
                     _skyTex[i] = NewTex(skyW, skyH, TextureFormat.RGBAFloat, TextureWrapMode.Clamp, "FoilLab Sky Layer");
                     _skyTex[i].wrapModeU = TextureWrapMode.Repeat;
                 }
-                _haveSky = false; _skyRow = -1;
+                _haveSky = false; _skyRow = -1; _lastSkyKey = double.NaN;
             }
             // HDRP-side quality
             // raymarch: 32 primary steps (HDRP's minimum) stepped through a 1-2 km cumulus in 60 m slices, which showed as
@@ -273,7 +298,7 @@ namespace FoilLab
         }
 
         bool _warnedLost;
-        bool BakesLost() => _mapTex == null || _lutTex == null || _shadowTex == null || _skyTex[0] == null || _skyTex[1] == null;
+        bool BakesLost() => (_skyTex[0] == null || _skyTex[1] == null) || (enableVolumetricClouds && (_mapTex == null || _lutTex == null || _shadowTex == null));
 
         static Texture2D NewTex(int w, int h, TextureFormat f, TextureWrapMode wrap, string name)
         {
@@ -330,6 +355,7 @@ namespace FoilLab
             FoilLabPipelineGlobals.CaptureVolumeMask = 1 << _volume.gameObject.layer;
             Shader.SetGlobalFloat(PhysicalId, 1f);
             _ev = float.NaN;
+            _lastShadowActive = true;
             _applied = true;
         }
 
@@ -462,14 +488,34 @@ namespace FoilLab
             // low sun: relief ramps in below 30° and out again below -3° (night is metered on its own)
             double el = w.Sun.ElevationDeg;
             float low = lowSunRelief * (1f - Smooth01(8f, 30f, (float)el)) * Smooth01(-3f, 3f, (float)el);
-            float ev = _ev - (exposureCompensation + look.exposureBias - low);
-            _ca.contrast.Override(look.contrast); _ca.saturation.Override(look.saturation);
-            _exp.fixedExposure.Override(ev);
+            float hi = Smooth01(15f, 35f, (float)el);   // 0 at golden hour and below, 1 by 35° of sun: sunrise / sunset stay as they were
+            float ev = _ev - (exposureCompensation + look.exposureBias - low + middayLift * hi);
+            _ca.contrast.Override(Mathf.Clamp(look.contrast + middayContrast * hi, -100f, 100f));
+            _ca.saturation.Override(Mathf.Clamp(look.saturation + middaySaturation * hi, -100f, 100f));
+            // bounded automatic exposure: the floor rises by day so overcast brightens, the ceiling stops sun blowing out; the
+            // sim's metered target (ev) only feeds the planar-mirror capture cameras, which have no exposure of their own
+            float dayK = Smooth01(-6f, 6f, (float)el);
+            float lo = Mathf.Lerp(minEV100, dayLimitMinEV100, dayK), up = Mathf.Lerp(Mathf.Max(minEV100 + 6f, 4f), dayLimitMaxEV100, dayK);
+            // high sun: keep the histogram inside the sim's metered window (2 EV brighter .. 0.5 EV darker), so a big dark water
+            // sheet or bright sky can't drag the day off the physical exposure (it read 1-2 stops dim and muddy)
+            lo = Mathf.Lerp(lo, Mathf.Max(lo, _ev - 2f), hi);
+            up = Mathf.Lerp(up, Mathf.Max(Mathf.Min(up, _ev + 0.5f), lo + 0.5f), hi);
+            SetOverride(_exp.limitMin, lo);
+            SetOverride(_exp.limitMax, up);
+            SetOverride(_exp.adaptationSpeedDarkToLight, adaptDarkToLight);
+            SetOverride(_exp.adaptationSpeedLightToDark, adaptLightToDark);
+            SetOverride(_exp.compensation, exposureCompensation + look.exposureBias - low + middayLift * hi);   // the F4 Exposure Bias slider
             // capture cameras (the planar mirror) have no exposure of their own: give the FoilLab shaders the main one
             FoilLabPipelineGlobals.CaptureExposure = 1f / (1.2f * Mathf.Pow(2f, ev));
-            _ilc.indirectDiffuseLightingMultiplier.Override(indirectDiffuseMultiplier);
-            _ilc.reflectionLightingMultiplier.Override(reflectionMultiplier);
+            SetOverride(_ilc.indirectDiffuseLightingMultiplier, indirectDiffuseMultiplier);
+            SetOverride(_ilc.reflectionLightingMultiplier, reflectionMultiplier);
         }
+
+        static void SetOverride(VolumeParameter<float> p, float v, float eps = 1e-4f) { if (!p.overrideState || Mathf.Abs(p.value - v) > eps) p.Override(v); }
+        static void SetOverride(VolumeParameter<bool> p, bool v) { if (!p.overrideState || p.value != v) p.Override(v); }
+        static void SetOverride(VolumeParameter<Color> p, Color v) { if (!p.overrideState || p.value != v) p.Override(v); }
+        static void SetOverride(VolumeParameter<Vector2> p, Vector2 v) { if (!p.overrideState || (p.value - v).sqrMagnitude > 1e-8f) p.Override(v); }
+        static void SetOverride(VolumeParameter<Texture> p, Texture v) { if (!p.overrideState || !ReferenceEquals(p.value, v)) p.Override(v); }
 
         static float Smooth01(float e0, float e1, float x) { float t = Mathf.Clamp01((x - e0) / (e1 - e0)); return t * t * (3f - 2f * t); }
 
@@ -478,14 +524,14 @@ namespace FoilLab
             var a = w.Atmosphere;
             // air: Earth's Rayleigh extinction at sea level × the venue's density (elevation), 8 km scale height
             double air = a.RayleighScale * 8000.0;
-            _pb.airDensityR.Override((float)(1.0 - System.Math.Exp(-5.8e-6 * air)));
-            _pb.airDensityG.Override((float)(1.0 - System.Math.Exp(-13.5e-6 * air)));
-            _pb.airDensityB.Override((float)(1.0 - System.Math.Exp(-33.1e-6 * air)));
+            SetOverride(_pb.airDensityR, (float)(1.0 - System.Math.Exp(-5.8e-6 * air)));
+            SetOverride(_pb.airDensityG, (float)(1.0 - System.Math.Exp(-13.5e-6 * air)));
+            SetOverride(_pb.airDensityB, (float)(1.0 - System.Math.Exp(-33.1e-6 * air)));
             // aerosol: zenith opacity from the optical depth, layer depth from the haze scale height (HDRP's 0.144765 factor)
-            _pb.aerosolDensity.Override(Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth)) * look.fogMul));
-            _pb.aerosolMaximumAltitude.Override((float)(System.Math.Max(a.HazeScaleHeightM, 200.0) / 0.144765));
-            _pb.aerosolAnisotropy.Override(Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.95f));
-            _pb.aerosolTint.Override(AerosolTint(a.Aerosol));
+            SetOverride(_pb.aerosolDensity, Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth)) * look.fogMul * (1f - middayAerosolCut * Smooth01(15f, 35f, (float)w.Sun.ElevationDeg))));
+            SetOverride(_pb.aerosolMaximumAltitude, (float)(System.Math.Max(a.HazeScaleHeightM, 200.0) / 0.144765), 0.1f);
+            SetOverride(_pb.aerosolAnisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.95f));
+            SetOverride(_pb.aerosolTint, AerosolTint(a.Aerosol));
 
             // global wind = the cumulus deck's drift (HDRP: orientation from +x toward +z, km/h of real time)
             var cu = w.Clouds.Cumulus;
@@ -493,8 +539,8 @@ namespace FoilLab
             float ts = w.Clock.Paused ? 0f : (float)w.Clock.TimeScale;
             float ori = Mathf.Atan2(vz, vx) * Mathf.Rad2Deg; ori -= 360f * Mathf.Floor(ori / 360f);
             float kmh = Mathf.Sqrt(vx * vx + vz * vz) * ts * 3.6f;
-            _ve.windOrientation.Override(ori);
-            _ve.windSpeed.Override(kmh);
+            SetOverride(_ve.windOrientation, ori, 0.05f);
+            SetOverride(_ve.windSpeed, kmh, 0.01f);
         }
 
         static Color AerosolTint(AerosolType t)
@@ -514,16 +560,16 @@ namespace FoilLab
             // surface extinction minus what the PB sky already applies (aerosol near the ground + air), so haze isn't doubled
             double skyExt = a.AerosolOpticalDepth / System.Math.Max(a.HazeScaleHeightM, 100.0) + 13.5e-6 * a.RayleighScale;
             double ext = System.Math.Max(1.0 / System.Math.Max(s.MeanFreePathM, 1.0) - skyExt, 1.0 / 400000.0);
-            _fog.meanFreePath.Override((float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul, 0.01f));
+            SetOverride(_fog.meanFreePath, (float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul, 0.01f), 0.1f);
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
             double top = baseH + System.Math.Max(a.HazeScaleHeightM, 150.0);
             if (a.MarineLayer > 0.05) top = System.Math.Max(top, a.MarineLayerTopM);
             if (a.Rain > 0.05) top = System.Math.Max(top, 1200.0 * a.Rain);
-            _fog.baseHeight.Override((float)baseH);
-            _fog.maximumHeight.Override((float)top);
-            _fog.anisotropy.Override(Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.8f));
-            _fog.albedo.Override(a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : Color.white);
-            _fog.globalLightProbeDimmer.Override(1f);
+            SetOverride(_fog.baseHeight, (float)baseH, 0.05f);
+            SetOverride(_fog.maximumHeight, (float)top, 0.1f);
+            SetOverride(_fog.anisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.8f));
+            SetOverride(_fog.albedo, a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : Color.white);
+            SetOverride(_fog.globalLightProbeDimmer, 1f);
 
             // morning mist: a thin slab on the water around the camera
             bool mist = a.Mist > 0.03;
@@ -560,69 +606,99 @@ namespace FoilLab
         void UpdateClouds(WeatherSim w, Vector3 cam)
         {
             var cl = w.Clouds; var cu = cl.Cumulus; var st = cl.Stratus;
-            // cloud map: start a bake from the current slab, upload when its last row is done
-            if (_mapRow < 0)
+            if (!enableVolumetricClouds)
             {
-                Slab(cl, out _bakeSlabBottom, out _bakeSlabTop);
-                _mapRow = 0;
+                SetOverride(_vc.enable, false);
+                SetOverride(_vc.shadows, false);
             }
-            if (_mapRow >= 0)
+            else
             {
-                cl.FillCloudMapRows(_mapBuf, _mapRes, _mapRow, _mapRowsPerFrame, _bakeSlabBottom, _bakeSlabTop);
-                _mapRow += _mapRowsPerFrame;
-                if (_mapRow >= _mapRes)
+                double mapKey = (int)w.Kind * 1000.0 + cu.Coverage * 101.0 + cu.Density * 37.0 + cu.OffsetX * 0.013 + cu.OffsetZ * 0.017
+                    + st.Coverage * 53.0 + st.Density * 19.0 + cl.Squall.Intensity * 71.0;
+                // cloud map: start a bake from the current slab when unbaked, running, or paused settings changed
+                if (_mapRow < 0 && (!_haveMap || !w.Clock.Paused || System.Math.Abs(mapKey - _lastMapKey) > 1e-5))
                 {
-                    FillLut(cl, _bakeSlabBottom, _bakeSlabTop);
-                    _mapTex.SetPixelData(_mapBuf, 0); _mapTex.Apply(false, false);
-                    _lutTex.SetPixelData(_lutBuf, 0); _lutTex.Apply(false, false);
-                    _slabBottom = _bakeSlabBottom; _slabTop = _bakeSlabTop;
-                    _haveMap = true; _mapRow = -1;
+                    Slab(cl, out _bakeSlabBottom, out _bakeSlabTop);
+                    _lastMapKey = mapKey;
+                    _mapRow = 0;
                 }
-            }
+                if (_mapRow >= 0)
+                {
+                    cl.FillCloudMapRows(_mapBuf, _mapRes, _mapRow, _mapRowsPerFrame, _bakeSlabBottom, _bakeSlabTop);
+                    _mapRow += _mapRowsPerFrame;
+                    if (_mapRow >= _mapRes)
+                    {
+                        FillLut(cl, _bakeSlabBottom, _bakeSlabTop);
+                        _mapTex.SetPixelData(_mapBuf, 0); _mapTex.Apply(false, false);
+                        _lutTex.SetPixelData(_lutBuf, 0); _lutTex.Apply(false, false);
+                        _slabBottom = _bakeSlabBottom; _slabTop = _bakeSlabTop;
+                        _haveMap = true; _mapRow = -1;
+                    }
+                }
 
-            double cover = System.Math.Max(System.Math.Max(cu.Coverage, st.Coverage), cl.Squall.Intensity);
-            _vc.enable.Override(_haveMap && cover > 0.01);
-            _vc.cloudMap.Override(_mapTex);
-            _vc.cloudLut.Override(_lutTex);
-            _vc.bottomAltitude.Override((float)_slabBottom);
-            _vc.altitudeRange.Override((float)(_slabTop - _slabBottom));
-            double dens = System.Math.Max(cu.Density * (cu.Coverage > 0.01 ? 1 : 0), st.Density * (st.Coverage > 0.01 ? 1 : 0));
-            // denser than before (0.2 + 0.45 d): a thin deck let the sky through every cloud, which read as airbrushed
-            _vc.densityMultiplier.Override(Mathf.Clamp((float)(0.3 + 0.55 * dens), 0.05f, 1f));
-            // one period of the sim's field per uv unit, placed under the drifted deck (see CloudSystemState.HdrpCloudMapPlacement)
-            cl.HdrpCloudMapPlacement(CloudSystemState.HdrpNormalization(_slabBottom, _slabTop), out double tx, out double ty, out double ox, out double oy);
-            _vc.cloudTiling.Override(new Vector2((float)tx, (float)ty));
-            _vc.cloudOffset.Override(new Vector2((float)ox, (float)oy));
-            // the shape / erosion noise drifts with the deck (km/h of real time, orientation from +x toward +z)
-            float vx = (float)cu.DriftX, vz = (float)-cu.DriftZ;
-            float ts = w.Clock.Paused ? 0f : (float)w.Clock.TimeScale;
-            float ori = Mathf.Atan2(vz, vx) * Mathf.Rad2Deg; ori -= 360f * Mathf.Floor(ori / 360f);
-            _vc.globalWindSpeed.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = Mathf.Sqrt(vx * vx + vz * vz) * ts * 3.6f, multiplyValue = 1f });
-            _vc.orientation.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = ori, multiplyValue = 1f });
-            _vc.shadows.Override(cloudShadows);
-            _vc.erosionFactor.Override(Mathf.Clamp01(0.9f * look.erosionMul));
+                double cover = System.Math.Max(System.Math.Max(cu.Coverage, st.Coverage), cl.Squall.Intensity);
+                SetOverride(_vc.enable, _haveMap && cover > 0.01);
+                SetOverride(_vc.cloudMap, _mapTex);
+                SetOverride(_vc.cloudLut, _lutTex);
+                SetOverride(_vc.bottomAltitude, (float)_slabBottom, 0.1f);
+                SetOverride(_vc.altitudeRange, (float)(_slabTop - _slabBottom), 0.1f);
+                double dens = System.Math.Max(cu.Density * (cu.Coverage > 0.01 ? 1 : 0), st.Density * (st.Coverage > 0.01 ? 1 : 0));
+                // denser than before (0.2 + 0.45 d): a thin deck let the sky through every cloud, which read as airbrushed
+                SetOverride(_vc.densityMultiplier, Mathf.Clamp((float)(0.3 + 0.55 * dens), 0.05f, 1f));
+                // one period of the sim's field per uv unit, placed under the drifted deck (see CloudSystemState.HdrpCloudMapPlacement)
+                cl.HdrpCloudMapPlacement(CloudSystemState.HdrpNormalization(_slabBottom, _slabTop), out double tx, out double ty, out double ox, out double oy);
+                SetOverride(_vc.cloudTiling, new Vector2((float)tx, (float)ty));
+                SetOverride(_vc.cloudOffset, new Vector2((float)ox, (float)oy));
+                // the shape / erosion noise drifts with the deck (km/h of real time, orientation from +x toward +z)
+                float vx = (float)cu.DriftX, vz = (float)-cu.DriftZ;
+                float ts = w.Clock.Paused ? 0f : (float)w.Clock.TimeScale;
+                float ori = Mathf.Atan2(vz, vx) * Mathf.Rad2Deg; ori -= 360f * Mathf.Floor(ori / 360f);
+                float kmh = Mathf.Sqrt(vx * vx + vz * vz) * ts * 3.6f;
+                if (float.IsNaN(_lastVcWindKmh) || Mathf.Abs(kmh - _lastVcWindKmh) > 0.01f)
+                {
+                    _vc.globalWindSpeed.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = kmh, multiplyValue = 1f });
+                    _lastVcWindKmh = kmh;
+                }
+                if (float.IsNaN(_lastVcWindOri) || Mathf.Abs(ori - _lastVcWindOri) > 0.05f)
+                {
+                    _vc.orientation.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = ori, multiplyValue = 1f });
+                    _lastVcWindOri = ori;
+                }
+                SetOverride(_vc.shadows, cloudShadows);
+                SetOverride(_vc.erosionFactor, Mathf.Clamp01(0.9f * look.erosionMul));
+            }
 
             // high decks: altocumulus (R) and cirrus (G) on an upper-hemisphere lat-long around the camera, ping-ponged so
             // HDRP's cloud-layer bake sees a new texture
-            if (_skyRow < 0) _skyRow = 0;
-            double cx = cam.x, cz = -cam.z;
-            cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Altocumulus, 0, cx, cz);
-            cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Cirrus, 1, cx, cz);
-            _skyRow += _rowsPerFrame;
-            if (_skyRow >= _skyH)
-            {
-                _skyFlip ^= 1;
-                var tex = _skyTex[_skyFlip];
-                tex.SetPixelData(_skyBuf, 0); tex.Apply(false, false);
-                _cl.layerA.cloudMap.Override(tex); _cl.layerB.cloudMap.Override(tex);
-                _haveSky = true; _skyRow = -1;
-            }
             var ac = cl.Altocumulus; var ci = cl.Cirrus;
-            _cl.opacity.Override(_haveSky ? 1f : 0f);
-            _cl.layerA.altitude.Override((float)ac.MidHeightM);
-            _cl.layerB.altitude.Override((float)ci.MidHeightM);
-            _cl.layerA.opacityR.Override(Mathf.Clamp01((float)(ac.MaxOpacity * ac.Density * 1.6)));
-            _cl.layerB.opacityG.Override(Mathf.Clamp01((float)(ci.MaxOpacity * ci.Density * 3.0)));
+            double skyKey = (int)w.Kind * 1000.0 + ac.Coverage * 101.0 + ac.Density * 37.0 + ac.OffsetX * 0.013 + ac.OffsetZ * 0.017
+                + ci.Coverage * 53.0 + ci.Density * 19.0 + ci.OffsetX * 0.023 + ci.OffsetZ * 0.029
+                + System.Math.Round(cam.x / 32.0) * 0.11 + System.Math.Round(cam.z / 32.0) * 0.13;
+            if (_skyRow < 0 && (!_haveSky || !w.Clock.Paused || System.Math.Abs(skyKey - _lastSkyKey) > 1e-5))
+            {
+                _lastSkyKey = skyKey;
+                _skyRow = 0;
+            }
+            if (_skyRow >= 0)
+            {
+                double cx = cam.x, cz = -cam.z;
+                cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Altocumulus, 0, cx, cz);
+                cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Cirrus, 1, cx, cz);
+                _skyRow += _rowsPerFrame;
+                if (_skyRow >= _skyH)
+                {
+                    _skyFlip ^= 1;
+                    var tex = _skyTex[_skyFlip];
+                    tex.SetPixelData(_skyBuf, 0); tex.Apply(false, false);
+                    _cl.layerA.cloudMap.Override(tex); _cl.layerB.cloudMap.Override(tex);
+                    _haveSky = true; _skyRow = -1;
+                }
+            }
+            SetOverride(_cl.opacity, _haveSky ? 1f : 0f);
+            SetOverride(_cl.layerA.altitude, (float)ac.MidHeightM, 0.5f);
+            SetOverride(_cl.layerB.altitude, (float)ci.MidHeightM, 0.5f);
+            SetOverride(_cl.layerA.opacityR, Mathf.Clamp01((float)(ac.MaxOpacity * ac.Density * 1.6)));
+            SetOverride(_cl.layerB.opacityG, Mathf.Clamp01((float)(ci.MaxOpacity * ci.Density * 3.0)));
         }
 
         void Slab(CloudSystemState cl, out double bottom, out double top)
@@ -672,31 +748,46 @@ namespace FoilLab
         void UpdateCloudShadow(WeatherSim w, in WeatherSnapshot s, Vector3 cam)
         {
             var cu = w.Clouds.Cumulus;
-            if (!cloudShadows || s.SunY < -0.02)
+            if (!enableVolumetricClouds || !cloudShadows || s.SunY < -0.02)
             {
-                Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero);
+                if (_lastShadowActive)
+                {
+                    Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero);
+                    _lastShadowActive = false;
+                }
                 return;
             }
-            if (_shadowRow < 0)
+            double shadowKey = (int)w.Kind * 1000.0 + cu.Coverage * 101.0 + cu.Density * 37.0 + cu.OffsetX * 0.013 + cu.OffsetZ * 0.017
+                + System.Math.Round(cam.x / 16.0) * 0.11 + System.Math.Round(cam.z / 16.0) * 0.13 + s.SunX * 7.0 + s.SunY * 11.0 + s.SunZ * 13.0;
+            if (_shadowRow < 0 && (!_haveShadow || !w.Clock.Paused || System.Math.Abs(shadowKey - _lastShadowKey) > 1e-5))
             {   // start a bake centred on the camera (web frame), noting the deck's offset so the result can drift with it
                 _shadowCx = cam.x; _shadowCz = -cam.z; _shadowOx = cu.OffsetX; _shadowOz = cu.OffsetZ;
+                _lastShadowKey = shadowKey;
                 _shadowRow = 0;
             }
-            w.Clouds.FillShadowRows(_shadowBuf, _shadowRes, _shadowRow, _rowsPerFrame, _shadowCx, _shadowCz, _shadowExtent, s.SunX, s.SunY, s.SunZ);
-            _shadowRow += _rowsPerFrame;
-            if (_shadowRow >= _shadowRes)
+            if (_shadowRow >= 0)
             {
-                _shadowTex.SetPixelData(_shadowBuf, 0); _shadowTex.Apply(false, false);
-                _appliedShadowCx = _shadowCx; _appliedShadowCz = _shadowCz; _appliedShadowOx = _shadowOx; _appliedShadowOz = _shadowOz;
-                _haveShadow = true; _shadowRow = -1;
-                Shader.SetGlobalTexture(CloudShadowId, _shadowTex);
+                w.Clouds.FillShadowRows(_shadowBuf, _shadowRes, _shadowRow, _rowsPerFrame, _shadowCx, _shadowCz, _shadowExtent, s.SunX, s.SunY, s.SunZ);
+                _shadowRow += _rowsPerFrame;
+                if (_shadowRow >= _shadowRes)
+                {
+                    _shadowTex.SetPixelData(_shadowBuf, 0); _shadowTex.Apply(false, false);
+                    _appliedShadowCx = _shadowCx; _appliedShadowCz = _shadowCz; _appliedShadowOx = _shadowOx; _appliedShadowOz = _shadowOz;
+                    _haveShadow = true; _shadowRow = -1;
+                    Shader.SetGlobalTexture(CloudShadowId, _shadowTex);
+                }
             }
-            if (!_haveShadow) { Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero); return; }
+            if (!_haveShadow)
+            {
+                if (_lastShadowActive) { Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero); _lastShadowActive = false; }
+                return;
+            }
             // drift since the bake (wrapped deltas: the offset wraps every period)
             double P = cu.PeriodM;
             double dx = Wrap(cu.OffsetX - _appliedShadowOx, P), dz = Wrap(cu.OffsetZ - _appliedShadowOz, P);
             double cxw = _appliedShadowCx + dx, czw = _appliedShadowCz + dz;
-            Shader.SetGlobalVector(CloudShadowParamsId, new Vector4((float)cxw, (float)-czw, 1f / _shadowExtent, 1f));
+            Shader.SetGlobalVector(CloudShadowParamsId, new Vector4((float)cxw, (float)-czw, 1f / _shadowExtent, cloudShadowStrength));
+            _lastShadowActive = true;
         }
 
         static double Wrap(double d, double p) => d - p * System.Math.Round(d / p);

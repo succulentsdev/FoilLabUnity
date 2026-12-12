@@ -21,7 +21,7 @@ namespace SailingSim.UI.Bridge
         // the stage's own glow over the screen: radial-gradient(90% 80% at 50% 70%, rgba(40,70,105,.32), transparent 70%) on #0b1525-ish
         static readonly Color Background = new Color(0.0065f, 0.0105f, 0.020f, 1f);
 
-        sealed class Slot { public FleetEntry B; public float W, X, Y0, H = 3, Cy = 1.5f; public Transform T, Model; public Material Halo; public bool Glb, Loading; }
+        sealed class Slot { public FleetEntry B; public float W, X, Y0, H = 3, Cy = 1.5f; public Transform T, Model; public Material Halo; public bool ModelBuilt, Glb, Loading; }
 
         readonly List<Slot> _slots = new List<Slot>();
         readonly List<Object> _owned = new List<Object>();
@@ -29,7 +29,7 @@ namespace SailingSim.UI.Bridge
         FleetEntry[] _entries; bool _built;
         int _w = 960, _h = 500;
         float _target, _pos, _clock; bool _snap = true;
-        GlbBoatView _glb; int _busy;
+        ClassBoatView _cls; BoatBakeView _hobie; GlbBoatView _glb; int _busy;
 
         public Texture Texture => _stage?.Target;
         public bool Visible { get; set; }
@@ -68,34 +68,44 @@ namespace SailingSim.UI.Bridge
             _stage.Camera.nearClipPlane = 0.1f; _stage.Camera.farClipPlane = 2000f;
             _root = new GameObject("FleetStage").transform; _root.position = Origin;
 
-            var cls = FindFirstObjectByType<ClassBoatView>(FindObjectsInactive.Include);
-            var hobie = FindFirstObjectByType<BoatBakeView>(FindObjectsInactive.Include);
+            _cls = FindFirstObjectByType<ClassBoatView>(FindObjectsInactive.Include);
+            _hobie = FindFirstObjectByType<BoatBakeView>(FindObjectsInactive.Include);
             _glb = FindFirstObjectByType<GlbBoatView>(FindObjectsInactive.Include);
             var glowTex = GlowTexture(); _owned.Add(glowTex);
             var quad = HaloQuad(); _owned.Add(quad);
 
+            int cur = Mathf.Clamp(Mathf.RoundToInt(_target), 0, _entries.Length - 1);
             float x = 0; Slot prev = null;
-            foreach (var e in _entries)
+            for (int i = 0; i < _entries.Length; i++)
             {
+                var e = _entries[i];
                 var s = new Slot { B = e };
                 s.T = new GameObject("fleet_" + e.Id).transform; s.T.SetParent(_root, false);
-                var model = e.Id == "hobie" ? (hobie != null ? hobie.CloneModel(s.T) : null) : (cls != null ? cls.CloneModel(e.Id, s.T) : null);
-                if (model != null) { s.Model = model.transform; s.Model.localPosition = Vector3.zero; s.Model.localRotation = Quaternion.identity; }
                 // the halo on the baseline: loa × 1.5 by max(beam, loa × 0.45) × 1.7, in the slot's turn
                 s.Halo = Additive(new Color(0.435f, 0.698f, 1f, 0.4f), glowTex);
                 var h = new GameObject("halo"); h.transform.SetParent(s.T, false);
                 h.transform.localScale = new Vector3(Mathf.Max(e.Beam, e.Loa * 0.45f) * 1.7f, 1, e.Loa * 1.5f);   // bow along local z
                 h.AddComponent<MeshFilter>().sharedMesh = quad; var mr = h.AddComponent<MeshRenderer>(); mr.sharedMaterial = s.Halo; mr.shadowCastingMode = ShadowCastingMode.Off;
                 s.T.localRotation = Quaternion.Euler(0, Yaw * Mathf.Rad2Deg, 0);
-                Measure(s);
                 s.W = e.Loa * Mathf.Abs(Mathf.Cos(Yaw)) + e.Beam * Mathf.Abs(Mathf.Sin(Yaw));
                 if (prev != null) x += prev.W * 0.5f + Gap(prev.W, s.W) + s.W * 0.5f;
                 s.X = x; s.T.localPosition = new Vector3(x, 0, 0);
                 s.Glb = e.Id == "hobie" || _glb == null;
+                if (Mathf.Abs(i - cur) <= 1) BuildSlotModel(s);
                 _slots.Add(s); prev = s;
             }
             BuildStars(); BuildRuler();
             MenuStage.SetLayer(_root.gameObject);
+        }
+
+        void BuildSlotModel(Slot s)
+        {
+            if (s.ModelBuilt) return;
+            s.ModelBuilt = true;
+            var model = s.B.Id == "hobie" ? (_hobie != null ? _hobie.CloneModel(s.T) : null) : (_cls != null ? _cls.CloneModel(s.B.Id, s.T) : null);
+            if (model != null) { s.Model = model.transform; s.Model.localPosition = Vector3.zero; s.Model.localRotation = Quaternion.identity; }
+            Measure(s);
+            MenuStage.SetLayer(s.T.gameObject);
         }
 
         static float Gap(float a, float b) => 3.5f + 0.18f * (a + b) * 0.5f;
@@ -117,15 +127,25 @@ namespace SailingSim.UI.Bridge
             s.Model.localPosition = new Vector3(0, s.Y0, 0);
         }
 
-        // .glb hulls, nearest the view first, two at a time (pump())
+        // lazy-build 1 unbuilt slot per frame (nearest first), and .glb hulls, nearest the view first, two at a time (pump())
         void Pump()
         {
-            if (_glb == null) return;
             int c = Mathf.Clamp(Mathf.RoundToInt(_pos), 0, _slots.Count - 1);
+            Slot needModel = null; int bestModelD = int.MaxValue;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var s = _slots[i];
+                if (s.ModelBuilt) continue;
+                int d = Mathf.Abs(i - c);
+                if (d < bestModelD) { bestModelD = d; needModel = s; }
+            }
+            if (needModel != null) BuildSlotModel(needModel);
+
+            if (_glb == null) return;
             while (_busy < 2)
             {
                 Slot next = null; int bestD = int.MaxValue;
-                for (int i = 0; i < _slots.Count; i++) { var s = _slots[i]; if (s.Glb || s.Loading || s.Model == null) continue; int d = Mathf.Abs(i - c); if (d < bestD) { bestD = d; next = s; } }
+                for (int i = 0; i < _slots.Count; i++) { var s = _slots[i]; if (!s.ModelBuilt || s.Glb || s.Loading || s.Model == null) continue; int d = Mathf.Abs(i - c); if (d < bestD) { bestD = d; next = s; } }
                 if (next == null) return;
                 next.Loading = true; _busy++;
                 _ = LoadGlb(next);

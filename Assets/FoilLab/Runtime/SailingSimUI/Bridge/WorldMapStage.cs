@@ -7,6 +7,7 @@
 //          water plane, turning slowly under worldMap.js's hemisphere and sun (BoatLit, vertex colours).
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using FoilLab;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -25,9 +26,23 @@ namespace SailingSim.UI.Bridge
             { "r2ak", new Vector2(7.2f, 1033) },
         };
 
+        const int MaxCachedPatches = 6;
+
         [System.Serializable] sealed class Patch { public string file; public float[] box; }
         [System.Serializable] sealed class Index { public Patch[] patches; }
-        sealed class Layer { public float X0, Y0, W; public GameObject Go; public bool World; }
+        sealed class Layer
+        {
+            public float X0, Y0, W;
+            public GameObject Go;
+            public MeshRenderer Renderer;
+            public Material Mat;
+            public Texture2D Tex;
+            public string FilePath;
+            public bool World, Loaded, Loading;
+            public volatile bool BytesReady;
+            public byte[] PendingBytes;
+            public int LastUsedFrame;
+        }
 
         MenuStage _chart, _model;
         Transform _chartRoot, _modelRoot, _modelSpin;
@@ -78,11 +93,15 @@ namespace SailingSim.UI.Bridge
             var quad = Quad(); _owned.Add(quad);
             for (int i = 0; i < idx.patches.Length; i++)
             {
-                var p = idx.patches[i]; var tex = LoadTex(Path.Combine(dir, p.file), TextureWrapMode.Clamp, true);
-                if (tex == null) continue;
+                var p = idx.patches[i];
+                string filePath = Path.Combine(dir, p.file);
                 bool world = i == 0;
-                if (world) tex.wrapMode = TextureWrapMode.Repeat;
-                var m = new Material(_chartMatProto) { name = p.file, mainTexture = tex }; m.SetTexture("_BaseMap", tex); _owned.Add(m);
+                Texture2D tex = world ? LoadTex(filePath, TextureWrapMode.Repeat, true) : null;
+                if (world && tex == null) continue;
+                if (!world && !File.Exists(filePath)) continue;
+                var m = new Material(_chartMatProto) { name = p.file };
+                if (tex != null) { m.mainTexture = tex; m.SetTexture("_BaseMap", tex); }
+                _owned.Add(m);
                 float x0 = p.box[0], y0 = p.box[1], w = p.box[2] - p.box[0], h = p.box[3] - p.box[1];
                 foreach (float off in world ? new[] { -1000f, 0f, 1000f } : new[] { 0f })
                 {
@@ -90,7 +109,12 @@ namespace SailingSim.UI.Bridge
                     go.transform.localPosition = new Vector3(x0 + off, 0, -y0); go.transform.localScale = new Vector3(w, 1, h);
                     go.AddComponent<MeshFilter>().sharedMesh = quad;
                     var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off;
-                    _layers.Add(new Layer { X0 = x0, Y0 = y0, W = w, Go = go, World = world });
+                    if (!world) go.SetActive(false);
+                    _layers.Add(new Layer
+                    {
+                        X0 = x0, Y0 = y0, W = w, Go = go, Renderer = mr, Mat = m,
+                        Tex = tex, FilePath = filePath, World = world, Loaded = world
+                    });
                 }
             }
             MenuStage.SetLayer(_chartRoot.gameObject, MenuStage.ChartLayer);
@@ -110,12 +134,71 @@ namespace SailingSim.UI.Bridge
         Texture2D LoadTex(string path, TextureWrapMode wrap, bool srgb)
         {
             if (!File.Exists(path)) return null;
-            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, !srgb) { name = Path.GetFileName(path), wrapMode = wrap, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-            if (!t.LoadImage(File.ReadAllBytes(path), false)) { Destroy(t); return null; }
+            var t = DecodeTex(File.ReadAllBytes(path), Path.GetFileName(path), wrap, srgb);
+            if (t != null) _owned.Add(t);
+            return t;
+        }
+
+        static Texture2D DecodeTex(byte[] bytes, string name, TextureWrapMode wrap, bool srgb)
+        {
+            if (bytes == null || bytes.Length == 0) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, !srgb) { name = name, wrapMode = wrap, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            if (!t.LoadImage(bytes, false)) { Destroy(t); return null; }
             t.Compress(false);   // DXT on desktop (mips included): the 4096² charts are 64 MB each raw
             t.Apply(false, true);
-            _owned.Add(t);
             return t;
+        }
+
+        bool IsLayerVisible(Layer l) =>
+            !l.World && _view.z <= l.W * 6f
+            && l.X0 < _view.x + _view.z && l.X0 + l.W > _view.x - _view.z
+            && l.Y0 < _view.y + _view.z && l.Y0 + l.W > _view.y - _view.z;
+
+        void PumpChartPatches()
+        {
+            bool uploaded = false;
+            foreach (var l in _layers)
+            {
+                if (l.World || !l.BytesReady) continue;
+                var bytes = l.PendingBytes;
+                l.PendingBytes = null;
+                l.BytesReady = false;
+                l.Loading = false;
+                if (bytes == null || !IsLayerVisible(l)) continue;
+
+                var tex = DecodeTex(bytes, Path.GetFileName(l.FilePath), TextureWrapMode.Clamp, true);
+                if (tex == null) continue;
+                l.Tex = tex;
+                l.Mat.mainTexture = tex;
+                l.Mat.SetTexture("_BaseMap", tex);
+                l.Loaded = true;
+                l.LastUsedFrame = Time.frameCount;
+                l.Go.SetActive(true);
+                uploaded = true;
+                break;   // upload at most 1 patch per frame so panning stays responsive
+            }
+            if (uploaded) EvictOldestPatches();
+        }
+
+        void EvictOldestPatches()
+        {
+            int loadedCount = 0;
+            foreach (var l in _layers) if (!l.World && l.Loaded) loadedCount++;
+            while (loadedCount > MaxCachedPatches)
+            {
+                Layer oldest = null;
+                foreach (var l in _layers)
+                {
+                    if (l.World || !l.Loaded || IsLayerVisible(l)) continue;
+                    if (oldest == null || l.LastUsedFrame < oldest.LastUsedFrame) oldest = l;
+                }
+                if (oldest == null) break;
+                oldest.Go.SetActive(false);
+                if (oldest.Mat != null) { oldest.Mat.mainTexture = null; oldest.Mat.SetTexture("_BaseMap", null); }
+                if (oldest.Tex != null) { Destroy(oldest.Tex); oldest.Tex = null; }
+                oldest.Loaded = false;
+                loadedCount--;
+            }
         }
 
         // the site's place(): the camera south of the view centre, tilted, at the distance that fits the view's width
@@ -129,14 +212,29 @@ namespace SailingSim.UI.Bridge
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye, Vector3.forward));
             cam.nearClipPlane = d * 0.02f; cam.farClipPlane = d * 30f;
             if (_chartMatProto != null)
-                foreach (var l in _layers) l.Go.GetComponent<MeshRenderer>().sharedMaterial.SetVector("_Fade", new Vector4(d * 1.1f, d * 3.2f, 0, 0));
+                foreach (var l in _layers) if (l.Mat != null) l.Mat.SetVector("_Fade", new Vector4(d * 1.1f, d * 3.2f, 0, 0));
             // patches: shown once the view is at most 6× as wide (paintChart's rule), lifted a hair per level so finer wins
-            float x0 = _view.x - _view.z, x1 = _view.x + _view.z, y0 = _view.y - _view.z, y1 = _view.y + _view.z;
             foreach (var l in _layers)
             {
                 if (l.World) continue;
-                bool on = _view.z <= l.W * 6f && l.X0 < x1 && l.X0 + l.W > x0 && l.Y0 < y1 && l.Y0 + l.W > y0;
-                l.Go.SetActive(on);
+                bool on = IsLayerVisible(l);
+                if (on)
+                {
+                    l.LastUsedFrame = Time.frameCount;
+                    if (!l.Loaded && !l.Loading && !string.IsNullOrEmpty(l.FilePath))
+                    {
+                        l.Loading = true;
+                        l.BytesReady = false;
+                        string path = l.FilePath;
+                        Task.Run(() =>
+                        {
+                            try { l.PendingBytes = File.ReadAllBytes(path); }
+                            catch { l.PendingBytes = null; }
+                            finally { l.BytesReady = true; }
+                        });
+                    }
+                }
+                l.Go.SetActive(on && l.Loaded);
                 var p = l.Go.transform.localPosition; p.y = _view.z * (l.W < 20 ? 0.0008f : 0.0004f); l.Go.transform.localPosition = p;
             }
         }
@@ -218,6 +316,7 @@ namespace SailingSim.UI.Bridge
             if (_modelRoot != null && _modelRoot.gameObject.activeSelf != on) _modelRoot.gameObject.SetActive(on);
             if (!on) return;
             if (!_built) Build();
+            PumpChartPatches();
             _chart.Render(_w, _h);
             if (_modelSpin.childCount > 0)
             {
@@ -236,6 +335,7 @@ namespace SailingSim.UI.Bridge
             _chart?.Dispose(); _model?.Dispose();
             if (_chartRoot != null) Destroy(_chartRoot.gameObject);
             if (_modelRoot != null) Destroy(_modelRoot.gameObject);
+            foreach (var l in _layers) if (!l.World && l.Tex != null) Destroy(l.Tex);
             foreach (var o in _owned) if (o != null) Destroy(o);
         }
     }

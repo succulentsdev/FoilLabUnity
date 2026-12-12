@@ -42,17 +42,37 @@ namespace FoilLab
             string name = Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
             byte flags = r.ReadByte();
             int nv = (int)r.ReadUInt32(), ni = (int)r.ReadUInt32();
+            int maxBytes = nv * 12;
+            if (ni * 4 > maxBytes) maxBytes = ni * 4;
+            var buf = new byte[maxBytes];
+            var ftmp = new float[nv * 3];
             var pos = new Vector3[nv]; var nor = new Vector3[nv]; var col = new Color[nv]; var det = new Vector2[nv];
-            for (int i = 0; i < nv; i++) pos[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), -r.ReadSingle());   // web -> Unity: z mirrored
-            for (int i = 0; i < nv; i++) nor[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), -r.ReadSingle());
-            for (int i = 0; i < nv; i++) col[i] = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), 1);
-            for (int i = 0; i < nv; i++) det[i] = new Vector2(r.ReadSingle(), 0);                               // aDetail (3b-3b-2)
+
+            ReadExact(r, buf, nv * 12);
+            System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 12);
+            for (int i = 0, j = 0; i < nv; i++, j += 3) pos[i] = new Vector3(ftmp[j], ftmp[j + 1], -ftmp[j + 2]);   // web -> Unity: z mirrored
+
+            ReadExact(r, buf, nv * 12);
+            System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 12);
+            for (int i = 0, j = 0; i < nv; i++, j += 3) nor[i] = new Vector3(ftmp[j], ftmp[j + 1], -ftmp[j + 2]);
+
+            ReadExact(r, buf, nv * 12);
+            System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 12);
+            for (int i = 0, j = 0; i < nv; i++, j += 3) col[i] = new Color(ftmp[j], ftmp[j + 1], ftmp[j + 2], 1);
+
+            ReadExact(r, buf, nv * 4);
+            System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 4);
+            for (int i = 0; i < nv; i++) det[i] = new Vector2(ftmp[i], 0);                               // aDetail (3b-3b-2)
+
             var idx = new int[ni];
-            for (int i = 0; i < ni; i += 3) { idx[i] = (int)r.ReadUInt32(); idx[i + 2] = (int)r.ReadUInt32(); idx[i + 1] = (int)r.ReadUInt32(); }   // mirrored: flip winding
+            ReadExact(r, buf, ni * 4);
+            System.Buffer.BlockCopy(buf, 0, idx, 0, ni * 4);
+            for (int i = 0; i < ni; i += 3) { int t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }   // mirrored: flip winding
 
             var mesh = new Mesh { name = name, indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(pos); mesh.SetNormals(nor); mesh.SetColors(col); mesh.SetUVs(0, det);
             mesh.SetIndices(idx, MeshTopology.Triangles, 0, true);
+            mesh.UploadMeshData(true);
             var go = new GameObject(name);
             go.transform.SetParent(_root.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -124,6 +144,17 @@ namespace FoilLab
             }
             if (_ortho != null) foreach (var t in _ortho) if (t != null) Object.Destroy(t);
             Object.Destroy(Material);
+        }
+
+        static void ReadExact(BinaryReader r, byte[] dst, int count)
+        {
+            int off = 0;
+            while (off < count)
+            {
+                int n = r.Read(dst, off, count - off);
+                if (n <= 0) throw new System.IO.EndOfStreamException();
+                off += n;
+            }
         }
     }
 }

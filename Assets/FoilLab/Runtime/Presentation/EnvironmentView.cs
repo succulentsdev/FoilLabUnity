@@ -52,7 +52,7 @@ namespace FoilLab
         [SerializeField] TextAsset orthoNear, orthoMid;
         [Tooltip("Other lakes' ground bakes (same list as Terrain View); FoilLabLaunch.Lake picks. They have no shore field or ortho.")]
         [SerializeField] LakeAssets[] lakes;
-        [HideInInspector] [SerializeField] string terrainGroundPath;
+        [HideInInspector] [SerializeField] string terrainGroundPath, shoreFieldPngPath, shoreSdfPath, orthoNearPath, orthoMidPath;
         [Tooltip("env.js refraction / depth water (URP asset: Opaque Texture, no downsampling, and Depth Texture on)")]
         [SerializeField] bool refraction = true;
         [Tooltip("env.js pass 4: the half-res planar mirror")] [SerializeField] bool planarReflection = true;
@@ -62,6 +62,7 @@ namespace FoilLab
         public int NoReflectLayer => noReflectLayer;
 
         Material _water, _sky, _atm, _atmBake;
+        Mesh _waterMesh;
         Transform _skyT, _atmT;
         Renderer _skyR, _atmR;
         float _t0;
@@ -106,14 +107,21 @@ namespace FoilLab
             if (string.IsNullOrEmpty(lakeId) || lakeId == "cda")
             {
                 if (!string.IsNullOrEmpty(terrainGroundPath)) paths.Add(terrainGroundPath);
+                if (!string.IsNullOrEmpty(shoreFieldPngPath)) paths.Add(shoreFieldPngPath);
+                if (!string.IsNullOrEmpty(shoreSdfPath)) paths.Add(shoreSdfPath);
+                if (!string.IsNullOrEmpty(orthoNearPath)) paths.Add(orthoNearPath);
+                if (!string.IsNullOrEmpty(orthoMidPath)) paths.Add(orthoMidPath);
                 return;
             }
-            var lk = LakeAssets.Find(lakes, lakeId);
+            var lk = LakeAssets.Find(lakes, lakeId) ?? TerrainView.FindLakeInScene(lakeId);
             if (lk != null && !string.IsNullOrEmpty(lk.groundPath)) paths.Add(lk.groundPath);
         }
 
+        static byte[] BytesOf(TextAsset ta, string streamPath) => ta != null ? ta.bytes : (FoilLabBakedStream.TryGet(streamPath, out var d) ? d : null);
+
         void Awake()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
             if (GetComponent<WaterStyleControls>() == null) gameObject.AddComponent<WaterStyleControls>();   // select this object in Play Mode: Water Style Controls
             if (viewCamera == null) viewCamera = Camera.main;
             if (FoilLabLaunch.Gfx != null) quality = FoilLabLaunch.Gfx == "mobile" ? WaterQuality.Lite : WaterQuality.High;   // menu.js: graphics is baked in at start
@@ -137,23 +145,24 @@ namespace FoilLab
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
-            string activeGroundPath = terrainGroundPath;
-            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
-            if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; if (lk.HasGround) { terrainGround = lk.ground; activeGroundPath = lk.groundPath; } }
-            if (shoreFieldPng != null && shoreSdf != null)
+            string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
+            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
+            if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; activeShorePngPath = activeShoreSdfPath = activeOrthoNearPath = activeOrthoMidPath = null; if (lk.HasGround) { terrainGround = lk.ground; activeGroundPath = lk.groundPath; } }
+            byte[] shorePngBytes = BytesOf(shoreFieldPng, activeShorePngPath), shoreSdfBytes = BytesOf(shoreSdf, activeShoreSdfPath);
+            if (shorePngBytes != null && shoreSdfBytes != null)
             {
-                _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
+                _shore = new ShoreField(DecodeShorePng(shorePngBytes), ShoreField.ReadSdf(shoreSdfBytes));
                 _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
                 _shelterTask = ShelterGridBuilder.BuildAsync(_shore, -System.Math.PI / 2);   // the physics' and shader's shore attenuation
                 _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
             }
-            byte[] groundBytes = terrainGround != null ? terrainGround.bytes : (FoilLabBakedStream.TryGet(activeGroundPath, out var gb) ? gb : null);
+            byte[] groundBytes = BytesOf(terrainGround, activeGroundPath);
             if (groundBytes != null)
             {
                 _ground = new TerrainGroundView(transform, groundBytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
                 // terrain.js's far ring reaches 28 km (40 km geo x 0.7); the web draws it in a second, far camera pass
                 if (viewCamera != null && viewCamera.farClipPlane < 42000f) viewCamera.farClipPlane = 42000f;
-                _ground.SetOrtho(orthoNear != null ? orthoNear.bytes : null, orthoMid != null ? orthoMid.bytes : null);
+                _ground.SetOrtho(BytesOf(orthoNear, activeOrthoNearPath), BytesOf(orthoMid, activeOrthoMidPath));
             }
             else if (!string.IsNullOrEmpty(activeGroundPath))
             {
@@ -173,7 +182,8 @@ namespace FoilLab
 
             var water = new GameObject("Water");
             water.transform.SetParent(transform, false);
-            water.AddComponent<MeshFilter>().sharedMesh = BuildWaterGrid(quality != WaterQuality.High, waterExtent, ResolveMeshTier(meshTier));
+            _waterMesh = BuildWaterGrid(quality != WaterQuality.High, waterExtent, ResolveMeshTier(meshTier));
+            water.AddComponent<MeshFilter>().sharedMesh = _waterMesh;
             var wr = water.AddComponent<MeshRenderer>();
             wr.sharedMaterial = _water;
             wr.shadowCastingMode = ShadowCastingMode.Off;   // look 27: the water never casts
@@ -261,6 +271,7 @@ namespace FoilLab
             m.uv = uv;
             m.triangles = idx;
             m.bounds = new Bounds(Vector3.zero, Vector3.one * (extent * 3f));   // the vertex shader moves it with the camera: never cull
+            m.UploadMeshData(true);
             return m;
         }
 
@@ -561,6 +572,7 @@ namespace FoilLab
             _fftUpload?.Dispose();
             if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);
+            if (_waterMesh != null) Destroy(_waterMesh);
             if (_sky != null) Destroy(_sky);
             if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
             if (_atm != null) Destroy(_atm);

@@ -32,8 +32,8 @@ namespace FoilLab
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
-        void Awake() { Build(); }
-        void Start() { Refresh(); }
+        void Awake() { if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; } Build(); }
+        void Start() { if (FoilLabLaunch.DeferWorldForMenu) return; Refresh(); }
 
         void OnDestroy()
         {

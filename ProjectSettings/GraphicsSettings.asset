@@ -41,6 +41,7 @@ GraphicsSettings:
   - {fileID: 4800000, guid: fa6602e9bfc60304db7fac23d8b26f4a, type: 3}
   - {fileID: 4800000, guid: 350b42579ba8d7a41ad6d89ab9d60208, type: 3}
   - {fileID: 4800000, guid: 0b1a794abb07a254389db1221f98f137, type: 3}
+  - {fileID: 4800000, guid: 4766816dafc3f8d49a81f741ad3a9851, type: 3}
   m_PreloadedShaders: []
   m_PreloadShadersBatchTimeLimit: -1
   m_SpritesDefaultMaterial: {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
@@ -66,7 +67,6 @@ GraphicsSettings:
   m_AlbedoSwatchInfos: []
   m_RenderPipelineGlobalSettingsMap:
     UnityEngine.Rendering.HighDefinition.HDRenderPipeline: {fileID: 11400000, guid: 35fdb1da7d56b664f9b30ce9c261384e, type: 2}
-    UnityEngine.Rendering.Universal.UniversalRenderPipeline: {fileID: 11400000, guid: 18dc0cd2c080841dea60987a38ce93fa, type: 2}
   m_ShaderBuildSettings:
     keywordDeclarationOverrides: []
   m_LightsUseLinearIntensity: 1

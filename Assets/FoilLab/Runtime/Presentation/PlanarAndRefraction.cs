@@ -19,6 +19,9 @@ namespace FoilLab
         // the shader fades the mirror over 3 % at the uv border; a mirror 12 % wider than the view keeps the screen edge clear of that fade (no pale band)
         const float EdgeMargin = 1.12f;
         public const float ReflNear = 0.5f, ReflFar = 60000f;   // LOOK.reflection.near / far
+        public static Camera ViewCamera { get; private set; }
+        public static bool RefractionActive { get; private set; }
+
         readonly Camera _main;
         readonly Material _water;
         readonly int _noReflectLayer;
@@ -27,6 +30,13 @@ namespace FoilLab
         HDAdditionalCameraData _reflData;
         RenderTexture _rt;
         bool _rendering;
+        readonly RenderPipeline.StandardRequest _renderReq = new RenderPipeline.StandardRequest();
+        // the mirror's own exposure: a far-away local volume only the mirror camera sits in (volumeAnchorOverride) forces Fixed
+        // exposure at the sim's metered EV. The main camera now meters with the histogram, and a second histogram on the
+        // mirror camera pumped independently (the reflection flickered against the frame it sits in); the water shader rescales
+        // the mirror from this fixed exposure to the main camera's live one.
+        GameObject _expGo; Exposure _expFixed; VolumeProfile _expProf;
+        static readonly int MirrorExposureId = Shader.PropertyToID("_FlMirrorExposure");
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
         static readonly Matrix4x4 Bias = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
@@ -36,6 +46,8 @@ namespace FoilLab
             _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer;
             if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 1); }
             else { water.DisableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 0); }
+            ViewCamera = _main;
+            RefractionActive = refraction;
             if (planar)
             {
                 var go = new GameObject("FoilLab Planar Reflection Camera") { hideFlags = HideFlags.HideAndDontSave };
@@ -58,6 +70,8 @@ namespace FoilLab
         public void Update()
         {
             if (_main == null) return;
+            ViewCamera = _main;
+            RefractionActive = _water != null && _water.IsKeywordEnabled("_FL_REFR");
             _water.SetVector(PlanarAndRefractionIds.uBufSize, new Vector4(_main.pixelWidth, _main.pixelHeight, 0, 0));
             float n = _main.nearClipPlane, f = _main.farClipPlane;
             _water.SetVector(PlanarAndRefractionIds.uCamNF, SystemInfo.usesReversedZBuffer ? new Vector4(f, n, 0, 0) : new Vector4(n, f, 0, 0));
@@ -70,10 +84,10 @@ namespace FoilLab
             var eye = cam.transform.position;
             if (eye.y <= 0.02f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
 
-            int w = Mathf.Max(1, cam.pixelWidth / 2), h = Mathf.Max(1, cam.pixelHeight / 2);
+            int w = Mathf.Max(1, Mathf.RoundToInt(cam.pixelWidth * 0.75f)), h = Mathf.Max(1, Mathf.RoundToInt(cam.pixelHeight * 0.75f));   // 3/4 res (was 1/2): the mirror's edges alias less
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
-                if (_rt != null) _rt.Release();
+                if (_rt != null) { _rt.Release(); Object.Destroy(_rt); }
                 _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "FoilLab Planar", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
                 _rt.Create();
             }
@@ -96,23 +110,56 @@ namespace FoilLab
             var plane = view.inverse.transpose * new Vector4(0, 1, 0, 0.02f);
             _refl.projectionMatrix = _refl.CalculateObliqueMatrix(plane);
             _refl.targetTexture = _rt;
+            FixMirrorExposure();
 
             _rendering = true;
             FoilLabPipelineGlobals.BeginCapture(_reflData);   // physical mode: the main camera's exposure and the sky volume
             try
             {
-                var req = new RenderPipeline.StandardRequest { destination = _rt };
-                if (RenderPipeline.SupportsRenderRequest(_refl, req)) RenderPipeline.SubmitRenderRequest(_refl, req);
+                _renderReq.destination = _rt;
+                if (RenderPipeline.SupportsRenderRequest(_refl, _renderReq)) RenderPipeline.SubmitRenderRequest(_refl, _renderReq);
             }
             finally { _rendering = false; FoilLabPipelineGlobals.EndCapture(); }
             _water.SetTexture(PlanarAndRefractionIds.uPlanarTex, _rt);
             _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 1);
         }
 
+        void FixMirrorExposure()
+        {
+            float ce = FoilLabPipelineGlobals.CaptureExposure;
+            int mask = FoilLabPipelineGlobals.CaptureVolumeMask;
+            if (!FoilLabPipelineGlobals.PhysicalOverride || ce <= 0f || mask == 0)
+            { Shader.SetGlobalFloat(MirrorExposureId, 0f); if (_expGo != null) _expGo.SetActive(false); return; }
+            if (_expGo == null)
+            {
+                _expGo = new GameObject("FoilLab Mirror Exposure") { hideFlags = HideFlags.HideAndDontSave };
+                _expGo.transform.position = new Vector3(0f, -90000f, 0f);
+                var box = _expGo.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = Vector3.one * 100f;
+                var vol = _expGo.AddComponent<Volume>(); vol.isGlobal = false; vol.priority = 1000f; vol.weight = 1f; vol.blendDistance = 0f;
+                var prof = ScriptableObject.CreateInstance<VolumeProfile>(); prof.hideFlags = HideFlags.HideAndDontSave;
+                _expProf = prof;
+                _expFixed = prof.Add<Exposure>(true);
+                _expFixed.mode.Override(ExposureMode.Fixed);
+                vol.sharedProfile = prof;
+                var anchor = new GameObject("anchor") { hideFlags = HideFlags.HideAndDontSave };
+                anchor.transform.SetParent(_expGo.transform, false);
+                _reflData.volumeAnchorOverride = anchor.transform;
+            }
+            _expGo.SetActive(true);
+            int layer = 0; while (layer < 31 && (mask & (1 << layer)) == 0) layer++;
+            _expGo.layer = layer;
+            // CaptureExposure = 1 / (1.2 · 2^EV): the fixed EV the metered exposure used, which is what the mirror renders at
+            _expFixed.fixedExposure.Override(-Mathf.Log(ce * 1.2f, 2f));
+            Shader.SetGlobalFloat(MirrorExposureId, ce);
+        }
+
         public void Dispose()
         {
+            if (ViewCamera == _main) { ViewCamera = null; RefractionActive = false; }
             if (_refl != null) Object.Destroy(_refl.gameObject);
-            if (_rt != null) _rt.Release();
+            if (_expGo != null) Object.Destroy(_expGo);
+            if (_expProf != null) Object.Destroy(_expProf);
+            if (_rt != null) { _rt.Release(); Object.Destroy(_rt); _rt = null; }
         }
     }
     // cached shader property IDs: string-keyed Material.Set* hashes the name on every call

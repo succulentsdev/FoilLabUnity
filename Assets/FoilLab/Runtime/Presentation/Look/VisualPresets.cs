@@ -102,7 +102,9 @@ namespace FoilLab
         Fog _fog; ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
 
         // what the scene had before the first pick, for Ctrl+F7
-        bool _saved; string _fwPreset; bool _fwWater, _envDay = true; WaterStyleControls.Style _waterStyle; float _expComp = 0.5f; double _timeScale = 1.0;
+        bool _saved; string _fwPreset; bool _fwWater, _envDay = true; WaterStyleControls.Style _waterStyle; float _expComp = 0f; double _timeScale = 1.0;
+        float _baseContrast, _baseSaturation, _baseHazeM;
+        float _contrastBias, _saturationBias, _fogMul = 1f;
 
         string _toast; float _toastUntil; GUIStyle _guiStyle;
 
@@ -121,6 +123,7 @@ namespace FoilLab
 
         static GameObject Build()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) return null;
             if (FindFirstObjectByType<VisualPresets>() != null || FindFirstObjectByType<SimRunner>() == null) return null;
             if (FoilLabLaunch.InGame && FoilLabLaunch.Game == "fantasy") return null;   // fantasy maps keep their baked palettes
             var go = new GameObject("FoilLab Visual Presets");
@@ -249,16 +252,35 @@ namespace FoilLab
                 _water.style = WaterStyleControls.Style.Realistic_Tropical;   // the physically lit pass (F8 still cycles)
 
             BuildVolume();
-            _ca.contrast.Override(look.Contrast);
-            _ca.saturation.Override(look.Saturation);
+            _baseContrast = look.Contrast; _baseSaturation = look.Saturation; _baseHazeM = look.HazeM;
+            var lk = _sky != null ? _sky.look : GraphicsLook.Baseline;
+            _contrastBias = lk.contrast; _saturationBias = lk.saturation; _fogMul = lk.fogMul;
+            _ca.contrast.Override(Mathf.Clamp(_baseContrast + _contrastBias, -100f, 100f));
+            _ca.saturation.Override(Mathf.Clamp(_baseSaturation + _saturationBias, -100f, 100f));
             _wb.temperature.Override(look.Temperature);
             _wb.tint.Override(look.Tint);
             _vig.intensity.Override(look.Vignette);
             // haze: only the global fog's mean free path; SkyWeatherController keeps the colour, height, anisotropy and
             // the mist / marine-layer slabs
-            _fog.active = look.HazeM > 0;
-            if (look.HazeM > 0) _fog.meanFreePath.Override(look.HazeM);
+            _fog.active = _baseHazeM > 0f;
+            if (_baseHazeM > 0f) _fog.meanFreePath.Override(_baseHazeM / Mathf.Max(_fogMul, 0.05f));
             _volume.gameObject.SetActive(true);
+        }
+
+        /// <summary>Apply F4 GraphicsTuningPanel contrast/saturation/fog adjustments on top of the active F7 preset volume (priority 200).</summary>
+        public void ApplyLookBias(float contrastBias, float saturationBias, float fogMul)
+        {
+            _contrastBias = contrastBias;
+            _saturationBias = saturationBias;
+            _fogMul = fogMul;
+            if (Current < 0 || _volume == null) return;
+            if (_ca != null)
+            {
+                _ca.contrast.Override(Mathf.Clamp(_baseContrast + _contrastBias, -100f, 100f));
+                _ca.saturation.Override(Mathf.Clamp(_baseSaturation + _saturationBias, -100f, 100f));
+            }
+            if (_fog != null && _baseHazeM > 0f)
+                _fog.meanFreePath.Override(_baseHazeM / Mathf.Max(_fogMul, 0.05f));
         }
 
         /// <summary>Set the sim clock so the sun stands at <paramref name="targetDeg"/>: the first time on the chosen side of

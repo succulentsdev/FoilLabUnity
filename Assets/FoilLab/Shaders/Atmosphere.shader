@@ -22,8 +22,8 @@ Shader "FoilLab/Atmosphere"
             #pragma target 4.5
             #pragma vertex FL_AtmVert
             #pragma fragment FL_AtmFrag
-            #pragma shader_feature_local _FL_ATM_BAKE
-            #pragma shader_feature_local _FL_ATM_LOW
+            #pragma multi_compile_local _ _FL_ATM_BAKE
+            #pragma multi_compile_local _ _FL_ATM_LOW
 
             #if defined(_FL_ATM_LOW)
                 #define ATM_CLOUD_OCT 3

@@ -24,10 +24,10 @@ namespace FoilLab
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Rebuild; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Rebuild; }
-        void Start() { if (runner != null && runner.Sim != null) Rebuild(); }
+        void Start() { if (!FoilLabLaunch.DeferWorldForMenu && runner != null && runner.Sim != null) Rebuild(); }
 
         /// <summary>BoatBakeView calls this after it shows or hides the baked hull.</summary>
-        public void RebuildIfNeeded() { if (isActiveAndEnabled && runner != null && runner.Sim != null) Rebuild(); }
+        public void RebuildIfNeeded() { if (!FoilLabLaunch.DeferWorldForMenu && isActiveAndEnabled && runner != null && runner.Sim != null) Rebuild(); }
 
         Material Mat(Material m, Color c)
         {

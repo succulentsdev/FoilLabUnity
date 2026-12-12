@@ -25,6 +25,9 @@ namespace FoilLab
         string _text = "", _time = "", _cov = "", _dens = "", _dir = "", _spd = "";
         float _next;
         GUIStyle _style;
+        readonly ControlPatch _twsPatch = new ControlPatch();
+
+        void Awake() => useGUILayout = false;
 
         void Start()
         {
@@ -44,8 +47,9 @@ namespace FoilLab
             GUI.Box(new Rect(x, y, W, H), GUIContent.none);
             x += 8; y += 6; float iw = W - 16;
 
-            if (_sky != null) _sky.physical = GUI.Toggle(new Rect(x, y, 200, 20), _sky.physical, " Physical sky (HDRP)");
-            if (_sky != null) _sky.cloudShadows = GUI.Toggle(new Rect(x + 200, y, 150, 20), _sky.cloudShadows, " Cloud shadows");
+            if (_sky != null) _sky.physical = GUI.Toggle(new Rect(x, y, 130, 20), _sky.physical, " Physical sky");
+            if (_sky != null) _sky.enableVolumetricClouds = GUI.Toggle(new Rect(x + 130, y, 105, 20), _sky.enableVolumetricClouds, " Vol. clouds");
+            if (_sky != null) _sky.cloudShadows = GUI.Toggle(new Rect(x + 235, y, 110, 20), _sky.cloudShadows, " Shadows");
             y += 22;
 
             // time of day and accelerated time
@@ -85,7 +89,8 @@ namespace FoilLab
                 tws = Mathf.Round(tws * 2f) / 2f;
                 if (Mathf.Abs(tws - (float)ctl.Tws) > 0.01f)
                 {
-                    _runner.Sim.SetControls(new ControlPatch { Tws = tws });
+                    _twsPatch.Tws = tws;
+                    _runner.Sim.SetControls(_twsPatch);
                     if (_runner.Settings != null) _runner.Settings.controls.Tws = tws;
                 }
                 GUI.Label(new Rect(x + iw - 56, y, 56, 20), _spd, _style);

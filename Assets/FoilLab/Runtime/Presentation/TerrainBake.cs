@@ -64,13 +64,15 @@ namespace FoilLab
 
         /// <summary>Parse a bake. parseJson turns each material's JSON into a MaterialInfo (UnityEngine.JsonUtility in the
         /// runtime; null leaves only MaterialInfo.json set).</summary>
-        public static TerrainBake Read(byte[] gz, Func<string, MaterialInfo> parseJson = null)
+        public static TerrainBake Read(byte[] gz, Func<string, MaterialInfo> parseJson = null, Predicate<string> skipMesh = null, bool computeHash = true)
         {
-            byte[] raw;
-            using (var src = new GZipStream(new MemoryStream(gz), CompressionMode.Decompress))
-            using (var ms = new MemoryStream()) { src.CopyTo(ms); raw = ms.ToArray(); }
-            var b = new TerrainBake { RawLength = raw.Length, RawHash = Fnv(raw, 0, raw.Length) };
-            var r = new BinaryReader(new MemoryStream(raw));
+            var ms = new MemoryStream();
+            using (var src = new GZipStream(new MemoryStream(gz), CompressionMode.Decompress)) src.CopyTo(ms);
+            int rawLength = (int)ms.Length;
+            uint rawHash = computeHash ? Fnv(ms.GetBuffer(), 0, rawLength) : 0;
+            var b = new TerrainBake { RawLength = rawLength, RawHash = rawHash };
+            ms.Position = 0;
+            var r = new BinaryReader(ms);
             if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "FLTB") throw new InvalidDataException("not a terrain bake");
             b.Version = (int)r.ReadUInt32();
             if (b.Version != 1 && b.Version != 2) throw new InvalidDataException("terrain bake version");
@@ -78,11 +80,40 @@ namespace FoilLab
             int meshCount = (int)r.ReadUInt32();
             for (int k = 0; k < meshCount; k++)
             {
-                var m = new MeshEntry { Name = Str(r), Kind = (Kind)r.ReadByte(), Flags = (Flags)r.ReadUInt32(), RenderOrder = r.ReadInt32() };
+                string meshName = Str(r);
+                var kind = (Kind)r.ReadByte();
+                if (skipMesh != null && skipMesh(meshName))
+                {
+                    r.BaseStream.Position += 74;
+                    int na = r.ReadByte();
+                    for (int a = 0; a < na; a++)
+                    {
+                        r.BaseStream.Position += r.ReadUInt16();
+                        var atType = (ArrayType)r.ReadByte();
+                        int itemSize = r.ReadByte();
+                        r.BaseStream.Position += 2;
+                        int count = (int)r.ReadUInt32();
+                        r.BaseStream.Position += (long)count * itemSize * ElemBytes(atType);
+                    }
+                    var idxType = (ArrayType)r.ReadByte();
+                    int ni = (int)r.ReadUInt32();
+                    if (idxType == ArrayType.U16 || idxType == ArrayType.U32) r.BaseStream.Position += (long)ni * ElemBytes(idxType);
+                    int ng = (int)r.ReadUInt32();
+                    r.BaseStream.Position += (long)ng * 12;
+                    if (kind == Kind.Instanced)
+                    {
+                        int ic = (int)r.ReadUInt32();
+                        r.BaseStream.Position += (long)ic * 64;
+                        if (r.ReadByte() != 0) r.BaseStream.Position += (long)ic * 12;
+                    }
+                    if (b.Version >= 2) r.BaseStream.Position += r.ReadUInt16();
+                    continue;
+                }
+                var m = new MeshEntry { Name = meshName, Kind = kind, Flags = (Flags)r.ReadUInt32(), RenderOrder = r.ReadInt32() };
                 m.Matrix = Floats(r, 16);
                 m.Material = r.ReadUInt16();
-                int na = r.ReadByte();
-                for (int a = 0; a < na; a++)
+                int attrCount = r.ReadByte();
+                for (int a = 0; a < attrCount; a++)
                 {
                     var at = new Attr { Name = Str(r), Type = (ArrayType)r.ReadByte(), ItemSize = r.ReadByte() };
                     at.Normalized = r.ReadByte() != 0; at.MeshPerAttribute = r.ReadByte(); at.Count = (int)r.ReadUInt32();
@@ -90,9 +121,9 @@ namespace FoilLab
                     m.Attrs.Add(at);
                 }
                 m.IndexType = (ArrayType)r.ReadByte();
-                int ni = (int)r.ReadUInt32();
-                if (m.IndexType == ArrayType.U16) { m.Index = new uint[ni]; for (int i = 0; i < ni; i++) m.Index[i] = r.ReadUInt16(); }
-                else if (m.IndexType == ArrayType.U32) { m.Index = new uint[ni]; for (int i = 0; i < ni; i++) m.Index[i] = r.ReadUInt32(); }
+                int idxCount = (int)r.ReadUInt32();
+                if (m.IndexType == ArrayType.U16) { m.Index = new uint[idxCount]; for (int i = 0; i < idxCount; i++) m.Index[i] = r.ReadUInt16(); }
+                else if (m.IndexType == ArrayType.U32) { m.Index = new uint[idxCount]; for (int i = 0; i < idxCount; i++) m.Index[i] = r.ReadUInt32(); }
                 m.Groups = new Group[r.ReadUInt32()];
                 for (int g = 0; g < m.Groups.Length; g++) m.Groups[g] = new Group { Start = (int)r.ReadUInt32(), Count = (int)r.ReadUInt32(), Material = (int)r.ReadUInt32() };
                 if (m.Kind == Kind.Instanced)
@@ -124,8 +155,24 @@ namespace FoilLab
                 }
                 b.Root = Str(r);
             }
-            if (r.BaseStream.Position != raw.Length) throw new InvalidDataException("terrain bake: trailing bytes");
+            if (r.BaseStream.Position != b.RawLength) throw new InvalidDataException("terrain bake: trailing bytes");
+            r.Dispose();
             return b;
+        }
+
+        static int ElemBytes(ArrayType t)
+        {
+            switch (t)
+            {
+                case ArrayType.F32:
+                case ArrayType.U32:
+                case ArrayType.I32: return 4;
+                case ArrayType.U16:
+                case ArrayType.I16: return 2;
+                case ArrayType.U8:
+                case ArrayType.I8: return 1;
+            }
+            throw new InvalidDataException("array type " + t);
         }
 
         static string Str(BinaryReader r) { int n = r.ReadUInt16(); return Encoding.UTF8.GetString(r.ReadBytes(n)); }

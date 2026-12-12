@@ -61,6 +61,7 @@ namespace FoilLab
 
         static GameObject Build()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) return null;
             if (FindFirstObjectByType<WeatherDriver>() != null || FindFirstObjectByType<SimRunner>() == null) return null;
             if (FoilLabLaunch.InGame && FoilLabLaunch.Game == "fantasy") return null;   // fantasy maps keep their baked palettes
             var go = new GameObject("FoilLab Sky & Weather");

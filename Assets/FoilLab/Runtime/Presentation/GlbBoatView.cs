@@ -39,7 +39,7 @@ namespace FoilLab
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { if (manifest != null) _man = JsonUtility.FromJson<Manifest>(manifest.text); }
-        void Start() { Refresh(); }
+        void Start() { if (!FoilLabLaunch.DeferWorldForMenu) Refresh(); }
         void OnDestroy() { foreach (var m in _mats) if (m != null) Destroy(m); }
 
         async void Refresh()

@@ -211,8 +211,11 @@ namespace FoilLab
             double baseTws = ctl.Tws, baseTwa = ctl.Twa;
             _wEffTws = baseTws * mult; _wEffTwa = Math.Min(180, Math.Max(-30, baseTwa + dTwa));
             ctl.Tws = _wEffTws; ctl.Twa = _wEffTwa;
-            return () => { if (ctl.Tws == _wEffTws) ctl.Tws = baseTws; if (ctl.Twa == _wEffTwa) ctl.Twa = baseTwa; };
+            _wCtl = ctl; _wBaseTws = baseTws; _wBaseTwa = baseTwa;
+            return _windUndoFn ??= UndoWind;   // cached: no closure per step
         }
+        FoilLab.Sim.SimControls _wCtl; double _wBaseTws, _wBaseTwa; Action _windUndoFn, _voyageUndoFn;
+        void UndoWind() { var c = _wCtl; if (c == null) return; if (c.Tws == _wEffTws) c.Tws = _wBaseTws; if (c.Twa == _wEffTwa) c.Twa = _wBaseTwa; }
 
         float _fogDen; Vector4 _fogRange;
         static void SetGlobals(UEntry[] list)
@@ -515,7 +518,7 @@ namespace FoilLab
             if (runner != null && runner.Sim != null) { px = runner.Sim.St.Px; pz = runner.Sim.St.Pz; }   // web frame
             Shader.SetGlobalFloat(IdTime, _time); Shader.SetGlobalFloat(IdSkyTime, _time);
             float pzT = (float)pz - _zo;   // tile coordinates: the loaded world sits _zo m off in z, _ty m off in y
-            Shader.SetGlobalVector(IdWrapC, new Vector4((float)px, pzT, 0, 0)); Shader.SetGlobalFloat("uTileZ", _zo); Shader.SetGlobalFloat("uTileY", _ty); Shader.SetGlobalFloat("uWaterY", _ty);
+            Shader.SetGlobalVector(IdWrapC, new Vector4((float)px, pzT, 0, 0)); Shader.SetGlobalFloat(FantasyMapViewIds.uTileZ, _zo); Shader.SetGlobalFloat(FantasyMapViewIds.uTileY, _ty); Shader.SetGlobalFloat(FantasyMapViewIds.uWaterY, _ty);
             UpdateWater(px, pz, Time.deltaTime);
             if (viewCamera != null)
             {
@@ -582,5 +585,17 @@ namespace FoilLab
         public static readonly int uRimPow = Shader.PropertyToID("uRimPow");
         public static readonly int uRing = Shader.PropertyToID("uRing");
         public static readonly int uSpec = Shader.PropertyToID("uSpec");
+        public static readonly int uSeam = Shader.PropertyToID("uSeam");
+        public static readonly int uTileZ = Shader.PropertyToID("uTileZ");
+        public static readonly int uTileY = Shader.PropertyToID("uTileY");
+        public static readonly int uWaterY = Shader.PropertyToID("uWaterY");
+        public static readonly int uRivO = Shader.PropertyToID("uRivO");
+        public static readonly int uRivA = Shader.PropertyToID("uRivA");
+        public static readonly int uRivK = Shader.PropertyToID("uRivK");
+        public static readonly int uRivP = Shader.PropertyToID("uRivP");
+        public static readonly int uZenith = Shader.PropertyToID("uZenith");
+        public static readonly int uSunCol = Shader.PropertyToID("uSunCol");
+        public static readonly int uFogDen = Shader.PropertyToID("uFogDen");
+        public static readonly int uFogRange = Shader.PropertyToID("uFogRange");
     }
 }

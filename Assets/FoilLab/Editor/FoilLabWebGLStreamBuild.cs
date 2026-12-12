@@ -10,10 +10,9 @@ using UnityEngine.SceneManagement;
 namespace FoilLab
 {
     /// <summary>
-    /// On WebGL builds, strips heavy Data/Baked TextAssets from the scene so they are excluded from
-    /// the initial .data bundle, records their relative paths for runtime streaming, and copies them
-    /// into Builds/WebGL/StreamingAssets/baked/ after the build completes.
-    /// Desktop and Editor builds are untouched.
+    /// On all player builds (Desktop and WebGL), strips heavy Data/Baked TextAssets from the scene so they are excluded from
+    /// the initial bundle, records their relative paths for runtime streaming, and copies them into StreamingAssets/baked/
+    /// after the build completes.
     /// </summary>
     public sealed class FoilLabWebGLStreamBuild : IPreprocessBuildWithReport, IProcessSceneWithReport, IPostprocessBuildWithReport
     {
@@ -43,13 +42,12 @@ namespace FoilLab
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            if (report != null && report.summary.platform == BuildTarget.WebGL)
-                ExportedPaths.Clear();
+            ExportedPaths.Clear();
         }
 
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (report == null || report.summary.platform != BuildTarget.WebGL) return;
+            if (report == null) return;
 
             int stripped = 0;
             foreach (var root in scene.GetRootGameObjects())
@@ -66,10 +64,17 @@ namespace FoilLab
 
         public void OnPostprocessBuild(BuildReport report)
         {
-            if (report == null || report.summary.platform != BuildTarget.WebGL || ExportedPaths.Count == 0) return;
+            if (report == null || ExportedPaths.Count == 0) return;
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string dstRoot = Path.Combine(report.summary.outputPath, "StreamingAssets", "baked");
+            string outPath = report.summary.outputPath;
+            string dstRoot;
+            if (report.summary.platform == BuildTarget.WebGL)
+                dstRoot = Path.Combine(outPath, "StreamingAssets", "baked");
+            else if (report.summary.platform == BuildTarget.StandaloneOSX)
+                dstRoot = Path.Combine(outPath, "Contents", "Resources", "Data", "StreamingAssets", "baked");
+            else
+                dstRoot = Path.Combine(Path.GetDirectoryName(outPath) ?? "", Path.GetFileNameWithoutExtension(outPath) + "_Data", "StreamingAssets", "baked");
             long totalBytes = 0;
             int copied = 0;
 
@@ -96,6 +101,11 @@ namespace FoilLab
             var so = new SerializedObject(tv);
             int count = 0;
             if (StripProp(so.FindProperty("bake"), so.FindProperty("bakePath"))) count++;
+            if (StripProp(so.FindProperty("demNear"), so.FindProperty("demNearPath"))) count++;
+            if (StripProp(so.FindProperty("demMid"), so.FindProperty("demMidPath"))) count++;
+            if (StripProp(so.FindProperty("demFar"), so.FindProperty("demFarPath"))) count++;
+            if (StripProp(so.FindProperty("shoreFieldPng"), so.FindProperty("shoreFieldPngPath"))) count++;
+            if (StripProp(so.FindProperty("shoreSdf"), so.FindProperty("shoreSdfPath"))) count++;
             count += StripArray(so.FindProperty("lakes"), LakeFields);
             if (count > 0) so.ApplyModifiedPropertiesWithoutUndo();
             return count;
@@ -106,6 +116,10 @@ namespace FoilLab
             var so = new SerializedObject(ev);
             int count = 0;
             if (StripProp(so.FindProperty("terrainGround"), so.FindProperty("terrainGroundPath"))) count++;
+            if (StripProp(so.FindProperty("shoreFieldPng"), so.FindProperty("shoreFieldPngPath"))) count++;
+            if (StripProp(so.FindProperty("shoreSdf"), so.FindProperty("shoreSdfPath"))) count++;
+            if (StripProp(so.FindProperty("orthoNear"), so.FindProperty("orthoNearPath"))) count++;
+            if (StripProp(so.FindProperty("orthoMid"), so.FindProperty("orthoMidPath"))) count++;
             count += StripArray(so.FindProperty("lakes"), LakeFields);
             if (count > 0) so.ApplyModifiedPropertiesWithoutUndo();
             return count;
@@ -137,9 +151,17 @@ namespace FoilLab
 
         static bool StripProp(SerializedProperty assetProp, SerializedProperty pathProp)
         {
-            if (assetProp == null || pathProp == null) return false;
-            var obj = assetProp.objectReferenceValue;
-            if (obj == null) return false;
+            if (pathProp == null) return false;
+            var obj = assetProp != null ? assetProp.objectReferenceValue : null;
+            if (obj == null)
+            {
+                if (!string.IsNullOrEmpty(pathProp.stringValue))
+                {
+                    ExportedPaths.Add(pathProp.stringValue.Replace('\\', '/'));
+                    return true;
+                }
+                return false;
+            }
             string assetPath = AssetDatabase.GetAssetPath(obj);
             if (string.IsNullOrEmpty(assetPath) || !assetPath.StartsWith(BakedPrefix, StringComparison.OrdinalIgnoreCase))
                 return false;

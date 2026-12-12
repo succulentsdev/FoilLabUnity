@@ -2,6 +2,10 @@
 // RESUME, RESTART, CHANGE BOAT / VENUE, SETTINGS (slides in the shared settings form), QUIT (two-step confirm).
 // Freezes the game with Time.timeScale = 0 (UIAnimator runs on unscaled time, so the UI keeps animating).
 //
+// Boat carousel (UseCarousel): the same 3D boat row as the start menu (FleetUI over an IFleetStage) above the buttons, in Normal and in
+// Test / Look-Dev mode alike. Picking a boat calls BoatPicked at once (the host swaps the live boat, no scene reload); the buttons become
+// RESUME, SWITCH TO TEST / NORMAL MODE (ModeSwitchOverride), SETTINGS, MAIN MENU (the old "change boat / venue"), RESTART (Normal) and QUIT.
+//
 // Backdrop: a dark scrim + vignette. A true gaussian blur needs a render feature (URP Full Screen Pass) - assign
 // that material to "Backdrop Blur Material" if you add one and it is drawn with the scrim.
 using System;
@@ -37,7 +41,30 @@ namespace SailingSim.UI
 
         /// <summary>Code hooks (take priority over the UnityEvents / scene defaults).</summary>
         public Action RestartOverride, ChangeBoatVenueOverride;
+        /// <summary>"RACE VS AI" opens the host's race setup; the button is hidden while this is null.</summary>
+        public Action RaceVsAiOverride;
+        UIButtonFx _raceBtn;
         public bool IsOpen { get; private set; }
+
+        /// <summary>Normal <-> Test / Look-Dev: the host reloads into the other mode (a scene reload; the boat swap itself never reloads).</summary>
+        public Action ModeSwitchOverride;
+        /// <summary>The boat row's source, set with <see cref="UseCarousel"/>.</summary>
+        IFleetStage _fleetStage; FleetEntry[] _fleet; Func<int> _currentBoat; Action<int> _boatPicked; bool _testMode;
+        FleetUI _fleetUi;
+
+        /// <summary>Put the boat carousel in the overlay (rebuilds the main page). currentBoat: the index in <paramref name="fleet"/> of the boat
+        /// being sailed; boatPicked: called with the picked index, the host swaps the boat live.</summary>
+        public void UseCarousel(IFleetStage stage, FleetEntry[] fleet, Func<int> currentBoat, Action<int> boatPicked, bool testMode)
+        {
+            _fleetStage = stage; _fleet = fleet; _currentBoat = currentBoat; _boatPicked = boatPicked; _testMode = testMode;
+            if (_card == null) return;
+            if (_mainGroup != null) Destroy(_mainGroup.gameObject);
+            _fleetUi = null;
+            BuildMain(_card);
+            UIAnimator.SetVisible(_mainGroup, IsOpen && !_inSettings);
+        }
+
+        bool Carousel => _fleetStage != null && _fleet != null && _fleet.Length > 0;
 
         Canvas _canvas; CanvasGroup _overlay, _mainGroup, _settingsGroup;
         RectTransform _card; UIButtonFx _quitBtn; TMP_Text _quitLabel;
@@ -83,12 +110,14 @@ namespace SailingSim.UI
             IsOpen = true; _inSettings = false;
             _prevScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;
+            if (_fleetUi != null && _currentBoat != null) _fleetUi.Select(_currentBoat(), true);
             if (pauseAudio) AudioListener.pause = true;
             UIAnimator.SetVisible(_mainGroup, true); UIAnimator.SetVisible(_settingsGroup, false);
             UIAnimator.Fade(_overlay, 1f, 0.28f);
             _card.localScale = Vector3.one * 0.94f;
             UIAnimator.ScaleTo(_card, 1f, 0.45f, UIAnimator.Overshoot);
             DisarmQuit();
+            if (_raceBtn != null) _raceBtn.gameObject.SetActive(RaceVsAiOverride != null);
         }
 
         public void Close()
@@ -111,6 +140,8 @@ namespace SailingSim.UI
             else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
+        void RaceVsAi() { Close(); RaceVsAiOverride?.Invoke(); }
+
         void ChangeBoatVenue()
         {
             RestoreTime(); IsOpen = false;
@@ -118,6 +149,19 @@ namespace SailingSim.UI
             if (onChangeBoatVenue.GetPersistentEventCount() > 0) { onChangeBoatVenue.Invoke(); UIAnimator.Fade(_overlay, 0f, 0.2f); return; }
             if (Application.CanStreamedLevelBeLoaded(menuSceneName)) SceneManager.LoadScene(menuSceneName);
             else Debug.LogWarning("[Pause] Scene '" + menuSceneName + "' is not in Build Settings.");
+        }
+
+        void ModeSwitch()
+        {
+            RestoreTime(); IsOpen = false;
+            if (ModeSwitchOverride != null) ModeSwitchOverride();
+        }
+
+        void BoatPicked(int i)
+        {
+            if (_fleet == null || i < 0 || i >= _fleet.Length) return;
+            _fleetUi?.Select(i, false);
+            _boatPicked?.Invoke(i);
         }
 
         void QuitPressed()
@@ -173,6 +217,8 @@ namespace SailingSim.UI
 
         void BuildMain(Transform card)
         {
+            if (Carousel) { BuildMainWithCarousel(card); return; }
+            _card.sizeDelta = new Vector2(600, 700);
             var main = UIKit.Rect("Main", card); UIKit.Stretch(main); _mainGroup = UIKit.Group(main);
             var title = UIKit.Label(main, "PAUSED", 34, UIKit.Text, FontStyles.Bold, TextAlignmentOptions.Center, 10f, "Title");
             UIKit.Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -44), new Vector2(500, 48));
@@ -184,14 +230,45 @@ namespace SailingSim.UI
             UIKit.VStack(list, 14, 0, 0, 0, 0, TextAnchor.LowerCenter);
             Btn(list, "RESUME", BtnStyle.Primary, Close);
             Btn(list, "RESTART", BtnStyle.Secondary, Restart);
+            _raceBtn = Btn(list, "RACE VS AI", BtnStyle.Secondary, RaceVsAi);
             Btn(list, "CHANGE BOAT / VENUE", BtnStyle.Secondary, ChangeBoatVenue);
             Btn(list, "SETTINGS", BtnStyle.Secondary, () => ShowSettings(true));
             _quitBtn = Btn(list, "QUIT TO DESKTOP", BtnStyle.Ghost, QuitPressed); _quitLabel = _quitBtn.label;
         }
 
+        // the carousel layout: title, the boat row (the menu's own FleetUI), then the buttons two to a row
+        void BuildMainWithCarousel(Transform card)
+        {
+            const float W = 760f, Pad = 40f, StageH = 230f;
+            var main = UIKit.Rect("Main", card); UIKit.Stretch(main); _mainGroup = UIKit.Group(main);
+            var title = UIKit.Label(main, "PAUSED", 34, UIKit.Text, FontStyles.Bold, TextAlignmentOptions.Center, 10f, "Title");
+            UIKit.Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(500, 48));
+            var sub = UIKit.Eyebrow(main, _testMode ? "Test / Look-Dev  ·  pick a boat to swap it live" : "Pick a boat to swap it live, right where you are",
+                UIKit.TextFaint, 13, TextAlignmentOptions.Center);
+            UIKit.Place(sub.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(660, 20));
+
+            var holder = UIKit.Rect("Fleet", main); SiteKit.At(holder, Pad, 112, W - 2 * Pad, 10);
+            _fleetUi = FleetUI.Build(holder, W - 2 * Pad, StageH, _fleetStage, _fleet, BoatPicked);
+            _fleetUi.Gate = _overlay;
+            holder.sizeDelta = new Vector2(W - 2 * Pad, _fleetUi.Height);
+            float h = 112 + _fleetUi.Height + 24;
+
+            var list = UIKit.Rect("Buttons", main); SiteKit.At(list, Pad, h, W - 2 * Pad, 3 * 60 + 2 * 12);
+            var grid = list.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2((W - 2 * Pad - 14) / 2f, 60); grid.spacing = new Vector2(14, 12);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 2;
+            Btn(list, "RESUME", BtnStyle.Primary, Close);
+            Btn(list, _testMode ? "SWITCH TO NORMAL MODE" : "SWITCH TO TEST MODE", BtnStyle.Secondary, ModeSwitch);
+            Btn(list, "SETTINGS", BtnStyle.Secondary, () => ShowSettings(true));
+            Btn(list, "MAIN MENU", BtnStyle.Secondary, ChangeBoatVenue);
+            if (!_testMode) Btn(list, "RESTART", BtnStyle.Ghost, Restart);
+            _quitBtn = Btn(list, "QUIT TO DESKTOP", BtnStyle.Ghost, QuitPressed); _quitLabel = _quitBtn.label;
+            _card.sizeDelta = new Vector2(W, h + 3 * 60 + 2 * 12 + 40);
+        }
+
         UIButtonFx Btn(Transform parent, string text, BtnStyle style, UnityAction a)
         {
-            var fx = UIKit.Button(parent, "Btn_" + text, text, style, new Vector2(480, 68), a, 20);
+            var fx = UIKit.Button(parent, "Btn_" + text, text, style, new Vector2(480, Carousel ? 60 : 68), a, Carousel ? 17 : 20);
             return fx;
         }
 

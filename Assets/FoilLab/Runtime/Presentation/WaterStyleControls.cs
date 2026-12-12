@@ -62,10 +62,15 @@ namespace FoilLab
         [Tooltip("How closely the hull follows the DRAWN waves. 0 = shipped boat-length filter (short waves are partly ignored, so the hull can sit under them); 1 = unfiltered.")]
         [Range(0f, 1f)] public float physicsWaveFollow = 0.6f;
 
-        Style _applied = (Style)(-1);   // forces the first SwapStyle, which picks the pass
+        Style _applied = (Style)(-1), _profileSetStyle = (Style)(-1);   // forces the first SwapStyle, which picks the pass
+        MapEnvironmentController _maps;
+        public bool UserStyleOverride { get; private set; }
         readonly Dictionary<string, (float baseV, float written)> _f = new();
         readonly HashSet<string> _missing = new();
         float _logAt = 3f;   // one state log a few seconds in (editor / development builds), once the map profile has run
+
+        internal void SetStyleFromProfile(Style s) { _profileSetStyle = s; style = s; UserStyleOverride = false; }
+        public void ClearUserOverride() { UserStyleOverride = false; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoCreate()
@@ -80,6 +85,7 @@ namespace FoilLab
             if (environment == null) environment = GetComponent<EnvironmentView>();
             if (environment == null) environment = FindFirstObjectByType<EnvironmentView>();
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
+            _maps = FindFirstObjectByType<MapEnvironmentController>();
         }
 
         // Writes base * mult, but re-bases whenever somebody else (the look, the graphics panel) changed the value.
@@ -107,19 +113,28 @@ namespace FoilLab
         void OnGUI()
         {
             var r = new Rect(Screen.width * 0.5f - 200f, Screen.height - 34f, 400f, 28f);
-            style = (Style)GUI.Toolbar(r, (int)style, Labels);
+            var next = (Style)GUI.Toolbar(r, (int)style, Labels);
+            if (next != style) { style = next; UserStyleOverride = true; }
         }
 #endif
 
         /// <summary>One frame of the water setup; WaterStyleDriver calls it whether or not this component is enabled.</summary>
         internal void Tick()
         {
+#if FOILLAB_INPUT_SYSTEM
             var kb = UnityEngine.InputSystem.Keyboard.current;   // F8 (the editor often eats it): cycle Original -> Tropical -> OpenOcean -> Overcast
-            if (kb != null && kb.f8Key.wasPressedThisFrame) { style = (Style)(((int)style + 1) % 4); Debug.Log($"[FoilLab] Water style: {style}"); }
+            if (kb != null && kb.f8Key.wasPressedThisFrame) { style = (Style)(((int)style + 1) % 4); UserStyleOverride = true; Debug.Log($"[FoilLab] Water style: {style}"); }
+#endif
             var m = environment != null ? environment.WaterMaterial : null;
             if (m == null) return;
 
-            if (style != _applied) { SwapStyle(m); _applied = style; }
+            if (style != _applied)
+            {
+                if (_applied != (Style)(-1) && style != _profileSetStyle) UserStyleOverride = true;
+                SwapStyle(m);
+                _applied = style;
+                _profileSetStyle = (Style)(-1);
+            }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (_logAt > 0f && Time.timeSinceLevelLoad >= _logAt) { _logAt = -1f; LogState(); }
 #endif
@@ -130,23 +145,28 @@ namespace FoilLab
             if (!wakeField) m.SetFloat("uWakeOn", 0f);
             m.SetFloat("uWakeHeight", wakeHeight);
 
+            if (_maps == null) _maps = FindFirstObjectByType<MapEnvironmentController>();
+            bool profileOwnsWater = _maps != null && _maps.Look != null && !UserStyleOverride;
             bool realistic = style != Style.OriginalFoilLab;
             if (applyTuning)
             {
                 if (realistic)
                 {
-                    m.SetColor("_ShallowColor", shallowTint); m.SetColor("_DeepColor", deepTint);
-                    m.SetFloat("_Clarity", preset.clarity * clarity);
-                    m.SetFloat("_GlintSharpness", sunGlintSharpness);
-                    m.SetFloat("_GlintIntensity", preset.glint * sunGlintGain);
-                    m.SetFloat("_SSSIntensity", preset.sss * sssGain);
-                    m.SetFloat("_FoamAmount", foamAmount); m.SetFloat("_FoamThreshold", foamThreshold);
-                    m.SetFloat("_RefractStrength", refractStrength); m.SetFloat("_ReflStrength", reflStrength);
-                    m.SetFloat("_DetailStrength", detailStrength); m.SetFloat("_DetailScale", detailScale); m.SetFloat("_DetailFadeDist", detailFadeDist);
-                    m.SetFloat("_FoamSoftness", foamSoftness); m.SetFloat("_FoamDepth", foamDepth); m.SetFloat("_Brightness", brightness);
-                    m.SetFloat("_FresnelF0", 0.02f); m.SetFloat("_FresnelPower", 5f); m.SetFloat("_SSSPower", 4f);   // shader defaults; a MapEnvironmentProfile overrides them after this runs
-                    m.SetFloat("_ToneMap", 1f); m.SetVector("_AbsorbRGB", new Vector4(1.6f, 0.32f, 0.2f, 0f));
-                    m.SetColor("_SSSColor", new Color(0.02f, 0.62f, 0.45f)); m.SetColor("_FoamColor", new Color(0.93f, 0.96f, 0.97f));
+                    if (!profileOwnsWater)
+                    {
+                        m.SetColor("_ShallowColor", shallowTint); m.SetColor("_DeepColor", deepTint);
+                        m.SetFloat("_Clarity", preset.clarity * clarity);
+                        m.SetFloat("_GlintSharpness", sunGlintSharpness);
+                        m.SetFloat("_GlintIntensity", preset.glint * sunGlintGain);
+                        m.SetFloat("_SSSIntensity", preset.sss * sssGain);
+                        m.SetFloat("_FoamAmount", foamAmount); m.SetFloat("_FoamThreshold", foamThreshold);
+                        m.SetFloat("_RefractStrength", refractStrength); m.SetFloat("_ReflStrength", reflStrength);
+                        m.SetFloat("_DetailStrength", detailStrength); m.SetFloat("_DetailScale", detailScale); m.SetFloat("_DetailFadeDist", detailFadeDist);
+                        m.SetFloat("_FoamSoftness", foamSoftness); m.SetFloat("_FoamDepth", foamDepth); m.SetFloat("_Brightness", brightness);
+                        m.SetFloat("_FresnelF0", 0.02f); m.SetFloat("_FresnelPower", 5f); m.SetFloat("_SSSPower", 4f);   // shader defaults; a MapEnvironmentProfile overrides them after this runs
+                        m.SetFloat("_ToneMap", 1f); m.SetVector("_AbsorbRGB", new Vector4(1.6f, 0.32f, 0.2f, 0f));
+                        m.SetColor("_SSSColor", new Color(0.02f, 0.62f, 0.45f)); m.SetColor("_FoamColor", new Color(0.93f, 0.96f, 0.97f));
+                    }
                 }
                 else
                 {

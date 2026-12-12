@@ -31,7 +31,10 @@ namespace FoilLab
             DetailStr = Shader.PropertyToID("_DetailStrength"), DetailFade = Shader.PropertyToID("_DetailFadeDist"),
             Deep = Shader.PropertyToID("_DeepColor"), Clarity = Shader.PropertyToID("_Clarity");
 
-        SkyWeatherController _sky; EnvironmentView _env; MapEnvironmentController _maps; Bloom _bloom;
+        SkyWeatherController _sky; EnvironmentView _env; MapEnvironmentController _maps; VisualPresets _presets; Bloom _bloom;
+        Material _seededMat;
+        GraphicsLook _prevLook = GraphicsLook.Baseline;
+        bool _bloomTouched, _waterTouched, _detailFadeTouched, _colorOrFogTouched, _skyLookDirty;
         bool _openLight = true, _openWater, _openAtmos;
         int _tries; float _nextFind;
         const string HLightO = "▾ Lighting & Post", HLightC = "▸ Lighting & Post", HWaterO = "▾ Water", HWaterC = "▸ Water", HAtmO = "▾ Clouds & Atmosphere", HAtmC = "▸ Clouds & Atmosphere";
@@ -58,8 +61,10 @@ namespace FoilLab
 
         void OnScene(Scene a, Scene b)
         {   // a new map is a new look: drop the old scene's references and its tweaks
-            _sky = null; _env = null; _maps = null; _bloom = null;
-            look = GraphicsLook.Baseline; _prevCov = _prevDens = -2f; _tries = 0;
+            _sky = null; _env = null; _maps = null; _presets = null; _bloom = null; _seededMat = null;
+            look = _prevLook = GraphicsLook.Baseline;
+            _bloomTouched = _waterTouched = _detailFadeTouched = _colorOrFogTouched = _skyLookDirty = false;
+            _prevCov = _prevDens = -2f; _tries = 0;
         }
 
         void Find()
@@ -67,12 +72,33 @@ namespace FoilLab
             if (_sky == null) _sky = FindFirstObjectByType<SkyWeatherController>();
             if (_env == null) _env = FindFirstObjectByType<EnvironmentView>();
             if (_maps == null) _maps = FindFirstObjectByType<MapEnvironmentController>();
+            if (_presets == null) _presets = FindFirstObjectByType<VisualPresets>();
             if (_bloom == null)
                 foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
                 {
                     if (v.GetComponentInParent<SkyWeatherController>() != null) continue;   // the runtime sky volume has no Bloom, and reading .profile would clone it
-                    if (v.profile != null && v.profile.TryGet(out Bloom b)) { _bloom = b; break; }
+                    if (v.sharedProfile != null && v.sharedProfile.TryGet(out Bloom b)) { _bloom = b; break; }
                 }
+        }
+
+        void DetectSliderChanges()
+        {
+            if (look.bloomIntensity != _prevLook.bloomIntensity || look.bloomThreshold != _prevLook.bloomThreshold)
+                _bloomTouched = true;
+            if (look.detailFade != _prevLook.detailFade)
+                _detailFadeTouched = true;
+            if (look.reflMul != _prevLook.reflMul || look.glintMul != _prevLook.glintMul ||
+                look.roughMul != _prevLook.roughMul || look.distRough != _prevLook.distRough ||
+                look.grazeReflect != _prevLook.grazeReflect || look.detailMul != _prevLook.detailMul ||
+                look.deepBright != _prevLook.deepBright || look.absorbMul != _prevLook.absorbMul)
+                _waterTouched = true;
+            if (look.exposureBias != _prevLook.exposureBias || look.sunMul != _prevLook.sunMul ||
+                look.contrast != _prevLook.contrast || look.saturation != _prevLook.saturation ||
+                look.erosionMul != _prevLook.erosionMul || look.fogMul != _prevLook.fogMul)
+                _skyLookDirty = true;
+            if (look.contrast != _prevLook.contrast || look.saturation != _prevLook.saturation || look.fogMul != _prevLook.fogMul)
+                _colorOrFogTouched = true;
+            _prevLook = look;
         }
 
         void Update()
@@ -81,36 +107,51 @@ namespace FoilLab
             if (Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame) visible = !visible;
 #endif
             // look for the scene's pieces once a second, at most 20 times a scene (a scene without a Bloom volume must not search forever)
-            if ((_sky == null || _env == null || _maps == null || _bloom == null) && _tries < 20 && Time.unscaledTime >= _nextFind)
+            if ((_sky == null || _env == null || _maps == null || _presets == null || _bloom == null) && _tries < 20 && Time.unscaledTime >= _nextFind)
             { _nextFind = Time.unscaledTime + 1f; _tries++; Find(); }
+            DetectSliderChanges();
+            if (_skyLookDirty && _sky != null) { _sky.look = look; _skyLookDirty = false; }
+            if (_colorOrFogTouched && _presets != null) { _presets.ApplyLookBias(look.contrast, look.saturation, look.fogMul); _colorOrFogTouched = false; }
         }
 
         void LateUpdate()
         {
-            if (_sky != null) _sky.look = look;
+            DetectSliderChanges();
+            if (_skyLookDirty && _sky != null) { _sky.look = look; _skyLookDirty = false; }
+            if (_colorOrFogTouched && _presets != null) { _presets.ApplyLookBias(look.contrast, look.saturation, look.fogMul); _colorOrFogTouched = false; }
             var w = _sky != null ? _sky.Weather : null;
             if (w != null)
             {   // cloud overrides only on change, so the F3 panel's own Auto / forced values are not stomped every frame
                 if (look.cloudCoverage != _prevCov) { w.CoverageOverride = look.cloudCoverage; _prevCov = look.cloudCoverage; }
                 if (look.cloudDensity != _prevDens) { w.DensityOverride = look.cloudDensity; _prevDens = look.cloudDensity; }
             }
-            if (_bloom != null) { _bloom.intensity.Override(look.bloomIntensity); _bloom.threshold.Override(look.bloomThreshold); }
+            if (_bloomTouched && _bloom != null) { _bloom.intensity.Override(look.bloomIntensity); _bloom.threshold.Override(look.bloomThreshold); }
             var m = _env != null ? _env.WaterMaterial : null;
             if (m == null) return;
-            var p = _maps != null ? _maps.Look : null;
-            if (p != null)
+            if (!ReferenceEquals(m, _seededMat))
             {
-                m.SetFloat(Refl, p.reflStrength * look.reflMul);
-                m.SetFloat(GlintI, p.glintIntensity * look.glintMul);
-                m.SetFloat(DetailStr, p.detailStrength * look.detailMul);
-                m.SetFloat(Clarity, p.clarity / Mathf.Max(look.absorbMul, 0.05f));
-                var d = p.deepTint; float k = look.deepBright;
-                m.SetColor(Deep, new Color(d.r * k, d.g * k, d.b * k, d.a));
+                m.SetFloat(SubRough, look.roughMul);
+                m.SetFloat(DistRough, look.distRough);
+                m.SetFloat(Graze, look.grazeReflect);
+                _seededMat = m;
             }
-            m.SetFloat(SubRough, look.roughMul);
-            m.SetFloat(DistRough, look.distRough);
-            m.SetFloat(Graze, look.grazeReflect);
-            m.SetFloat(DetailFade, look.detailFade);
+            if (_waterTouched)
+            {
+                var p = _maps != null ? _maps.Look : null;
+                if (p != null)
+                {
+                    m.SetFloat(Refl, p.reflStrength * look.reflMul);
+                    m.SetFloat(GlintI, p.glintIntensity * look.glintMul);
+                    m.SetFloat(DetailStr, p.detailStrength * look.detailMul);
+                    m.SetFloat(Clarity, p.clarity / Mathf.Max(look.absorbMul, 0.05f));
+                    var d = p.deepTint; float k = look.deepBright;
+                    m.SetColor(Deep, new Color(d.r * k, d.g * k, d.b * k, d.a));
+                }
+                m.SetFloat(SubRough, look.roughMul);
+                m.SetFloat(DistRough, look.distRough);
+                m.SetFloat(Graze, look.grazeReflect);
+            }
+            if (_detailFadeTouched) m.SetFloat(DetailFade, look.detailFade);
         }
 
         // ---- GUI -------------------------------------------------------------------------------------------------------
@@ -132,7 +173,16 @@ namespace FoilLab
             float cy = 4;
             int s = 0;
             GUI.Label(new Rect(8, cy, iw, 20), "GRAPHICS TUNING  (F4)", _label); cy += RowH;
-            if (GUI.Button(new Rect(8, cy, iw / 2 - 3, 22), "Reset to Baseline")) { look = GraphicsLook.Baseline; Status("Reset to baseline"); }
+            if (GUI.Button(new Rect(8, cy, iw / 2 - 3, 22), "Reset to Baseline"))
+            {
+                look = _prevLook = GraphicsLook.Baseline;
+                _bloomTouched = _waterTouched = _detailFadeTouched = _colorOrFogTouched = _skyLookDirty = false;
+                if (_sky != null) _sky.look = look;
+                if (_presets != null) _presets.ApplyLookBias(0f, 0f, 1f);
+                _seededMat = null;
+                _maps?.ReapplyActive();
+                Status("Reset to baseline");
+            }
             if (GUI.Button(new Rect(8 + iw / 2 + 3, cy, iw / 2 - 3, 22), "Copy Values")) Copy(w);
             cy += 26;
             if (Time.unscaledTime < _statusUntil) { GUI.Label(new Rect(8, cy, iw, 20), _status, _label); }

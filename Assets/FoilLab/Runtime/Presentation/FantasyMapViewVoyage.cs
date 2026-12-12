@@ -24,11 +24,14 @@ namespace FoilLab
     public sealed partial class FantasyMapView
     {
         const float DeckLen = 6.6f, DeckBeam = 4.8f, DeckY = 0.95f, WalkX = 2.9f, WalkZ = 2.0f, WalkSpeed = 2.2f, WalkEye = 1.62f;   // raft.js DECK / WALK
-        bool _voy, _voyInit; double _rx; int _reach = int.MinValue; float _vt, _hideT;
+        bool _voy, _voyInit; double _rx; int _reach = int.MinValue, _hudReach = int.MinValue; float _vt;
         GameObject _raft; Material[] _raftMats = new Material[0];
         float _lookYaw, _lookPitch, _wpx, _wpz, _wwx, _wwz, _bob;
         FantasyVoyageCamera _vcam;
-        string _hud = "";
+        Camera _voyageMainCam;
+        FoilSim _voyageUndoSim;
+        string _hud = "", _hudFeat;
+        GUIStyle _voyageStyle;
         readonly System.Collections.Generic.List<Renderer> _hiddenBoat = new System.Collections.Generic.List<Renderer>();
 
         /// <summary>HasMap for the menu: the river needs all ten worlds.</summary>
@@ -40,21 +43,24 @@ namespace FoilLab
 
         void StartVoyage()
         {
-            _voy = true; _rx = FantasyVoyage.StartX; _reach = int.MinValue;
+            _voy = true; _rx = FantasyVoyage.StartX; _reach = int.MinValue; _hudReach = int.MinValue;
             BuildRaft();
+            HideBoat();
+            if (runner != null) runner.Rebuilt += HideBoat;
             _vcam = gameObject.AddComponent<FantasyVoyageCamera>(); _vcam.View = this;
-            Shader.SetGlobalVector("uSeam", new Vector4(0, 0, 1, 0));   // no seam: one world at a time
+            Shader.SetGlobalVector(FantasyMapViewIds.uSeam, new Vector4(0, 0, 1, 0));   // no seam: one world at a time
         }
 
         void VoyageCleanup()
         {
+            if (runner != null) runner.Rebuilt -= HideBoat;
             SpCleanup(); FantasyTrip.Active = false;
             foreach (var r in _hiddenBoat) if (r != null) r.enabled = true;
             _hiddenBoat.Clear();
             if (_raft != null) Destroy(_raft);
             foreach (var m in _raftMats) if (m != null) Destroy(m);
-            Shader.SetGlobalFloat("uTileZ", 0); Shader.SetGlobalFloat("uTileY", 0); Shader.SetGlobalFloat("uWaterY", 0);
-            Shader.SetGlobalVector("uRivO", Vector4.zero);
+            Shader.SetGlobalFloat(FantasyMapViewIds.uTileZ, 0); Shader.SetGlobalFloat(FantasyMapViewIds.uTileY, 0); Shader.SetGlobalFloat(FantasyMapViewIds.uWaterY, 0);
+            Shader.SetGlobalVector(FantasyMapViewIds.uRivO, Vector4.zero);
         }
 
         // ---- carry / steer: the raft follows the predetermined path; the sim is pinned to it ----
@@ -64,13 +70,15 @@ namespace FoilLab
             st.Px = _rx; st.Pz = FantasyVoyage.RiverZ(_rx); st.U = FantasyVoyage.Paused ? 0 : FantasyVoyage.RaftSpeed(_rx);
             st.Psi = FantasyVoyage.HeadingAt(_rx); st.PsiTarget = st.Psi;   // steer(): nothing to steer, the river has the helm
         }
+        void UndoVoyageWind() { UndoWind(); if (_voyageUndoSim != null) Pin(_voyageUndoSim); }
         Action VoyageWindBegin(FoilSim sim, float dt)
         {
             if (sim == null || !_voy) return null;
             if (!FantasyVoyage.Paused) _rx += FantasyVoyage.RaftSpeed(_rx) * dt;   // carry()
             Pin(sim);
-            var undo = WindBegin(sim, dt);
-            return () => { undo?.Invoke(); Pin(sim); };
+            _voyageUndoSim = sim;
+            WindBegin(sim, dt);
+            return _voyageUndoFn ??= UndoVoyageWind;
         }
 
         // ---- per frame: worlds, elevation, mist, the raft ----
@@ -90,32 +98,38 @@ namespace FoilLab
                 var a = FindAssets(FantasyVoyage.IdOf(k));
                 if (a != null) { LoadMap(a, FantasyVoyage.ZOff(k)); SetRiverGlobals(FantasyVoyage.IdOf(k)); _reach = k; PrefetchMap(FantasyVoyage.IdOf(k + 1)); }
                 else { Debug.LogWarning("FantasyMapView: voyage world missing: " + FantasyVoyage.IdOf(k)); _reach = k; }
+                HideBoat();
             }
             SpTick();
             _ty = (float)(FantasyVoyage.Level(_reach) - FantasyVoyage.PathY(_rx));   // liftFrame: the world rides up and down round the raft
             var c = FantasyVoyage.CrossingAt(_rx); float mist = (float)c.mist;
             {   // the trip pass (trip.js): strength 0.12 mid-reach .. 1 on a seam; shadows lean to the biome's zenith, highlights to its sun (luminance-normalised, halfway to white, 0.6..1.5)
                 Color Norm(Vector4 v) { float l = 0.2126f * v.x + 0.7152f * v.y + 0.0722f * v.z; if (l <= 0f) l = 1f; var q = new Color(v.x / l, v.y / l, v.z / l); q = Color.Lerp(q, Color.white, 0.5f); return new Color(Mathf.Clamp(q.r, 0.6f, 1.5f), Mathf.Clamp(q.g, 0.6f, 1.5f), Mathf.Clamp(q.b, 0.6f, 1.5f)); }
-                FantasyTrip.Active = true; FantasyTrip.ViewCamera = Camera.main; FantasyTrip.Amount = (float)c.trip; FantasyTrip.Time = Time.time;
-                FantasyTrip.ShadowTint = Norm(Shader.GetGlobalVector("uZenith")); FantasyTrip.HighTint = Norm(Shader.GetGlobalVector("uSunCol"));
+                if (_voyageMainCam == null || !_voyageMainCam.isActiveAndEnabled) _voyageMainCam = viewCamera != null ? viewCamera : Camera.main;
+                FantasyTrip.Active = true; FantasyTrip.ViewCamera = _voyageMainCam; FantasyTrip.Amount = (float)c.trip; FantasyTrip.Time = Time.time;
+                FantasyTrip.ShadowTint = Norm(Shader.GetGlobalVector(FantasyMapViewIds.uZenith)); FantasyTrip.HighTint = Norm(Shader.GetGlobalVector(FantasyMapViewIds.uSunCol));
             }
             if (_bake != null)
             {   // the mist that hides the swap: the world's fog thickens over the transition scene
-                Shader.SetGlobalFloat("uFogDen", _fogDen * (1 + 28f * mist));
-                if (WantStylized) Shader.SetGlobalVector("uFogRange", new Vector4(_fogRange.x, Mathf.Lerp(_fogRange.y, 80f, Mathf.Clamp01(mist * 1.1f)), _fogRange.z, _fogRange.w));
+                Shader.SetGlobalFloat(FantasyMapViewIds.uFogDen, _fogDen * (1 + 28f * mist));
+                if (WantStylized) Shader.SetGlobalVector(FantasyMapViewIds.uFogRange, new Vector4(_fogRange.x, Mathf.Lerp(_fogRange.y, 80f, Mathf.Clamp01(mist * 1.1f)), _fogRange.z, _fogRange.w));
             }
-            if ((_hideT -= Time.deltaTime) <= 0) { HideBoat(); _hideT = 0.5f; }
-            _hud = $"{FantasyVoyage.BiomeIndex(_reach) + 1}/10 · {FantasyVoyage.ActOf(_reach)} · {MapTitle(FantasyVoyage.IdOf(_reach))}" + (FantasyVoyage.FeatureName(_rx) is string f && f.Length > 0 ? " · " + f : "");
+            string feat = FantasyVoyage.FeatureName(_rx);
+            if (_reach != _hudReach || !string.Equals(feat, _hudFeat, StringComparison.Ordinal))
+            {
+                _hudReach = _reach; _hudFeat = feat;
+                _hud = $"{FantasyVoyage.BiomeIndex(_reach) + 1}/10 · {FantasyVoyage.ActOf(_reach)} · {MapTitle(FantasyVoyage.IdOf(_reach))}" + (!string.IsNullOrEmpty(feat) ? " · " + feat : "");
+            }
         }
         static string MapTitle(string id) { var s = id.Replace('-', ' '); return System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s); }
 
         void SetRiverGlobals(string id)
         {
             var ch = FantasyVoyage.ChannelOf(id);
-            Shader.SetGlobalVector("uRivA", new Vector4((float)ch.a[0], (float)ch.a[1], (float)ch.a[2], 0));
-            Shader.SetGlobalVector("uRivK", new Vector4((float)ch.k[0], (float)ch.k[1], (float)ch.k[2], 0));
-            Shader.SetGlobalVector("uRivP", new Vector4((float)ch.p[0], (float)ch.p[1], (float)ch.p[2], 0));
-            Shader.SetGlobalVector("uRivO", new Vector4(0, (float)ch.width, 0, 0));   // y: half width, 0 = no parting (tile coordinates: the offset is uTileZ)
+            Shader.SetGlobalVector(FantasyMapViewIds.uRivA, new Vector4((float)ch.a[0], (float)ch.a[1], (float)ch.a[2], 0));
+            Shader.SetGlobalVector(FantasyMapViewIds.uRivK, new Vector4((float)ch.k[0], (float)ch.k[1], (float)ch.k[2], 0));
+            Shader.SetGlobalVector(FantasyMapViewIds.uRivP, new Vector4((float)ch.p[0], (float)ch.p[1], (float)ch.p[2], 0));
+            Shader.SetGlobalVector(FantasyMapViewIds.uRivO, new Vector4(0, (float)ch.width, 0, 0));   // y: half width, 0 = no parting (tile coordinates: the offset is uTileZ)
         }
 
         // first person: you ride the raft, not the Hobie
@@ -214,8 +228,12 @@ namespace FoilLab
         void OnGUI()
         {
             if (!_voy || _hud.Length == 0) return;
-            var st = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 15 }; st.normal.textColor = new Color(1, 1, 1, 0.85f);
-            GUI.Label(new Rect(0, 10, Screen.width, 28), _hud, st);
+            if (_voyageStyle == null)
+            {
+                _voyageStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 15 };
+                _voyageStyle.normal.textColor = new Color(1, 1, 1, 0.85f);
+            }
+            GUI.Label(new Rect(0, 10, Screen.width, 28), _hud, _voyageStyle);
         }
     }
 }

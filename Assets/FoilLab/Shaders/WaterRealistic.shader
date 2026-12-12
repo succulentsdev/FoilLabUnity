@@ -140,7 +140,13 @@ Shader "FoilLab/WaterRealistic"
             float shoreK(float2 q)
             {
                 float wa = FL_WaveAtten(q);   // outside the branch: FXC overflows its stack on this call under an early return
-                if (uWaveAttenOn > 0.5) return wa;   // the physics' shelter grid: the boat rides this exact fade
+                if (uWaveAttenOn > 0.5)
+                {   // the physics' shelter grid: the boat rides this exact fade. FL_WaveAtten snaps to 1 outside the grid, which drew a
+                    // hard blocky edge across open water; ease it back to 1 over the outer 8 % of the grid (render-only, the physics keeps its own)
+                    float gsize = uWaveAttenXf.w * uWaveAttenXf.z;
+                    float2 ge = min(q - uWaveAttenXf.xy, uWaveAttenXf.xy + gsize - q);
+                    return lerp(1.0, wa, smoothstep(0.0, 0.08 * gsize, min(ge.x, ge.y)));
+                }
                 if (uShoreOn < 0.5) return 1.0;
                 float2 suv = (q - uShoreXf.xy) / uShoreXf.z + 0.5;
                 float2 se = min(suv, 1.0 - suv);
@@ -511,17 +517,31 @@ Shader "FoilLab/WaterRealistic"
                 {
                     float4 pc = mul(uPlanarMat, float4(posWS.x, 0.0, -posWS.z, 1.0));
                     float2 uv = pc.xy / max(pc.w, 1e-4);
-                    float3 nv = mul((float3x3)UNITY_MATRIX_V, float3(N.x, 0, N.z));
-                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * (1.0 + 1.5 * capK) * (1.0 - smoothstep(300.0, 1500.0, dist));
+                    // warp from a smoothed normal, not the full fragment one: the ripple / capillary slopes are sub-pixel at the mirror's
+                    // half resolution and tore the reflected silhouettes into jittering slices. Half the slope keeps the swell's wobble,
+                    // and the warp dies out toward grazing view (the horizon / shoreline) and with distance.
+                    float2 nsm = N.xz * 0.5;
+                    float3 nv = mul((float3x3)UNITY_MATRIX_V, float3(nsm.x, 0, nsm.y));
+                    float warpK = lerp(0.4, 1.0, smoothstep(0.05, 0.4, NdotV)) * lerp(0.4, 1.0, 1.0 - smoothstep(300.0, 1500.0, dist));   // never below 40 %: far reflections keep breaking up across the waves
+                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * (1.0 + 0.6 * capK) * warpK;
                     float2 e = min(uv, 1.0 - uv);
-                    float edge = smoothstep(0.0, 0.03, min(e.x, e.y));
-                    float4 r = SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv, 0.002, 0.998), saturate(rough + 0.04 * capK) * 7.0);
+                    float edge = smoothstep(0.0, 0.06, min(e.x, e.y));
+                    // real water breaks a skyline into soft vertical streaks: 5 taps stretched along the mirror's vertical, by the roughness
+                    // and by how oblique the view is, at a low mip (the stretch does the softening, not the mip chain)
+                    float pmip = clamp(saturate(rough + 0.04 * capK) * 4.0, 0.0, 1.0);
+                    float stretch = (0.0025 + 0.03 * saturate(rough * 2.0)) * (0.5 + (1.0 - NdotV));
+                    float2 cu = clamp(uv, 0.002, 0.998);
+                    float4 r = 0;
+                    [unroll] for (int ti = -2; ti <= 2; ti++)
+                        r += (3.0 - abs(ti)) * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(cu + float2(0.0, ti * stretch), 0.002, 0.998), pmip);
+                    r /= 9.0;
                     float fade = 1.0 - smoothstep(uLkRefl2.x, max(uLkRefl2.y, uLkRefl2.x + 1.0), dist);
                     float3 rc = r.rgb / max(r.a, 1e-3);
-                    // alpha is the mirror's coverage, but a colour buffer with no alpha (R11G11B10) hands back 1 over the capture's
-                    // cleared black sky, and the water then mirrored a black sky: the "oil slick". Never let an empty texel replace the sky.
-                    const float3 lumW = float3(0.2126, 0.7152, 0.0722);
-                    float cov = saturate(r.a) * smoothstep(0.015, 0.08, dot(rc, lumW) / max(dot(reflTone, lumW), 1e-4));
+                    // the mirror was rendered at a fixed exposure (_FlMirrorExposure); bring it to the main camera's live one
+                    if (FL_IsPhysical() && _FlMirrorExposure > 0.0) rc *= GetCurrentExposureMultiplier() / _FlMirrorExposure;
+                    // alpha is the mirror's coverage (ARGBHalf, premultiplied by the filtering above): used as is, with no luminance test, since
+                    // the old 'empty texel' test cut a hard outline around every dark building against the bright sky
+                    float cov = saturate(r.a);
                     reflTone = lerp(reflTone, rc, cov * edge * fade * 0.85);
                 }
                 #endif

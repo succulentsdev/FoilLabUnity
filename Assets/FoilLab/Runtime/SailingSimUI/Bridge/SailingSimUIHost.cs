@@ -98,7 +98,8 @@ namespace SailingSim.UI.Bridge
 
         SimRunner _runner; FoilLabHudAdapter _adapter;
         BoatProfileSO[] _boats; VenueProfileSO[] _venues;
-        bool _dev; float _hideAt; bool _pendingApply;
+        bool _dev; float _hideAt; bool _pendingApply, _swapping;
+        FleetStage _gameFleet;
 
         // ------------------------------------------------------------------ boot
         void Begin(SimRunner runner)
@@ -127,7 +128,8 @@ namespace SailingSim.UI.Bridge
 
         void OnRebuilt()
         {
-            if (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);   // new boat / reset keeps the chosen wind and sea
+            // a new boat / reset keeps the chosen wind and sea; a live boat swap keeps the boat's own heading, and Test Mode has its own sea slider
+            if (!_swapping && !FoilLabLaunch.TestMode && (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame)) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
             if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
         }
 
@@ -139,12 +141,7 @@ namespace SailingSim.UI.Bridge
             if (rig != null) rig.enabled = false;
             UnityEngine.Cursor.lockState = CursorLockMode.None; UnityEngine.Cursor.visible = true;
             var fleet = gameObject.AddComponent<FleetStage>();
-            var entries = new FleetEntry[_boats.Length];
-            for (int i = 0; i < entries.Length; i++)
-            {
-                var p = BoatClasses.Create(_boats[i].id);
-                entries[i] = new FleetEntry { Id = _boats[i].id, Name = p.Name, Sub = p.Sub, Loa = (float)p.Hull.Length, Beam = (float)p.Hull.BeamOverall };
-            }
+            var entries = MakeFleetEntries();
             fleet.Begin(entries);
             var map = gameObject.AddComponent<WorldMapStage>();
 
@@ -160,7 +157,19 @@ namespace SailingSim.UI.Bridge
                 Sailed = PlayerPrefs.HasKey(Store + "game"),
             };
             if (start.Gfx != "ultra" && start.Gfx != "high" && start.Gfx != "mobile") start.Gfx = device;
-            SiteMenu.Create(_boats, entries, _venues, fleet, map, start, device, p => Sail(_boats[p.Boat], _venues[p.Game == "fantasy" ? p.Map : p.Lake], p.Gfx, p.Look));
+            SiteMenu.Create(_boats, entries, _venues, fleet, map, start, device, p => Sail(_boats[p.Boat], _venues[p.Game == "fantasy" ? p.Map : p.Lake], p.Gfx, p.Look),
+                p => SailTest(_boats[p.Boat], p.Gfx, p.Look));
+        }
+
+        FleetEntry[] MakeFleetEntries()
+        {
+            var entries = new FleetEntry[_boats.Length];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var p = BoatClasses.Create(_boats[i].id);
+                entries[i] = new FleetEntry { Id = _boats[i].id, Name = p.Name, Sub = p.Sub, Loa = (float)p.Hull.Length, Beam = (float)p.Hull.BeamOverall };
+            }
+            return entries;
         }
 
         // quality.js detectTier: phones and small machines get Lite, the rest Firewatch
@@ -174,19 +183,67 @@ namespace SailingSim.UI.Bridge
 
         void BuildGame()
         {
-            if (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
+            bool test = FoilLabLaunch.TestMode;
+            if (!test && (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame)) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
             _adapter = gameObject.AddComponent<FoilLabHudAdapter>(); _adapter.Bind(_runner);
             OnRebuilt();
             var pauseGo = new GameObject("Pause"); pauseGo.transform.SetParent(transform, false);
             var pause = pauseGo.AddComponent<PauseMenuController>();
             pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-            pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
+            if (FoilLabLaunch.Game != "fantasy") pause.RaceVsAiOverride = FoilLab.AiRaceController.ShowSetup;
+            pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
+
+            // the boat carousel in the pause overlay (Normal and Test Mode alike): the menu's own row, picking swaps the live boat in place
+            _gameFleet = gameObject.AddComponent<FleetStage>();
+            var entries = MakeFleetEntries();
+            _gameFleet.Begin(entries); _gameFleet.DropWhenHidden = true;
+            pause.UseCarousel(_gameFleet, entries, CurrentBoatIndex, SwapBoat, test);
+            pause.ModeSwitchOverride = SwitchMode;
+            if (test) LookDevMode.Begin(_runner);
 
             // foil-lab's in-game HUD (SiteHud): the bottom-left dock (Menu, camera, telemetry), the right-side control
             // panel, the foil switcher, the demo card and the toasts. The older SailingHUDController stays in the
             // project but is no longer built here.
             var siteHost = gameObject.AddComponent<SiteHudHost>();
             siteHost.Begin(_runner, pause, transform);
+        }
+
+        int CurrentBoatIndex() => _runner != null && _runner.Sim != null ? Mathf.Max(0, System.Array.FindIndex(_boats, b => b.id == _runner.Sim.Boat.Id)) : 0;
+
+        // the pause carousel's pick: the live boat becomes the class (same spot and tack, fresh dynamics) with no scene or venue reload;
+        // ClassBoatView builds the new model on demand and frees the old one's meshes and textures. In Test Mode the camera, time and sea stay.
+        void SwapBoat(int i)
+        {
+            if (_runner == null || _runner.Sim == null || i < 0 || i >= _boats.Length || _boats[i].id == _runner.Sim.Boat.Id) return;
+            _swapping = true;
+            try { _runner.SwapBoatClass(_boats[i].id); }
+            finally { _swapping = false; }
+            SailingSession.Boat = _boats[i];
+            FoilLabLaunch.Boat = _boats[i].id; PlayerPrefs.SetString(Store + "boat", _boats[i].id);   // a Restart or mode switch keeps the new boat
+            if (LookDevMode.Instance != null) LookDevMode.Instance.OnBoatSwapped();
+        }
+
+        // Normal <-> Test: the other mode needs (or drops) the venue, so it is one scene reload; the boat in use comes along
+        void SwitchMode()
+        {
+            var boat = _runner != null && _runner.Sim != null ? Find(_boats, b => b.id == _runner.Sim.Boat.Id) ?? _boats[0] : _boats[0];
+            string gfx = FoilLabLaunch.Gfx ?? DeviceGfx(), look = FoilLabLaunch.Look ?? "default";
+            if (!FoilLabLaunch.TestMode) { SailTest(boat, gfx, look); return; }
+            bool fan = PlayerPrefs.GetString(Store + "game", "lake") == "fantasy";
+            string id = PlayerPrefs.GetString(Store + (fan ? "map" : "lake"), fan ? "" : "cda");
+            var venue = Find(_venues, v => v.id == id && v.isFantasy == fan);
+            if (venue == null || !venue.available) venue = _venues[0];
+            Sail(boat, venue, gfx, look);
+        }
+
+        // TEST / LOOK-DEV: the boat on a small patch of live water, no terrain, landmarks, course or venue streaming - just a scene reload
+        void SailTest(BoatProfileSO boat, string gfx, string look)
+        {
+            if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = DeviceGfx();
+            PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();   // the venue picks stay for Normal Mode
+            FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id;
+            FoilLabLaunch.Lake = "cda"; FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
         // SAIL: the same hand-off FoilLabMenu.Go(true) does - write the picks, reload into the game.
@@ -197,7 +254,7 @@ namespace SailingSim.UI.Bridge
             PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "game", fan ? "fantasy" : "lake");
             if (fan) PlayerPrefs.SetString(Store + "map", venue.id); else { PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "map", ""); }
             PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.SetString(Store + "look", look == "stylized" ? "stylized" : ""); PlayerPrefs.Save();
-            FoilLabLaunch.InGame = true; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
+            FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
             if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
             FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
             FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
@@ -225,7 +282,7 @@ namespace SailingSim.UI.Bridge
             boats.Sort((a, c) => a.lengthMeters.CompareTo(c.lengthMeters));   // boatCarousel.js: the row runs smallest to largest
             _boats = boats.ToArray();
 
-            var tv = FindFirstObjectByType<TerrainView>();
+            var allTvs = FindObjectsByType<TerrainView>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             var venues = new List<VenueProfileSO>();
             foreach (var l in Lakes)
             {
@@ -233,7 +290,9 @@ namespace SailingSim.UI.Bridge
                 v.name = l.id; v.id = l.id; v.displayName = l.name; v.location = l.loc; v.difficulty = l.d; v.windProfile = l.w;
                 v.windKnots = l.kt; v.windDirectionDeg = 100f; v.waveHeightM = l.wave; v.timeOfDay = 14f;
                 v.waterColor = l.water; v.skyColor = l.sky;
-                v.available = l.id == "cda" || TerrainView.AnyHasLake(l.id);
+                bool hasLake = l.id == "cda";
+                if (!hasLake) foreach (var tvItem in allTvs) if (tvItem.HasLake(l.id)) { hasLake = true; break; }
+                v.available = hasLake;
                 foreach (var loc in FoilLabLocations.All)
                     if (loc.Id == l.id) { v.hasGeo = true; v.latitude = (float)loc.Lat; v.longitude = (float)loc.Lon; v.mapSub = loc.Sub; break; }   // only lakes with baked ground in this port can be sailed
                 venues.Add(v);

@@ -1,13 +1,10 @@
 {
   "dependencies": {
     "com.coplaydev.unity-mcp": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity",
-    "com.unity.ai.assistant": "2.9.0-pre.2",
-    "com.unity.ai.inference": "2.6.1",
-    "com.unity.ai.navigation": "2.0.17",
     "com.unity.burst": "1.8.17",
     "com.unity.cinemachine": "3.1.5",
     "com.unity.cloud.draco": "5.6.0",
-    "com.unity.collab-proxy": "2.14.0",
+    "com.unity.cloud.gltfast": "6.21.0",
     "com.unity.collections": "2.4.3",
     "com.unity.ide.rider": "3.1.0",
     "com.unity.ide.visualstudio": "2.0.26",
@@ -47,13 +44,9 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
-    "com.unity.multiplayer.center": "1.0.1",
-    "com.unity.pipeline": "0.5.0-exp.1",
+    "com.unity.nuget.newtonsoft-json": "3.2.2",
     "com.unity.render-pipelines.high-definition": "17.3.0",
-    "com.unity.visualeffectgraph": "17.3.0",
     "com.unity.test-framework": "1.6.0",
-    "com.unity.timeline": "1.8.13",
-    "com.unity.ugui": "2.0.0",
-    "com.unity.visualscripting": "1.9.13"
+    "com.unity.ugui": "2.0.0"
   }
 }

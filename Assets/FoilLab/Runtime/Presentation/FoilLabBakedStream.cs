@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -24,10 +25,59 @@ namespace FoilLab
             return $"{baseUrl}/baked/{rel}";
         }
 
+        static string LocalPath(string relPath)
+        {
+            if (string.IsNullOrEmpty(relPath)) return null;
+            string rel = relPath.Replace('\\', '/').TrimStart('/');
+            string p = Path.Combine(Application.streamingAssetsPath, "baked", rel.Replace('/', Path.DirectorySeparatorChar));
+#if UNITY_EDITOR
+            if (!File.Exists(p))
+            {
+                string ed = Path.Combine(Application.dataPath, "FoilLab", "Data", "Baked", rel.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(ed)) return ed;
+            }
+#endif
+            return p;
+        }
+
+        public static byte[] LoadSync(string relPath)
+        {
+            if (string.IsNullOrEmpty(relPath)) return null;
+            if (Cache.TryGetValue(relPath, out var cached) && cached != null) return cached;
+#if !UNITY_WEBGL || UNITY_EDITOR
+            string local = LocalPath(relPath);
+            if (!string.IsNullOrEmpty(local) && File.Exists(local))
+            {
+                var bytes = File.ReadAllBytes(local);
+                Cache[relPath] = bytes;
+                return bytes;
+            }
+#endif
+            return null;
+        }
+
+        public static void ClearCache() => Cache.Clear();
+
+        public static void UnloadExcept(ICollection<string> keepPaths)
+        {
+            if (Cache.Count == 0) return;
+            if (keepPaths == null || keepPaths.Count == 0) { Cache.Clear(); return; }
+            var keep = new HashSet<string>(keepPaths, StringComparer.OrdinalIgnoreCase);
+            var drop = new List<string>();
+            foreach (var k in Cache.Keys) if (!keep.Contains(k)) drop.Add(k);
+            foreach (var k in drop) Cache.Remove(k);
+        }
+
         public static bool TryGet(string relPath, out byte[] data)
         {
             if (string.IsNullOrEmpty(relPath)) { data = null; return false; }
-            return Cache.TryGetValue(relPath, out data) && data != null;
+            if (Cache.TryGetValue(relPath, out data) && data != null) return true;
+#if !UNITY_WEBGL || UNITY_EDITOR
+            data = LoadSync(relPath);
+            return data != null;
+#else
+            return false;
+#endif
         }
 
         public static string TryGetText(string relPath)
@@ -40,6 +90,16 @@ namespace FoilLab
             if (string.IsNullOrEmpty(relPath)) return Task.FromResult<byte[]>(null);
             if (Cache.TryGetValue(relPath, out var cached) && cached != null) return Task.FromResult(cached);
             if (InFlight.TryGetValue(relPath, out var pending)) return pending;
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+            string local = LocalPath(relPath);
+            if (!string.IsNullOrEmpty(local) && File.Exists(local))
+            {
+                var task = ReadLocalAsync(relPath, local);
+                InFlight[relPath] = task;
+                return task;
+            }
+#endif
 
             var tcs = new TaskCompletionSource<byte[]>();
             InFlight[relPath] = tcs.Task;
@@ -74,6 +134,27 @@ namespace FoilLab
 
             return tcs.Task;
         }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+        static async Task<byte[]> ReadLocalAsync(string relPath, string localPath)
+        {
+            try
+            {
+                var bytes = await Task.Run(() => File.ReadAllBytes(localPath));
+                if (bytes != null) Cache[relPath] = bytes;
+                return bytes;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"FoilLabBakedStream: failed to read '{relPath}' ({localPath}): {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                InFlight.Remove(relPath);
+            }
+        }
+#endif
 
         public static async Task LoadAllAsync(IEnumerable<string> relPaths)
         {
@@ -111,11 +192,18 @@ namespace FoilLab
         public static void LoadSceneWithVenue(int sceneBuildIndex, string lakeId, string mapId)
         {
             var all = CollectVenuePaths(lakeId, mapId);
+            UnloadExcept(all);
             var uncached = new List<string>();
             foreach (var p in all)
             {
                 if (!string.IsNullOrEmpty(p) && !Cache.ContainsKey(p) && !uncached.Contains(p))
+                {
+#if !UNITY_WEBGL || UNITY_EDITOR
+                    string local = LocalPath(p);
+                    if (!string.IsNullOrEmpty(local) && File.Exists(local)) continue;
+#endif
                     uncached.Add(p);
+                }
             }
             if (uncached.Count == 0)
             {

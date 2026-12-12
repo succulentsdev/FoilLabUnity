@@ -39,6 +39,8 @@ namespace FoilLab
         string _loadedFor;
         float _baseDensity, _lastDensity = -1f; Color _baseFog, _lastFog;
         WaterStyleControls _style;
+        bool _waterDirty;
+        Material _appliedWaterMat;
 
         static readonly int Shallow = Shader.PropertyToID("_ShallowColor"), Deep = Shader.PropertyToID("_DeepColor"), Clarity = Shader.PropertyToID("_Clarity"),
             Absorb = Shader.PropertyToID("_AbsorbRGB"), SssCol = Shader.PropertyToID("_SSSColor"), SssInt = Shader.PropertyToID("_SSSIntensity"),
@@ -70,6 +72,14 @@ namespace FoilLab
             if (Active == null) return;
             Look = LookFor(Active);
             ApplySea(Look);
+            _style?.ClearUserOverride();
+            _waterDirty = true;
+        }
+
+        public void ReapplyActive()
+        {
+            _waterDirty = true;
+            if (Active != null) ApplyBloom(Active);
         }
 
         MapEnvironmentProfile LookFor(MapEnvironmentProfile a)
@@ -126,6 +136,8 @@ namespace FoilLab
             _lastDensity = -1f;
             if (Active == null) { Look = null; return; }
             Look = LookFor(Active);
+            _style?.ClearUserOverride();
+            _waterDirty = true;
             ApplySea(Look);
             ApplyOnce(Active);
             Debug.Log($"[FoilLab] Map profile: {Active.name} ({Active.archetype}), waves in sync: {WavesInSync}");
@@ -152,7 +164,7 @@ namespace FoilLab
         {
             // the realistic pass holds the Beer-Lambert / Schlick / SSS / ripple / foam shading; the profile drives it
             if (p.useRealisticWater && _style != null && _style.style == WaterStyleControls.Style.OriginalFoilLab)
-                _style.style = WaterStyleControls.Style.Realistic_Tropical;   // F8 still cycles styles afterwards
+                _style.SetStyleFromProfile(WaterStyleControls.Style.Realistic_Tropical);   // F8 still cycles styles afterwards
 
             var sun = RenderSettings.sun;
             if (sun != null)
@@ -165,22 +177,33 @@ namespace FoilLab
                     sun.intensity = p.sunIntensity;
                 }
             }
-            if (p.overrideBloom)
-                foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
-                    if (v.profile != null && v.profile.TryGet(out Bloom b)) { b.threshold.Override(p.bloomThreshold); b.intensity.Override(p.bloomIntensity); break; }
+            ApplyBloom(p);
+        }
+
+        static void ApplyBloom(MapEnvironmentProfile p)
+        {
+            if (!p.overrideBloom) return;
+            foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
+            {
+                if (v.GetComponentInParent<SkyWeatherController>() != null) continue;
+                if (v.sharedProfile != null && v.sharedProfile.TryGet(out Bloom b)) { b.threshold.Override(p.bloomThreshold); b.intensity.Override(p.bloomIntensity); break; }
+            }
         }
 
         void LateUpdate()
         {
             if (_all == null) return;
+            if (_style == null) _style = FindFirstObjectByType<WaterStyleControls>();
             if (_loadedFor != Key()) Select();
             var p = Look;
             if (p == null) return;
             if (runner != null && runner.Sim != null) { p.Current(out double cx, out double cz); runner.Sim.CurrentX = cx; runner.Sim.CurrentZ = cz; }   // the sim is rebuilt on a boat change
 
             var m = environment != null ? environment.WaterMaterial : null;
-            if (m != null)
+            if (m != null && (_style == null || !_style.UserStyleOverride) && (_waterDirty || !ReferenceEquals(m, _appliedWaterMat)))
             {
+                _waterDirty = false;
+                _appliedWaterMat = m;
                 m.SetColor(Shallow, p.shallowTint); m.SetColor(Deep, p.deepTint); m.SetColor(SssCol, p.sssColor); m.SetColor(FoamCol, p.foamColor);
                 m.SetFloat(Clarity, p.clarity); m.SetFloat(SssInt, p.sssIntensity); m.SetFloat(SssPow, p.sssPower);
                 m.SetFloat(F0, p.fresnelF0); m.SetFloat(FPow, p.fresnelPower);

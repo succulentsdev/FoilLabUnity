@@ -73,6 +73,7 @@ float3 SampleSceneColor(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_FlSceneColor, 
 
 // ---- physical lighting mode -------------------------------------------------------------------------------------------
 float _FlPhysical;          // 1: HDRP physical sky / exposure drive the lighting (SkyWeatherController); 0: legacy look
+float _FlMirrorExposure;    // the fixed exposure the planar mirror was rendered at (0 = none); the water rescales it to the live one
 float _FlCaptureExposure;   // > 0 while a capture camera (planar mirror) renders: the main camera's exposure multiplier,
                             // because a capture camera has no exposure texture of its own
 bool FL_IsPhysical() { return _FlPhysical > 0.5; }

@@ -108,6 +108,7 @@ namespace FoilLab
         /// <summary>Outside rendering (LateUpdate, or a test / editor tool): run a pending environment bake.</summary>
         public static void Tick()
         {
+            if (PhysicalOverride) { _bakeRequested = false; return; }
             if (_bakeRequested && !_baking) { _bakeRequested = false; BakeEnvironment(); }
         }
 

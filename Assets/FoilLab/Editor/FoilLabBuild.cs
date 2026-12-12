@@ -59,7 +59,7 @@ namespace FoilLab
                 roots.Add("Packages/com.unity.cloud.gltfast/Runtime/Shader");
             refs.shaders = AssetDatabase.FindAssets("t:Shader", roots.ToArray())
                 .Select(AssetDatabase.GUIDToAssetPath)
-                .Where(p => !p.Contains("/HDRP/") && !p.Contains("/Export/"))
+                .Where(p => !p.Contains("/Built-In/") && !p.Contains("/URP/") && !p.Contains("/Export/"))
                 .Select(AssetDatabase.LoadAssetAtPath<Shader>)
                 .Where(x => x != null)
                 .Distinct()

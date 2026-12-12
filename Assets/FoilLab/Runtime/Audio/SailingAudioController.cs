@@ -80,6 +80,7 @@ namespace FoilLab.SailingAudio
 
         void Awake()
         {
+            if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
             if (profile == null) { Debug.LogError("SailingAudioController: no profile assigned.", this); enabled = false; return; }
             if (_tel == null) _tel = telemetrySource as IBoatAudioTelemetry;
             if (boat == null) boat = transform;

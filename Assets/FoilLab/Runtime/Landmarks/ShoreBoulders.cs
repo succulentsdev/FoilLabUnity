@@ -102,7 +102,7 @@ namespace FoilLab
 
         static void Boot(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
         {
-            if (FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
+            if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
             var go = new GameObject("Lake shore props"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, s); go.AddComponent<LakeShoreProps>();
         }
 
