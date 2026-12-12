@@ -17,6 +17,7 @@ namespace FoilLab.Sim
         static readonly double[] BandArea = { 5.0 / 9, 3.0 / 9, 1.0 / 9 };
         static readonly double[] BandT = BandCentroids();
         readonly double[] _clLag = new double[2 * NBand];
+        readonly double[] _fill = new double[2 * NBand];   // sail-fill lag state (RealismParams.SailFillTau)
         readonly bool[] _stall = new bool[2 * NBand];
         readonly double[] _lsPrev = new double[2];
         bool _aeroValid;
@@ -36,7 +37,7 @@ namespace FoilLab.Sim
             return t;
         }
 
-        void ResetAero() { _aeroValid = false; Array.Clear(_clLag, 0, _clLag.Length); Array.Clear(_stall, 0, _stall.Length); }
+        void ResetAero() { _aeroValid = false; Array.Clear(_fill, 0, _fill.Length); Array.Clear(_clLag, 0, _clLag.Length); Array.Clear(_stall, 0, _stall.Length); }
 
         /// <summary>Per-step wind set-up for the banded sails: true-wind direction, the reference speed and the sea level.</summary>
         void BeginAero(double tws, double twaS, double heelLee, double awaAbs)
@@ -95,6 +96,13 @@ namespace FoilLab.Sim
                 if (!_aeroValid || dt <= 0 || ls != _lsPrev[slot] || CL < 0) _clLag[j] = CL;   // a sail that has just filled on its new side starts fresh
                 else _clLag[j] += (CL - _clLag[j]) * (1 - Math.Exp(-dt * aws / (R.LiftLagChords * chord)));
                 CL = 0.5 * (CL + _clLag[j]);
+                if (R.SailFillTau > 0)
+                {   // sail fill: the circulation around a sail that starts empty or has just crossed builds over SailFillTau, not at once
+                    if (!_aeroValid) _fill[j] = R.SailFillStart * Math.Max(CL, 0);   // a fresh start: the sails begin part-full
+                    else if (ls != _lsPrev[slot]) _fill[j] = 0.3 * Math.Max(CL, 0);
+                    else if (dt > 0) _fill[j] += (CL - _fill[j]) * (1 - Math.Exp(-dt / R.SailFillTau));
+                    CL += R.SailFillWeight * (_fill[j] - CL);   // the rest of the change builds over SailFillTau (weight 0.5: half acts at once, as the Wagner lag above)
+                }
                 double q = 0.5 * RHO_AIR * aws * aws, ab = area * BandArea[k] * wingDp;
                 double L = q * ab * CL, D = q * ab * CD * (Boat.Rig.CdK ?? 1);
                 double wx = -fx / aws, wn = -fn / aws;

@@ -124,6 +124,7 @@ namespace FoilLab.Sim
         public bool Capsized;
         public double ReT; public bool WasWet, WasVent;
         public double RakeTrim, RakeUsed, Flap, FlapI, FlapRoll, Elev, CantUp, RollI;
+        public double SheetM = double.NaN, SheetJ = double.NaN;   // Realism: the sheets as they are, trailing the helm's setting (NaN: take it at once)
         public double[] Cant, CantVel;        // null until the first reset (cgBoat reads it before reset clears it)
         public double TackT; public bool CantDisp;
         public double Delta, HelmI;           // rudder angle (rad), helmsman integral (rad)

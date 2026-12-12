@@ -40,12 +40,16 @@ namespace FoilLab
         [Header("Realism model (PhysicsModel.Realism only)")]
         [Tooltip("Multiplier on the inertia built from the class's mass split")] [Range(0.5f, 2f)] public float inertia = 1f;
         [Tooltip("Multiplier on all hydrodynamic added mass (hull strips + foil segments)")] [Range(0f, 2f)] public float addedMass = 1f;
-        [Tooltip("Per-axis added mass on top of the above")] [Range(0f, 2f)] public float addedSurge = 1f, addedHeave = 1f, addedSway = 1f, addedRoll = 1f, addedPitch = 1f, addedYaw = 1f;
+        [Tooltip("Per-axis added mass on top of the above")] [Range(0f, 4f)] public float addedSurge = 1f; [Range(0f, 2f)] public float addedHeave = 1f, addedSway = 1f, addedRoll = 1f, addedPitch = 1f, addedYaw = 1f;
         [Tooltip("Wave-making (residuary) resistance, C_R")] [Range(0.25f, 3f)] public float residuary = 1f;
         [Tooltip("Friction form factor (1 + k)")] [Range(0.5f, 2f)] public float formFactor = 1f;
         [Tooltip("Surfing push down a wave face")] [Range(0f, 2f)] public float surf = 1f;
         [Tooltip("How fast planing lift falls as the hull rises (exponent multiplier)")] [Range(0.5f, 2f)] public float planeWet = 1f;
         [Tooltip("Sail lift over the Legacy polar")] [Range(0.5f, 1.5f)] public float sailLift = 1f;
+        [Tooltip("Sail-fill / circulation lag, seconds. Half the change in lift acts at once, the rest builds over this (0 = off)")] [Range(0f, 3f)] public float sailFillTau = 0f;
+        [Tooltip("Seconds for the sheets to travel their whole range when trimming in unloaded (0 = instant). Easing is 4x faster, trimming under load slower")] [Range(0f, 40f)] public float sheetSeconds = 0f;
+        [Tooltip("Share of a lift change that waits for the sail-fill lag (rest acts at once)")] [Range(0.25f, 1f)] public float sailFillWeight = 0.5f;
+        [Tooltip("How full the sails are on a fresh start")] [Range(0f, 1f)] public float sailFillStart = 0.6f;
         [Tooltip("Gust lift lag, in chords of travel")] [Range(0f, 4f)] public float liftLag = 1f;
         [Tooltip("Wind-shear exponent α (V ∝ h^α)")] [Range(0f, 2f)] public float shear = 1f;
         [Tooltip("Stall hysteresis width")] [Range(0f, 3f)] public float stallHysteresis = 1f;
@@ -78,7 +82,7 @@ namespace FoilLab
             HeaveDamping = heaveDamping, WaterplaneStiffness = waterplaneStiffness,
             Inertia = inertia, AddedMass = addedMass, AddedSurge = addedSurge, AddedHeave = addedHeave, AddedSway = addedSway, AddedRoll = addedRoll, AddedPitch = addedPitch, AddedYaw = addedYaw,
             Residuary = residuary, FormFactor = formFactor, Surf = surf, PlaneWet = planeWet,
-            SailLift = sailLift, LiftLag = liftLag, Shear = shear, StallHyst = stallHysteresis, Flatten = flatten, RigLeadOffset = rigLeadOffset,
+            SailLift = sailLift, SailFillTau = sailFillTau, SheetSeconds = sheetSeconds, SailFillWeight = sailFillWeight, SailFillStart = sailFillStart, LiftLag = liftLag, Shear = shear, StallHyst = stallHysteresis, Flatten = flatten, RigLeadOffset = rigLeadOffset,
             CrewReaction = crewReaction,
             SmallCatRealisticMode = smallCatRealisticMode, DryBoatMassOverride = dryBoatMassOverride, CrewMassOverride = crewMassOverride,
             SmallCatSquatDelta = smallCatSquatDelta, SmallCatDampingDelta = smallCatDampingDelta, SmallCatReserveBuoyancyDelta = smallCatReserveBuoyancyDelta,

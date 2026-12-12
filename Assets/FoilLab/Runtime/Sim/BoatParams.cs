@@ -171,6 +171,11 @@ namespace FoilLab.Sim
         public double SailClK = 1.3;          // sail lift vs the Legacy polar: Legacy's ClMax 1.3 saw wind at the rig, Realism the 10 m wind (VPP mains/jibs reach 1.4–1.7)
         public double TwistMatch = 0.8;       // share of the steady apparent-wind twist (shear) the trimmers take out with sail twist
         public double TwistMaxDeg = 12;       // most twist a rig can set between bands
+        public double SheetSeconds = 0;       // s for the sheets to travel their whole range when trimming in with no load (0 = the sail follows the setting at once)
+        public double SheetLoadK = 3;         // trimming in against load is slower by 1 + this × sail load (0..1); easing is 4× faster than trimming
+        public double SailFillTau = 0;        // s: first-order sail-fill / circulation lag on the sail lift (0 = off: the sail is full at once). A sail that starts empty, or crosses to the other side, fills over this
+        public double SailFillWeight = 0.5;   // share of a lift change that waits for the fill lag (the rest acts at once; 1 = all of it)
+        public double SailFillStart = 0.6;    // how full the sails are on a fresh start (0 empty, 1 full)
         public double LiftLagChords = 1;      // sail lift builds over this many mean chords of apparent-wind travel
         public double StallHystDeg = 2;       // a stalled band reattaches only this far below the stall angle
         public double StallClK = 0.8;         // lift of a still-separated band, share of ClMax

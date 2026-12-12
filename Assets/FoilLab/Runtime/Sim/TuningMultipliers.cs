@@ -19,6 +19,9 @@ namespace FoilLab.Sim
         // Realism model
         public double Inertia = 1, AddedMass = 1, AddedSurge = 1, AddedHeave = 1, AddedSway = 1, AddedRoll = 1, AddedPitch = 1, AddedYaw = 1;
         public double Residuary = 1, FormFactor = 1, Surf = 1, PlaneWet = 1;
+        public double SailFillWeight = 0.5, SailFillStart = 0.6;   // see RealismParams; defaults are the class's own
+        public double SheetSeconds;   // see RealismParams.SheetSeconds
+        public double SailFillTau;   // seconds added to the class's sail-fill lag (0 = off)
         public double SailLift = 1, LiftLag = 1, Shear = 1, StallHyst = 1, Flatten = 1, RigLeadOffset;
         public double CrewReaction = 1;
         // small-cat realistic mode (all defaults neutral so existing assets stay bit-identical)
@@ -78,6 +81,7 @@ namespace FoilLab.Sim
             R.PlaneWetPow = bR.PlaneWetPow * PlaneWet;
             R.SailClK = bR.SailClK * SailLift;
             R.LiftLagChords = bR.LiftLagChords * LiftLag;
+            R.SailFillTau = bR.SailFillTau + SailFillTau; R.SheetSeconds = bR.SheetSeconds + SheetSeconds; R.SailFillWeight = SailFillWeight; R.SailFillStart = SailFillStart;
             R.ShearAlpha = bR.ShearAlpha * Shear;
             R.StallHystDeg = bR.StallHystDeg * StallHyst;
             R.FlatK = bR.FlatK * Flatten;

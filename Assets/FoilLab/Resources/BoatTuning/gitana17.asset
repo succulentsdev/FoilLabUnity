@@ -28,9 +28,9 @@ MonoBehaviour:
   rideTargetOffset: 0
   heaveDamping: 1
   waterplaneStiffness: 1
-  inertia: 1
+  inertia: 1.15
   addedMass: 1
-  addedSurge: 1
+  addedSurge: 3
   addedHeave: 1
   addedSway: 1
   addedRoll: 1
@@ -41,6 +41,8 @@ MonoBehaviour:
   surf: 1
   planeWet: 1
   sailLift: 1
+  sailFillTau: 2.4
+  sheetSeconds: 15
   liftLag: 1
   shear: 1
   stallHysteresis: 1

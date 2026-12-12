@@ -409,7 +409,7 @@ namespace FoilLab.Sim
             st.RakeTrim = 0;
             st.RakeUsed = Ctl.Rake;
             st.Flap = 0; st.FlapI = 0; st.FlapRoll = 0; st.Elev = 0; st.CantUp = 0;
-            _bowPrev = double.NaN; _bowEntry = 0; _slam = 0; st.Cant = new double[2]; st.CantVel = new double[2]; st.BoomInit = false; st.MainSwing = st.JibSwing = false; st.SlamT = 9; st.Maneuver = 0; st.TackT = 99; st.CantDisp = true; st.R = 0;
+            st.SheetM = st.SheetJ = double.NaN; _loadPrev = 0; _bowPrev = double.NaN; _bowEntry = 0; _slam = 0; st.Cant = new double[2]; st.CantVel = new double[2]; st.BoomInit = false; st.MainSwing = st.JibSwing = false; st.SlamT = 9; st.Maneuver = 0; st.TackT = 99; st.CantDisp = true; st.R = 0;
             st.Delta = 0; st.HelmI = 0;
             UpdateCant(0);
             Waves?.SetPhysLength(0.6 * Boat.Hull.Length);
@@ -721,16 +721,23 @@ namespace FoilLab.Sim
             }
             var SP = Boat.Rig.Polar ?? SAIL_SOFT;
             double dMain, dJib;
+            double mSheet = Ctl.MainSheet, jSheet = Ctl.JibSheet;
+            if (Model == PhysicsModel.Realism && Boat.Realism.SheetSeconds > 0 && dt > 0)
+            {   // sheets are hauled by hand or winch: they trail the setting (trim in slower against load, ease fast)
+                double full = 100 / Boat.Realism.SheetSeconds, slow = 1 / (1 + Boat.Realism.SheetLoadK * _loadPrev);
+                st.SheetM = SheetStep(st.SheetM, mSheet, full, slow, dt); st.SheetJ = SheetStep(st.SheetJ, jSheet, full, slow, dt);
+            }
+            if (Model == PhysicsModel.Realism && Boat.Realism.SheetSeconds > 0 && !double.IsNaN(st.SheetM)) { mSheet = st.SheetM; jSheet = st.SheetJ; }
             if (Boat.Rig.Trim == SailTrim.Awa)
             {
                 // foiling classes trim to an angle of attack; the sheet sets how hard (100 = 0.95 of the polar's peak)
-                dMain = Clamp(awaAbs - SP.AlphaPeak * (0.95 * Clamp(Ctl.MainSheet, 0, 100) / 100), 2 * D2R, 82 * D2R);
-                dJib = Clamp(awaAbs - SP.AlphaPeak * (0.95 * Clamp(Ctl.JibSheet, 0, 100) / 100) + 1 * D2R, 2 * D2R, 80 * D2R);
+                dMain = Clamp(awaAbs - SP.AlphaPeak * (0.95 * Clamp(mSheet, 0, 100) / 100), 2 * D2R, 82 * D2R);
+                dJib = Clamp(awaAbs - SP.AlphaPeak * (0.95 * Clamp(jSheet, 0, 100) / 100) + 1 * D2R, 2 * D2R, 80 * D2R);
             }
             else
             {
-                dMain = Math.Min(SheetToAngle(Ctl.MainSheet) + st.Ease, 82 * D2R);
-                dJib = Math.Min(SheetToAngle(Ctl.JibSheet) + 3 * D2R + st.Ease * 0.4, 80 * D2R);
+                dMain = Math.Min(SheetToAngle(mSheet) + st.Ease, 82 * D2R);
+                dJib = Math.Min(SheetToAngle(jSheet) + 3 * D2R + st.Ease * 0.4, 80 * D2R);
             }
             SailCoeffs(awaAbs - dMain, SP, out double mainCL, out _, out double mainLuff);
             SailCoeffs(awaAbs - dJib, SP, out double jibCL, out _, out double jibLuff);
@@ -834,6 +841,7 @@ namespace FoilLab.Sim
             o.FoilDrag = _foilDrag; o.Drive = _drive; o.SideF = _sideF;
             o.Aws = aws; o.Awa = awa; o.Tws = tws; o.MainAngle = mainDraw; o.JibAngle = jibDraw; o.Maneuver = st.Maneuver; o.BoomSwingRate = st.MainSwing ? Math.Abs(st.BoomVel) : 0; o.GybeSlam = slamNow || st.SlamT < 0.1; o.Ease = st.Ease;
             o.MainLuff = mainLuff; o.JibLuff = jibLuff;
+            _loadPrev = Clamp(mainCL / SP.ClMax, 0, 1);
             o.MainLoad = Clamp(mainCL / SP.ClMax, 0, 1); o.JibLoad = Clamp(jibCL / SP.ClMax, 0, 1);
             o.JibFurl = furl;
             o.Ventilating[0] = st.Vent[0].On; o.Ventilating[1] = st.Vent[1].On;
@@ -881,6 +889,14 @@ namespace FoilLab.Sim
             }
         }
 
+        double _loadPrev;   // last step's main sail load (0..1), for the sheet hauling speed
+        static double SheetStep(double cur, double target, double fullRate, double slow, double dt)
+        {
+            if (double.IsNaN(cur)) return target;
+            double d = target - cur, r = d > 0 ? fullRate * slow : fullRate * 4;   // + trims in (against load), - eases
+            double m = r * dt;
+            return Math.Abs(d) <= m ? target : cur + Math.Sign(d) * m;
+        }
         static double SheetToAngle(double s) => (4 + (1 - s / 100) * 76) * D2R;
 
         void RampVent(VentState v, double dt)

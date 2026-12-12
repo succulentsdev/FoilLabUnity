@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.BoatTuningPreset
   cgOffsetX: 0
   cgOffsetY: 0
-  totalMass: 1
+  totalMass: 1.25
   sailClMax: 1
   sailDrag: 1
   sailInducedK: 1
@@ -30,7 +30,7 @@ MonoBehaviour:
   waterplaneStiffness: 1
   inertia: 1
   addedMass: 1
-  addedSurge: 1
+  addedSurge: 3
   addedHeave: 1
   addedSway: 1
   addedRoll: 1
@@ -41,6 +41,8 @@ MonoBehaviour:
   surf: 1
   planeWet: 1
   sailLift: 1
+  sailFillTau: 1.8
+  sheetSeconds: 3
   liftLag: 1
   shear: 1
   stallHysteresis: 1
