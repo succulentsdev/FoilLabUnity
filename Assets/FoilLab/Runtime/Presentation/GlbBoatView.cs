@@ -115,9 +115,13 @@ namespace FoilLab
         /// animated mast, boom and sails: with both drawn the boat shows two masts. The bake's rig stays (it swings with the sheet); the glb's twin is hidden.</summary>
         static void HideGlbSpars(Transform glb)
         {
+            bool imoca = false;
+            foreach (var t in glb.GetComponentsInChildren<Transform>(true)) if (t.name == "IMOCA60") imoca = true;
             foreach (var t in glb.GetComponentsInChildren<Transform>(true))
                 if (t.name == "Mast" || t.name == "Boom")
                     foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                else if (imoca && (t.name == "Pivot_Mast" || t.name == "Pivot_Boom"))   // the IMOCA glb names its spar nodes this way; only the node's own mesh, so the rigging parented under the mast stays
+                    foreach (var r in t.GetComponents<Renderer>()) r.enabled = false;
         }
 
         /// <summary>Clear acrylic and lit screens (the AC40 cockpit): BoatLit has no alpha of its own, so these two switch on its glass blend / map emission by material name.</summary>
