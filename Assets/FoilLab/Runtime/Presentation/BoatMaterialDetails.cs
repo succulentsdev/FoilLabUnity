@@ -110,6 +110,7 @@ namespace FoilLab
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
+            if (Has(n, "ac40_metalhardware")) return Kind.Metal;   // AC40 cockpit hardware: track car, latches, wheel hubs, hinges (before the "deck" / "gear" name rules)
             if (Has(n, "steel", "titanium", "chrome", "winch", "block", "cleat", "pedestal", "grinder", "stanchion", "lifeline", "fairlead", "shackle", "stainless") && !Has(n, "carbon")) return Kind.Metal;
             if (Has(n, "nonskid", "non_skid", "non-skid", "eva", "grip") || n.StartsWith("pad") || Has(n, "_pad", " pad")) return Kind.NonSkid;
             if (Has(n, "foilarm", "foil_arm", "rudder", "foil_himod", "foil_hi", "keel", "appendage") && !Has(n, "pocket", "slot")) return Kind.Foil;   // wet-sanded composite foils, ahead of the generic carbon rule
@@ -150,7 +151,7 @@ namespace FoilLab
                     if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // raised 3D non-skid pads (IMOCA foredeck): dead matte (smoothness ~0.16), a tactile pebble / sand grit, salt and wear blotching in the roughness
                         m.SetTexture(_DetailMap, Get(Pattern.Pebble));
-                        m.SetVector(_Detail, new Vector4(0.65f, 3f, 0.28f, 0.35f));   // one tile = 33 cm: the swells stay ~2 cm, readable from 10 m
+                        m.SetVector(_Detail, new Vector4(0.8f, 4f, 0.30f, 0.3f));   // one tile = 25 cm: even fine pebbles, readable from standing height
                         m.SetFloat(_Roughness, 0.84f); m.SetFloat(_Metalness, 0f);
                         m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                         break;
@@ -165,13 +166,13 @@ namespace FoilLab
                     }
                     m.SetTexture(_DetailMap, Get(Pattern.NonSkid));
                     m.SetVector(_Detail, new Vector4(0.45f, 18f, 0.22f, 0.4f));
-                    m.SetFloat(_Roughness, 0.75f); m.SetFloat(_Metalness, 0f);
+                    m.SetFloat(_Roughness, m.name.IndexOf("ac40_nonskid", System.StringComparison.OrdinalIgnoreCase) >= 0 ? 0.79f : 0.75f); m.SetFloat(_Metalness, 0f);   // AC40 EVA pads: smoothness 0.21
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
                     break;
                 case Kind.Carbon:    // 2x2 twill, satin (smoothness ~0.52), no wet clear coat, flat normals: the weave shows in roughness (±0.28) and 7% tone
                     m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
                     m.SetVector(_Detail, new Vector4(0.03f, 62.5f, 0.28f, 0.07f));
-                    m.SetFloat(_Roughness, 0.48f); m.SetFloat(_Metalness, 0f);
+                    m.SetFloat(_Roughness, m.name.IndexOf("ac40_carbonsatin", System.StringComparison.OrdinalIgnoreCase) >= 0 ? 0.46f : 0.48f); m.SetFloat(_Metalness, 0f);   // AC40 satin carbon: smoothness 0.54
                     m.SetVector(_Coat, new Vector4(0f, 0.93f, 1f, 0f));
                     if (m.HasProperty(_Deck) && m.name.IndexOf("livery", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // a Cup hull in one carbon mesh: its upward-facing deck is matte woven grey cloth over glossy black topsides (AC75 deck photos)
@@ -336,15 +337,15 @@ namespace FoilLab
             c = Mathf.Clamp01(0.8f - 0.35f * grain + 0.25f * sand + 0.2f * mottle);
         }
 
-        // raised coarse non-skid pads (IMOCA foredeck), three scales so it survives the mips from standing height: ~2 cm pebble swells (16 cells) carry the
-        // roughness / cavity breakup, ~7 mm pebbles (48) the visible grain, ~2.5 mm sand (128) the close-up grit; broad salt / wear blotches over all
+        // raised non-skid pads (IMOCA foredeck): an even, manufactured fine-pebble pattern (~5 mm and ~2.5 mm rounded grains, tightly packed and uniform),
+        // with only a faint salt / wear variation in the roughness; no broad blotches in height or cavity, so it reads as moulded grip, not asphalt
         static void PebbleAt(float u, float v, out float h, out float r, out float c)
         {
-            float swell = Smooth(0.30f, 0.80f, Noise(u, v, 16, 89)), big = Smooth(0.38f, 0.82f, Noise(u, v, 48, 91)), mid = Smooth(0.40f, 0.85f, Noise(u, v, 128, 93));
-            float sand = Noise(u, v, 224, 97) - 0.5f, wear = Fbm(u, v, 4, 3, 101) - 0.5f;
-            h = 0.45f * swell + 0.6f * big + 0.3f * mid + 0.15f * sand;
-            r = Mathf.Clamp(0.55f * swell + 0.4f * big + 0.2f * mid + 0.15f * sand + 0.4f * wear, -1f, 1f);
-            c = Mathf.Clamp01(0.7f - 0.3f * swell - 0.25f * big - 0.1f * mid + 0.2f * wear);
+            float big = Smooth(0.30f, 0.75f, Noise(u, v, 64, 91)), mid = Smooth(0.30f, 0.75f, Noise(u, v, 128, 93));
+            float wear = Fbm(u, v, 3, 2, 101) - 0.5f;
+            h = 0.75f * big + 0.45f * mid;
+            r = Mathf.Clamp(0.45f * (big - 0.5f) + 0.3f * (mid - 0.5f) + 0.12f * wear, -1f, 1f);
+            c = Mathf.Clamp01(0.75f - 0.3f * big - 0.15f * mid + 0.05f * wear);
         }
 
         // braided rope (dyneema double braid): diagonal plaits both ways, 6 per tile, a faint fuzz; the slope reads as a tight repeating braid on a 15 mm line

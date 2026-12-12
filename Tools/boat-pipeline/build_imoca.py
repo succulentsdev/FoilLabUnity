@@ -832,7 +832,7 @@ def _outward(part):
     return part
 
 
-def _pad(x0, x1, ylo, yhi, sd, h=0.0055, ch=0.0035, step=0.15, nacross=6):
+def _pad(x0, x1, ylo, yhi, sd, h=0.003, ch=0.002, step=0.15, nacross=6):
     """A raised non-skid pad slab h proud of the deck with chamfered edges; ylo(x)/yhi(x) are |y| bounds, sd the side (+1/-1, 0 = symmetric about the centreline)."""
     xs = [x0 + 0.02]
     xx = x0 + 0.02 + step
@@ -844,7 +844,7 @@ def _pad(x0, x1, ylo, yhi, sd, h=0.0055, ch=0.0035, step=0.15, nacross=6):
         if sd == 0: a, b = -b, b
         elif sd < 0: a, b = -b, -a
         if b - a < 0.06: return None
-        zt = h - (0.0035 if shrink else 0.0)
+        zt = h - (0.002 if shrink else 0.0)
         e = ch if shrink else 0.0
         a2, b2 = a + e, b - e
         ys = np.linspace(a2 + ch, b2 - ch, nacross)
@@ -864,7 +864,7 @@ def _pad(x0, x1, ylo, yhi, sd, h=0.0055, ch=0.0035, step=0.15, nacross=6):
     return _outward(loft(rings, cap_start="ngon", cap_end="ngon"))
 
 
-def _cable(path_xy, r, lifts=None, n=12, base=0.0055):
+def _cable(path_xy, r, lifts=None, n=12, base=0.003):
     """A smooth round rope: Catmull-Rom path hugging the deck (resting on the pads), 12 radial segments, smooth normals, UV along its length."""
     pts = [np.array(p, float) for p in path_xy]
     L = np.concatenate([[0], np.cumsum([np.linalg.norm(pts[i + 1] - pts[i]) for i in range(len(pts) - 1)])])
@@ -925,7 +925,7 @@ def _hatch(cx, hl, hw, parts, steel):
 
 def _dring(x, y, steel, parts, sd):
     """Chunky stainless folding D-ring padeye on a bolted rectangular baseplate, with a shackle through it and a stitched webbing loop folded round the bar."""
-    z = deck_z(x, y) + 0.0055
+    z = deck_z(x, y) + 0.003
     steel.append((_box(x, y, 0.040, 0.026, 0.006, z0=z - 0.001), 1))                                            # baseplate
     for bx in (-0.028, 0.028):
         for by in (-0.016, 0.016):
@@ -945,7 +945,7 @@ def _dring(x, y, steel, parts, sd):
 def _hood(sd, x0, x1, y0, parts, steel):
     """A low contoured satin-carbon line hood: faired profile flaring into a bolted flange base, open bell mouths at both ends with a recessed dark throat so the
     ropes visibly enter and leave it."""
-    b = 0.0055
+    b = 0.003
     def hw(x):
         s = (x - x0) / (x1 - x0); return 0.075 + 0.026 * math.sin(math.pi * s) ** 0.6
     def hh(x):
@@ -965,7 +965,7 @@ def _hood(sd, x0, x1, y0, parts, steel):
         throat = [(p[0] + d * 0.09, sd * y0 + (p[1] - sd * y0) * 0.80, deck_z(p[0], p[1]) + b + (p[2] - deck_z(p[0], p[1]) - b) * 0.75) for p in ring]
         parts.append((loft([ring, throat], close_ring=False, cap_start=False, cap_end="ngon"), 9))
         for p0, p1 in zip(ring, ring[1:]):
-            steel.append((tube((p0[0], p0[1], p0[2] + 0.001), (p1[0], p1[1], p1[2] + 0.001), 0.0055, n=6), 1))
+            parts.append((tube((p0[0], p0[1], p0[2] + 0.001), (p1[0], p1[1], p1[2] + 0.001), 0.0055, n=6), 2))
 
 
 def build_deck_detail(mats, parent):
@@ -1074,11 +1074,11 @@ def build_deck_detail(mats, parent):
                            cap_start=False, cap_end="ngon"), 0))                                                           # frame
         parts.append((loft([_ring(cx, cy, hl, hw, 0.012, zs + 0.001, 0.03), _ring(cx, cy, hl, hw, 0.014, zs + 0.0035, 0.03)],
                            cap_start=False, cap_end="ngon"), 5))                                                           # glass
-        for k in range(1, 9):
-            xk = cx - hl + k * (2 * hl / 9)
-            parts.append((_ribbon([(xk, cy - hw + 0.03), (xk, cy + hw - 0.03)], 0.0035, zs + 0.0045), 6))
-        for k in range(1, 4):
-            yk = cy - hw + k * (2 * hw / 4)
+        for k in range(1, 12):
+            xk = cx - hl + k * (2 * hl / 12)
+            parts.append((_ribbon([(xk, cy - hw + 0.03), (xk, cy + hw - 0.03)], 0.0022, zs + 0.0045), 6))
+        for k in range(1, 6):
+            yk = cy - hw + k * (2 * hw / 6)
             parts.append((_ribbon([(cx - hl + 0.03, yk), (cx + hl - 0.03, yk)], 0.0035, zs + 0.0045), 6))
 
     # --- coachroof: wipers, antennas, radar dome, instrument pods, a flexible solar panel (positions from ray-casting the roof)
@@ -1140,12 +1140,12 @@ def main():
         "seam": material("Deck_Seam_Carbon", (0.010, 0.010, 0.012), 0.5),
         "gap": material("Seam_Gap_Black", (0.0015, 0.0015, 0.002), 0.7),
         "rope_grey": material("IMOCA_BraidedRope_Grey", (0.085, 0.088, 0.092), 0.85),
-        "rope_red": material("IMOCA_BraidedRope_Rust", (0.30, 0.095, 0.03), 0.85),
+        "rope_red": material("IMOCA_BraidedRope_Rust", (0.15, 0.065, 0.035), 0.9),
         "rope_blue": material("IMOCA_BraidedRope_Spare", (0.085, 0.088, 0.092), 0.85),
         "webbing": material("IMOCA_Webbing", (0.42, 0.17, 0.02), 0.85),            # weathered ochre / amber
         "net": material("Net_Dyneema", (0.10, 0.10, 0.11), 0.9),
-        "solar": material("IMOCA_SolarGlass", (0.006, 0.010, 0.028), 0.12),
-        "solargrid": material("Solar_Cells", (0.55, 0.57, 0.60), 0.35, 0.8),
+        "solar": material("IMOCA_SolarGlass", (0.003, 0.006, 0.018), 0.11),
+        "solargrid": material("Solar_Cells", (0.30, 0.31, 0.34), 0.4, 0.7),
         "bubble": material("Window_Tint_Bubble", (0.01, 0.015, 0.02), 0.05),
         "antifoul": material("Hull_Antifouling", (0.05, 0.055, 0.07), 0.65),
         "shelter": material("Shelter_Interior", (0.10, 0.10, 0.11), 0.8),
