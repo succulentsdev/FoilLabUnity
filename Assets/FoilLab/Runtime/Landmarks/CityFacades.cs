@@ -1,0 +1,56 @@
+// CityFacades.cs — packed city facade PBR sets (Assets/FoilLab/Art/Materials/CityPBR/<Set>/, made by Editor/CityPbrPacker.cs) and how the skyline uses them.
+// One shared material per facade set (FoilLab/Terrain, _FL_FACADE: world-metre planar projection on walls, flat matte roofs), picked per building by
+// height and a position hash, with a +-10 % warm/cool tint in the vertex colour so neighbours differ. No library asset = the old vertex-colour look.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace FoilLab
+{
+    public static class CityFacades
+    {
+        public const string Brick = "redbrickbuildingforcity", Concrete = "officebuildingfacadeforcity", BlueGlass = "officebuildingfacadeforcity2", Office = "OfficeBuildingFacadeForCityGood",
+            Glass1 = "Facade001_2K-JPG", Glass5 = "Facade005_2K-JPG", Dark = "Facade023A_2K-JPG";
+        static readonly string[] Tall = { BlueGlass, Dark, Office, Glass1, Glass5, BlueGlass, Dark };
+        static readonly string[] Mid = { Office, Concrete, BlueGlass, Dark, Office, Concrete };   // no brick above LowRiseMetres
+        static readonly string[] Low = { Brick, Brick, Concrete };
+        public const float LowRiseMetres = 28f;
+
+        static CityFacadeLibrary _lib; static bool _tried;
+        public static CityFacadeLibrary Library { get { if (!_tried || _lib == null) { _lib = Resources.Load<CityFacadeLibrary>("CityFacadeLibrary"); _tried = _lib != null; } return _lib; } }
+
+        /// <summary>Library entry index for a building of realHeight metres, deterministic in hash h; -1 when there is no library or set.</summary>
+        public static int Pick(float realHeight, uint h)
+        {
+            var lib = Library; if (lib == null) return -1;
+            var set = realHeight > 60f ? Tall : realHeight > LowRiseMetres ? Mid : Low;
+            var have = new List<int>(set.Length);   // the sets actually packed (a folder may be missing from ArtSource)
+            foreach (var n in set) { int k = lib.IndexOf(n); if (k >= 0) have.Add(k); }
+            return have.Count == 0 ? -1 : have[(int)((h >> 4) % (uint)have.Count)];
+        }
+
+        public static uint Hash(float x, float z, int i) => (uint)(i * 2654435761u) ^ (uint)(Mathf.RoundToInt(x) * 73856093) ^ (uint)(Mathf.RoundToInt(z) * 19349663);
+
+        /// <summary>Wall tint (linear, about 1): +-10 % warm/cool and +-8 % brightness from the hash.</summary>
+        public static Color Tint(uint h)
+        {
+            float a = ((h & 255) / 255f - 0.5f) * 0.2f, b = (((h >> 8) & 255) / 255f - 0.5f) * 0.16f;
+            return new Color(1f + a + b, 1f + b, 1f - a + b, 1f);
+        }
+
+        static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
+        /// <summary>The shared material of library entry idx, made from the props material (fog, tone mapping, vertex colours as the rest of the shore).</summary>
+        public static Material Material(Material baseMat, int idx)
+        {
+            var e = Library.entries[idx];
+            if (Cache.TryGetValue(e.name, out var m) && m != null) return m;
+            m = new Material(baseMat) { name = "facade " + e.name };
+            m.EnableKeyword("_FL_FACADE");
+            m.SetTexture("_FacadeAlbedo", e.albedo); m.SetTexture("_FacadeNormal", e.normal); m.SetTexture("_FacadeMask", e.mask);
+            m.SetFloat("_FacadeSize", e.realMetres * (float)TerrainQueries.S);   // world m = real x 0.7
+            m.SetColor("_FacadeGlassTint", e.glassTint); m.SetColor("_FacadeStoneTint", e.stoneTint);
+            m.SetFloat("_VertexColors", 1); m.SetColor("_BaseColor", Color.white); m.SetFloat("_EnvIntensity", 1f);
+            return Cache[e.name] = m;
+        }
+    }
+}

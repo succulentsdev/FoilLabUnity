@@ -54,6 +54,13 @@ Shader "FoilLab/Terrain"
         _FwLandmark ("Firewatch: unifyMaterial even on the tree variant", Float) = 0
         _NoFw ("Never Firewatch-patched (the buoys)", Float) = 0
         _Sway ("Kelp sway (ax, az, pw)", Vector) = (0, 0, 1, 0)
+        _FacadeAlbedo ("Facade colour (sRGB)", 2D) = "white" {}
+        _FacadeNormal ("Facade normal (OpenGL)", 2D) = "bump" {}
+        _FacadeMask ("Facade mask: R metal, G AO, A smoothness", 2D) = "white" {}
+        _FacadeSize ("Facade tile size, world m", Float) = 10
+        _FacadeGlassTint ("Facade glass tint (linear rgb, a = blend over the texture)", Color) = (0.07, 0.15, 0.22, 1)
+        _FacadeStoneTint ("Facade stone tint (linear rgb, a = blend over the texture)", Color) = (0.6, 0.56, 0.48, 0)
+        _GlassRefl ("Facade glass sky reflection", Float) = 0.8
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (three FrontSide = Back)", Float) = 2
         [Toggle(_FL_INSTANCED)] _Instanced ("Instanced", Float) = 0
         [Toggle(_FL_FLAT)] _Flat ("Flat shading", Float) = 0
@@ -67,7 +74,8 @@ Shader "FoilLab/Terrain"
         float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
         float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
-        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip;
+        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl;
+        float4 _FacadeGlassTint, _FacadeStoneTint;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
@@ -137,7 +145,7 @@ Shader "FoilLab/Terrain"
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
             #pragma multi_compile_local _ _FL_FLAT
-            #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS
+            #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS _FL_FACADE
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
@@ -194,6 +202,9 @@ Shader "FoilLab/Terrain"
             TEXTURE2D(_Map); SAMPLER(sampler_Map);
             TEXTURE2D(_EmissiveMap); SAMPLER(sampler_EmissiveMap);
             TEXTURE2D(_RMMap); SAMPLER(sampler_RMMap);
+            TEXTURE2D(_FacadeAlbedo); SAMPLER(sampler_FacadeAlbedo);
+            TEXTURE2D(_FacadeNormal); SAMPLER(sampler_FacadeNormal);
+            TEXTURE2D(_FacadeMask); SAMPLER(sampler_FacadeMask);
             TEXTURE2D(_AOTex); SAMPLER(sampler_AOTex);
             float2 FL_Uv(float2 uv, float4 r0, float4 r1) { float3 u = float3(uv, 1); return float2(dot(r0.xyz, u), dot(r1.xyz, u)); }   // three uvTransform
 
@@ -243,6 +254,31 @@ Shader "FoilLab/Terrain"
                 float4 mapC = SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_Uv(i.uv, _MapUv0, _MapUv1));
                 clip(mapC.a - _AlphaClip);   // 0: never (decal layers such as window overlays set it, with their depth / shadow passes off)
                 float3 albedo = i.albedo * mapC.rgb;   // map_fragment
+                float facadeAO = 1.0, facadeGlass = 0.0; float3 facadeSpec = 1.0;
+                #if defined(_FL_FACADE)
+                if (n.y < 0.5)
+                {   // city walls: the facade set projected in world metres (u along the wall, v up), so a storey is a storey at any height or width;
+                    // vertical faces only: roofs (n.y >= 0.5) keep their flat matte vertex colour. Vertex colour on walls is the +-10 % tint.
+                    float2 h = normalize(n.xz + float2(1e-5, 0)); float3 tU = float3(-h.y, 0, h.x);
+                    float2 fuv = float2(dot(i.posWS.xz, tU.xz), i.posWS.y) / max(_FacadeSize, 0.1);
+                    float3 fa = SAMPLE_TEXTURE2D(_FacadeAlbedo, sampler_FacadeAlbedo, fuv).rgb;
+                    float4 fm = SAMPLE_TEXTURE2D(_FacadeMask, sampler_FacadeMask, fuv);
+                    float3 tn = UnpackNormal(SAMPLE_TEXTURE2D(_FacadeNormal, sampler_FacadeNormal, fuv));
+                    tn.xy *= 1.0 - 0.9 * fm.b;   // glass panes are flat: a bumpy normal there turns the sun into a field of blown-out sparkles
+                    tn.z = sqrt(saturate(1.0 - dot(tn.xy, tn.xy)));
+                    n = normalize(tn.x * tU + tn.y * float3(0, 1, 0) + tn.z * n);
+                    // palette: glass panes take the glass tint (keeping the pane-to-pane light / blind variation), stone the stone tint
+                    float luma = dot(fa, float3(0.299, 0.587, 0.114));
+                    float3 glassC = lerp(fa, _FacadeGlassTint.rgb * (0.5 + 1.8 * luma), _FacadeGlassTint.a);
+                    float3 stoneC = lerp(fa * 1.15, _FacadeStoneTint.rgb * (0.75 + 0.5 * saturate(luma / 0.6)), _FacadeStoneTint.a);
+                    facadeGlass = fm.b;   // packed glass mask
+                    albedo = i.albedo * lerp(stoneC, glassC, facadeGlass);
+                    metal = fw ? 0.0 : fm.r; rough = 1.0 - fm.a; facadeAO = fm.g;
+                    albedo *= lerp(1.0, fm.g, 0.6);
+                    facadeSpec = lerp(1.0, saturate(_FacadeGlassTint.rgb * 3.0), 0.5);
+                }
+                else { albedo = i.albedo * float3(0.28, 0.27, 0.26); rough = 0.92; metal = 0.0; }   // roof: tar / gravel x the per-building tint
+                #endif
                 float3 webPos = FL_ToWeb(i.posWS);
                 // landmarks.js FS_CONTACT_AO (the shore drape: group-frame x / z, web)
                 float lmAO = 1.0;
@@ -293,12 +329,20 @@ Shader "FoilLab/Terrain"
                 s.albedo = albedo;
                 s.metallic = metal;
                 s.smoothness = fw ? 0.0 : 1 - rough;
-                s.occlusion = _EnvIntensity * lmAO;   // URP's occlusion scales only the image-based light, as envMapIntensity
+                s.occlusion = _EnvIntensity * lmAO * facadeAO;   // URP's occlusion scales only the image-based light, as envMapIntensity
                 #if defined(_FL_TREE)
                     if (fw && _FwLandmark < 0.5) s.occlusion = 0;   // flattenTerrain: envMapIntensity 0
                 #endif
                 s.alpha = 1;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
+                #if defined(_FL_FACADE)
+                if (facadeGlass > 0.0 && n.y < 0.5)
+                {   // curtain-wall glass is a coated mirror: a Fresnel floor of 12 % on top of the PBR term, so towers carry the HDRP sky and the sun's sheen across the bay
+                    float3 gV = d.viewDirectionWS;
+                    float gF = 0.12 + 0.88 * pow(1.0 - saturate(dot(n, gV)), 5.0);
+                    c += min(GlossyEnvironmentReflection(reflect(-gV, n), max(1.0 - s.smoothness, 0.3), 1.0), 1.5) * gF * facadeGlass * _GlassRefl * facadeSpec;
+                }
+                #endif
                 #if defined(_FL_TREE)
                     if (fw && _FwLandmark < 0.5) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 #else

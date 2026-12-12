@@ -185,7 +185,7 @@ Shader "FoilLab/BoatLit"
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * lerp(1.0, ao.x, 1.0 - 0.5 * _Coat.x);   // clear-coated gloss keeps half of SSAO's pull on its sky reflection
+                s.albedo = albedo; s.metallic = _Metalness; s.smoothness = 1 - rough; s.occlusion = _EnvIntensity * lerp(1.0, ao.x, 1.0 - 0.5 * _Coat.x);   // clear-coated gloss keeps half of SSAO's pull on its sky reflection (the diffuse fill below still takes all of it), so shaded gelcoat stays glossy; image-based light (sky reflection, SH ambient) scales with SSAO; lost in ef241db
                 if (matteMask > 0.001)
                 {   // a rough surface gets more diffuse, not shinier, at grazing angles: roughen toward smoothness ~0.08 and let the grit cavity shadow the indirect / specular light
                     float gz = pow(1.0 - saturate(dot(n, d.viewDirectionWS)), 2.5);

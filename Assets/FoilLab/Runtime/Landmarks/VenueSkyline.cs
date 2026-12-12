@@ -65,7 +65,15 @@ namespace FoilLab
         /// VenueDetail instead), are left out; the rest keep the colours they have without the skip.</summary>
         public static List<Mesh> Build(TerrainQueries q, List<Building> bs, string venue, ICollection<int> skip = null)
         {
-            var chunks = new Dictionary<(int, int), Buf>();
+            var l = new List<Mesh>(); foreach (var (m, _) in BuildFacades(q, bs, venue, skip, false)) l.Add(m); return l;
+        }
+
+        /// <summary>As Build, but per chunk AND facade set: (mesh, CityFacadeLibrary entry index). With facades on (and a library packed) walls
+        /// carry a +-10 % tint and roofs a flat gravel colour, and the mesh is drawn with CityFacades.Material(index); index -1 = the old
+        /// vertex-colour look on the props material.</summary>
+        public static List<(Mesh mesh, int facade)> BuildFacades(TerrainQueries q, List<Building> bs, string venue, ICollection<int> skip = null, bool facades = true)
+        {
+            var chunks = new Dictionary<(int, int, int), Buf>();
             for (int bi = 0; bi < bs.Count; bi++)
             {
                 if (skip != null && skip.Contains(bi)) continue;
@@ -83,9 +91,12 @@ namespace FoilLab
                 float bot = b.MinHeight > 0 ? gMean + b.MinHeight * S : gMin - Skirt, top = gMean + b.Height * S;
                 if (water == f.Length) bot = Mathf.Min(bot, -1.5f);   // pier pilings reach into the water
                 if (!(top > bot + 0.5f) || float.IsNaN(top) || float.IsNaN(bot)) continue;
-                var key = (Mathf.FloorToInt(cen.x / Chunk), Mathf.FloorToInt(cen.y / Chunk));
+                uint fh = CityFacades.Hash(cen.x, cen.y, bi);
+                int fac = facades ? CityFacades.Pick(b.Height, fh) : -1;
+                var key = (Mathf.FloorToInt(cen.x / Chunk), Mathf.FloorToInt(cen.y / Chunk), fac);
                 if (!chunks.TryGetValue(key, out var buf)) chunks[key] = buf = new Buf();
                 var col = Pick(venue, b, bi); var roof = col * 0.72f; roof.a = 1; var foot = col * 0.55f; foot.a = 1;
+                if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh); }
                 for (int i = 0; i < f.Length; i++)   // walls: darker at the foot (cheap contact shade)
                 {
                     var a = f[i]; var c = f[(i + 1) % f.Length]; var d = c - a; if (d.sqrMagnitude < 1e-4f) continue;
@@ -100,16 +111,16 @@ namespace FoilLab
                 foreach (int t in EarClip(f)) buf.I.Add(r0 + t);
                 buf.Count++;
             }
-            var meshes = new List<Mesh>();
+            var meshes = new List<(Mesh, int)>();
             foreach (var kv in chunks)
             {
                 var buf = kv.Value; if (buf.Count == 0) continue;
                 var v = new Vector3[buf.V.Count]; var n = new Vector3[buf.N.Count]; var idx = new int[buf.I.Count];
                 for (int i = 0; i < v.Length; i++) { var p = buf.V[i]; v[i] = new Vector3(p.x, p.y, -p.z); var m = buf.N[i]; n[i] = new Vector3(m.x, m.y, -m.z); }   // web -> Unity: z mirrored
                 for (int i = 0; i < idx.Length; i += 3) { idx[i] = buf.I[i]; idx[i + 1] = buf.I[i + 2]; idx[i + 2] = buf.I[i + 1]; }      // and the winding flipped
-                var mesh = new Mesh { name = $"skyline {kv.Key.Item1},{kv.Key.Item2} ({buf.Count})", indexFormat = IndexFormat.UInt32 };
+                var mesh = new Mesh { name = $"skyline {kv.Key.Item1},{kv.Key.Item2}" + (kv.Key.Item3 >= 0 ? $" f{kv.Key.Item3}" : "") + $" ({buf.Count})", indexFormat = IndexFormat.UInt32 };
                 mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetColors(buf.C); mesh.SetTriangles(idx, 0); mesh.RecalculateBounds();
-                meshes.Add(mesh);
+                meshes.Add((mesh, kv.Key.Item3));
             }
             return meshes;
         }
