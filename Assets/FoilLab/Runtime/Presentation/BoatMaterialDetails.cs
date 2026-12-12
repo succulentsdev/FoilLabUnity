@@ -17,12 +17,12 @@ namespace FoilLab
 {
     public static class BoatMaterialDetails
     {
-        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple }
-        public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil }
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple, Pebble, Braid }
+        public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil, Rope }
 
         public const int Size = 256;
 
-        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple;
+        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int _Roughness = Shader.PropertyToID("_Roughness");
@@ -44,6 +44,8 @@ namespace FoilLab
                 case Pattern.CarbonWeave: return _carbon != null ? _carbon : (_carbon = Build(p));
                 case Pattern.Dry: return _dry != null ? _dry : (_dry = Build(p));
                 case Pattern.Stipple: return _stipple != null ? _stipple : (_stipple = Build(p));
+                case Pattern.Pebble: return _pebble != null ? _pebble : (_pebble = Build(p));
+                case Pattern.Braid: return _braid != null ? _braid : (_braid = Build(p));
                 default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
             }
         }
@@ -104,10 +106,11 @@ namespace FoilLab
             float rough = m.HasProperty(_Roughness) ? m.GetFloat(_Roughness) : 0.5f;
             float metal = m.HasProperty(_Metalness) ? m.GetFloat(_Metalness) : 0f;
 
+            if (Has(n, "braid") && !Has(n, "crew")) return Kind.Rope;   // dyneema running rigging on deck (before the generic rope / line / sheet exclusion)
             if (Has(n, "crew", "helmet", "skin", "sailor", "glass", "window", "screen", "visor", "tint", "tramp", "net", "webbing", "mesh_",
                     "rope", "sheet", "line", "wire", "rigging", "shroud", "stay", "light", "lamp", "decal", "tell", "windex",
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
-            if (Has(n, "steel", "titanium", "chrome", "winch", "block", "cleat", "pedestal", "grinder", "stanchion", "lifeline", "fairlead", "shackle") && !Has(n, "carbon")) return Kind.Metal;
+            if (Has(n, "steel", "titanium", "chrome", "winch", "block", "cleat", "pedestal", "grinder", "stanchion", "lifeline", "fairlead", "shackle", "stainless") && !Has(n, "carbon")) return Kind.Metal;
             if (Has(n, "nonskid", "non_skid", "non-skid", "eva", "grip") || n.StartsWith("pad") || Has(n, "_pad", " pad")) return Kind.NonSkid;
             if (Has(n, "foilarm", "foil_arm", "rudder", "foil_himod", "foil_hi", "keel", "appendage") && !Has(n, "pocket", "slot")) return Kind.Foil;   // wet-sanded composite foils, ahead of the generic carbon rule
             if (Has(n, "carbon", "hi_mod", "himod", "wing_flap")) return Kind.Carbon;
@@ -144,6 +147,14 @@ namespace FoilLab
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     break;
                 case Kind.NonSkid:   // moulded diamond grip with grit: rough (smoothness ~0.3), no coat, pits a little darker
+                    if (m.name.IndexOf("coarse", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {   // raised 3D non-skid pads (IMOCA foredeck): dead matte (smoothness ~0.16), a tactile pebble / sand grit, salt and wear blotching in the roughness
+                        m.SetTexture(_DetailMap, Get(Pattern.Pebble));
+                        m.SetVector(_Detail, new Vector4(0.8f, 16f, 0.24f, 0.35f));
+                        m.SetFloat(_Roughness, 0.84f); m.SetFloat(_Metalness, 0f);
+                        m.SetVector(_Coat, new Vector4(0f, 0.95f, 0.84f, 0f));
+                        break;
+                    }
                     if (m.name.IndexOf("deck", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // a racing yacht's painted charcoal deck (IMOCA foredeck photos): satin (smoothness ~0.22), fine random grit, no lattice
                         m.SetTexture(_DetailMap, Get(Pattern.Stipple));
@@ -178,6 +189,12 @@ namespace FoilLab
                     m.SetTexture(_DetailMap, Get(Pattern.Dry));
                     m.SetVector(_Detail, new Vector4(0.02f, 8f, 0.1f, 0.05f));
                     m.SetFloat(_Roughness, 0.34f); m.SetFloat(_Metalness, 0.92f);
+                    m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
+                    break;
+                case Kind.Rope:      // braided dyneema line: matte, a tight diagonal plait in the normal and roughness
+                    m.SetTexture(_DetailMap, Get(Pattern.Braid));
+                    m.SetVector(_Detail, new Vector4(0.9f, 70f, 0.22f, 0.25f));
+                    m.SetFloat(_Roughness, 0.85f); m.SetFloat(_Metalness, 0f);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     break;
                 case Kind.Foil:      // wet-sanded composite foils and rudders: smoothness ~0.88 under a full clear coat, near-flat normals, a faint polish breakup
@@ -271,6 +288,8 @@ namespace FoilLab
                         case Pattern.CarbonWeave: CarbonAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Dry: DryAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Stipple: StippleAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.Pebble: PebbleAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.Braid: BraidAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
                     }
                 }
@@ -315,6 +334,28 @@ namespace FoilLab
             h = 0.55f * grain + 0.3f * sand;
             r = Mathf.Clamp(0.5f * grain + 0.35f * sand + 0.25f * mottle, -1f, 1f);
             c = Mathf.Clamp01(0.8f - 0.35f * grain + 0.25f * sand + 0.2f * mottle);
+        }
+
+        // raised coarse non-skid pads (IMOCA foredeck): rounded pebbles at two scales over a sand, strong relief, broad salt / wear blotches in the roughness
+        static void PebbleAt(float u, float v, out float h, out float r, out float c)
+        {
+            float big = Smooth(0.38f, 0.82f, Noise(u, v, 48, 91)), mid = Smooth(0.40f, 0.85f, Noise(u, v, 96, 93)), sand = Noise(u, v, 192, 97) - 0.5f;
+            float wear = Fbm(u, v, 4, 3, 101) - 0.5f;
+            h = 0.6f * big + 0.35f * mid + 0.25f * sand;
+            r = Mathf.Clamp(0.3f * big + 0.25f * mid + 0.3f * sand + 0.35f * wear, -1f, 1f);
+            c = Mathf.Clamp01(0.7f - 0.25f * big - 0.15f * mid + 0.2f * wear);
+        }
+
+        // braided rope (dyneema double braid): diagonal plaits both ways, 6 per tile, a faint fuzz; the slope reads as a tight repeating braid on a 15 mm line
+        static void BraidAt(float u, float v, out float h, out float r, out float c)
+        {
+            float a = Mathf.Abs(Frac(6f * (u + v)) - 0.5f) * 2f, b = Mathf.Abs(Frac(6f * (u - v)) - 0.5f) * 2f;
+            bool over = ((Mathf.FloorToInt(6f * (u + v)) + Mathf.FloorToInt(6f * (u - v))) & 1) == 0;
+            float ridge = over ? 1f - a * a : 1f - b * b;
+            float fuzz = Noise(u, v, 192, 109) - 0.5f;
+            h = 0.7f * ridge + 0.15f * fuzz;
+            r = Mathf.Clamp(0.5f * (1f - ridge) + 0.35f * fuzz, -1f, 1f);
+            c = Mathf.Clamp01(0.55f + 0.45f * ridge);
         }
 
         // 2x2 twill: 8 tows each way per tile; a tow passes over two and under two, stepping one each row, so the floats line up on a

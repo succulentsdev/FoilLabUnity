@@ -813,137 +813,218 @@ def _smooth(ctrl, per=10):
     return [tuple(p) for p in out]
 
 
-def _rope(path_xy, r, mat, parts, lifts=None, pitch=0.11):
-    """A braided rope lying on the deck along a smoothed path: three strands twisting round the core, with optional arcs lifting it off the deck."""
-    pts = [np.array(p, float) for p in path_xy]
-    L = np.concatenate([[0], np.cumsum([np.linalg.norm(pts[i + 1] - pts[i]) for i in range(len(pts) - 1)])])
-    n = max(int(L[-1] / 0.03), 4)
-    ss = np.linspace(0, L[-1], n)
-    xy = np.array([[np.interp(s, L, [p[0] for p in pts]), np.interp(s, L, [p[1] for p in pts])] for s in ss])
-    z = np.array([deck_z(x, y) + r * 1.3 + 0.004 for x, y in xy])
-    if lifts:
-        for (s0, s1, h) in lifts:
-            m = (ss >= s0) & (ss <= s1)
-            z[m] += h * np.sin(np.pi * (ss[m] - s0) / max(s1 - s0, 1e-6))
-    C = np.column_stack([xy, z])
-    for k in range(3):
-        strand = []
-        for i in range(n):
-            T = C[min(i + 1, n - 1)] - C[max(i - 1, 0)]; T /= max(np.linalg.norm(T), 1e-9)
-            U = np.cross(T, [0, 0, 1.0]); U /= max(np.linalg.norm(U), 1e-9); V = np.cross(T, U)
-            ang = 2 * math.pi * (ss[i] / pitch + k / 3)
-            strand.append(C[i] + 0.55 * r * (math.cos(ang) * U + math.sin(ang) * V))
-        for i in range(n - 1):
-            parts.append((tube(strand[i], strand[i + 1], 0.55 * r, n=5), mat))
-    return C
-
-
-def _hatch(cx, hl, hw, parts, steel):
-    """Flush watertight hatch: a bevelled moulded coaming with rounded corners, a recessed gasket groove, a textured non-skid lid, two stainless twist-latches
-    in recessed pockets and two low hinges on the aft edge."""
-    prof = [(0.0, -0.010), (0.0, 0.010), (0.012, 0.026), (0.042, 0.028), (0.050, 0.019), (0.060, 0.013)]        # coaming: bevel, flat top, drop into the gasket groove
-    parts.append((loft([_ring(cx, 0, hl + 0.085, hw + 0.085, e, dz, 0.09) for e, dz in prof], cap_start=False, cap_end=False), 0))
-    lid = [(0.060, 0.013), (0.070, 0.019), (0.082, 0.026), (0.092, 0.030)]                                        # lid edge rising to the lid face
-    parts.append((loft([_ring(cx, 0, hl + 0.085, hw + 0.085, e, dz, 0.09) for e, dz in lid], cap_start=False, cap_end="ngon"), 7))
-    for sy in (-1, 1):
-        x, y = cx + hl - 0.04, sy * hw * 0.55
-        z = deck_z(x, y) + 0.031
-        parts.append((tube((x, y, z - 0.002), (x, y, z + 0.001), 0.038, n=18), 9))                               # dark pocket
-        steel.append((tube((x, y, z + 0.001), (x, y, z + 0.010), 0.024, n=16), 1))                              # twist-latch boss
-        steel.append((_box(x, y, 0.036, 0.007, 0.006, z0=z + 0.010, rot=math.radians(35 * sy)), 1))             # its lever
-        xh = cx - hl - 0.04
-        steel.append((_box(xh, sy * hw * 0.6, 0.026, 0.022, 0.014, z0=deck_z(xh, sy * hw * 0.6) + 0.024), 1))   # hinge barrel on the coaming
-
-
-def _dring(x, y, steel, parts_shackle=True):
-    """Stainless folding D-ring padeye on a base plate, with a shackle through it."""
-    z = deck_z(x, y)
-    steel.append((tube((x, y, z), (x, y, z + 0.008), 0.034, n=14), 1))
-    steel.append((tube((x - 0.012, y, z + 0.008), (x + 0.012, y, z + 0.008), 0.014, n=8), 1))
-    loop = [(x, y + 0.032 * math.cos(a), z + 0.014 + 0.036 * math.sin(a)) for a in np.linspace(0, math.pi, 9)]
-    for p0, p1 in zip(loop, loop[1:]):
-        steel.append((tube(p0, p1, 0.0055, n=6), 1))
-    steel.append((tube(loop[0], loop[-1], 0.0055, n=6), 1))
-    if parts_shackle:                                                                           # shackle bow through the D, pin across
-        sh = [(x + 0.0, y + 0.020 * math.cos(a) + 0.0, z + 0.044 + 0.018 * math.sin(a)) for a in np.linspace(math.pi, 2 * math.pi, 7)]
-        for p0, p1 in zip(sh, sh[1:]):
-            steel.append((tube(p0, p1, 0.004, n=5), 1))
-        steel.append((tube((x - 0.012, y - 0.02, z + 0.044), (x + 0.012, y - 0.02, z + 0.044), 0.0045, n=6), 1))
-
-
 def _ellipse_ring(cx, cy, a, b, z, n=28):
     return [(cx + a * math.cos(t), cy + b * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)]
 
 
+def _vol(part):
+    v = np.array(part[0], float); s = 0.0
+    for f in part[1]:
+        for k in range(1, len(f) - 1):
+            s += np.dot(v[f[0]], np.cross(v[f[k]], v[f[k + 1]]))
+    return s
+
+
+def _outward(part):
+    """Make a closed solid's faces wind outward (flip if its signed volume is negative)."""
+    if _vol(part) < 0:
+        return (part[0], [tuple(f[::-1]) for f in part[1]], part[2], part[3])
+    return part
+
+
+def _pad(x0, x1, ylo, yhi, sd, h=0.0055, ch=0.0035, step=0.15, nacross=6):
+    """A raised non-skid pad slab h proud of the deck with chamfered edges; ylo(x)/yhi(x) are |y| bounds, sd the side (+1/-1, 0 = symmetric about the centreline)."""
+    xs = [x0 + 0.02]
+    xx = x0 + 0.02 + step
+    while xx < x1 - 0.02 - step * 0.4:
+        xs.append(xx); xx += step
+    xs.append(x1 - 0.02)
+    def sect(x, shrink):
+        a, b = ylo(x), yhi(x)
+        if sd == 0: a, b = -b, b
+        elif sd < 0: a, b = -b, -a
+        if b - a < 0.06: return None
+        zt = h - (0.0035 if shrink else 0.0)
+        e = ch if shrink else 0.0
+        a2, b2 = a + e, b - e
+        ys = np.linspace(a2 + ch, b2 - ch, nacross)
+        ring = [(x, a2, deck_z(x, a2) - 0.004), (x, a2, deck_z(x, a2) + zt - ch * 0.6)]
+        ring += [(x, y, deck_z(x, y) + zt) for y in ys]
+        ring += [(x, b2, deck_z(x, b2) + zt - ch * 0.6), (x, b2, deck_z(x, b2) - 0.004)]
+        return ring
+    rings = []
+    secs = [(xs[0], True)] + [(xs[0] + ch, False)] + [(x, False) for x in xs[1:-1]] + [(xs[-1] - ch, False), (xs[-1], True)]
+    for x, sh in secs:
+        r = sect(x, sh)
+        if r is None:
+            if len(rings) >= 3: break
+            rings = []; continue
+        rings.append(r)
+    if len(rings) < 3: return None
+    return _outward(loft(rings, cap_start="ngon", cap_end="ngon"))
+
+
+def _cable(path_xy, r, lifts=None, n=12, base=0.0055):
+    """A smooth round rope: Catmull-Rom path hugging the deck (resting on the pads), 12 radial segments, smooth normals, UV along its length."""
+    pts = [np.array(p, float) for p in path_xy]
+    L = np.concatenate([[0], np.cumsum([np.linalg.norm(pts[i + 1] - pts[i]) for i in range(len(pts) - 1)])])
+    m = max(int(L[-1] / 0.04), 6)
+    ss = np.linspace(0, L[-1], m)
+    xy = np.array([[np.interp(s, L, [p[0] for p in pts]), np.interp(s, L, [p[1] for p in pts])] for s in ss])
+    z = np.array([deck_z(x, y) + base + r * 0.9 for x, y in xy])
+    if lifts:
+        for (s0, s1, hh) in lifts:
+            mk = (ss >= s0) & (ss <= s1)
+            z[mk] += hh * np.sin(np.pi * (ss[mk] - s0) / max(s1 - s0, 1e-6))
+    C = np.column_stack([xy, z])
+    rings = []
+    for i in range(m):
+        T = C[min(i + 1, m - 1)] - C[max(i - 1, 0)]; T /= max(np.linalg.norm(T), 1e-9)
+        U = np.cross(T, [0, 0, 1.0]); U /= max(np.linalg.norm(U), 1e-9); V = np.cross(T, U)
+        rings.append([C[i] + r * (math.cos(2 * math.pi * k / n) * U + math.sin(2 * math.pi * k / n) * V) for k in range(n)])
+    return loft(rings, cap_start="ngon", cap_end="ngon", u_vals=list(ss / 0.45))
+
+
+def _arc_strap(x, y, z0, rad, height, width, thick, n=10):
+    """A flat webbing loop (stitched tab) rising from the deck over a padeye and back down, in the x-z plane."""
+    path = [(x + rad * math.cos(a), z0 + height * math.sin(a)) for a in np.linspace(math.pi, 0, n)]
+    rings = []
+    for i, (px, pz) in enumerate(path):
+        qx, qz = path[min(i + 1, n - 1)]; wx, wz = path[max(i - 1, 0)]
+        tx, tz = qx - wx, qz - wz; l = math.hypot(tx, tz) or 1.0
+        nx, nz = -tz / l, tx / l
+        a = (px, y - width / 2, pz); b = (px, y + width / 2, pz)
+        a2 = (px + nx * thick, y - width / 2, pz + nz * thick); b2 = (px + nx * thick, y + width / 2, pz + nz * thick)
+        rings.append([a, b, b2, a2])
+    return _outward(loft(rings, cap_start="ngon", cap_end="ngon"))
+
+
+def _hatch(cx, hl, hw, parts, steel):
+    """Flush watertight hatch: bevelled dark carbon coaming with rounded corners, a recessed black gasket groove, a coarse non-skid lid, two oval finger wells
+    with stainless T-handle twist latches in raised bezels, and two low hinges on the aft edge."""
+    prof = [(0.0, -0.010), (0.0, 0.012), (0.014, 0.030), (0.040, 0.032), (0.052, 0.022), (0.060, 0.010)]        # coaming: chamfered flank, flat top, drop into the gasket groove
+    parts.append((loft([_ring(cx, 0, hl + 0.085, hw + 0.085, e, dz, 0.09) for e, dz in prof], cap_start=False, cap_end=False), 0))
+    groove = [(0.060, 0.010), (0.066, 0.010)]
+    parts.append((loft([_ring(cx, 0, hl + 0.085, hw + 0.085, e, dz, 0.09) for e, dz in groove], cap_start=False, cap_end=False), 9))
+    lid = [(0.066, 0.012), (0.074, 0.024), (0.084, 0.030), (0.096, 0.033)]                                        # lid edge rising to the lid face
+    parts.append((loft([_ring(cx, 0, hl + 0.085, hw + 0.085, e, dz, 0.09) for e, dz in lid], cap_start=False, cap_end="ngon"), 7))
+    for sy in (-1, 1):
+        x, y = cx + hl - 0.02, sy * hw * 0.52
+        z = deck_z(x, y) + 0.0335
+        well = [(x + 0.060 * math.cos(t), y + 0.036 * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 22, endpoint=False)]
+        parts.append((loft([well, [(p[0], p[1], p[2] + 0.0005) for p in well]], cap_start=False, cap_end="ngon"), 9))         # dark oval finger well
+        for t0, t1 in zip(range(22), list(range(1, 22)) + [0]):                                                         # raised stainless bezel round it
+            steel.append((tube((well[t0][0], well[t0][1], z + 0.001), (well[t1][0], well[t1][1], z + 0.001), 0.0035, n=5), 1))
+        steel.append((tube((x, y, z), (x, y, z + 0.014), 0.011, n=12), 1))                                               # T-latch stem
+        steel.append((_box(x, y, 0.034, 0.0075, 0.007, z0=z + 0.014, rot=math.radians(30 * sy)), 1))                      # T bar
+        xh = cx - hl - 0.03
+        yh = sy * hw * 0.6
+        steel.append((_box(xh, yh, 0.030, 0.026, 0.016, z0=deck_z(xh, yh) + 0.022), 1))                                  # hinge leaf on the coaming
+        steel.append((tube((xh - 0.03, yh, deck_z(xh, yh) + 0.040), (xh + 0.03, yh, deck_z(xh, yh) + 0.040), 0.008, n=8), 1))   # hinge barrel
+
+
+def _dring(x, y, steel, parts, sd):
+    """Chunky stainless folding D-ring padeye on a bolted rectangular baseplate, with a shackle through it and a stitched webbing loop folded round the bar."""
+    z = deck_z(x, y) + 0.0055
+    steel.append((_box(x, y, 0.040, 0.026, 0.006, z0=z - 0.001), 1))                                            # baseplate
+    for bx in (-0.028, 0.028):
+        for by in (-0.016, 0.016):
+            steel.append((tube((x + bx, y + by, z + 0.005), (x + bx, y + by, z + 0.0095), 0.0048, n=8), 1))      # bolt heads
+    steel.append((tube((x - 0.013, y, z + 0.010), (x + 0.013, y, z + 0.010), 0.011, n=10), 1))                # folding hinge pin block
+    loop = [(x, y + 0.034 * math.cos(a), z + 0.016 + 0.040 * math.sin(a)) for a in np.linspace(0, math.pi, 11)]
+    for p0, p1 in zip(loop, loop[1:]):
+        steel.append((tube(p0, p1, 0.0068, n=8), 1))
+    steel.append((tube(loop[0], loop[-1], 0.0068, n=8), 1))
+    sh = [(x, y + 0.021 * math.cos(a), z + 0.040 + 0.020 * math.sin(a)) for a in np.linspace(math.pi, 2 * math.pi, 8)]
+    for p0, p1 in zip(sh, sh[1:]):
+        steel.append((tube(p0, p1, 0.0045, n=6), 1))
+    steel.append((tube((x - 0.014, y - 0.021, z + 0.040), (x + 0.014, y - 0.021, z + 0.040), 0.0048, n=6), 1))      # shackle pin
+    parts.append((_arc_strap(x, y, z - 0.004, 0.030, 0.050, 0.036, 0.0035), 3))                                  # webbing loop
+
+
 def _hood(sd, x0, x1, y0, parts, steel):
-    """A low contoured carbon line-conduit hood: faired bell profile over its length, flared open mouths with a stainless fairlead ring and a dark throat."""
-    xs = np.linspace(x0, x1, 28)
+    """A low contoured satin-carbon line hood: faired profile flaring into a bolted flange base, open bell mouths at both ends with a recessed dark throat so the
+    ropes visibly enter and leave it."""
+    b = 0.0055
     def hw(x):
-        s = (x - x0) / (x1 - x0); return 0.060 + 0.020 * math.sin(math.pi * s) ** 0.6
+        s = (x - x0) / (x1 - x0); return 0.075 + 0.026 * math.sin(math.pi * s) ** 0.6
     def hh(x):
-        s = (x - x0) / (x1 - x0); return 0.020 + 0.040 * math.sin(math.pi * s) ** 0.7
-    ang = np.linspace(0, math.pi, 13)
-    rings = [[(x, sd * y0 + hw(x) * math.cos(a), deck_z(x, sd * y0 + hw(x) * math.cos(a)) + hh(x) * math.sin(a) - 0.004) for a in ang] for x in xs]
+        s = (x - x0) / (x1 - x0); return 0.036 + 0.040 * math.sin(math.pi * s) ** 0.7
+    xs = np.linspace(x0, x1, 34)
+    ang = np.linspace(0, math.pi, 15)
+    rings = [[(x, sd * y0 + hw(x) * math.cos(a), deck_z(x, sd * y0 + hw(x) * math.cos(a)) + b + hh(x) * math.sin(a) ** 0.85 - 0.004) for a in ang] for x in xs]
     parts.append((loft(rings, close_ring=False, cap_start=False, cap_end=False), 0))
+    fl = [[(x, sd * y0 + (hw(x) + 0.032) * s, deck_z(x, sd * y0 + (hw(x) + 0.032) * s) + b + 0.003) for s in (-1, 1)] for x in xs]
+    parts.append((loft(fl, close_ring=False, cap_start=False, cap_end=False), 0))                                 # flange apron
+    for k, x in enumerate(np.arange(x0 + 0.12, x1 - 0.1, 0.30)):
+        for s in (-1, 1):
+            y = sd * y0 + (hw(x) + 0.020) * s
+            steel.append((tube((x, y, deck_z(x, y) + b + 0.002), (x, y, deck_z(x, y) + b + 0.0085), 0.0065, n=8), 1))   # flange bolt heads
     for xe, d in ((x0, 1), (x1, -1)):
         ring = rings[0] if d == 1 else rings[-1]
-        throat = [(p[0] + d * 0.05, sd * y0 + (p[1] - sd * y0) * 0.78, deck_z(p[0], p[1]) + (p[2] - deck_z(p[0], p[1])) * 0.78) for p in ring]
+        throat = [(p[0] + d * 0.09, sd * y0 + (p[1] - sd * y0) * 0.80, deck_z(p[0], p[1]) + b + (p[2] - deck_z(p[0], p[1]) - b) * 0.75) for p in ring]
         parts.append((loft([ring, throat], close_ring=False, cap_start=False, cap_end="ngon"), 9))
         for p0, p1 in zip(ring, ring[1:]):
-            steel.append((tube((p0[0], p0[1], p0[2] + 0.002), (p1[0], p1[1], p1[2] + 0.002), 0.0065, n=6), 1))
+            steel.append((tube((p0[0], p0[1], p0[2] + 0.001), (p1[0], p1[1], p1[2] + 0.001), 0.0055, n=6), 1))
 
 
 def build_deck_detail(mats, parent):
-    """Everything that makes the foredeck read as an ocean racer: large asymmetric non-skid pads between satin-carbon seam channels, bevelled flush hatches,
-    woven webbing jacklines on shackled D-ring padeyes, contoured carbon line hoods with braided ropes entering and leaving them, fairlead covers, a toe-rail
-    strip, very fine lifeline netting with turnbuckles, a mast collar cluster, glass solar panels and coachroof fittings."""
+    """Foredeck in two physical layers: the satin-carbon structural deck (the Hull's own deck strips) and raised, chamfered coarse non-skid pad slabs that leave a
+    wide central corridor and asymmetric outboard pads separated by carbon seam channels. On top: bevelled hatches, shackled padeyes on woven jacklines, smooth
+    braided-look ropes, contoured carbon hoods, fairleads, netting, mast collar, solar glass and coachroof fittings."""
     parts, steel = [], []
-    # M: 0 carbon, 1 steel, 2 seam carbon, 3 webbing, 4 net, 5 solar glass, 6 cell lines, 7 hatch lid, 8 glass, 9 black gap, 10 rope grey, 11 rope red, 12 rope blue
-    X0, X1 = 0.3, 7.0
+    # M: 0 carbon, 1 steel, 2 carbon, 3 webbing, 4 net, 5 solar glass, 6 cell lines, 7 coarse pad, 8 bubble, 9 black gap, 10 rope grey, 11 rope rust
     def edge_y(x, off): return max(sheer_hb(x) - off, 0.2)
-    def line(fx, x0, x1, step=0.25): return [(x, fx(x)) for x in np.arange(x0, x1 + 0.001, step)]
-    def seam(pts):
-        parts.append((_ribbon(pts, 0.050, 0.003), 2))                                   # satin-carbon inlay channel
-        parts.append((_ribbon(pts, 0.007, 0.0045, off=0.028), 9)); parts.append((_ribbon(pts, 0.007, 0.0045, off=-0.028), 9))   # dark gaps either side: reads as recessed
-    for sd in (1, -1):
-        seam(line(lambda x: sd * 0.40, X0, X1))                                         # wide central walking corridor
-        seam(line(lambda x: sd * edge_y(x, 0.52), X0, X1 - 0.5))                        # outboard pad / toe-strip seam
-    for xc in (6.15, 3.65, 1.45):                                                       # corridor cross seams
-        seam([(xc, y) for y in np.linspace(-0.40, 0.40, 6)])
-    for sd, xs_ in ((1, (5.35, 2.25)), (-1, (6.40, 3.05, 1.05))):                      # outboard pads: different breaks each side, so no grid
-        for xc in xs_:
-            seam([(xc, sd * y) for y in np.linspace(0.40, edge_y(xc, 0.52), 8)])
+    # --- layer 2: raised non-skid pads (corridor: wide, few breaks; outboard: different breaks each side, so it never reads as a grid)
+    corr = (0.30, 1.60, 3.55, 6.15, 7.00)
+    for a, b in zip(corr, corr[1:]):
+        p = _pad(a, b, lambda x: 0.0, lambda x: min(0.52, sheer_hb(x) - 0.40), 0)
+        if p: parts.append((p, 7))
+    for sd, br in ((1, (0.30, 2.00, 4.30, 6.50)), (-1, (0.30, 1.20, 3.40, 5.60, 6.90))):
+        for a, b in zip(br, br[1:]):
+            p = _pad(a, b, lambda x: 0.56, lambda x: sheer_hb(x) - 0.46, sd)
+            if p: parts.append((p, 7))
     # --- hatches
     _hatch(4.75, 0.50, 0.40, parts, steel)
     _hatch(2.55, 0.30, 0.26, parts, steel)
     # --- carbon line hoods outboard of the jacklines
     for sd in (1, -1):
         _hood(sd, 0.45, 6.0, 0.80, parts, steel)
-    # --- woven webbing jacklines: raised straps with stitched edges, shackled D-ring padeyes at both ends and mid-span tie-downs
+    # --- woven webbing jacklines: wide flat straps 3-5 mm proud with a gentle wave between tie-downs, stitched edges, shackled padeyes at both ends and mid-span
+    ties = (6.4, 4.0, 1.8, -0.9)
     for sd in (1, -1):
-        pts = [(x, sd * 0.62) for x in np.arange(-0.9, 6.41, 0.2)]
-        parts.append((_strap(pts, 0.032, 0.006, 0.006), 3))
-        parts.append((_ribbon(pts, 0.002, 0.0125, off=0.011), 9)); parts.append((_ribbon(pts, 0.002, 0.0125, off=-0.011), 9))   # stitching
-        for xp in (6.4, 4.0, 1.8, -0.9):
-            _dring(xp, sd * 0.62, steel)
-    # --- braided ropes: halyard / furler tails from the mast-base organiser to the hoods' aft mouths, out of the forward mouths to cleats; a red tail clipped along the starboard jackline
+        xs_ = [x for x in np.arange(-0.9, 6.41, 0.1)]
+        def wave(x):
+            for t0, t1 in zip(ties[1:][::-1], ties[:-1][::-1]):
+                if t0 <= x <= t1: return 0.004 * math.sin(math.pi * (x - t0) / (t1 - t0))
+            return 0.0
+        pts = [(x, sd * 0.62) for x in xs_]
+        rings = []
+        for i, p in enumerate(pts):
+            x, y = p
+            a = (x, y + 0.019, deck_z(x, y + 0.019) + 0.0075 + wave(x)); b = (x, y - 0.019, deck_z(x, y - 0.019) + 0.0075 + wave(x))
+            rings.append([a, (x, y + 0.017, a[2] + 0.0035), (x, y - 0.017, b[2] + 0.0035), b])
+        parts.append((_outward(loft(rings, cap_start="ngon", cap_end="ngon")), 3))
+        for off in (0.013, -0.013):                                                                                                  # stitched edges
+            parts.append((_ribbon(pts, 0.0022, 0.0115 + 0.001, off=off), 9))
+        for xp in ties:
+            _dring(xp, sd * 0.62, steel, parts, sd)
+    # --- smooth braided ropes (round, 12 segments): halyard / furler tails from the mast organiser into the hoods' aft mouths and out of the forward mouths; a rust lashing line along the starboard jackline
     mx = X_MAST
-    for sd, cols in ((1, (10, 11)), (-1, (10, 12))):
+    for sd, cols in ((1, (10, 11)), (-1, (10, 10))):
         for k, mat in enumerate(cols):
-            o = 0.026 * k
-            aft = _smooth([(mx + 0.80, sd * (0.10 + o)), (mx + 0.95, sd * (0.30 + o)), (0.15, sd * (0.62 + o)), (0.45, sd * (0.80 + o * 0.4))], 8)
-            _rope(aft, 0.0145, mat, parts)
-            fwd = _smooth([(6.0, sd * (0.80 + o * 0.4)), (6.35, sd * (0.84 + o)), (6.75, sd * (0.98 + o * 0.6)), (7.0, sd * (1.02 + o * 0.6))], 8)
-            _rope(fwd, 0.0145, mat, parts)
-        for xc in (6.95,):
-            parts.append((_box(xc + 0.05, sd * 1.02, 0.06, 0.03, 0.03, dz=0.0), 0))          # cleat block the ropes end at
-            steel.append((_box(xc + 0.05, sd * 1.02, 0.045, 0.008, 0.012, z0=deck_z(xc + 0.05, sd * 1.02) + 0.03), 1))
-    red = _smooth([(1.6, 0.74), (2.6, 0.70), (3.7, 0.74), (4.7, 0.69), (5.7, 0.74), (6.3, 0.70)], 10)
-    Lr = sum(np.linalg.norm(np.array(red[i + 1]) - np.array(red[i])) for i in range(len(red) - 1))
-    _rope(red, 0.0145, 11, parts, lifts=[(0.35 + 1.0 * k, 0.85 + 1.0 * k, 0.014) for k in range(4)])
-    for xc in (2.2, 3.2, 4.2, 5.2):                                                        # small clips holding the tail to the jackline
-        steel.append((tube((xc, 0.67, deck_z(xc, 0.67) + 0.015), (xc, 0.62, deck_z(xc, 0.62) + 0.022), 0.005, n=5), 1))
-    # --- fairlead covers on the outboard margin: low carbon wedges with a stainless fairlead ring
+            o = 0.034 * k
+            aft = _smooth([(mx + 0.80, sd * (0.10 + o)), (mx + 0.95, sd * (0.30 + o)), (0.15, sd * (0.64 + o)), (0.45, sd * (0.80 + o * 0.35))], 8)
+            parts.append((_cable(aft, 0.009), mat))
+            fwd = _smooth([(6.0, sd * (0.80 + o * 0.35)), (6.35, sd * (0.84 + o)), (6.75, sd * (0.98 + o * 0.6)), (7.0, sd * (1.02 + o * 0.6))], 8)
+            parts.append((_cable(fwd, 0.009), mat))
+        parts.append((_box(7.0, sd * 1.02, 0.06, 0.03, 0.03, dz=0.0), 0))
+        steel.append((_box(7.0, sd * 1.02, 0.045, 0.008, 0.012, z0=deck_z(7.0, sd * 1.02) + 0.03), 1))
+    lash = _smooth([(1.6, 0.675), (2.6, 0.66), (3.7, 0.69), (4.7, 0.65), (5.7, 0.68), (6.3, 0.66)], 12)
+    parts.append((_cable(lash, 0.009, lifts=[(0.35 + 1.0 * k, 0.85 + 1.0 * k, 0.010) for k in range(4)]), 11))
+    for xc in (2.2, 3.2, 4.2, 5.2):                                                                                                  # small clips holding the lashing to the jackline
+        steel.append((tube((xc, 0.69, deck_z(xc, 0.69) + 0.020), (xc, 0.635, deck_z(xc, 0.635) + 0.018), 0.0042, n=6), 1))
+    # --- fairlead covers on the outboard margin
     for sd in (1, -1):
         for xf in (5.6, 3.9, 2.2, 0.5):
             y = sd * edge_y(xf, 0.30)
@@ -985,17 +1066,21 @@ def build_deck_detail(mats, parent):
         z0 = deck_z(x0, y0)
         steel.append((tube((x0, y0, z0 + 0.01), (x0 - 0.12, y0, z0 + 0.30), 0.045, 0.04, n=12), 1))
         steel.append((tube((x0 - 0.12, y0, z0 + 0.30), (mx + 0.12, y0, z0 + 0.60), 0.022, n=10), 1))
-    # --- solar panels flanking the mast base: dark glass with crisp silver cell lines and bus bars
+    # --- solar panels flanking the mast base: glossy dark-blue glass in a thin frame, crisp silver cell lines and bus bars
+    zs = 0.011
     for sd in (1, -1):
         cx, cy, hl, hw = 0.85, sd * 1.15, 0.55, 0.22
-        parts.append((loft([_ring(cx, cy, hl, hw, 0.0, 0.006, 0.03), _ring(cx, cy, hl, hw, 0.0, 0.012, 0.03), _ring(cx, cy, hl, hw, 0.02, 0.012, 0.03)],
-                           cap_start=False, cap_end="ngon"), 5))
+        parts.append((loft([_ring(cx, cy, hl, hw, 0.0, zs - 0.004, 0.03), _ring(cx, cy, hl, hw, 0.0, zs + 0.002, 0.03), _ring(cx, cy, hl, hw, 0.012, zs + 0.002, 0.03)],
+                           cap_start=False, cap_end="ngon"), 0))                                                           # frame
+        parts.append((loft([_ring(cx, cy, hl, hw, 0.012, zs + 0.001, 0.03), _ring(cx, cy, hl, hw, 0.014, zs + 0.0035, 0.03)],
+                           cap_start=False, cap_end="ngon"), 5))                                                           # glass
         for k in range(1, 9):
             xk = cx - hl + k * (2 * hl / 9)
-            parts.append((_ribbon([(xk, cy - hw + 0.03), (xk, cy + hw - 0.03)], 0.0035, 0.0125), 6))
+            parts.append((_ribbon([(xk, cy - hw + 0.03), (xk, cy + hw - 0.03)], 0.0035, zs + 0.0045), 6))
         for k in range(1, 4):
             yk = cy - hw + k * (2 * hw / 4)
-            parts.append((_ribbon([(cx - hl + 0.03, yk), (cx + hl - 0.03, yk)], 0.0035, 0.0125), 6))
+            parts.append((_ribbon([(cx - hl + 0.03, yk), (cx + hl - 0.03, yk)], 0.0035, zs + 0.0045), 6))
+
     # --- coachroof: wipers, antennas, radar dome, instrument pods, a flexible solar panel (positions from ray-casting the roof)
     bpy.context.view_layer.update()
     roof = bpy.data.objects.get("Coachroof")
@@ -1037,8 +1122,8 @@ def build_deck_detail(mats, parent):
         if rings:
             parts.append((loft(rings, close_ring=False, cap_start=False, cap_end=False), 5))
     v, f, uv, mi = merge(parts + steel)
-    return new_obj("DeckDetail", v, f, uv, [mats["hardware"], mats["steel"], mats["seam"], mats["webbing"], mats["net"], mats["solar"], mats["solargrid"],
-                                           mats["grip2"], mats["bubble"], mats["gap"], mats["rope_grey"], mats["rope_red"], mats["rope_blue"]],
+    return new_obj("DeckDetail", v, f, uv, [mats["grip"], mats["steel"], mats["seam"], mats["webbing"], mats["net"], mats["solar"], mats["solargrid"],
+                                           mats["grip2"], mats["bubble"], mats["gap"], mats["rope_grey"], mats["rope_red"]],
                    mi, parent=parent, sharp_deg=50)
 
 
@@ -1050,16 +1135,16 @@ def main():
     mats = {
         "livery": material("Livery_Hull", (0.92, 0.93, 0.93), 0.12),
         "deck": material("Deck_Gloss", (0.86, 0.87, 0.88), 0.22),
-        "grip": material("Deck_NonSkid", (0.0235, 0.0235, 0.0270), 0.82),         # charcoal #2A2A2E (linear): grit and seams read in daylight
-        "grip2": material("Deck_NonSkid_Lid", (0.0235, 0.0235, 0.0270), 0.82),
+        "grip": material("IMOCA_CarbonSatin", (0.0116, 0.0116, 0.0137), 0.5),         # the structural deck: dark satin carbon #1C1C20 (2x2 twill from BoatMaterialDetails)
+        "grip2": material("IMOCA_NonSkidCoarse", (0.0235, 0.0235, 0.0270), 0.84),   # raised pads / hatch lids: dead-matte charcoal #2A2A2E
         "seam": material("Deck_Seam_Carbon", (0.010, 0.010, 0.012), 0.5),
         "gap": material("Seam_Gap_Black", (0.0015, 0.0015, 0.002), 0.7),
-        "rope_grey": material("Rope_Grey", (0.30, 0.31, 0.32), 0.85),
-        "rope_red": material("Rope_Red", (0.50, 0.025, 0.02), 0.85),
-        "rope_blue": material("Rope_Blue", (0.02, 0.07, 0.35), 0.85),
-        "webbing": material("Jackline_Webbing", (0.42, 0.17, 0.02), 0.85),            # weathered ochre / amber
+        "rope_grey": material("IMOCA_BraidedRope_Grey", (0.085, 0.088, 0.092), 0.85),
+        "rope_red": material("IMOCA_BraidedRope_Rust", (0.30, 0.095, 0.03), 0.85),
+        "rope_blue": material("IMOCA_BraidedRope_Spare", (0.085, 0.088, 0.092), 0.85),
+        "webbing": material("IMOCA_Webbing", (0.42, 0.17, 0.02), 0.85),            # weathered ochre / amber
         "net": material("Net_Dyneema", (0.10, 0.10, 0.11), 0.9),
-        "solar": material("Solar_Panel", (0.006, 0.010, 0.028), 0.14),
+        "solar": material("IMOCA_SolarGlass", (0.006, 0.010, 0.028), 0.12),
         "solargrid": material("Solar_Cells", (0.55, 0.57, 0.60), 0.35, 0.8),
         "bubble": material("Window_Tint_Bubble", (0.01, 0.015, 0.02), 0.05),
         "antifoul": material("Hull_Antifouling", (0.05, 0.055, 0.07), 0.65),
@@ -1070,7 +1155,7 @@ def main():
         "foil": material("Foil_HiVis", (1.0, 0.0595, 0.0), 0.25),
         "navy": material("Livery_Navy", (0.0056, 0.0116, 0.0262), 0.15),         # #111C2D
         "window": material("Window_Tint", (0.015, 0.02, 0.028), 0.04, 0.0),
-        "steel": material("Hardware_Steel", (0.78, 0.79, 0.80), 0.25, 1.0),
+        "steel": material("IMOCA_StainlessMetal", (0.78, 0.79, 0.80), 0.22, 1.0),
     }
     os.makedirs(ROOT, exist_ok=True)
     png = os.path.join(ROOT, f"{SLUG}_livery.png")
