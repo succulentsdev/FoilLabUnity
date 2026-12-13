@@ -107,6 +107,31 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Between Begin and End: whisker spray torn off one side of a bow wave at pos. (outX, outZ) is the horizontal unit
+        /// vector away from the hull, s the bow wave's 0…1 strength, speedK speed / hull speed, u the hull's speed (m/s). Droplets
+        /// fly outward and up and keep only part of the boat's velocity, so they arc aft along the bow wave; the apparent wind
+        /// (AirK) then carries the mist. Not in the web build (its trace never calls it).</summary>
+        public void BowWhisker(int key, V3 pos, double outX, double outZ, double s, double speedK, double u)
+        {
+            if (!_emit) return;
+            double rate = _rateMax * 0.45 * s * Clamp(speedK, 0, 1.6);
+            int n = Count(key, rate, _dt, _cap / 2);
+            double kick = Clamp(0.4 + 0.6 * speedK, 0.4, 1.6);
+            for (int k = 0; k < n; k++)
+            {
+                bool mist = _rand.Next() < 0.3;
+                double lat = (0.5 + 0.12 * u) * kick * (0.5 + 0.5 * _rand.Next());
+                double up = (0.7 + 0.16 * u) * kick * (0.45 + 0.55 * _rand.Next());
+                double keep = 0.45 + 0.35 * _rand.Next();
+                double px = pos.x + (_rand.Next() - 0.5) * 0.08, pz = pos.z + (_rand.Next() - 0.5) * 0.08;
+                double vx = outX * lat + _vel.x * keep + (_rand.Next() - 0.5) * 0.3;
+                double vz = outZ * lat + _vel.z * keep + (_rand.Next() - 0.5) * 0.3;
+                double life = mist ? 0.7 + 0.8 * _rand.Next() : 0.35 + 0.5 * _rand.Next();
+                double size = mist ? 0.015 + 0.03 * _rand.Next() : 0.004 + 0.008 * _rand.Next();
+                Emit(px, Math.Max(pos.y, -0.02) + 0.02, pz, vx, up, vz, _t, life, size, mist ? 0.55 : 0.95);
+            }
+        }
+
         /// <summary>Between Begin and End: a one-off burst of n droplets thrown up from pos (a hull slam, a splash, a foil
         /// breaking the surface), up at `up` m/s, out to the sides at `lateral` m/s, carrying `keep` of the boat's velocity.</summary>
         public void Burst(V3 pos, int n, double up, double lateral, double keep)

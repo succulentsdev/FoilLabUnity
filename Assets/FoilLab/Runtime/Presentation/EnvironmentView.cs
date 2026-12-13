@@ -42,7 +42,7 @@ namespace FoilLab
         [SerializeField] float waterExtent = 20000f;
         /// <summary>Test / Look-Dev: the water is one 150 m x 150 m patch (same material, same live waves) with no horizon rings.</summary>
         public const float TestPatchHalfExtent = 75f;
-        [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
+        [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader, bowSheetShader;
         [Tooltip("FoilLab/Underwater: fog and waterline when the camera dips under the surface (found by name when empty).")]
         [SerializeField] Shader underwaterShader;
         UnderwaterPass _under;
@@ -71,6 +71,7 @@ namespace FoilLab
         WaterUniformDriver _driver;
         WakeFieldView _wake;
         FoamSprayView _fx;
+        BowSheetView _sheets;
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
@@ -153,6 +154,8 @@ namespace FoilLab
                 fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
+            var bss = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
+            if (bss != null) _sheets = new BowSheetView(transform, bss);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
@@ -511,6 +514,7 @@ namespace FoilLab
             }
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
+            _sheets?.Push(d, w, (float)d.Dt);
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);
@@ -575,6 +579,7 @@ namespace FoilLab
             FoilLab.Godrays.Stop();
             _wake?.Dispose();
             _fx?.Dispose();
+            _sheets?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();
             _under?.Dispose();

@@ -861,6 +861,7 @@ namespace FoilLab.Sim
             o.SmallCatRealisticActive = Boat.Realism.SmallCatRealistic;
             o.BowImmersion = _bowImm; o.SternImmersion = _sternImm;
             FillBowTelemetry(o, dt);
+            FillHullEmitters(o);
             o.WindKt = st.TwsNow / KT; o.WindShiftDeg = st.ShiftNow * R2D; o.Puff = st.WindN;
             o.RudderDeg = st.Delta * R2D; o.YawRate = st.R; o.TwaTrue = Math.Abs(twaS) * R2D; o.Myaw = _M.y;
             o.VentK[0] = st.Vent[0].K; o.VentK[1] = st.Vent[1].K;

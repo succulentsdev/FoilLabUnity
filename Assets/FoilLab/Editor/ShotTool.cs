@@ -153,6 +153,36 @@ namespace FoilLab.EditorTools
             }
         }
 
+        // FOILLAB_SHOT_BOWCAM="dist,height,bearing[,aim];…": after each timed shot, a boat-relative view per entry, bowcamN_K.png. bearing in
+        // degrees from the bow (0 dead ahead, +90 starboard beam), aim metres forward of the boat's centre the camera looks at (default 1).
+        // Logs each hull / ama's emitter (wet, immersion, speed) so the bow-wave gating can be read next to the frame.
+        static void BowCam(Camera cam)
+        {
+            var spec = Environment.GetEnvironmentVariable("FOILLAB_SHOT_BOWCAM");
+            var r = UnityEngine.Object.FindFirstObjectByType<SimRunner>();
+            if (string.IsNullOrEmpty(spec) || r == null || r.Sim == null) return;
+            var o = r.Sim.Out;
+            var sb = new System.Text.StringBuilder($"ShotTool hulls {o.BoatClass} {o.SpeedKt:0.0} kt roll {o.Roll * 57.3:0.0}° flight {o.Flight:0.00}:");
+            for (int i = 0; i < o.HullCount; i++) { var h = o.Hulls[i]; sb.Append($" [{i}{(h.Ama ? " ama" : "")} z {h.CentreZ:0.00} wet {h.Wet} imm {h.Immersion:0.000} spd {h.Speed:0.0}/{h.HullSpeed:0.0}]"); }
+            Debug.Log(sb.ToString());
+            var (p0, r0) = (cam.transform.position, cam.transform.rotation);
+            double ch = Math.Cos(o.Heading), sh = Math.Sin(o.Heading);
+            var views = spec.Split(';');
+            for (int k = 0; k < views.Length; k++)
+            {
+                var v = Array.ConvertAll(views[k].Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                double b = v[2] * Math.PI / 180, aim = v.Length > 3 ? v[3] : 1;
+                // web frame: bow (cos ψ, −sin ψ), starboard (sin ψ, cos ψ)
+                double fx = ch, fz = -sh, sx = sh, sz = ch;
+                double px = o.Px + (fx * Math.Cos(b) + sx * Math.Sin(b)) * v[0], pz = o.Pz + (fz * Math.Cos(b) + sz * Math.Sin(b)) * v[0];
+                cam.transform.position = SimToUnity.Point(px, v[1], pz);
+                cam.transform.LookAt(SimToUnity.Point(o.Px + fx * aim, 0.3, o.Pz + fz * aim));
+                FollowCamera(cam);
+                Shoot(cam, $"bowcam{_next}_{k}.png");
+            }
+            cam.transform.SetPositionAndRotation(p0, r0);
+        }
+
         static void Tick()
         {
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
@@ -179,6 +209,8 @@ namespace FoilLab.EditorTools
                 var gr = Environment.GetEnvironmentVariable("FOILLAB_SHOT_GODRAYS");   // god rays density (the graphics panel's slider, default 0.02): 0 switches the shafts off, for telling them from sky / cloud artefacts
                 if (!string.IsNullOrEmpty(gr) && UnityEngine.Object.FindFirstObjectByType<EnvironmentView>() is EnvironmentView ev) ev.Godrays.Density = float.Parse(gr, System.Globalization.CultureInfo.InvariantCulture);
                 Diag(Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIAG"));
+                var boat = Environment.GetEnvironmentVariable("FOILLAB_SHOT_BOAT");   // a boat class id (hobie16, corsairF27, ac75…): swapped in where the boat is
+                if (!string.IsNullOrEmpty(boat) && run != null) run.SwapBoatClass(boat);
                 // the look views render in one tick, right after the camera jumps: pick tree LODs for them from the start
                 var lk = Environment.GetEnvironmentVariable("FOILLAB_SHOT_LOOK");
                 if (!string.IsNullOrEmpty(lk) && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame lf)
@@ -202,6 +234,7 @@ namespace FoilLab.EditorTools
             var cam = Camera.main;
             if (cam == null) { Debug.LogError("ShotTool: no main camera"); SessionState.SetBool(Key, false); EditorApplication.Exit(1); return; }
             Shoot(cam, $"shot_{_next}_{_times[_next]:0}s.png");
+            BowCam(cam);
             if (_next == _times.Length - 1 && Environment.GetEnvironmentVariable("FOILLAB_SHOT_ORBIT") == "1")   // look around from the boat: low, then high, every 90 degrees
             {
                 var (p0, r0) = (cam.transform.position, cam.transform.rotation);

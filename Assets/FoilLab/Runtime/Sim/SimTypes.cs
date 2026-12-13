@@ -137,6 +137,24 @@ namespace FoilLab.Sim
     }
 
     public struct Contact { public V3 Local; public double Depth; }
+
+    /// <summary>One hull or ama as a water-deflection source (bow wave, wake, bow sheet, whisker spray). Boat frame (x bow, y up,
+    /// z starboard); BowLocal / SternLocal sit on the hull's keel line where it enters and leaves the water. Immersion is 0 (and
+    /// Wet false) once no part of this hull is below its local surface: a flown hull or a foiling boat makes no bow wave.</summary>
+    public struct HullEmitter
+    {
+        public V3 BowLocal, SternLocal;
+        public double CentreZ, Length;
+        /// <summary>Deepest keel point below the local wave surface, m (0 when clear of the water).</summary>
+        public double Immersion;
+        /// <summary>Horizontal speed through the water at mid-hull, m/s.</summary>
+        public double Speed;
+        /// <summary>Speed at Froude 0.4 on this hull's length, m/s: the bow wave is fully formed from here on.</summary>
+        public double HullSpeed;
+        /// <summary>Waterline half-beam, m, and slenderness 0 (full monohull bow) … 1 (wave-piercing cat or ama bow).</summary>
+        public double HalfBeam, Sharpness;
+        public bool Wet, Ama;
+    }
     public struct Piercing { public V3 Local; public FoilSegment Seg; }
 
     /// <summary>Last-step diagnostics for the UI and visuals (physics.js out).</summary>
@@ -168,6 +186,9 @@ namespace FoilLab.Sim
         public double FoilStrutSpeed;            // m/s through the water while a strut/rudder pierces the surface
         public double FoilStrutImmersion;        // m of the deepest piercing strut below the surface (approx.)
         public double AirFlowX, AirFlowZ;        // apparent-wind air velocity in the boat's heading frame (+x bow, +z starboard), m/s
+        /// <summary>Per hull / ama water-deflection sources (FoilSim.FillHullEmitters), port to starboard; HullCount are valid.</summary>
+        public readonly HullEmitter[] Hulls = new HullEmitter[FoilSim.MaxHullEmitters];
+        public int HullCount;
         public double WindKt, WindShiftDeg, Puff, RudderDeg, YawRate, TwaTrue, Myaw;
         public bool Capsized;
         public FoilType Foil; public string BoatClass;

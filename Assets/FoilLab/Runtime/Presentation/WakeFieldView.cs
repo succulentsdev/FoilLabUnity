@@ -17,6 +17,7 @@ namespace FoilLab
         readonly CommandBuffer _cmd = new CommandBuffer { name = "FoilLab Wake Field" };
         readonly Vector4[] _srcA = new Vector4[WakeFieldStepper.MaxSources], _srcB = new Vector4[WakeFieldStepper.MaxSources];
         RenderTexture _a, _b;
+        double _c2 = double.NaN;
 
         static readonly int IdPrev = Shader.PropertyToID("uPrev"), IdN = Shader.PropertyToID("uN"), IdShift = Shader.PropertyToID("uShift"),
             IdC2 = Shader.PropertyToID("uC2"), IdDamp = Shader.PropertyToID("uDamp"), IdNu = Shader.PropertyToID("uNu"),
@@ -60,6 +61,10 @@ namespace FoilLab
             var s = Stepper;
             s.Step(d.Dt, d.WakeCentreX, d.WakeCentreZ, d.WakeSources, d.WakeCount, d.CurrentX, d.CurrentZ);
             if (!s.ClearPending && s.Substeps == 0) return;
+            // Kelvin-matched wave speed (WaterUniformDriver.WakeWaveSpeed), held under the explicit scheme's 2D stability limit
+            // (C2 ≤ 0.5, kept at 0.45 for the viscosity term); 0 = the stepper's own constant
+            double c2 = d.WakeWaveSpeed > 0 ? System.Math.Min(System.Math.Pow(d.WakeWaveSpeed * WakeFieldStepper.DT / s.Dx, 2), 0.45) : s.C2;
+            if (c2 != _c2) { _sim.SetFloat(IdC2, (float)c2); _c2 = c2; }
             _cmd.Clear();
             if (s.ClearPending)
             {
