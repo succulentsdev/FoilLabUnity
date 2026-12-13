@@ -196,7 +196,8 @@ namespace FoilLab
             Shader.SetGlobalFloat("_FlCliffTint", lake == "garda" ? 0.8f : 0f);      // Garda: Monte Baldo / Limone limestone
             Shader.SetGlobalFloat("_FlBedSilt", lake == "sandiego" ? 1f : 0f);       // San Diego Bay: murky water over silt, not a clear-water sand beach in front of the seawall
             Shader.SetGlobalFloat("_FlSheenCut", lake == "sandiego" ? 0.75f : 0f);   // ... and concrete that stays concrete at a grazing angle instead of mirroring the sky
-            Shader.SetGlobalFloat("_FlRippleCut", lake == "cda" ? 0.85f : 0f);     // CdA: fine lake sand and gravel, not 1.5 m dune ripples
+            Shader.SetGlobalFloat("_FlCoastal", lake == "sandiego" ? 1f : 0f);       // San Diego: sandstone bedding on the bluffs, scrub breakup, smoothness 0.16 (colours: bake_venue_ground.py coastal_land)
+            Shader.SetGlobalFloat("_FlRippleCut", lake == "cda" || lake == "sandiego" ? 0.85f : 0f);   // CdA: fine lake sand and gravel; San Diego: clean beaches. Not 1.5 m dune ripples
             Shader.SetGlobalFloat("_FlShoreFoamCut", lake == "cda" ? 0.85f : 0f);   // Tubbs basalt reads at the waterline: a thin, faint shore break
         }
 

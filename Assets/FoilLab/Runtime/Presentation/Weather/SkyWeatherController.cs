@@ -158,11 +158,14 @@ namespace FoilLab
             if (FoilLabLaunch.Lake == "sandiego")
             {
                 var shadows = _profile.Add<HDShadowSettings>();
-                shadows.maxShadowDistance.Override(2200f);
+                // out to Point Loma (5-6 km from the harbour): its bluffs and the inland hills shade themselves (TerrainGround's
+                // ShadowCaster, mid ring). The first three cascades end at 55 / 264 / 1200 m, near the old 55 / 264 / 924 m.
+                const float range = 6500f;
+                shadows.maxShadowDistance.Override(range);
                 shadows.cascadeShadowSplitCount.Override(4);
-                shadows.cascadeShadowSplit0.Override(0.025f);
-                shadows.cascadeShadowSplit1.Override(0.12f);
-                shadows.cascadeShadowSplit2.Override(0.42f);
+                shadows.cascadeShadowSplit0.Override(55f / range);
+                shadows.cascadeShadowSplit1.Override(264f / range);
+                shadows.cascadeShadowSplit2.Override(1200f / range);
             }
             _exp = _profile.Add<Exposure>(true);
             _tm = _profile.Add<Tonemapping>(true);

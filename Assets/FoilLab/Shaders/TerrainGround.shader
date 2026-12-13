@@ -44,6 +44,7 @@ Shader "FoilLab/TerrainGround"
             float _FlRippleCut;                    // ... the bed's sand ripples cut by this share (0..1) and left only in patches: 1.5 m corduroy reads as desert dunes
             float _FlSnowLine, _FlCliffTint;       // Unity-side per-lake additions (LakeShoreProps): snow above this height (world m above the lake), pale limestone on steep slopes
             float _FlBedSilt, _FlSheenCut;         // ... and a murky-harbour look: the shallow bed's sand goes to silt (0..1), dry ground loses that share of its sky reflection
+            float _FlCoastal;                      // ... and Southern California coast (San Diego, 0..1): sandstone strata on the bluffs, multi-scale scrub breakup, matte smoothness 0.16
             float uFwOn;                         // FirewatchView: the Firewatch layer is on
             float3 _FlHemiSky, _FlHemiGround;    // env.js HemisphereLight (linear x intensity), as BoatLit
 
@@ -122,6 +123,21 @@ Shader "FoilLab/TerrainGround"
                     float cl = smoothstep(0.28, 0.5, vTerSlope) * smoothstep(8.0, 30.0, vTerH) * _FlCliffTint;
                     diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.36, 0.33, 0.27), cl);
                 }
+                if (_FlCoastal > 0.0)   // the bake's colours (bake_venue_ground.py coastal_land) carry the biome; this adds what a 29 m grid cannot
+                {
+                    float dryC = smoothstep(0.3, 1.5, vTerH) * _FlCoastal;
+                    float2 cp = vTerLocal;
+                    float n1 = terNoise(cp * (1.0 / 37.0) + 1.3), n2 = terNoise(cp * (1.0 / 131.0) + 5.3), n3 = terNoise(cp * (1.0 / 523.0) - 2.1);
+                    float brk = (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.16 + (n3 - 0.5) * 0.10;   // scrub clumps, slope patches, hillside-scale variation
+                    // horizontal sedimentary bedding on the steep faces: ~3.5 m and ~11 m beds, faded out once a bed is under a pixel (no moire across the bay)
+                    float bluff = smoothstep(0.09, 0.18, vTerSlope) * smoothstep(3.0, 8.0, vTerH);
+                    float hw = fwidth(vTerH);
+                    float s1 = sin(vTerH * 1.8 + (n2 - 0.5) * 4.0) * (1.0 - smoothstep(0.6, 1.6, hw * 1.8 / 6.2832 * 2.0));
+                    float s2 = sin(vTerH * 0.57 + (n3 - 0.5) * 3.0) * (1.0 - smoothstep(0.6, 1.6, hw * 0.57 / 6.2832 * 2.0));
+                    float strata = 0.07 * s1 + 0.09 * s2;
+                    diffuseColor.rgb *= 1.0 + dryC * (brk * (1.0 - 0.4 * bluff) + strata * bluff);
+                    roughnessFactor = lerp(roughnessFactor, 0.84, dryC);   // smoothness 0.16: matte, but not chalk-dead in the low sun
+                }
                 float damp = smoothstep(-0.18,0.0,vTerH)*(1.0-smoothstep(0.04,0.43,vTerH));
                 diffuseColor.rgb *= 1.0-0.18*damp;
                 roughnessFactor = lerp(roughnessFactor,min(roughnessFactor,0.32),damp);
@@ -192,6 +208,39 @@ Shader "FoilLab/TerrainGround"
                 return TransformWViewToHClip(TransformWorldToView(drawn));
             }
             half4 FragNull() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        // Shadow caster: the hills shade themselves and the water (Point Loma's bluffs and canyons, the inland rise). Same curvature drop
+        // as the lit pass, about the viewing camera (as Terrain.shader). Only grids the bake flags as casters (FLTG flag 1) render it.
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On ColorMask 0
+            ZClip [_ZClip]
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertShadow
+            #pragma fragment FragShadow
+            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabGlslCompat.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _Roughness, _EnvMapIntensity;
+            CBUFFER_END
+
+            float FL_CurvatureDrop(float3 worldPos, float3 camPos) { float2 d = worldPos.xz - camPos.xz; return dot(d, d) * (0.87 / (2.0 * 4459700.0)); }
+
+            float4 VertShadow(float3 positionOS : POSITION) : SV_POSITION
+            {
+                float3 posWS = TransformObjectToWorld(positionOS);
+                posWS.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
+                return TransformWorldToHClip(posWS);
+            }
+            half4 FragShadow() : SV_Target { return 0; }
             ENDHLSL
         }
 
