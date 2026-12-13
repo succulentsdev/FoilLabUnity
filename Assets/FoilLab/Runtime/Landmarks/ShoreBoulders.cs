@@ -125,6 +125,37 @@ namespace FoilLab
             lod.SetLODs(new[] { new LOD(lodThreshold, new Renderer[] { mr }) }); lod.RecalculateBounds();
         }
 
+        // USS Midway: the Sketchfab 1945 model (Assets/StreamingAssets/landmarks/uss-midway.glb, 400k tris, textures embedded) through
+        // glTFast. On HDRP it keeps glTFast's own HDRP Lit shader-graph materials (base colour, metallic-roughness, double sided), so it
+        // gets the pipeline's lighting, shadows, SSAO and fog; it casts shadows (the island on the deck, the deck edge on the hull).
+        // Its box stand-in stays up until the glb is in, and for good if glTFast is missing or the load fails.
+        async void LoadMidway(GeoFrame g)
+        {
+            if (GlbBoatView.Loader == null) { Debug.Log("LakeShoreProps: glTFast is not installed; keeping the USS Midway stand-in"); return; }
+            string path = System.IO.Path.Combine(Application.streamingAssetsPath, "landmarks", "uss-midway.glb");
+            var holder = new GameObject("uss midway"); holder.transform.SetParent(transform, false); holder.SetActive(false);
+            var (pos, rot, scale) = VenueProps.MidwayPose(g);
+            holder.transform.localPosition = pos; holder.transform.localRotation = rot; holder.transform.localScale = Vector3.one * scale;
+            try
+            {
+                if (!await GlbBoatView.Loader(path, holder.transform)) { Debug.LogWarning("LakeShoreProps: could not load " + path); Destroy(holder); return; }
+            }
+            catch (Exception ex) { Debug.LogWarning("LakeShoreProps: USS Midway: " + ex.Message); if (holder != null) Destroy(holder); return; }
+            if (this == null || holder == null) return;
+            var renderers = holder.GetComponentsInChildren<Renderer>(true);
+            var seen = new HashSet<Material>();
+            foreach (var r in renderers)
+            {
+                r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true;
+                foreach (var m in r.sharedMaterials)   // the model's G-channel roughness reads glossy (deck ~0.37); navy haze grey and non-skid are matte: x1.8, capped at 1
+                    if (m != null && seen.Add(m) && m.HasProperty("roughnessFactor")) m.SetFloat("roughnessFactor", Mathf.Min(1f, m.GetFloat("roughnessFactor") * 1.8f));
+            }
+            var lod = holder.AddComponent<LODGroup>(); lod.SetLODs(new[] { new LOD(0.0015f, renderers) }); lod.RecalculateBounds();
+            holder.SetActive(true);
+            var blocks = transform.Find(VenueProps.MidwayStandIn); if (blocks != null) Destroy(blocks.gameObject);
+            Debug.Log($"LakeShoreProps: USS Midway glb in ({renderers.Length} renderers, shader {renderers[0].sharedMaterial?.shader?.name})");
+        }
+
         // San Francisco Bay: everything is 4-9 km away, so these are silhouettes. Positions are real lat / lon through GeoFrame (checked against the DEM:
         // the Golden Gate centre is water, its north tower is on the Marin shore, Alcatraz and Telegraph Hill are land).
         void SfBay(TerrainQueries q, GeoFrame g, Material mat)
@@ -239,7 +270,7 @@ namespace FoilLab
             {
                 bool harbor = venue.Id == "sandiego";
                 VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod, castShadows: harbor), mat);
-                if (harbor) CreateHarborProbe(venue.Frame);
+                if (harbor) { CreateHarborProbe(venue.Frame); LoadMidway(venue.Frame); }
             }
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
