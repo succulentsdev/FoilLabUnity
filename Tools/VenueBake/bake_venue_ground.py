@@ -206,6 +206,25 @@ def building_centres(vid):
     return _CENTRES[vid]
 
 
+def _ss(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t)
+
+
+def sandiego_relief(Y, X, Z, level):
+    """Visual relief only. Wide-FOV sailing cameras flatten distant ridges, so: (1) far ring above 80 m x1.45 (Cowles / San Miguel / Otay
+    read above the downtown towers); (2) Point Loma's upper ridge x1.4, 1.0 at y<=10 m rising to full by 35 m, masked to a lat/lon box
+    around the peninsula so downtown (y<12 m anyway) and Coronado are untouched. Waterline and y<12 m land stay (nearly) exact."""
+    if level == "far":
+        return np.where(Y > 80, 80 + (Y - 80) * 1.45, Y)
+    a = VENUES["sandiego"]
+    x0, z0 = latlon_to_geo(a, 32.655, -117.262); x1, z1 = latlon_to_geo(a, 32.728, -117.222)
+    xa, xb = sorted((x0 * S, x1 * S)); za, zb = sorted((z0 * S, z1 * S))
+    fall = 600.0                                              # soft box edge, m
+    m = _ss(xa, xa + fall, X) * _ss(-xb, -xb + fall, -X) * _ss(za, za + fall, Z) * _ss(-zb, -zb + fall, -Z)
+    k = 1 + 0.4 * _ss(10, 35, Y) * m
+    return np.where(Y > 0, Y * k, Y)
+
+
 def grid(vid, name, half, n, inner):
     level = name.split(".")[1]
     hgt, water = decode(vid, level)
@@ -216,6 +235,7 @@ def grid(vid, name, half, n, inner):
     Y = ndi.map_coordinates(hgt, [fj, fi], order=1)
     W = ndi.map_coordinates(water.astype(float), [fj, fi], order=1) > 0.5
     step = c[1] - c[0]
+    if vid == "sandiego": Y = sandiego_relief(Y, X, Z, level)
     gy, gx = np.gradient(Y, step)
     nrm = np.stack([-gx, np.ones_like(Y), -gy], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
     slope = 1 - nrm[..., 1]

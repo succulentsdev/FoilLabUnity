@@ -259,7 +259,7 @@ namespace FoilLab.Tests
         [TestCaseSource(nameof(Ids))]
         public void WiredInSceneLakeLists(string id)
         {
-            var scene = File.ReadAllText(Path.Combine(Application.dataPath, "FoilLab", "Scenes", "FoilLab.unity"));
+            var scene = File.ReadAllText(Path.Combine(Application.dataPath, "FoilLab", "Scenes", "FoilLab.unity")).Replace("\r\n", "\n");   // Windows checkouts (autocrlf) store the scene as CRLF
             string Guid(string rel) => AssetDatabase.AssetPathToGUID("Assets/FoilLab/Data/Baked/" + rel);
             string relBake = $"terrain/terrain-high-{id}.bytes", relNear = $"areas/{id}-near.png.bytes", relGround = $"terrain-ground-{id}.bytes";
             string bake = Guid(relBake), near = Guid(relNear), ground = Guid(relGround);

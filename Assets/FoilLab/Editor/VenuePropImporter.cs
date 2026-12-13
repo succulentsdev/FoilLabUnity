@@ -80,6 +80,9 @@ namespace FoilLab
                 // palms (unit height): San Diego bayfront
                 new Spec { Id = "palm_fan", Src = "Trees/palm_tree_realistic.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600), MaxTex = 2048 },
                 new Spec { Id = "palm_alt", Src = "Trees/alternatepalmtree.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
+                new Spec { Id = "palm_short", Src = "Trees/palmtreerrealisticshort.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
+                new Spec { Id = "palm_tall", Src = "Trees/tallpalmtreerealistic.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
+                new Spec { Id = "palm_windmill", Src = "Trees/windmillpalm.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
                 // moored boats (real metres, waterline at 0, bow +z)
                 new Spec { Id = "sailboat_cruiser", Src = "Boats/genericsailboat.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900),
                            Scale = 0.01f, Waterline = 20f, SmoothMin = 0.40f, SmoothMax = 0.78f,

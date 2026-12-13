@@ -76,7 +76,7 @@ namespace FoilLab
         bool _built, _isLandmarks;
         bool IsLandmarksView => demNear == null && string.IsNullOrEmpty(demNearPath);
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; public Mesh lod0, lod1; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; public Mesh lod0, lod1; public List<(string id, int bucket, Matrix4x4[] m)> libParts; public bool libReg, libNear; }
         // landmarks (bake v2): renderers that update() culls or applyMode shows by night, the glows, the accent lights
         sealed class Culled { public Renderer r; public bool nightOnly; public float hideBeyond; public Vector3 c; public float radius; }
         readonly List<Culled> _culled = new List<Culled>();
@@ -255,7 +255,7 @@ namespace FoilLab
                         bt.nightOnly = ex.nightOnly; bt.hideBeyond = ex.hideBeyond;
                         if (ex.bs != null && ex.bs.Length == 4) { bt.bsCentre = transform.TransformPoint(new Vector3(ex.bs[0], ex.bs[1], -ex.bs[2])); bt.bsRadius = ex.bs[3]; }
                     }
-                    if (FoilLabLaunch.Lake == "cda" && e.Name.StartsWith("terrain.trees.")) CdaConifers(bt, e.Name);
+                    if (FoilLabLaunch.Lake == "cda" && e.Name.StartsWith("terrain.trees.")) { CdaConifers(bt, e.Name); CdaLibraryTrees(bt, e.Name, M); }
                     _batches.Add(bt);
                 }
                 else
@@ -296,9 +296,38 @@ namespace FoilLab
             ConiferKit.Apply(bt.mat);   // needle-card atlas, alpha cut, bark normal map, double-sided foliage normals (the shared tree material)
             bt.mat.SetFloat(TerrainViewIds._Roughness, 0.8f);
         }
+        /// <summary>VenuePropLibrary conifers for the bake's lidar forest: the same instances, partitioned by their height into saplings, young firs
+        /// and the tile's species (fir types alternate Douglas / grand fir, ponderosa types the ponderosa pine) in a few tint buckets. They replace
+        /// the batch (drawn instanced by PropInstancer) while the tile is inside TreeLod0; the ConiferKit levels and the cone take over past it.</summary>
+        void CdaLibraryTrees(Batch bt, string name, Matrix4x4[] M)
+        {
+            var type = name.Substring("terrain.trees.".Length); int dot = type.IndexOf('.'); if (dot > 0) type = type.Substring(0, dot);
+            int k = type.Length > 0 && char.IsDigit(type[type.Length - 1]) ? type[type.Length - 1] - '0' : 0;
+            string main = type.StartsWith("ponderosa") ? "ponderosa_pine" : (k % 2 == 0 ? "douglas_fir" : "spruce_fir");
+            var lists = new Dictionary<(string, int), List<Matrix4x4>>();
+            for (int i = 0; i < M.Length; i++)
+            {
+                float h = M[i].GetColumn(1).magnitude; var pos = M[i].GetColumn(3);
+                uint hs = (uint)(Mathf.FloorToInt(pos.x * 7.3f) * 73856093 ^ Mathf.FloorToInt(pos.z * 7.3f) * 19349663);
+                string id = h < 3.5f ? "conifer_sapling" : h < 11f ? "young_fir_" + (1 + (int)(hs % 6)) : main;
+                int bucket = (int)((hs >> 8) % PropInstancer.Buckets);
+                if (!lists.TryGetValue((id, bucket), out var l)) lists[(id, bucket)] = l = new List<Matrix4x4>();
+                l.Add(M[i]);
+            }
+            bt.libParts = new List<(string, int, Matrix4x4[])>();
+            foreach (var kv in lists) bt.libParts.Add((kv.Key.Item1, kv.Key.Item2, kv.Value.ToArray()));
+        }
+        void RegisterLibraryTrees(Batch b, int index)
+        {
+            b.libReg = true;
+            var pi = PropInstancer.Ready; if (pi == null || pi.Find("douglas_fir") == null) { b.libParts = null; return; }
+            string key = "bake trees " + index;
+            foreach (var (id, bucket, m) in b.libParts) pi.AddMatrices(pi.Find(id), m, bucket, PropInstancer.Palette.Foliage, key);
+            pi.SetSwitch(key, TreeLod0 * 0.97f, near => b.libNear = near);
+        }
         const float TreeLod0 = 220f, TreeLod1 = 1500f;
         /// <summary>Tree instances drawn last frame per level (ConiferKit LOD 0 / LOD 1 / the bake's cone), for ShotTool's perf line.</summary>
-        public static int TreesLod0, TreesLod1, TreesFar;
+        public static int TreesLod0, TreesLod1, TreesFar, TreesLib;
         /// <summary>Extra points the tree LODs are picked from besides the main camera (ShotTool's look views, rendered right after a jump).</summary>
         public static readonly List<Vector3> LodFocus = new List<Vector3>();
 
@@ -589,10 +618,13 @@ namespace FoilLab
                 Graphics.RenderPrimitives(lp, MeshTopology.Triangles, _lightCount * 6);
             }
             var lodCam = Camera.main; var lodPos = lodCam != null ? lodCam.transform.position : Vector3.zero;
-            if (!Landmarks) TreesLod0 = TreesLod1 = TreesFar = 0;
+            if (!Landmarks) TreesLod0 = TreesLod1 = TreesFar = TreesLib = 0;
+            TreesLib = 0; int bi = 0;
             foreach (var b in _batches)
             {
+                bi++;
                 if ((b.nightOnly && day) || b.hidden) continue;
+                if (b.libParts != null) { if (!b.libReg) RegisterLibraryTrees(b, bi); if (b.libNear) { TreesLib += b.count; continue; } }   // the library's trees stand in for this tile
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = b.layer };
                 var mesh = b.mesh;
                 if (b.lod0 != null && lodCam != null)   // ConiferKit's trees by the tile's distance from the camera

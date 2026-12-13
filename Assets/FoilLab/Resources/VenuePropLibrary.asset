@@ -311,6 +311,81 @@ MonoBehaviour:
     Prefab: {fileID: 6772391607920163319, guid: b8a00dc77ce36c047be6aafb811ae2dd, type: 3}
     Credit: "\"Plant Series \u2013 Palm Tree\" by Spazio Silvestre (https://sketchfab.com/spazio_silvestre),
       CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098"
+  - Id: palm_short
+    Kind: 1
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: e131a0c436f6bf3478df8b438696954d, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 9e56bfd93ce490a4b971f5b247a0f223, type: 2}
+      - {fileID: 2100000, guid: dec44f649bf3efd44a6337607a8c650e, type: 2}
+      - {fileID: 2100000, guid: c6c53d546beda2d478cbd4fc62d553fc, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 27152
+    Height: 10.895492
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 0100000002000000
+    Prefab: {fileID: 8465333972816945393, guid: ca67363c9e5de2849ab264e221d42cdf, type: 3}
+    Credit: '"Realistic Palm Tree Free" by Next Spring (https://sketchfab.com/NextSpring),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-palm-tree-free-39052ea764c945858449e699318efa53'
+  - Id: palm_tall
+    Kind: 1
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: ab5a73b98f5992e4d9e5551409d50a0b, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a081c997e80d758448e306d2f6f1fa92, type: 2}
+      - {fileID: 2100000, guid: 0415acee48afe0748af1a9d4abdf68c9, type: 2}
+      - {fileID: 2100000, guid: 2a57ab1be14108a4abdefa95ae091cf5, type: 2}
+      - {fileID: 2100000, guid: 0254598d630fdcd4bbcdfb2e37bc0e1f, type: 2}
+      - {fileID: 2100000, guid: ac4c8187c9823ce4d9d52144abbaf441, type: 2}
+      - {fileID: 2100000, guid: ec5146dc10b44774f95be1f4994f8941, type: 2}
+      - {fileID: 2100000, guid: 8199eeac800f93047af14eb7e0567596, type: 2}
+      - {fileID: 2100000, guid: 108cf335e4cf84a438cfefcd0eb2fc27, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 365774
+    Height: 8.912863
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 01000000020000000600000007000000
+    Prefab: {fileID: 7878605635829782196, guid: 66c6304696c22d0419527ca0b616e240, type: 3}
+    Credit: '"Washingtonia Robusta Palm_01" by andre.arq.89 (https://sketchfab.com/andre.arq.89),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/washingtonia-robusta-palm-01-e59d8c7f054248fbbf32cfe4851b8911'
+  - Id: palm_windmill
+    Kind: 1
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: a1d01eda503f9aa489cb7c9d1a81c5db, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 1ec4ae28e60cb764a8be169a6e1c04dc, type: 2}
+      - {fileID: 2100000, guid: 857008045fffa9642bddb67b086b3989, type: 2}
+      - {fileID: 2100000, guid: 09d01cd2a44de26439bc743a632643b8, type: 2}
+      - {fileID: 2100000, guid: aa0acea9054d8894093255d2c3dc6e95, type: 2}
+      - {fileID: 2100000, guid: ba3fb59f645a1584786eb0ec367fabf6, type: 2}
+      - {fileID: 2100000, guid: b160647549b4dec4891bd404b3a67df9, type: 2}
+      - {fileID: 2100000, guid: 9ab82fdd59dc7bd44b79b796d0bf218f, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 34164
+    Height: 1.2518942
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 0200000004000000
+    Prefab: {fileID: 3332103362757559043, guid: c91032b7f6df5ba408ee3c5349706183, type: 3}
+    Credit: '"Realistic HD Windmill palm (1/25)" by PlantCatalog (https://sketchfab.com/PlantCatalog),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-hd-windmill-palm-125-09da128554ae4be08055e193ad5bd581'
   - Id: sailboat_cruiser
     Kind: 5
     Venues:

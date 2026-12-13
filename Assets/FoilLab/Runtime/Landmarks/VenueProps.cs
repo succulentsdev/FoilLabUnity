@@ -69,9 +69,13 @@ namespace FoilLab
             if (v.Id == "sandiego") { HarborLights.Emit(add); Debug.Log($"HarborLights: {HarborLights.Count} lights"); }
             var lanes = Lanes(v); var mk = new MeshKit();
             int boats = 0;
-            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) boats += Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * (v.Id == "sandiego" ? 10000 : 1000)), detailed: v.Id == "sandiego");
+            var planks = SurfaceMesh.For("dock_planks", v.Id, out var plankMat);   // the library's timber decking on the marina docks (vertex-colour boxes stay under it)
+            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) boats += Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * (v.Id == "sandiego" ? 10000 : 1000)), detailed: v.Id == "sandiego", venue: v.Id, planks: planks);
             if (v.Id == "sandiego") Debug.Log($"San Diego slips: {boats} moored boats");
             if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
+            if (planks != null && !planks.Empty) add("marina decks", planks.ToMesh(v.Id + " marina decks"), 0.004f, plankMat);
+            if (v.Id == "sandiego") SanDiegoSetPieces.Build(q, g, keep, bs, lanes);
+            var pi = PropInstancer.Active; if (pi != null) Debug.Log($"PropInstancer({v.Id}): {pi.Registered} library instances: {string.Join(", ", System.Linq.Enumerable.Select(pi.Counts(), kv => kv.Key + " " + kv.Value))}");
         }
 
         static void Yacht(MeshKit k, Vector2 center, float yaw, float length, System.Random rng)
@@ -157,14 +161,17 @@ namespace FoilLab
         /// <summary>A main dock with finger piers both sides and boats in the slips, only where the water is sheltered and off the lanes.</summary>
         /// <summary>Extra chance (0..0.3) that a moored boat carries a mast: San Diego's harbour is a busy sailboat marina.</summary>
         public static float MastBoost;
-        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false)
+        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false, string venue = null, SurfaceMesh planks = null)
         {
+            var inst = venue != null ? PropInstancer.Ready : null;   // authored boats (VenuePropLibrary) in the slips when imported; the procedural hull is the fallback
+            var sail = LibBoat(inst, "sailboat_cruiser", venue); var motor = LibBoat(inst, "motor_yacht_40m", venue);
             var rng = new System.Random(seed); var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
             bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes); }
             for (float s = -len * 0.5f; s <= len * 0.5f; s += 9f)
             {
                 var m = c + dir * s; if (!Ok(m)) continue;
                 k.BoxYaw(new Vector3(m.x, 0.35f, m.y), yaw, new Vector3(4.6f, 0.25f, 1.2f), Timber);
+                planks?.Deck(m, yaw, 4.55f, 1.17f, 0.61f);
                 if (detailed)
                 {
                     k.SetFrame(m, yaw);
@@ -180,7 +187,7 @@ namespace FoilLab
                 {
                     if (((int)(s / 9f) & 1) == 0)   // a finger every other bay
                     {
-                        var f = m + across * side * 6f; if (Ok(f) && Ok(m + across * side * 11f)) k.BoxYaw(new Vector3(f.x, 0.3f, f.y), yaw + Mathf.PI / 2, new Vector3(5.5f, 0.2f, 0.5f), Timber);
+                        var f = m + across * side * 6f; if (Ok(f) && Ok(m + across * side * 11f)) { k.BoxYaw(new Vector3(f.x, 0.3f, f.y), yaw + Mathf.PI / 2, new Vector3(5.5f, 0.2f, 0.5f), Timber); planks?.Deck(f, yaw + Mathf.PI / 2, 5.45f, 0.47f, 0.51f); }
                     }
                     if (rng.NextDouble() < 0.18) continue;   // an empty slip
                     var bp = m + across * side * (6f + (float)rng.NextDouble() * 1.5f) + dir * 4.5f; if (!Ok(bp)) continue;
@@ -189,7 +196,7 @@ namespace FoilLab
                     {
                         if (bl * .5f + 1.3f > Vector2.Dot(bp - m, across * side)) continue;
                         if (!Ok(bp + across * side * (bl * 0.5f)) || !Ok(bp - across * side * (bl * 0.5f))) continue;
-                        Yacht(k, bp, by, bl, rng);
+                        if (sail != null) PlaceMoored(inst, sail, bp, by, bl, rng); else Yacht(k, bp, by, bl, rng);
                         boats++;
                         placed?.Add(bp);
                         continue;
@@ -200,7 +207,45 @@ namespace FoilLab
                     boats++; placed?.Add(bp);
                 }
             }
+            if (motor != null && detailed && len >= 290f * S) boats += OuterYacht(inst, motor, q, c, dir, len, lanes, rng);
             return boats;
+        }
+
+        static VenuePropLibrary.Prop LibBoat(PropInstancer inst, string id, string venue)
+        {
+            var p = inst?.Find(id);
+            return p != null && p.Venues != null && Array.IndexOf(p.Venues, venue) >= 0 ? p : null;
+        }
+
+        /// <summary>A library boat in a slip: bow along yaw (web frame), uniformly scaled to length world m, at the waterline (y 0), with a
+        /// little yaw / roll and a sail-cover tint bucket; the shared materials are never cloned.</summary>
+        public static void PlaceMoored(PropInstancer inst, VenuePropLibrary.Prop p, Vector2 at, float yaw, float length, System.Random rng)
+        {
+            float jitter = ((float)rng.NextDouble() - 0.5f) * 0.07f, roll = ((float)rng.NextDouble() - 0.5f) * 3f;
+            inst.Add(p, new Vector3(at.x, 0f, at.y), yaw + jitter, length / Mathf.Max(1f, p.Length), roll, 0f, rng.Next(PropInstancer.Buckets * PropInstancer.Buckets), PropInstancer.Palette.Canvas);   // sail-cover x hull-paint tint buckets
+        }
+
+        /// <summary>A motor yacht moored bows-out at the outer T-head of a main dock: only when the water along its hull is sheltered and off the lanes.</summary>
+        static int OuterYacht(PropInstancer inst, VenuePropLibrary.Prop yacht, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, System.Random rng)
+        {
+            float scale = S * (0.85f + 0.15f * (float)rng.NextDouble()), half = yacht.Length * scale * 0.5f, beamHalf = yacht.Beam * scale * 0.5f;
+            var across = new Vector2(-dir.y, dir.x);
+            foreach (int end in new[] { 1, -1 })
+            {
+                var d = dir * end; var at = c + d * (len * 0.5f + half + 3f);
+                bool ok = true;
+                for (float t = -half; t <= half && ok; t += half * 0.5f)
+                    foreach (float w in new[] { -beamHalf, 0f, beamHalf })
+                    {
+                        var p = at + d * t + across * w;
+                        if (!q.IsWater(p.x, p.y)) { ok = false; break; }
+                        double sd = q.DistanceToShore(p.x, p.y); if (sd < 6 || sd > 220 || !Clear(p, lanes)) { ok = false; break; }
+                    }
+                if (!ok) continue;
+                PlaceMoored(inst, yacht, at, Mathf.Atan2(d.y, d.x), yacht.Length * scale, rng);
+                return 1;
+            }
+            return 0;
         }
 
         // ---- building blocks (web frame, world m) ----

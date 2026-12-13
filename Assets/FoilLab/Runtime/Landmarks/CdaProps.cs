@@ -23,6 +23,7 @@ namespace FoilLab
     {
         const float S = (float)TerrainQueries.S, Chunk = 500f, Skirt = 1.5f;
         public delegate void Adder(string name, Mesh mesh, float lodThreshold, Material mat, bool castShadows);
+        static SurfaceMesh _planks;
         public static int BuildingCount, DockCount, PrivateDockCount, SlipCount, BoatCount, TreeCount, IsletCount;
 
         // ---- palette (linear) ------------------------------------------------------------------------------------------------------------
@@ -108,15 +109,22 @@ namespace FoilLab
         sealed class Chunks
         {
             readonly Dictionary<(int, int, string), Buf> _b = new Dictionary<(int, int, string), Buf>();
+            readonly float _size;
+            public Chunks(float size = Chunk) { _size = size; }
             public Buf At(Vector2 p, string key)
             {
-                var k = (Mathf.FloorToInt(p.x / Chunk), Mathf.FloorToInt(p.y / Chunk), key);
+                var k = (Mathf.FloorToInt(p.x / _size), Mathf.FloorToInt(p.y / _size), key);
                 if (!_b.TryGetValue(k, out var b)) _b[k] = b = new Buf();
                 return b;
             }
-            public void Emit(string prefix, Func<string, Material> mat, float lod, bool cast, Adder add)
+            public void Emit(string prefix, Func<string, Material> mat, float lod, bool cast, Adder add, Action<int, int, string> emitted = null)
             {
-                foreach (var kv in _b) if (kv.Value.I.Count > 0) add($"{prefix} {kv.Key.Item3} {kv.Key.Item1},{kv.Key.Item2} ({kv.Value.Items})", kv.Value.ToMesh($"{prefix} {kv.Key.Item3}"), lod, mat(kv.Key.Item3), cast);
+                foreach (var kv in _b) if (kv.Value.I.Count > 0)
+                {
+                    string name = $"{prefix} {kv.Key.Item3} {kv.Key.Item1},{kv.Key.Item2} ({kv.Value.Items})";
+                    add(name, kv.Value.ToMesh($"{prefix} {kv.Key.Item3}"), lod, mat(kv.Key.Item3), cast);
+                    emitted?.Invoke(kv.Key.Item1, kv.Key.Item2, name);
+                }
             }
         }
 
@@ -131,7 +139,10 @@ namespace FoilLab
             var city = CdaCity.Load(); if (city == null) return;
             var t0 = Time.realtimeSinceStartup;
             Buildings(q, city, baseMat, add);
+            _planks = SurfaceMesh.For("dock_planks", "cda", out var plankMat);
             Docks(q, g, city, add);
+            if (_planks != null && !_planks.Empty) add("cda finger decks", _planks.ToMesh("cda finger decks"), 0.003f, plankMat, false);
+            _planks = null;
             var mounds = Islets(q, city, add);
             Conifers(q, city, mounds, baseMat, add);
             Shoreline(q, city, add);
@@ -359,6 +370,7 @@ namespace FoilLab
                 bool wet = q.IsWater(m.x, m.y); float gy = (float)q.HeightAt(m.x, m.y);
                 float y = wet ? (floating ? 0.35f : 0.75f) : Mathf.Max(gy + 0.3f, 0.45f);
                 buf.Box(W(m, y - 0.1f), yaw, new Vector3((t1 - t0) * 0.5f + 0.02f, 0.1f, w * 0.5f), DeckTone(m), DeckSide);
+                _planks?.Deck(m, yaw, (t1 - t0) * 0.5f, w * 0.5f, y + 0.008f);   // library dock_planks over the vertex-colour deck
                 if (!wet) continue;
                 if (floating) { buf.Box(W(m, y - 0.32f), yaw, new Vector3((t1 - t0) * 0.5f, 0.14f, w * 0.42f), Float, Float); if (i % 3 == 0) buf.Box(W(m + side * (w * 0.5f), y + 0.06f), yaw, new Vector3(0.12f, 0.05f, 0.05f), Cleat, Cleat); }
                 if (!floating || i % 8 == 0)
@@ -407,6 +419,7 @@ namespace FoilLab
             if (total < 45f) return;
             var rng = new System.Random(p.Pts.Length * 7919 + Mathf.RoundToInt(p.Pts[0].x * 13));
             const float pitch = 4.6f, finger = 6.3f, fw = 0.65f;
+            var inst = PropInstancer.Ready; var cruiser = inst?.Find("sailboat_cruiser"); if (cruiser != null && (cruiser.Venues == null || System.Array.IndexOf(cruiser.Venues, "cda") < 0)) cruiser = null;
             for (int i = 0; i + 1 < p.Pts.Length; i++)
             {
                 var a = p.Pts[i]; var b = p.Pts[i + 1]; var d = b - a; float len = d.magnitude; if (len < pitch) continue; d /= len; var side = new Vector2(-d.y, d.x);
@@ -417,8 +430,14 @@ namespace FoilLab
                         if (!q.IsWater(tip.x, tip.y) || city.Occupied(tip.x, tip.y) || city.Occupied(mid.x + side.x * 1.5f * s, mid.y + side.y * 1.5f * s)) continue;
                         var buf = ch.At(root, "dock"); SlipCount++;
                         buf.Box(W((root + tip) * 0.5f, 0.27f), Mathf.Atan2(side.y, side.x), new Vector3(finger * 0.5f, 0.08f, fw * 0.5f), DeckTone(root), DeckSide);
+                        _planks?.Deck((root + tip) * 0.5f, Mathf.Atan2(side.y, side.x), finger * 0.5f, fw * 0.5f, 0.355f);
                         buf.Box(W(tip, -0.3f), 0, new Vector3(0.12f, 1.3f, 0.12f), Piling, Piling);
-                        if (rng.NextDouble() < 0.72) Boat(buf, root + d * (pitch * 0.5f) + side * (finger * 0.52f * s), Mathf.Atan2(side.y * s, side.x * s), 4.0f + (float)rng.NextDouble() * 2.5f, rng.NextDouble() < 0.18, rng);
+                        if (rng.NextDouble() < 0.72)
+                        {
+                            var bp = root + d * (pitch * 0.5f) + side * (finger * 0.52f * s); float by = Mathf.Atan2(side.y * s, side.x * s), bl = 4.0f + (float)rng.NextDouble() * 2.5f; bool sailing = rng.NextDouble() < 0.18;
+                            if (cruiser != null) { VenueProps.PlaceMoored(inst, cruiser, bp, by, bl, rng); BoatCount++; }   // authored sailboat on the shared HDRP material, at the waterline
+                            else Boat(buf, bp, by, bl, sailing, rng);
+                        }
                     }
                 city.StampSeg(a + side * (w * 0.5f + finger * 0.5f), b + side * (w * 0.5f + finger * 0.5f), finger * 0.5f);
                 city.StampSeg(a - side * (w * 0.5f + finger * 0.5f), b - side * (w * 0.5f + finger * 0.5f), finger * 0.5f);
@@ -561,7 +580,8 @@ namespace FoilLab
         // ---- North Idaho conifers --------------------------------------------------------------------------------------------------------
         static void Conifers(TerrainQueries q, CdaCity city, List<Mound> mounds, Material baseMat, Adder add)
         {
-            var ch = new Chunks(); var rng = new System.Random(4716);
+            var inst = PropInstancer.Ready; if (inst != null && inst.Find("douglas_fir") == null) inst = null;
+            var ch = new Chunks(inst != null ? TreeChunk : Chunk); var rng = new System.Random(4716);
             var g = GeoFrame.For("cda").Value;
             // Tubbs Hill (the city's forested headland) and the woods / islands OSM maps; the bake's lidar forest fills most of it already
             var zones = new List<(Vector2[] poly, Rect bb, float spacing)>();
@@ -590,25 +610,48 @@ namespace FoilLab
                         }
                         if (city.Occupied(p.x, p.y) || city.InArea(CdaCity.AreaKind.Beach, p, 3) || city.InArea(CdaCity.AreaKind.Green, p, 2) || city.InArea(CdaCity.AreaKind.Bunker, p, 2)) continue;
                         near.Add(key);
-                        Conifer(ch.At(p, "trees"), p, y, rng);
+                        Conifer(ch.At(p, "trees"), p, y, rng, inst);
                     }
             }
             Material treeMat = null;
             if (baseMat != null) { treeMat = new Material(baseMat) { name = "cda conifers (needle cards)" }; ConiferKit.Apply(treeMat); treeMat.SetFloat("_Roughness", 0.8f); }   // one shared material for every tree chunk
-            ch.Emit("cda conifers", _ => treeMat, 0.004f, true, add);
+            // the merged needle-card mesh stays as each chunk's far level (drawn past TreeNear); the library trees replace it inside
+            ch.Emit("cda conifers", _ => treeMat, 0.004f, true, add, inst == null ? (Action<int, int, string>)null : (cx, cz, name) =>
+            {
+                var t = inst.transform.parent != null ? inst.transform.parent.Find(name) : null;
+                if (t != null) inst.SetFar(TreeGroup(cx, cz), t.GetComponent<Renderer>(), TreeNear);
+            });
+            if (inst != null) Debug.Log($"CdaProps: library conifers {TreeLib} of {TreeCount} (douglas / spruce / ponderosa / young fir / sapling), far mesh past {TreeNear:F0} m");
         }
+
+        const float TreeChunk = 80f, TreeNear = 215f;
+        public static int TreeLib;
+        static string TreeGroup(int cx, int cz) => "cda trees " + cx + "," + cz;
 
         /// <summary>Ponderosa pine (tall bare trunk, open rounded crown) or Douglas / grand fir (dense spire of drooping boughs), 14-32 m
         /// real: ConiferKit's needle-card trees (LOD 1, on one shared alpha-clipped, double-sided material), per-tree scale, crown width,
         /// yaw and a deep-pine to olive tint.</summary>
-        static void Conifer(Buf buf, Vector2 p, float y, System.Random rng)
+        static void Conifer(Buf buf, Vector2 p, float y, System.Random rng, PropInstancer inst = null)
         {
             buf.Items++; TreeCount++;
             bool pine = rng.NextDouble() < 0.55; float h = (14f + 18f * (float)(rng.NextDouble() * rng.NextDouble() + rng.NextDouble()) * 0.5f) * S, yaw = (float)rng.NextDouble() * 6.283f;
+            VenuePropLibrary.Prop lib = null;
+            if (inst != null)
+            {   // library species and size: understory (young firs, saplings) now and then, otherwise ponderosa / Douglas / grand fir at 0.8-1.25x
+                double r = rng.NextDouble();
+                string id = r < 0.22 ? "young_fir_" + (1 + rng.Next(6)) : r < 0.27 ? "conifer_sapling" : pine ? "ponderosa_pine" : rng.NextDouble() < 0.6 ? "douglas_fir" : "spruce_fir";
+                lib = inst.Find(id);
+                if (lib != null) h = lib.Height * S * (0.8f + 0.45f * (float)rng.NextDouble());
+            }
             int variant = pine ? (rng.NextDouble() < 0.5 ? 1 : 3) : (rng.NextDouble() < 0.6 ? 0 : 2);
             float olive = (float)rng.NextDouble(), lum = 0.85f + 0.35f * (float)rng.NextDouble();
             var tint = new Color((1.0f + 0.25f * olive) * lum, lum, (0.95f - 0.2f * olive) * lum);
             ConiferKit.AppendWeb(buf.V, buf.N, buf.C, buf.U, buf.I, new Vector3(p.x, y - 0.3f, p.y), h, 0.9f + 0.25f * (float)rng.NextDouble(), yaw, variant, 1, tint);
+            if (lib != null)
+            {
+                inst.Add(lib, new Vector3(p.x, y - 0.15f, p.y), yaw, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk)));
+                TreeLib++;
+            }
         }
 
         /// <summary>Tubbs Hill's shore: dark North Idaho granite / basalt (sRGB #3D3E40-#52504D) as angular, flat-faceted blocks, slabby and
@@ -655,6 +698,40 @@ namespace FoilLab
             return buf.ToMesh("cda tubbs outcrops");
         }
 
+        /// <summary>Tubbs Hill's shore from the library: boulders and outcrops at the scatter points (sunk by their Embed plus the slope),
+        /// a few logs and snags just inland. Deterministic (seeded), off the beaches, docks and buildings, snapped to the DEM.</summary>
+        public static int ShoreRocks, ShoreLogs, ShoreSnags;
+        static void ShoreLibrary(TerrainQueries q, CdaCity city, PropInstancer inst, List<ShoreScatter.Pt> pts)
+        {
+            var rng = new System.Random(8821); ShoreRocks = ShoreLogs = ShoreSnags = 0;
+            string[] small = { "boulder_mossy", "boulder_plain" }, big = { "outcrop_mossy_medium", "outcrop_mossy_large" };
+            var log = inst.Find("dead_log"); var snagA = inst.Find("dead_fir"); var snagB = inst.Find("dead_fir_small");
+            float Slope(float x, float z) => (Mathf.Abs((float)(q.HeightAt(x + 2, z) - q.HeightAt(x - 2, z))) + Mathf.Abs((float)(q.HeightAt(x, z + 2) - q.HeightAt(x, z - 2)))) * 0.25f;
+            foreach (var p in pts)
+            {
+                var prop = inst.Find(p.Scale > 2.3f ? big[rng.Next(2)] : small[rng.Next(2)]); if (prop == null) continue;
+                float want = p.Scale * 2.4f * S, sc = Mathf.Clamp(want / Mathf.Max(0.5f, prop.Length), 0.22f, 1.0f) * (0.8f + 0.45f * (float)rng.NextDouble());
+                float y = (float)q.HeightAt(p.X, p.Z) - prop.Embed * sc - Mathf.Clamp(Slope(p.X, p.Z), 0f, 1.2f) * prop.Height * sc * 0.3f;
+                inst.Add(prop, new Vector3(p.X, y, p.Z), p.Yaw, sc, ((float)rng.NextDouble() - 0.5f) * 8f, ((float)rng.NextDouble() - 0.5f) * 8f);
+                ShoreRocks++;
+                var v = new Vector2(p.X, p.Z);
+                // a log at the water's edge now and then, a snag a few metres inland
+                if (log != null && rng.NextDouble() < 0.035)
+                {
+                    float ls = (0.45f + 0.5f * (float)rng.NextDouble()) * S * 1.4f; var lp = v + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 5f;
+                    if (!q.IsWater(lp.x, lp.y) && !city.Occupied(lp.x, lp.y)) { inst.Add(log, new Vector3(lp.x, (float)q.HeightAt(lp.x, lp.y) - log.Embed * ls, lp.y), (float)rng.NextDouble() * 6.283f, ls, 0f, ((float)rng.NextDouble() - 0.5f) * 6f); ShoreLogs++; }
+                }
+                if ((snagA != null || snagB != null) && rng.NextDouble() < 0.03)
+                {
+                    var sp = snagA != null && (snagB == null || rng.NextDouble() < 0.5) ? snagA : snagB;
+                    var inland = v + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 14f;
+                    if (!q.IsWater(inland.x, inland.y) && q.DistanceToShore(inland.x, inland.y) < -2.5 && q.BeachAt(inland.x, inland.y) < 0.1 && !city.Occupied(inland.x, inland.y) && !city.InArea(CdaCity.AreaKind.Beach, inland, 3))
+                    { inst.Add(sp, new Vector3(inland.x, (float)q.HeightAt(inland.x, inland.y) - 0.15f, inland.y), (float)rng.NextDouble() * 6.283f, sp.Height * S * (0.8f + 0.45f * (float)rng.NextDouble())); ShoreSnags++; }
+                }
+            }
+            Debug.Log($"CdaProps: library shoreline {ShoreRocks} boulders / outcrops, {ShoreLogs} logs, {ShoreSnags} snags");
+        }
+
         // ---- shoreline contrast: Tubbs Hill's dark granite at the water, light sand on the OSM beaches ----------------------------------
         static void Shoreline(TerrainQueries q, CdaCity city, Adder add)
         {
@@ -669,7 +746,9 @@ namespace FoilLab
                 if (city.InArea(CdaCity.AreaKind.Beach, v, 5) || city.Occupied(p.X, p.Z) || q.BeachAt(p.X, p.Z) > 0.2 || CdaBakeFilter.ResortZone.Contains(v)) continue;
                 var o = p; o.Scale = 1.1f + p.Scale * 1.3f; outcrops.Add(o);
             }
-            if (outcrops.Count > 0) add("cda tubbs outcrops", Outcrops(q, outcrops), 0.003f, null, true);
+            var pi = PropInstancer.Ready;
+            if (pi != null && pi.Find("boulder_mossy") != null) ShoreLibrary(q, city, pi, outcrops);   // authored boulders, logs and snags (instanced)
+            else if (outcrops.Count > 0) add("cda tubbs outcrops", Outcrops(q, outcrops), 0.003f, null, true);
 
             var sand = new Buf();
             foreach (var a in city.Areas)

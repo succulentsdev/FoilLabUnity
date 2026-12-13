@@ -100,6 +100,7 @@ namespace FoilLab
                 Material.SetFloat("uFogDensity", EnvLookData.AtmFogDensity);
                 if (fw != null && fw.TerrainDayFog(out var fwc, out var fwd)) { Material.SetVector("uFogColor", fwc); Material.SetFloat("uFogDensity", fwd); }
             }
+            Material.SetFloat("uFogMax", FoilLabLaunch.Lake == "sandiego" ? 0.78f : 1f);   // San Diego: far ridges never fully fog out
             var t = day ? new[] { 1f, 1f, 1f } : TerrainLookData.NightTint;
             Material.SetVector("diffuse", new Vector4(t[0], t[1], t[2], 0));   // linear, as three's material.color
             if (shoreField != null) Material.SetTexture("uShoreField", shoreField);

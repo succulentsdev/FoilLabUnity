@@ -10,9 +10,9 @@ namespace FoilLab.Tests
     /// asserts the tuned boat is never quicker to build speed than the baseline and keeps its steady-state speed.</summary>
     public class FleetPhysicsBenchmarkTests
     {
-        struct R { public double T10, T50, T90, Steady, Heel, TakeoffKt, TakeoffS; }
+        struct R { public double T10, T50, T90, TRef, Steady, Heel, TakeoffKt, TakeoffS; }
 
-        static R Pull(string id, double tws, BoatTuningPreset preset)
+        static R Pull(string id, double tws, BoatTuningPreset preset, double refSteady = 0)
         {
             var c = new SimControls { Tws = tws, Twa = 90, MainSheet = 60, JibSheet = 60, JibFurl = 1 };
             var s = new FoilSim(id, c, null);
@@ -30,6 +30,7 @@ namespace FoilLab.Tests
             }
             r.Heel = heel;
             r.T50 = Reach(sp, 0.5 * r.Steady); r.T90 = Reach(sp, 0.9 * r.Steady);
+            r.TRef = refSteady > 0 ? Reach(sp, 0.9 * refSteady) : -1;   // time to 90% of the BASELINE steady speed: an absolute yardstick
             return r;
         }
         static double Reach(double[] sp, double v) { for (int i = 0; i < sp.Length; i++) if (sp[i] >= v) return i / 60.0; return -1; }
@@ -38,20 +39,22 @@ namespace FoilLab.Tests
         public void FleetAccelerationBenchmark()
         {
             var sb = new StringBuilder("\nboat TWS | baseline t50 t90 steady | tuned t50 t90 steady heel takeoff\n");
+            try {
             foreach (var id in BoatClasses.Ids)
             {
                 var preset = Resources.Load<BoatTuningPreset>("BoatTuning/" + id);
                 foreach (var tws in new[] { 12.0, 18.0 })
                 {
-                    var b = Pull(id, tws, null); var t = Pull(id, tws, preset);
+                    var b = Pull(id, tws, null); var t = Pull(id, tws, preset, b.Steady);
                     sb.AppendFormat("{0,-11}{1,3} | {2,5:F1} {3,5:F1} {4,5:F1} | {5,5:F1} {6,5:F1} {7,5:F1} {8,4:F1}° {9}\n", id, tws, b.T50, b.T90, b.Steady, t.T50, t.T90, t.Steady, t.Heel,
                         t.TakeoffS < 0 ? "-" : t.TakeoffKt.ToString("F1") + "kt@" + t.TakeoffS.ToString("F0") + "s");
                     Assert.IsFalse(double.IsNaN(t.Steady) || double.IsInfinity(t.Steady), id);
                     // a heavier, lagged boat never builds speed faster than the class baseline (small slack for path-dependent branches)
-                    if (b.T90 > 0 && t.T90 > 0 && b.Steady > 3 && t.Steady > 3) Assert.GreaterOrEqual(t.T90, b.T90 * 0.9, id + " @" + tws);
+                    // TRef < 0: the tuned boat never reaches the baseline's 90%, so it is slower (fine)
+                    if (b.T90 > 0 && t.TRef > 0 && b.Steady > 3 && t.Steady > 3) Assert.GreaterOrEqual(t.TRef, b.T90 * 0.9, id + " @" + tws);
                 }
             }
-            Debug.Log(sb.ToString());
+            } finally { Debug.Log(sb.ToString()); }   // the table survives a failed assert
         }
     }
 }

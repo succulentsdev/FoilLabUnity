@@ -59,7 +59,7 @@ namespace FoilLab.Tests
             UnityEngine.Object.DestroyImmediate(preset);
         }
         [Test]
-        public void EveryClassHasANeutralTuningAsset()
+        public void EveryClassHasAValidTuningAsset()
         {
             var neutral = ScriptableObject.CreateInstance<BoatTuningPreset>(); neutral.Revision = 0;
             string want = JsonUtility.ToJson(neutral);
@@ -68,7 +68,9 @@ namespace FoilLab.Tests
                 var p = Resources.Load<BoatTuningPreset>("BoatTuning/" + id);
                 Assert.IsNotNull(p, $"Resources/BoatTuning/{id}.asset");
                 var copy = UnityEngine.Object.Instantiate(p); copy.Revision = 0;
-                Assert.AreEqual(want, JsonUtility.ToJson(copy), $"{id}: shipped tuning is neutral (the class data in BoatClasses is the physics)");
+                // since efb7a96 the shipped presets deliberately tune sail lag, mass and added surge; every other field must stay neutral
+                copy.totalMass = neutral.totalMass; copy.sailFillTau = neutral.sailFillTau; copy.sheetSeconds = neutral.sheetSeconds; copy.addedSurge = neutral.addedSurge; copy.inertia = neutral.inertia;
+                Assert.AreEqual(want, JsonUtility.ToJson(copy), $"{id}: only totalMass / sailFillTau / sheetSeconds / addedSurge / inertia may differ from neutral");
                 UnityEngine.Object.DestroyImmediate(copy);
             }
             UnityEngine.Object.DestroyImmediate(neutral);

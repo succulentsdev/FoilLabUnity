@@ -32,6 +32,17 @@ namespace FoilLab
             MeshKit At(Dictionary<(int, int), MeshKit> d, Vector2 p) { var key = (Mathf.FloorToInt(p.x / Chunk), Mathf.FloorToInt(p.y / Chunk)); if (!d.TryGetValue(key, out var k)) d[key] = k = new MeshKit(); return k; }
             var occ = new Occupancy(bs);
             var rng = new System.Random(4117); Palms = Rocks = 0;
+            // authored palms (VenuePropLibrary palm_fan / palm_alt, instanced) when imported; the procedural fan palm is the fallback
+            var inst = PropInstancer.Ready; var palmList = new List<VenuePropLibrary.Prop>(); if (inst != null) foreach (var pr in inst.Library.ForVenue("sandiego", VenuePropKind.Palm)) { if (pr.Lods[0].Triangles <= 60000) palmList.Add(pr); }   // palm_tall (366k tris) is too heavy to repeat along the waterfront   // every imported palm variant
+            bool libPalms = palmList.Count > 0;
+            var riprap = SurfaceMesh.For("shore_riprap", "sandiego", out var ripMat);
+            void PlacePalm(Vector2 pp, float py)
+            {
+                if (!libPalms) { Palm(At(palms, pp), pp, py, rng); return; }
+                var prop = palmList[rng.Next(palmList.Count)];
+                float h = Mathf.Max(prop.Height, 4f) * S * (0.8f + 0.45f * (float)rng.NextDouble());   // the windmill palm source is a 1.3 m model: grown to a 4 m ornamental
+                inst.Add(prop, new Vector3(pp.x, py - 0.1f, pp.y), (float)rng.NextDouble() * 6.283f, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage);
+            }
 
             // ---- the water edge along the corridor --------------------------------------------------------------------------------------
             var edge = new List<(Vector2 p, Vector2 bay, bool ok)>();
@@ -90,7 +101,7 @@ namespace FoilLab
                     if (y > 0.25f && !occ.Hit(lawn, 2f))
                     {
                         k.BoxYaw(new Vector3(lawn.x, y, lawn.y), yaw, new Vector3(L * 0.54f, 0.52f, 1.7f), Frond[i % Frond.Length]);
-                        if (i % 7 == 0) Palm(At(palms, lawn), lawn, y, rng);
+                        if (i % 7 == 0) PlacePalm(lawn, y);
                     }
                 }
                 var wc = mid - bay0 * 0.55f;
@@ -113,6 +124,12 @@ namespace FoilLab
                 k.Beam(new Vector3(rc.x - d.x * 0.5f, top + 0.75f, rc.y - d.y * 0.5f), new Vector3(rc.x + d.x * 0.5f, top + 0.75f, rc.y + d.y * 0.5f), 0.03f, Rail);
                 if ((i & 1) == 0) k.Beam(new Vector3(rc.x, top, rc.y), new Vector3(rc.x, top + 0.75f, rc.y), 0.03f, Rail);
                 // riprap: a band of dark rocks 0-4 m out from the wall foot, half awash
+                if (riprap != null)
+                {   // a sloped riprap blanket from the wall foot down into the water on the library's shared PBR surface
+                    Vector3 R(Vector2 e, float outw) { var pp = e + bay0 * outw; return new Vector3(pp.x, Mathf.Max(0.55f - outw * 0.5f, -1.6f), pp.y); }
+                    riprap.Quad(R(e0, -0.2f), R(e1, -0.2f), R(e1, 3.4f), R(e0, 3.4f), d);
+                    continue;
+                }
                 int nr = 1 + (int)(L / 1.6f);
                 for (int r = 0; r < nr; r++)
                 {
@@ -138,7 +155,7 @@ namespace FoilLab
                     if (q.IsWater(p.x, p.y) || q.DistanceToShore(p.x, p.y) > -4.0 || q.HeightAt(p.x, p.y) < 0.3) continue;   // and never on ground at or under the waterline
                     if (keep != null && VenueHeroes.Inside(keep, p)) continue;
                     if (occ.Hit(p, 3f)) continue;
-                    Palm(At(palms, p), p, (float)q.HeightAt(p.x, p.y), rng);
+                    PlacePalm(p, (float)q.HeightAt(p.x, p.y));
                     last = p; Palms++;
                 }
             }
@@ -147,6 +164,7 @@ namespace FoilLab
             foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
             int pt = 0, pc = 0;
             foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
+            if (riprap != null && !riprap.Empty) add("sd riprap", riprap.ToMesh("sd riprap"), 0.004f, ripMat);
             Debug.Log($"SanDiegoWaterfront: seawall + riprap {tris} tris in {c} draws ({Rocks} rocks), {Palms} palms {pt} tris in {pc} draws");
         }
 

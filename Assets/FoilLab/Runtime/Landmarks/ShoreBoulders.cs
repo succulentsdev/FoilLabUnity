@@ -103,6 +103,8 @@ namespace FoilLab
 
         static void Boot(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
         {
+            // shader globals outlive scene loads: reset to this venue (all zero for fantasy maps / venues without props) before any early-out below
+            SetTerrainLook(FoilLabLaunch.Game == "fantasy" ? "" : FoilLabLaunch.Lake);
             if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.TestMode || FoilLabLaunch.Game == "fantasy" || !Lakes.ContainsKey(FoilLabLaunch.Lake) || FindFirstObjectByType<LakeShoreProps>() != null) return;
             var go = new GameObject("Lake shore props"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, s); go.AddComponent<LakeShoreProps>();
         }
@@ -256,6 +258,7 @@ namespace FoilLab
             if (q == null || shader == null) { Debug.LogWarning("LakeShoreProps(" + FoilLabLaunch.Lake + "): no landmarks, " + (q == null ? "no TerrainView has Queries (DEMs not loaded)" : "FoilLab/Terrain shader missing from the build")); Destroy(gameObject); return; }
             var c = Lakes[FoilLabLaunch.Lake];
             var mat = Mat(shader, "lake shore props");
+            PropInstancer.Create(transform);   // GPU-instanced VenuePropLibrary props (trees, palms, rocks, boats, ships); inert when the library is not imported
             var rocks = ShoreScatter.Scatter(q, c.X0, c.X1, c.Z0, c.Z1, seed: 20251209, max: 900);
             if (rocks.Count > 0) Add("boulders", BoulderMesh.Build(q, rocks, 1, c.Bright > 0 ? c.Bright : 1f), mat);
             if (c.PierZ != null)

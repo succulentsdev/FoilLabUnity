@@ -14,6 +14,7 @@ uniform float uHazeH;
 uniform float uHazeAmt;
 uniform float3 uFogColor;
 uniform float uFogDensity;
+uniform float uFogMax;
 uniform float uDayHaze;
 uniform float uLightScale;
 uniform float3 uFogSunDir;   
@@ -364,7 +365,7 @@ if(uHazeAmt > 0.0) {
   float hc = max(cameraPosition.y, 0.0), hp = max(vTerWorld.y, 0.0), dh = hp - hc;
   float od = abs(dh) > 1.0 ? uHazeH * (exp(-hc / uHazeH) - exp(-hp / uHazeH)) / dh : exp(-hc / uHazeH);
   od *= terD * uHazeDensity;
-  float3 ext = exp(-od * float3(1.2, 1.0, 0.78));
+  float3 ext = max(exp(-od * float3(1.2, 1.0, 0.78)), 1.0 - uFogMax);
   float up = clamp(terTo.y / max(terD, 1.0) * 6.0, 0.0, 1.0);
   float3 ins = lerp(uHazeColor, uSkyColor, up * 0.35) * uHazeTint;
   float3 terHz = _glFragColor.rgb * ext + ins * (1.0 - ext);
@@ -379,6 +380,7 @@ if(uFogDensity > 0.0) {
     terFogF = 1.0 - (1.0 - terFogF) * exp( - od * length(vTerWorld - cameraPosition) * uDayHaze );
   }
   
+  terFogF = min(terFogF, uFogMax);   // FoilLab: per-venue cap (TerrainGroundView), keeps distant ridges readable
   float terSw = uFogWarm * pow( max( dot( normalize( vTerWorld - cameraPosition ), uFogSunDir ), 0.0 ), 4.0 );
   float3 terFogC = uFogColor;
   if(uFwFogOn > 0.5) {
