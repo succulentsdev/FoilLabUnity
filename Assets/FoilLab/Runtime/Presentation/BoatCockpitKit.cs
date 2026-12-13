@@ -159,7 +159,7 @@ namespace FoilLab
         {
             var g = new GameObject(name); g.transform.SetParent(transform, false); g.transform.SetLocalPositionAndRotation(pos, rot);
             g.AddComponent<MeshFilter>().sharedMesh = mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; _own.Add(mesh);
+            r.shadowCastingMode = SmallPartShadows.For(mesh, g.transform); r.receiveShadows = true; _own.Add(mesh);
         }
 
         // ---- meshes ---------------------------------------------------------------------------------------------------------------

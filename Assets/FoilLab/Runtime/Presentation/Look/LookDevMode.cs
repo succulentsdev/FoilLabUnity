@@ -186,7 +186,7 @@ namespace FoilLab
         void Update()
         {
             if (_runner == null || _runner.Sim == null) return;
-            if (_weather == null) { _weather = FindFirstObjectByType<WeatherDriver>(); if (_weather != null) _weather.Weather.Clock.Paused = true; }   // the clock stays where the slider puts it
+            if (_weather == null) { _weather = WeatherDriver.Instance; if (_weather != null) _weather.Weather.Clock.Paused = true; }   // the clock stays where the slider puts it
             _runner.Paused = _freeze;
             if (_freeze) return;
         }

@@ -79,8 +79,13 @@ namespace FoilLab
             new GameObject("FoilLab Water Style").AddComponent<WaterStyleControls>();
         }
 
+        /// <summary>The live controls (set in Awake, which runs even while the component is disabled), or null.</summary>
+        public static WaterStyleControls Instance { get; private set; }
+        void OnDestroy() { if (ReferenceEquals(Instance, this)) Instance = null; }
+
         void Awake()
         {
+            Instance = this;
             if (GetComponent<WaterStyleDriver>() == null) gameObject.AddComponent<WaterStyleDriver>();   // Awake runs even while disabled
             if (environment == null) environment = GetComponent<EnvironmentView>();
             if (environment == null) environment = FindFirstObjectByType<EnvironmentView>();
@@ -191,7 +196,6 @@ namespace FoilLab
             int total = 0, drawn = 0;
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.sharedMaterial == m) { total++; if (r.enabled && r.gameObject.activeInHierarchy) drawn++; }
-            var spike = FindFirstObjectByType<HdrpWaterGraphSpike>();
             var sb = new System.Text.StringBuilder(512);
             sb.Append("[FoilLab] Water state: shader ").Append(m.shader != null ? m.shader.name : "none")
               .Append(m.shader != null && !m.shader.isSupported ? " (NOT SUPPORTED)" : "")
@@ -201,8 +205,7 @@ namespace FoilLab
               .Append(", keywords [").Append(string.Join(" ", m.shaderKeywords)).Append(']')
               .Append(", meshes drawn ").Append(drawn).Append('/').Append(total)
               .Append(", queue ").Append(m.renderQueue)
-              .Append(", physical sky ").Append(Shader.GetGlobalFloat("_FlPhysical") > 0.5f)
-              .Append(", HDRP water test ").Append(spike == null ? "absent" : spike.isActiveAndEnabled ? "IN SCENE (hides this water while the HDRP surface shows; F9)" : "in scene, disabled");
+              .Append(", physical sky ").Append(Shader.GetGlobalFloat("_FlPhysical") > 0.5f);
             if (m.HasColor("_ShallowColor")) sb.Append(", shallow ").Append(m.GetColor("_ShallowColor"));
             if (m.HasFloat("_Brightness")) sb.Append(", brightness ").Append(m.GetFloat("_Brightness").ToString("0.##"));
             if (m.HasFloat("uSSSIntensity")) sb.Append(", uSSSIntensity ").Append(m.GetFloat("uSSSIntensity").ToString("0.###"));

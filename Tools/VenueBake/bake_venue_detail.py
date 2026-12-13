@@ -184,7 +184,7 @@ def bake(vid, obj, osm, o2w):
     dist, (ii, jj) = ndi.distance_transform_edt(ids < 0, return_indices=True)
     near = np.where(dist * CELL <= 2.5, ids[ii, jj], -1)   # 2.5 m: eaves, balconies and the window layer stay with their building
     cen = np.array([p.mean(0) for p in polys])
-    excl = [(np.array(bg.latlon_to_geo(a, e[0], e[1])) * S, e[2] * S) for e in a.get("exclude", [])]
+    excl = [(np.array(bg.latlon_to_geo(a, e[0], e[1])) * S, e[2] * S) for e in a.get("exclude", []) + a.get("hero_exclude", [])]
     dead = np.zeros(len(polys), bool)
     for c, r in excl: dead |= np.linalg.norm(cen - c, axis=1) < r
 

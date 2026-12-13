@@ -22,34 +22,53 @@ namespace FoilLab
         static float Smooth01(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }
         static Vector4 V(Color c) => new Vector4(c.r, c.g, c.b, 0);
 
+        static readonly int BncCol = Shader.PropertyToID("_FlBncCol"), CausCol = Shader.PropertyToID("_FlCausCol"),
+            RimCol = Shader.PropertyToID("_FlRimCol"), DayRim = Shader.PropertyToID("_FlDayRim"), RimPow = Shader.PropertyToID("_FlRimPow"),
+            RimSun = Shader.PropertyToID("_FlRimSun"), SailSun = Shader.PropertyToID("_FlSailSun"), SailDay = Shader.PropertyToID("_FlSailDay"),
+            NavC0 = Shader.PropertyToID("_FlNavC0"), NavC1 = Shader.PropertyToID("_FlNavC1"), NavR = Shader.PropertyToID("_FlNavR"),
+            BncTime = Shader.PropertyToID("_FlBncTime"), SailTime = Shader.PropertyToID("_FlSailTime"),
+            NavP0 = Shader.PropertyToID("_FlNavP0"), NavP1 = Shader.PropertyToID("_FlNavP1");
+
+        float _pushedK = float.NaN;   // the day factor the colour globals were last pushed for (NaN: never)
+
         /// <summary>Day (1) or night (0), as boat.js's setDaylight gets it.</summary>
         public float Daylight => environment != null && !environment.Day ? 0f : 1f;
+
+        void OnEnable() => _pushedK = float.NaN;   // another driver may have been the last writer
+
+        // the colours depend only on the day factor; the rim power and nav range are constants
+        void PushDayColours(float k)
+        {
+            var bnc = Color.Lerp(new Color(0.012f + 0.088f * k, 0.02f + 0.15f * k, 0.03f + 0.12f * k), new Color(0.3f * k + 0.012f, 0.18f * k + 0.02f, 0.07f * k + 0.03f), 0.28f * k);
+            Shader.SetGlobalVector(BncCol, V(bnc));
+            Shader.SetGlobalVector(CausCol, V(new Color(0.015f + 0.095f * k, 0.02f + 0.08f * k, 0.03f + 0.04f * k)));
+            float nk = 1 - Smooth01(k * 3);   // the moon rim only once it is dark
+            Shader.SetGlobalVector(RimCol, V(new Color(0.131f * nk, 0.158f * nk, 0.21f * nk)));
+            Shader.SetGlobalVector(DayRim, V(RimColor * (RimStrength * k)));
+            Shader.SetGlobalFloat(RimPow, RimPower);
+            Shader.SetGlobalFloat(SailDay, k);
+            float nav = k < 0.3f ? NavIntensity : 0f;   // nav lights at night only
+            Shader.SetGlobalVector(NavC0, V(NavRed * nav)); Shader.SetGlobalVector(NavC1, V(NavGreen * nav));
+            Shader.SetGlobalFloat(NavR, NavRange);
+            _pushedK = k;
+        }
 
         void LateUpdate()
         {
             float k = Daylight;
-            var bnc = Color.Lerp(new Color(0.012f + 0.088f * k, 0.02f + 0.15f * k, 0.03f + 0.12f * k), new Color(0.3f * k + 0.012f, 0.18f * k + 0.02f, 0.07f * k + 0.03f), 0.28f * k);
-            Shader.SetGlobalVector("_FlBncCol", V(bnc));
-            Shader.SetGlobalVector("_FlCausCol", V(new Color(0.015f + 0.095f * k, 0.02f + 0.08f * k, 0.03f + 0.04f * k)));
-            float nk = 1 - Smooth01(k * 3);   // the moon rim only once it is dark
-            Shader.SetGlobalVector("_FlRimCol", V(new Color(0.131f * nk, 0.158f * nk, 0.21f * nk)));
-            Shader.SetGlobalVector("_FlDayRim", V(RimColor * (RimStrength * k)));
-            Shader.SetGlobalFloat("_FlRimPow", RimPower);
+            if (k != _pushedK) PushDayColours(k);
             var l = sun != null ? sun : RenderSettings.sun;
             var toSun = l != null ? -l.transform.forward : Vector3.up;
-            Shader.SetGlobalVector("_FlRimSun", toSun);
-            Shader.SetGlobalVector("_FlSailSun", toSun);
-            Shader.SetGlobalFloat("_FlSailDay", k);
-            float nav = k < 0.3f ? NavIntensity : 0f;   // nav lights at night only
-            Shader.SetGlobalVector("_FlNavC0", V(NavRed * nav)); Shader.SetGlobalVector("_FlNavC1", V(NavGreen * nav));
-            Shader.SetGlobalFloat("_FlNavR", NavRange);
+            Shader.SetGlobalVector(RimSun, toSun);
+            Shader.SetGlobalVector(SailSun, toSun);
             if (runner != null && runner.Sim != null)
             {
-                Shader.SetGlobalFloat("_FlBncTime", (float)runner.Sim.Out.T); Shader.SetGlobalFloat("_FlSailTime", (float)runner.Sim.Out.T);
+                float t = (float)runner.Sim.Out.T;
+                Shader.SetGlobalFloat(BncTime, t); Shader.SetGlobalFloat(SailTime, t);
                 runner.GetInterpolatedPose(out var pos, out var rot);
-                Shader.SetGlobalVector("_FlNavP0", pos + rot * NavPortLocal); Shader.SetGlobalVector("_FlNavP1", pos + rot * NavStbdLocal);
+                Shader.SetGlobalVector(NavP0, pos + rot * NavPortLocal); Shader.SetGlobalVector(NavP1, pos + rot * NavStbdLocal);
             }
-            else { Shader.SetGlobalFloat("_FlBncTime", Time.time); Shader.SetGlobalFloat("_FlSailTime", Time.time); }
+            else { Shader.SetGlobalFloat(BncTime, Time.time); Shader.SetGlobalFloat(SailTime, Time.time); }
         }
     }
 }

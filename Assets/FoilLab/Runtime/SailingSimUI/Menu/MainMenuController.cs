@@ -192,7 +192,7 @@ namespace SailingSim.UI
             UIKit.Divider(content);
             _specChips = UIKit.Rect("Chips", content); UIKit.HStack(_specChips, 8); UIKit.Size(_specChips, -1, 30);
             _specDesc = UIKit.Label(content, "", 18, UIKit.TextDim, FontStyles.Normal, TextAlignmentOptions.TopLeft, 0.2f, "Description");
-            _specDesc.enableWordWrapping = true; _specDesc.overflowMode = TextOverflowModes.Ellipsis; UIKit.Size(_specDesc.rectTransform, -1, 96);
+            _specDesc.textWrappingMode = TextWrappingModes.Normal; _specDesc.overflowMode = TextOverflowModes.Ellipsis; UIKit.Size(_specDesc.rectTransform, -1, 96);
 
             // carousel
             int n = Mathf.Max(1, boats.Length);

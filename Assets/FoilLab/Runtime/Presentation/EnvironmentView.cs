@@ -95,13 +95,20 @@ namespace FoilLab
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
 
         public bool Day { get => day; set { day = value; ApplyLook(); } }
+        /// <summary>Day for the lamps, glows and window emissives: under the physical sky (ExternalSky) the sun owns it, and
+        /// EnvironmentView.Day can sit at night by full sun, so every night light (white bloom orbs) is off unless the sun is
+        /// below -4 deg (civil dusk); otherwise the env's own Day.</summary>
+        public static bool LightsDay(EnvironmentView env, bool fallback)
+        {
+            if (ExternalSky && WeatherDriver.Instance != null && WeatherDriver.Instance.Weather != null)
+                return WeatherDriver.Instance.Weather.Sun.ElevationDeg > -4.0;
+            return env != null ? env.Day : fallback;
+        }
         /// <summary>post.js's godrays control (the graphics panel's God rays slider sets Density).</summary>
         public Godrays Godrays { get; } = new Godrays();
         /// <summary>The Firewatch layer, if any (terrain fog, the matte sweep).</summary>
         public FirewatchView Firewatch => firewatch;
         public Material WaterMaterial => _water;
-        /// <summary>Also set the sea uniforms as shader globals (the HDRP Water Master Stack test reads them there).</summary>
-        public static bool PublishSeaGlobals;
         public Material SkyMaterial => _sky;
 
         internal void CollectStreamPaths(string lakeId, System.Collections.Generic.List<string> paths)
@@ -430,14 +437,14 @@ namespace FoilLab
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
             if (_driver.IsWater == null && (Time.frameCount & 31) == 0)   // the terrain builds its DEM queries after this view starts
             {
-                var tv = FindFirstObjectByType<TerrainView>();
-                if (tv != null && tv.Queries != null) _driver.IsWater = tv.Queries.IsWater;
+                var tv = TerrainView.WithQueries;
+                if (tv != null) _driver.IsWater = tv.Queries.IsWater;
             }
             _optics?.Update();
             if (_shore == null && _shelter == null && _shelterTask == null && !_terrainShelterStarted && (Time.frameCount & 31) == 0)
             {   // venues with DEMs but no baked shore field: the shore and fetch damping from the terrain queries, round the start
-                var tv = FindFirstObjectByType<TerrainView>();
-                if (tv != null && tv.Queries != null)
+                var tv = TerrainView.WithQueries;
+                if (tv != null)
                 {
                     var st = GeoFrame.StartFor(FoilLabLaunch.Lake);
                     double cx = st.HasValue ? st.Value.x : 0, cz = st.HasValue ? st.Value.y : 0;
@@ -479,6 +486,11 @@ namespace FoilLab
                 _contacts[i] = new Vector4(d.Contacts[i * 4], d.Contacts[i * 4 + 1], d.Contacts[i * 4 + 2], d.Contacts[i * 4 + 3]);
 
             var w = _water;
+            var optical = runner.Sim.Out;
+            float ch = Mathf.Cos((float)optical.Heading), sh = Mathf.Sin((float)optical.Heading);
+            float forwardMS = (float)optical.U, lateralMS = (float)optical.W;
+            w.SetVector("_FLHullTrack", new Vector4((float)optical.Px, (float)optical.Pz,
+                forwardMS * ch + lateralMS * sh, lateralMS * ch - forwardMS * sh));
             w.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
             w.SetVectorArray(EnvironmentViewIds.uWaveA, _waveA); w.SetVectorArray(EnvironmentViewIds.uWaveB, _waveB);
             w.SetVectorArray(EnvironmentViewIds.uSeaA, _seaA); w.SetVectorArray(EnvironmentViewIds.uSeaB, _seaB);
@@ -498,14 +510,6 @@ namespace FoilLab
                 if (_fftUpload == null) _fftUpload = new FftOceanUpload();
             }
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
-            if (PublishSeaGlobals)
-            {   // HDRP Water Master Stack test (HdrpWaterGraphSpike): the same sea for a WaterSurface material
-                Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaA, _seaA); Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaB, _seaB);
-                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
-                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
-                Shader.SetGlobalVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
-                Shader.SetGlobalVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
-            }
             _fx.Push(d, _waveA, _waveB, viewCamera);
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);

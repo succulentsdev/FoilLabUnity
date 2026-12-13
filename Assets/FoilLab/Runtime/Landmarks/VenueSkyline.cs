@@ -88,6 +88,7 @@ namespace FoilLab
                     gMin = Mathf.Min(gMin, h); gSum += h; cen += p;
                 }
                 cen /= f.Length; float gMean = gSum / f.Length;
+                if (venue == "sandiego" && water * 5 >= f.Length * 2 && b.Height >= 4f) continue;   // a block standing 40 %+ out in the bay is an OSM pier / dock outline, not a building: it read as a stray box on the water
                 float bot = b.MinHeight > 0 ? gMean + b.MinHeight * S : gMin - Skirt, top = gMean + b.Height * S;
                 if (water == f.Length) bot = Mathf.Min(bot, -1.5f);   // pier pilings reach into the water
                 if (!(top > bot + 0.5f) || float.IsNaN(top) || float.IsNaN(bot)) continue;
@@ -97,18 +98,26 @@ namespace FoilLab
                 if (!chunks.TryGetValue(key, out var buf)) chunks[key] = buf = new Buf();
                 var col = Pick(venue, b, bi); var roof = col * 0.72f; roof.a = 1; var foot = col * 0.55f; foot.a = 1;
                 if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh); }
-                for (int i = 0; i < f.Length; i++)   // walls: darker at the foot (cheap contact shade)
+                // silhouette: towers step back near the top, every roof edge gets a dark cornice cap and the roof a mechanical penthouse
+                // (cap and penthouse on the matte vertex-colour chunk, so they never take the facade's windows); low-rise stays a plain box
+                bool tower = b.Height >= 25f && water == 0 && b.MinHeight <= 0;
+                float topMain = top; Vector2[] tier = null;
+                if (tower && b.Height >= 45f && ((fh >> 12) & 3) != 0)
                 {
-                    var a = f[i]; var c = f[(i + 1) % f.Length]; var d = c - a; if (d.sqrMagnitude < 1e-4f) continue;
-                    var n = new Vector3(-d.y, 0, d.x).normalized; int v0 = buf.V.Count;
-                    buf.V.Add(new Vector3(a.x, bot, a.y)); buf.V.Add(new Vector3(c.x, bot, c.y)); buf.V.Add(new Vector3(c.x, top, c.y)); buf.V.Add(new Vector3(a.x, top, a.y));
-                    for (int k = 0; k < 4; k++) buf.N.Add(n);
-                    buf.C.Add(foot); buf.C.Add(foot); buf.C.Add(col); buf.C.Add(col);
-                    buf.I.Add(v0); buf.I.Add(v0 + 1); buf.I.Add(v0 + 2); buf.I.Add(v0); buf.I.Add(v0 + 2); buf.I.Add(v0 + 3);
+                    topMain = top - b.Height * S * (0.08f + ((fh >> 14) & 7) / 7f * 0.10f);
+                    tier = Scale(f, cen, 0.78f - ((fh >> 17) & 3) * 0.04f);
                 }
-                int r0 = buf.V.Count;
-                foreach (var p in f) { buf.V.Add(new Vector3(p.x, top, p.y)); buf.N.Add(Vector3.up); buf.C.Add(roof); }
-                foreach (int t in EarClip(f)) buf.I.Add(r0 + t);
+                Prism(buf, f, bot, topMain, foot, col, roof);
+                if (tier != null) Prism(buf, tier, topMain, top, col, col, roof);
+                if (tower)
+                {
+                    if (!chunks.TryGetValue((key.Item1, key.Item2, -1), out var trim)) chunks[(key.Item1, key.Item2, -1)] = trim = new Buf();
+                    Prism(trim, Scale(f, cen, 1f + 0.35f / Mathf.Max(Radius(f, cen), 1f)), topMain - 0.45f, topMain + 0.3f, Cornice, Cornice, Cornice);
+                    var top0 = tier ?? f;
+                    if (tier != null) Prism(trim, Scale(tier, cen, 1f + 0.3f / Mathf.Max(Radius(tier, cen), 1f)), top - 0.4f, top + 0.25f, Cornice, Cornice, Cornice);
+                    Penthouse(trim, top0, cen, top + (tier != null ? 0.25f : 0.3f), fh);
+                    trim.Count++;
+                }
                 buf.Count++;
             }
             var meshes = new List<(Mesh, int)>();
@@ -123,6 +132,49 @@ namespace FoilLab
                 meshes.Add((mesh, kv.Key.Item3));
             }
             return meshes;
+        }
+
+        static readonly Color Cornice = new Color(.035f, .037f, .04f), Plant = new Color(.20f, .20f, .19f), PlantRoof = new Color(.12f, .12f, .115f);
+
+        /// <summary>Extruded footprint (web x, z, signed area &lt; 0): walls from y0 to y1 (foot colour at the bottom), an ear-clipped roof.</summary>
+        static void Prism(Buf buf, Vector2[] f, float y0, float y1, Color foot, Color col, Color roof)
+        {
+            for (int i = 0; i < f.Length; i++)   // walls: darker at the foot (cheap contact shade)
+            {
+                var a = f[i]; var c = f[(i + 1) % f.Length]; var d = c - a; if (d.sqrMagnitude < 1e-4f) continue;
+                var n = new Vector3(-d.y, 0, d.x).normalized; int v0 = buf.V.Count;
+                buf.V.Add(new Vector3(a.x, y0, a.y)); buf.V.Add(new Vector3(c.x, y0, c.y)); buf.V.Add(new Vector3(c.x, y1, c.y)); buf.V.Add(new Vector3(a.x, y1, a.y));
+                for (int k = 0; k < 4; k++) buf.N.Add(n);
+                buf.C.Add(foot); buf.C.Add(foot); buf.C.Add(col); buf.C.Add(col);
+                buf.I.Add(v0); buf.I.Add(v0 + 1); buf.I.Add(v0 + 2); buf.I.Add(v0); buf.I.Add(v0 + 2); buf.I.Add(v0 + 3);
+            }
+            int r0 = buf.V.Count;
+            foreach (var p in f) { buf.V.Add(new Vector3(p.x, y1, p.y)); buf.N.Add(Vector3.up); buf.C.Add(roof); }
+            foreach (int t in EarClip(f)) buf.I.Add(r0 + t);
+        }
+
+        static Vector2[] Scale(Vector2[] f, Vector2 c, float k) { var r = new Vector2[f.Length]; for (int i = 0; i < f.Length; i++) r[i] = c + (f[i] - c) * k; return r; }
+        static float Radius(Vector2[] f, Vector2 c) { float r = 0; foreach (var p in f) r = Mathf.Max(r, Vector2.Distance(p, c)); return r; }
+
+        /// <summary>Rooftop plant: a matte box (or two) square to the footprint's longest edge, 3-5.5 m tall (real), about a third of the roof.</summary>
+        static void Penthouse(Buf buf, Vector2[] f, Vector2 c, float y, uint h)
+        {
+            Vector2 e = Vector2.right; float best = 0;
+            for (int i = 0; i < f.Length; i++) { var d = f[(i + 1) % f.Length] - f[i]; if (d.sqrMagnitude > best) { best = d.sqrMagnitude; e = d.normalized; } }
+            var p = new Vector2(-e.y, e.x); float ea = 0, pa = 0;
+            foreach (var v in f) { ea = Mathf.Max(ea, Mathf.Abs(Vector2.Dot(v - c, e))); pa = Mathf.Max(pa, Mathf.Abs(Vector2.Dot(v - c, p))); }
+            float hx = Mathf.Clamp(ea * (0.26f + ((h >> 20) & 3) * 0.05f), 1.2f, 9f), hy = Mathf.Clamp(pa * 0.36f, 1.2f, 7f), ht = (3f + ((h >> 22) & 7) * 0.35f) * S;
+            var off = e * (ea * 0.12f * ((((h >> 25) & 1) == 0) ? 1 : -1));
+            PlantBox(buf, c + off, e, p, hx, hy, y, y + ht);
+            if (((h >> 26) & 3) == 0) PlantBox(buf, c - e * ea * 0.42f, e, p, hx * 0.35f, hy * 0.6f, y, y + ht * 0.7f);   // elevator overrun
+        }
+
+        static void PlantBox(Buf buf, Vector2 c, Vector2 e, Vector2 p, float hx, float hy, float y0, float y1)
+        {
+            var ring = new[] { c - e * hx - p * hy, c - e * hx + p * hy, c + e * hx + p * hy, c + e * hx - p * hy };   // signed area < 0 (web x, z)
+            float a = 0; for (int i = 0; i < 4; i++) { var u = ring[i]; var w = ring[(i + 1) % 4]; a += u.x * w.y - w.x * u.y; }
+            if (a > 0) Array.Reverse(ring);
+            Prism(buf, ring, y0, y1, Plant, Plant, PlantRoof);
         }
 
         /// <summary>Ear clipping of a simple polygon (web x, z with signed area &lt; 0). Falls back to a fan if it runs out of ears.</summary>

@@ -11,8 +11,7 @@
 //     _FlFog* and _FlSpecCube every frame from the scene's sun, the baked sky and RenderSettings.
 //   - Scene colour / depth: FoilLabCustomPasses copies the opaque colour and depth before transparents into plain
 //     full-size 2D textures (_FlSceneColor / _FlSceneDepth), sampled with 0..1 screen uvs as URP's copies were.
-//   - Shadows: HDRP's shadow atlas is not readable from these hand-written passes; the main light's only shadow is
-//     the cloud shadow map (_FlCloudShadow), which SkyWeatherController bakes from the weather sim.
+//   - Cloud attenuation lives here. FoilLabSun.hlsl adds HDRP cascades in the receiving passes.
 //   - Physical mode (_FlPhysical = 1, set by SkyWeatherController): the sun is in lux, the ambient probe and the sky
 //     cube are HDRP's own (radiance, not pre-exposed), and HDRP exposes and tonemaps the frame. HDRP's colour buffer
 //     holds pre-exposed linear values, so everything these passes light is multiplied by FL_Exposure() at the source

@@ -91,7 +91,7 @@ def colour(c):
 def bake(vid):
     a = VENUES[vid]
     zones = a["zones"]
-    excl = [(to_web(a, la, lo), r * S) for la, lo, r in a.get("exclude", [])]
+    excl = [(to_web(a, la, lo), r * S) for la, lo, r in a.get("exclude", []) + a.get("hero_exclude", [])]   # hero_exclude: Blender hero sets (blender_<id>_heroes.py)
     zw = []
     for s, w, n, e, kind in zones:
         tx0, ty1 = tile_xy(s, w); tx1, ty0 = tile_xy(n, e)

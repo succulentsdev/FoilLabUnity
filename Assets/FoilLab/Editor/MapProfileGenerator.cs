@@ -68,7 +68,8 @@ namespace FoilLab
             // wind-against-tide chop is short and steep, the Baltic in Kiel Fjord is short-fetch and brackish, Auckland's channel carries a
             // tidal chop under a fresh breeze, Newport's East Passage takes a moderate bay swell.
             P("Coastal_SanDiego", MapArchetype.CoastalBay, new[] { "sandiego" }, p =>
-            { p.shallowTint = C(.08f, .55f, .55f); p.deepTint = C(.01f, .07f, .13f); p.clarity = 8; p.absorbRGB = new Vector3(1.7f, .38f, .22f);
+            { p.seaRegime = SeaRegime.Bay; p.climate = Sim.Weather.VenueClimate.Bay; p.utcOffsetHours = -7f;
+              p.shallowTint = C(.08f, .55f, .55f); p.deepTint = C(.01f, .07f, .13f); p.clarity = 8; p.absorbRGB = new Vector3(1.7f, .38f, .22f);
               p.sssColor = C(.03f, .50f, .48f); p.sssIntensity = 1.1f; p.glintIntensity = 1.5f; p.glintSharpness = .88f; p.foamAmount = .8f;
               p.waveAmplitude = .6f; p.wavelengthScale = .9f; p.waveMode = WaveMode.Chop; p.fogDensityScale = .85f; p.fogTint = C(.88f, .85f, .78f); p.fogTintAmount = .12f; p.bloomThreshold = 1.25f; });
             P("Coastal_Auckland", MapArchetype.CoastalBay, new[] { "auckland" }, p =>

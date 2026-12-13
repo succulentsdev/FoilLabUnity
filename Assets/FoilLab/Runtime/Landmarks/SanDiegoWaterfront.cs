@@ -1,0 +1,241 @@
+// SanDiegoWaterfront.cs — the Embarcadero / Harbor Drive foreground for San Diego Bay: a light concrete seawall with a rail along the DEM's
+// own water edge, a narrow band of dark riprap at the waterline in front of it, and California fan palms lining Harbor Drive and the bayfront
+// parks. The edge is found, not drawn: a corridor of points along Harbor Drive (real lat / lon) is pushed bay-ward until the DEM turns to
+// water. Palms keep off water, the shore, every skyline footprint and the hero keep-outs. All of it is vertex colour on the shared props
+// material, merged per CHUNK world m (one draw call per chunk and layer, each culled by its own LODGroup), deterministic in its seeds.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace FoilLab
+{
+    public static class SanDiegoWaterfront
+    {
+        const float S = (float)TerrainQueries.S, Chunk = 600f;
+        // Harbor Drive, north to south (the inland side of the bayfront promenade), and the compass bearing that points at the bay there
+        static readonly (double lat, double lon, double bay)[] Corridor =
+        {
+            (32.7262, -117.1738, 268), (32.7215, -117.1736, 268), (32.7180, -117.1735, 268), (32.7150, -117.1734, 268), (32.7122, -117.1738, 262),
+            (32.7104, -117.1724, 225), (32.7092, -117.1706, 215), (32.7082, -117.1688, 210), (32.7070, -117.1668, 215), (32.7052, -117.1642, 215),
+            (32.7036, -117.1612, 215), (32.7022, -117.1580, 210),
+        };
+        static readonly Color Seawall = new Color(.42f, .41f, .39f), Rail = new Color(.03f, .035f, .04f), Trunk = new Color(.13f, .105f, .08f), Boot = new Color(.09f, .075f, .05f);
+        static readonly Color[] Rock = { new Color(.045f, .043f, .040f), new Color(.065f, .060f, .055f), new Color(.035f, .036f, .038f) };
+        static readonly Color[] Frond = { new Color(.055f, .095f, .035f), new Color(.075f, .11f, .04f), new Color(.05f, .08f, .04f) };
+
+        public static int Palms { get; private set; }
+        public static int Rocks { get; private set; }
+
+        public static void Build(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep, List<VenueSkyline.Building> bs, Action<string, Mesh, float, Material> add)
+        {
+            var shore = new Dictionary<(int, int), MeshKit>(); var palms = new Dictionary<(int, int), MeshKit>();
+            MeshKit At(Dictionary<(int, int), MeshKit> d, Vector2 p) { var key = (Mathf.FloorToInt(p.x / Chunk), Mathf.FloorToInt(p.y / Chunk)); if (!d.TryGetValue(key, out var k)) d[key] = k = new MeshKit(); return k; }
+            var occ = new Occupancy(bs);
+            var rng = new System.Random(4117); Palms = Rocks = 0;
+
+            // ---- the water edge along the corridor --------------------------------------------------------------------------------------
+            var edge = new List<(Vector2 p, Vector2 bay, bool ok)>();
+            for (int s = 0; s + 1 < Corridor.Length; s++)
+            {
+                var a = g.ToWeb(Corridor[s].lat, Corridor[s].lon); var b = g.ToWeb(Corridor[s + 1].lat, Corridor[s + 1].lon);
+                float len = Vector2.Distance(a, b); int n = Mathf.Max(1, Mathf.CeilToInt(len / 5f));
+                for (int i = 0; i < n; i++)
+                {
+                    float t = i / (float)n; var p = Vector2.Lerp(a, b, t);
+                    var bay = g.Dir(Mathf.LerpAngle((float)Corridor[s].bay, (float)Corridor[s + 1].bay, t)).normalized;
+                    edge.Add(FindEdge(q, p, bay));
+                }
+            }
+
+            // The outer edge of Marina Park North faces the channel, across the basin from Harbor Drive.
+            int parkStart = edge.Count;
+            edge.Add(default);
+            for (int j = 0; j <= 68; j++)
+            {
+                double latitude = 32.70842 - j * 0.00004;
+                double longitude = -117.16955 + Math.Max(0, 32.70725 - latitude) * 1.63;
+                edge.Add(FindEdge(q, g.ToWeb(latitude, longitude), g.Dir(latitude > 32.70725 ? 270 : 223)));
+            }
+
+            // ---- seawall, rail, riprap ----------------------------------------------------------------------------------------------------
+            for (int i = 0; i + 1 < edge.Count; i++)
+            {
+                var (e0, bay0, ok0) = edge[i]; var (e1, _, ok1) = edge[i + 1];
+                if (!ok0 || !ok1) continue;
+                var d = e1 - e0; float L = d.magnitude; if (L < 0.5f || L > 12f) continue;   // a pier root or basin mouth: leave the gap
+                var mid = (e0 + e1) * 0.5f; var land = mid - bay0 * 1.2f;
+                if (keep != null && VenueHeroes.Inside(keep, mid) && VenueHeroes.Inside(keep, land)) continue;
+                float yaw = Mathf.Atan2(d.y, d.x); var k = At(shore, mid);
+                float top = Mathf.Max((float)q.HeightAt(land.x, land.y), 1.4f) + 0.5f;
+                if (i % 3 == 0 && !(keep != null && VenueHeroes.Inside(keep, land)))
+                {   // an Embarcadero lamp post every ~15 m behind the rail: a dark pole and (at low sun) a warm amber light, via HarborLights
+                    var lp = land - bay0 * 0.4f; k.Beam(new Vector3(lp.x, top, lp.y), new Vector3(lp.x, top + 3.6f, lp.y), 0.06f, Rail);
+                    HarborLights.Lamp(new Vector3(lp.x, top + 3.75f, lp.y));
+                }
+                // A tide-stained apron, rubber rubbing strips and pilings break up the concrete face.
+                var face = mid + bay0 * 0.22f;
+                k.BoxYaw(new Vector3(face.x, 0.08f, face.y), yaw, new Vector3(L * 0.52f, 0.54f, 0.31f), Rock[i % Rock.Length]);
+                if (i % 2 == 0)
+                {
+                    var post = mid + bay0 * 0.62f;
+                    k.BoxYaw(new Vector3(post.x, top * 0.46f, post.y), yaw, new Vector3(0.18f, top * 0.62f, 0.2f), Trunk);
+                    k.BoxYaw(new Vector3(post.x, top * 1.08f, post.y), yaw, new Vector3(0.21f, 0.08f, 0.23f), Seawall);
+                }
+                if (i > parkStart)
+                {
+                    var walk = mid - bay0 * 2.8f;
+                    k.BoxYaw(new Vector3(walk.x, top - 0.23f, walk.y), yaw, new Vector3(L * 0.53f, 0.22f, 2.45f), Seawall * 0.78f);
+                    var lawn = mid - bay0 * 6.4f;
+                    float y = (float)q.HeightAt(lawn.x, lawn.y);
+                    if (y > 0.25f && !occ.Hit(lawn, 2f))
+                    {
+                        k.BoxYaw(new Vector3(lawn.x, y, lawn.y), yaw, new Vector3(L * 0.54f, 0.52f, 1.7f), Frond[i % Frond.Length]);
+                        if (i % 7 == 0) Palm(At(palms, lawn), lawn, y, rng);
+                    }
+                }
+                var wc = mid - bay0 * 0.55f;
+                var rubber = mid + bay0 * .14f;
+                k.BoxYaw(new Vector3(rubber.x, top * .68f, rubber.y), yaw, new Vector3(L * .51f, .09f, .13f), Rail);
+                k.BoxYaw(new Vector3(rubber.x, .62f, rubber.y), yaw, new Vector3(L * .51f, .19f, .1f), Seawall * .32f);
+                if (i % 6 == 0)
+                {
+                    var ladder = mid + bay0 * .86f;
+                    var step = new Vector3(d.x, 0, d.y).normalized * .31f;
+                    var origin = new Vector3(ladder.x, 0, ladder.y);
+                    for (int side = -1; side <= 1; side += 2)
+                        k.Beam(origin + step * side, origin + step * side + Vector3.up * (top + .55f), .045f, Rail);
+                    for (float y = .3f; y < top; y += .34f)
+                        k.Beam(origin - step + Vector3.up * y, origin + step + Vector3.up * y, .032f, Rail);
+                }
+                k.BoxYaw(new Vector3(wc.x, (top - 2.2f) * 0.5f, wc.y), yaw, new Vector3(L * 0.5f + 0.05f, (top + 2.2f) * 0.5f, 0.55f), Seawall * (.51f + .025f * (i % 5)));   // wall face from 2.2 m under the water
+                k.BoxYaw(new Vector3(wc.x, top + 0.06f, wc.y), yaw, new Vector3(L * 0.5f + 0.05f, 0.06f, 0.7f), Seawall * 1.05f);                 // coping
+                var rc = mid - bay0 * 0.35f;
+                k.Beam(new Vector3(rc.x - d.x * 0.5f, top + 0.75f, rc.y - d.y * 0.5f), new Vector3(rc.x + d.x * 0.5f, top + 0.75f, rc.y + d.y * 0.5f), 0.03f, Rail);
+                if ((i & 1) == 0) k.Beam(new Vector3(rc.x, top, rc.y), new Vector3(rc.x, top + 0.75f, rc.y), 0.03f, Rail);
+                // riprap: a band of dark rocks 0-4 m out from the wall foot, half awash
+                int nr = 1 + (int)(L / 1.6f);
+                for (int r = 0; r < nr; r++)
+                {
+                    float along = (float)rng.NextDouble(), outw = 0.3f + (float)rng.NextDouble() * 2.6f, sz = 0.35f + (float)rng.NextDouble() * 0.55f;
+                    var rp = e0 + d * along + bay0 * outw; if (!q.IsWater(rp.x, rp.y)) continue;
+                    var rot = Quaternion.Euler((float)rng.NextDouble() * 50f - 25f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 50f - 25f);
+                    k.Box(new Vector3(rp.x, -0.15f + sz * 0.2f - outw * 0.12f, rp.y), rot * Vector3.right, rot * Vector3.up, rot * Vector3.forward,
+                        new Vector3(sz, sz * 0.62f, sz * 0.8f), Rock[rng.Next(Rock.Length)]);
+                    Rocks++;
+                }
+            }
+
+            // ---- palms: two loose rows inland of the edge (promenade and the Harbor Drive median) ----------------------------------------------
+            Vector2 last = new Vector2(1e9f, 1e9f);
+            for (int i = 0; i < edge.Count; i += 2)
+            {
+                var (e, bay, ok) = edge[i]; if (!ok) continue;
+                foreach (float back in new[] { 9f, 21f })
+                {
+                    if (rng.NextDouble() < 0.25) continue;
+                    var p = e - bay * (back + (float)rng.NextDouble() * 3f) + new Vector2(-bay.y, bay.x) * ((float)rng.NextDouble() * 4f - 2f);
+                    if ((p - last).sqrMagnitude < 6f * 6f) continue;
+                    if (q.IsWater(p.x, p.y) || q.DistanceToShore(p.x, p.y) > -4.0 || q.HeightAt(p.x, p.y) < 0.3) continue;   // and never on ground at or under the waterline
+                    if (keep != null && VenueHeroes.Inside(keep, p)) continue;
+                    if (occ.Hit(p, 3f)) continue;
+                    Palm(At(palms, p), p, (float)q.HeightAt(p.x, p.y), rng);
+                    last = p; Palms++;
+                }
+            }
+
+            int c = 0, tris = 0;
+            foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
+            int pt = 0, pc = 0;
+            foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
+            Debug.Log($"SanDiegoWaterfront: seawall + riprap {tris} tris in {c} draws ({Rocks} rocks), {Palms} palms {pt} tris in {pc} draws");
+        }
+
+        /// <summary>The DEM's water edge near p along the bay direction: march toward the bay from land, or back from the water.</summary>
+        static (Vector2, Vector2, bool) FindEdge(TerrainQueries q, Vector2 p, Vector2 bay)
+        {
+            bool wet = q.IsWater(p.x, p.y); var dir = wet ? -bay : bay;
+            for (float t = 1.5f; t < 200f; t += 1.5f)
+            {
+                var x = p + dir * t;
+                if (q.IsWater(x.x, x.y) != wet)
+                {
+                    var e = wet ? x + bay * 0.75f : x - bay * 0.75f;   // the half step back: the boundary between the last two samples
+                    return (e, bay, true);
+                }
+            }
+            return (p, bay, false);
+        }
+
+        /// <summary>A California fan palm (Washingtonia): a slim, slightly leaning trunk, a dark boot of dead fronds, an arching crown.</summary>
+        static void Palm(MeshKit k, Vector2 p, float y, System.Random rng)
+        {
+            float h = (13f + (float)rng.NextDouble() * 9f) * S, lean = (float)rng.NextDouble() * 0.06f, la = (float)rng.NextDouble() * Mathf.PI * 2f;
+            var leanDir = new Vector3(Mathf.Cos(la), 0, Mathf.Sin(la));
+            Vector3 prev = new Vector3(p.x, y - 0.5f, p.y);
+            for (int s = 1; s <= 4; s++)
+            {
+                float t = s / 4f; var cur = new Vector3(p.x, y + h * t, p.y) + leanDir * (lean * h * t * t);
+                k.Beam(prev, cur, Mathf.Lerp(0.24f, 0.17f, t), Trunk);
+                prev = cur;
+            }
+            var top = prev;
+            k.Beam(top - Vector3.up * 1.1f, top + Vector3.up * 0.2f, 0.32f, Boot);
+            int nf = 18; float a0 = (float)rng.NextDouble() * Mathf.PI * 2f;
+            for (int f = 0; f < nf; f++)
+            {
+                float a = a0 + f * Mathf.PI * 2f / nf + (float)rng.NextDouble() * 0.3f; var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                float tier = f % 3;
+                float up = 1.18f - .51f * tier + .16f * (float)rng.NextDouble();
+                var color = Frond[rng.Next(Frond.Length)] * (1.45f - .26f * tier);
+                var tangent = new Vector3(-dir.z, 0, dir.x);
+                var axis = dir * Mathf.Cos(up) + Vector3.up * Mathf.Sin(up);
+                var rib = top + axis * (1.0f + .18f * tier);
+                k.Beam(top, rib, .048f, color);
+                // Split fan leaves droop more in the lower tier. Reverse faces show the undersides.
+                for (int leaf = -2; leaf <= 2; leaf++)
+                {
+                    var joint = rib + axis * .63f + tangent * (.19f * leaf);
+                    var tip = joint + axis * (.94f - .1f * Mathf.Abs(leaf)) + tangent * (.16f * leaf)
+                        - Vector3.up * (.42f + .44f * tier + .24f * (float)rng.NextDouble());
+                    var l = joint - tangent * .12f;
+                    var r = joint + tangent * .12f;
+                    k.Panel(rib, l, tip, r, color);
+                    k.Panel(rib, r, tip, l, color * .68f);
+                }
+            }
+        }
+
+        /// <summary>Skyline footprints in a coarse grid, for "is this spot inside (or within m of) a building".</summary>
+        sealed class Occupancy
+        {
+            const float Cell = 40f;
+            readonly Dictionary<(int, int), List<Vector2[]>> _g = new Dictionary<(int, int), List<Vector2[]>>();
+            public Occupancy(List<VenueSkyline.Building> bs)
+            {
+                if (bs == null) return;
+                foreach (var b in bs)
+                {
+                    if (b.Foot.Length < 3) continue;
+                    Vector2 lo = b.Foot[0], hi = b.Foot[0]; foreach (var p in b.Foot) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+                    for (int x = Mathf.FloorToInt(lo.x / Cell); x <= Mathf.FloorToInt(hi.x / Cell); x++)
+                        for (int z = Mathf.FloorToInt(lo.y / Cell); z <= Mathf.FloorToInt(hi.y / Cell); z++)
+                        { if (!_g.TryGetValue((x, z), out var l)) _g[(x, z)] = l = new List<Vector2[]>(); l.Add(b.Foot); }
+                }
+            }
+            public bool Hit(Vector2 p, float margin)
+            {
+                if (!_g.TryGetValue((Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l)) return false;
+                foreach (var f in l) if (InPoly(p, f) || NearEdge(p, f, margin)) return true;
+                return false;
+            }
+            static bool InPoly(Vector2 p, Vector2[] f)
+            {
+                bool c = false;
+                for (int i = 0, j = f.Length - 1; i < f.Length; j = i++)
+                    if ((f[i].y > p.y) != (f[j].y > p.y) && p.x < (f[j].x - f[i].x) * (p.y - f[i].y) / (f[j].y - f[i].y) + f[i].x) c = !c;
+                return c;
+            }
+            static bool NearEdge(Vector2 p, Vector2[] f, float m) { for (int i = 0; i < f.Length; i++) if (VenueProps.SegDist(p, f[i], f[(i + 1) % f.Length]) < m) return true; return false; }
+        }
+    }
+}

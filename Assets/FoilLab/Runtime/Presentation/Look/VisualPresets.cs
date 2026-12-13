@@ -123,6 +123,9 @@ namespace FoilLab
 
         static GameObject Build()
         {
+#if !(UNITY_EDITOR || DEVELOPMENT_BUILD)
+            return null;   // F7 looks and the shore camera bookmarks are look-dev tools: not installed in release players
+#else
             if (FoilLabLaunch.DeferWorldForMenu) return null;
             if (FindFirstObjectByType<VisualPresets>() != null || FindFirstObjectByType<SimRunner>() == null) return null;
             if (FoilLabLaunch.InGame && FoilLabLaunch.Game == "fantasy") return null;   // fantasy maps keep their baked palettes
@@ -130,6 +133,7 @@ namespace FoilLab
             go.AddComponent<VisualPresets>();
             go.AddComponent<ShoreCameraBookmarks>();
             return go;
+#endif
         }
 
         void Start()
@@ -249,7 +253,7 @@ namespace FoilLab
             w.Clock.Paused = false; w.Clock.TimeScale = 1.0;   // real time: the light holds for minutes and the clouds still drift
 
             if (_water != null && _water.style == WaterStyleControls.Style.OriginalFoilLab)
-                _water.style = WaterStyleControls.Style.Realistic_Tropical;   // the physically lit pass (F8 still cycles)
+                _water.SetStyleFromProfile(WaterStyleControls.Style.Realistic_Tropical);   // the physically lit pass (F8 still cycles)
 
             BuildVolume();
             _baseContrast = look.Contrast; _baseSaturation = look.Saturation; _baseHazeM = look.HazeM;

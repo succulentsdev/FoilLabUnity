@@ -339,7 +339,30 @@ namespace FoilLab
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
                 if (BowSprayGain > 0) { BowSpray(0, _bowP, flight); BowSpray(1, _bowS, flight); }
                 SprayFromEvents(_evSim, _evWaves, fwd, t);
+                SprayFromCrests(_evWaves, dt);
                 Spray.End();
+            }
+        }
+
+        // Open Ocean / Heavy Swell: wind-blown spray torn off the breaking crests around the camera. The crests are where the CPU wave field's crest factor
+        // (1 - Jacobian, the same value CrestFoam accumulates and the whitecaps read) is high, so spray, foam and the ridden surface agree. Budgeted: 24 probes
+        // and at most 18 droplets a frame, only on the Ocean regime in a strong wind; nothing runs in a calm venue.
+        readonly System.Random _crestRng = new System.Random(8731);
+        const double CrestSprayMin = 0.5;
+        void SprayFromCrests(WaveModel waves, double dt)
+        {
+            if (waves == null || waves.Ocean == null || waves.Ocean.Params.Regime != SeaRegime.Ocean) return;
+            double k = SimMath.Clamp((WindKt - 14) / 10, 0, 1); if (k <= 0) return;
+            double wx = WindDirX * WindKt * SimMath.KT, wz = WindDirZ * WindKt * SimMath.KT;
+            int budget = 18;
+            for (int i = 0; i < 24 && budget > 0; i++)
+            {
+                double x = GridOffX + (_crestRng.NextDouble() - 0.5) * 120, z = GridOffZ + (_crestRng.NextDouble() - 0.5) * 120;
+                waves.SampleWave(x, z, SeaTime, false, out var s);
+                if (s.CrestFactor < CrestSprayMin || _crestRng.NextDouble() > k) continue;
+                int n = Math.Min(budget, 2 + (int)(3 * (s.CrestFactor - CrestSprayMin) / (1 - CrestSprayMin) + 0.5));
+                Spray.CrestSpray(new V3(x, s.Height, z), n, wx, wz, 1.2 + 1.5 * s.CrestFactor);
+                budget -= n;
             }
         }
 

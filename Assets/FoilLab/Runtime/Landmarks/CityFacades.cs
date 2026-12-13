@@ -43,14 +43,17 @@ namespace FoilLab
         public static Material Material(Material baseMat, int idx)
         {
             var e = Library.entries[idx];
-            if (Cache.TryGetValue(e.name, out var m) && m != null) return m;
+            bool bay = FoilLabLaunch.Lake == "sandiego";   // the harbour skyline is read from the water: glass lifted out of near-black, cool sky sheen on the panes
+            string key = bay ? e.name + "#bay" : e.name;
+            if (Cache.TryGetValue(key, out var m) && m != null) return m;
             m = new Material(baseMat) { name = "facade " + e.name };
             m.EnableKeyword("_FL_FACADE");
             m.SetTexture("_FacadeAlbedo", e.albedo); m.SetTexture("_FacadeNormal", e.normal); m.SetTexture("_FacadeMask", e.mask);
             m.SetFloat("_FacadeSize", e.realMetres * (float)TerrainQueries.S);   // world m = real x 0.7
             m.SetColor("_FacadeGlassTint", e.glassTint); m.SetColor("_FacadeStoneTint", e.stoneTint);
-            m.SetFloat("_VertexColors", 1); m.SetColor("_BaseColor", Color.white); m.SetFloat("_EnvIntensity", 1f);
-            return Cache[e.name] = m;
+            m.SetFloat("_VertexColors", 1); m.SetColor("_BaseColor", Color.white); m.SetFloat("_EnvIntensity", 1f); m.SetFloat("_GlassRefl", 0.8f);
+            if (bay) m.SetVector("_FacadeGlassRemap", new Vector4(0f, 1f, 0.14f, 0.30f));   // Fresnel floor, sky fill
+            return Cache[key] = m;
         }
     }
 }

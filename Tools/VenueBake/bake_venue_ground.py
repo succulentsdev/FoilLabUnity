@@ -37,6 +37,12 @@ PALETTE = {
     "kiel": ((0.08, 0.12, 0.04), (0.12, 0.13, 0.05), (0.12, 0.11, 0.08)),         # Holstein farmland, glacial till
 }
 SAND, URBAN, BED_SHALLOW, BED_DEEP = np.array((0.33, 0.27, 0.16)), np.array((0.14, 0.135, 0.125)), np.array((0.26, 0.22, 0.13)), np.array((0.04, 0.05, 0.035))
+# per-venue overrides. San Diego Bay: the water is murky green-brown, so a clear-water look over a beach-sand bed reads as a second beach in front of
+# the seawall (and the dark 0.14 urban grey takes a blue sky sheen at grazing angles, which reads as flooded ground): silt for the bed, mid concrete
+# for the waterfront
+URBAN_BY_VENUE = {"sandiego": np.array((0.27, 0.26, 0.235))}
+BED_BY_VENUE = {"sandiego": (np.array((0.085, 0.085, 0.055)), BED_DEEP)}
+BEACH_BY_VENUE = {"sandiego": 0.3}   # the bay front is seawall, lawn and quay, not beach: only a trace of sand at the water line
 
 
 def decode(vid, level):
@@ -101,12 +107,13 @@ def grid(vid, name, half, n, inner):
         dens, _, _ = np.histogram2d(bz, bx, bins=n, range=[[-half * S - step / 2, half * S + step / 2]] * 2)
         dens = ndi.gaussian_filter(dens, max(1.0, 40.0 / step)) * (np.pi * max(1.0, 40.0 / step) ** 2)
         urban = np.maximum(urban, np.clip(dens / 3.0, 0, 1))
-    land = land + (URBAN - land) * urban[..., None] * 0.85
+    land = land + (URBAN_BY_VENUE.get(vid, URBAN) - land) * urban[..., None] * 0.85
     shore = ndi.distance_transform_edt(~W) * step                     # world m to the nearest water
     beach = np.clip(1 - Y / 2.5, 0, 1) * np.clip(1 - shore / 30.0, 0, 1) * (1 - urban) * (slope < 0.25)
-    land = land + (SAND - land) * beach[..., None]
+    land = land + (SAND - land) * (beach * BEACH_BY_VENUE.get(vid, 1.0))[..., None]
     t = np.clip(-Y / 12.0, 0, 1)[..., None]
-    bed = BED_SHALLOW + (BED_DEEP - BED_SHALLOW) * t
+    bs_, bd_ = BED_BY_VENUE.get(vid, (BED_SHALLOW, BED_DEEP))
+    bed = bs_ + (bd_ - bs_) * t
     col = np.where(W[..., None], bed, land).astype(np.float32)
     if inner is not None:                                       # sink under the finer grid's skirt
         inside = (np.abs(X) < inner - 2 * step) & (np.abs(Z) < inner - 2 * step)

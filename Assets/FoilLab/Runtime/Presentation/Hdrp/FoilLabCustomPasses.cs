@@ -49,7 +49,10 @@ namespace FoilLab
 
         internal static bool IsSceneCopyCamera(Camera c)
         {
-            if (c == null || c.targetTexture != null || c.cameraType == CameraType.Preview || c.cameraType == CameraType.Reflection) return false;
+            if (c == null || c.cameraType == CameraType.Preview || c.cameraType == CameraType.Reflection) return false;
+            // a render-texture camera gets no copy (probes, the planar mirror), except the main camera drawn into one (ShotTool's
+            // captures): without the copy the water reads no scene depth, its thickness is 0 and it draws fully transparent
+            if (c.targetTexture != null && !c.CompareTag("MainCamera")) return false;
             if (c.cameraType == CameraType.SceneView) return true;
             if (c.cameraType == CameraType.Game) return c == PlanarAndRefraction.ViewCamera || c == Godrays.ViewCamera || c.CompareTag("MainCamera");
             return false;

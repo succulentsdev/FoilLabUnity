@@ -21,13 +21,13 @@ namespace FoilLab.EditorTools
         static Color Hex(string h, float a) { ColorUtility.TryParseHtmlString(h, out var c); return new Color(Mathf.GammaToLinearSpace(c.r), Mathf.GammaToLinearSpace(c.g), Mathf.GammaToLinearSpace(c.b), a); }
         static readonly Dictionary<string, Recipe> Recipes = new Dictionary<string, Recipe>
         {
-            [CityFacades.Glass1] = new Recipe { Tile = 12f, GlassMetal = 0.5f, GlassSmooth = 0.94f, StoneSmooth = 0.25f, Glass = Hex("#6B8494", 1f), Stone = Hex("#C7C2B8", 0.7f) },   // silver-blue curtain wall
-            [CityFacades.Glass5] = new Recipe { Tile = 8f, GlassMetal = 0.5f, GlassSmooth = 0.94f, StoneSmooth = 0.25f, Glass = Hex("#5A7D8A", 1f), Stone = Hex("#C7C2B8", 0.7f) },    // seafoam tile glass
-            [CityFacades.Dark] = new Recipe { Tile = 26f, GlassMetal = 0.5f, GlassSmooth = 0.94f, StoneSmooth = 0.22f, Glass = Hex("#5A7D8A", 1f), Stone = Hex("#C7C2B8", 0.8f) },     // seafoam / emerald tower
-            [CityFacades.BlueGlass] = new Recipe { Tile = 22f, GlassMetal = 0.5f, GlassSmooth = 0.95f, StoneSmooth = 0.22f, Glass = Hex("#4A6B82", 1f), Stone = Hex("#C7C2B8", 0.8f) }, // sky-blue waterfront tower
-            [CityFacades.Office] = new Recipe { Tile = 26f, GlassMetal = 0.4f, GlassSmooth = 0.90f, StoneSmooth = 0.20f, Glass = Hex("#4A6B82", 1f), Stone = Hex("#CFC6B8", 0.9f) },    // warm sandstone precast, blue glass
-            [CityFacades.Concrete] = new Recipe { Tile = 20f, GlassMetal = 0.4f, GlassSmooth = 0.90f, StoneSmooth = 0.20f, Glass = Hex("#4A6B82", 1f), Stone = Hex("#DCD6CB", 0.9f) }, // cream limestone
-            [CityFacades.Brick] = new Recipe { Tile = 16f, GlassMetal = 0f, GlassSmooth = 0.85f, StoneSmooth = 0.22f, Glass = Hex("#6B8494", 0.6f), Stone = Hex("#C7C2B8", 0f) },     // low-rise brick: matte, panes only mildly glossy
+            [CityFacades.Glass1] = new Recipe { Tile = 12f, GlassMetal = 0.18f, GlassSmooth = 0.86f, StoneSmooth = 0.22f, Glass = Hex("#222830", 1f), Stone = Hex("#8C857B", 0.7f) },   // dark charcoal-blue curtain wall
+            [CityFacades.Glass5] = new Recipe { Tile = 8f, GlassMetal = 0.18f, GlassSmooth = 0.86f, StoneSmooth = 0.22f, Glass = Hex("#1B2E30", 1f), Stone = Hex("#8C857B", 0.7f) },    // dark sea-green tile glass
+            [CityFacades.Dark] = new Recipe { Tile = 26f, GlassMetal = 0.18f, GlassSmooth = 0.86f, StoneSmooth = 0.20f, Glass = Hex("#1B2E30", 1f), Stone = Hex("#8C857B", 0.8f) },     // dark teal tower
+            [CityFacades.BlueGlass] = new Recipe { Tile = 22f, GlassMetal = 0.20f, GlassSmooth = 0.88f, StoneSmooth = 0.20f, Glass = Hex("#1A2633", 1f), Stone = Hex("#8C857B", 0.8f) }, // deep navy-slate tower
+            [CityFacades.Office] = new Recipe { Tile = 26f, GlassMetal = 0.15f, GlassSmooth = 0.83f, StoneSmooth = 0.20f, Glass = Hex("#1A2633", 1f), Stone = Hex("#A69E92", 0.9f) },    // mid sandstone precast, navy glass
+            [CityFacades.Concrete] = new Recipe { Tile = 20f, GlassMetal = 0.15f, GlassSmooth = 0.82f, StoneSmooth = 0.20f, Glass = Hex("#222830", 1f), Stone = Hex("#9A9387", 0.9f) }, // muted limestone
+            [CityFacades.Brick] = new Recipe { Tile = 16f, GlassMetal = 0f, GlassSmooth = 0.80f, StoneSmooth = 0.22f, Glass = Hex("#222830", 0.6f), Stone = Hex("#8C857B", 0f) },     // low-rise brick: matte, panes only mildly glossy
         };
 
         [MenuItem("Foil Lab/Pack City PBR Library")]
@@ -141,7 +141,7 @@ namespace FoilLab.EditorTools
             for (int i = 0; i < mp.Length; i++)
             {
                 // glass mask: the scan's window mask when there is one, else the low-roughness (glossy) pixels of the scan
-                float g = W != null ? Mathf.SmoothStep(0.35f, 0.65f, W[i].r) : R != null ? 1f - Mathf.SmoothStep(0.12f, 0.40f, R[i].r) : 0f;
+                float g = W != null ? SmoothThreshold(0.35f, 0.65f, W[i].r) : R != null ? 1f - SmoothThreshold(0.12f, 0.40f, R[i].r) : 0f;
                 float sm = Mathf.Lerp(rc.StoneSmooth, rc.GlassSmooth, g);   // curtain-wall glass 0.90-0.96, stone / mullion / brick 0.15-0.30
                 mp[i] = new Color32(B(g * rc.GlassMetal), A != null ? B(A[i].r) : (byte)255, B(g), B(sm));   // R metallic, G AO, B glass mask (the detail-mask slot), A smoothness
             }
@@ -156,6 +156,12 @@ namespace FoilLab.EditorTools
                 normal = pNrm != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(pNrm) : null,
                 mask = AssetDatabase.LoadAssetAtPath<Texture2D>(pMask),
             };
+        }
+
+        static float SmoothThreshold(float lower, float upper, float value)
+        {
+            float t = Mathf.InverseLerp(lower, upper, value);
+            return Mathf.SmoothStep(0f, 1f, t);
         }
 
         static byte B(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(v) * 255f);

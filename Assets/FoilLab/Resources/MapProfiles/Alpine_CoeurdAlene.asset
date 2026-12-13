@@ -24,7 +24,7 @@ MonoBehaviour:
   sssIntensity: 1.1
   glintIntensity: 1
   glintSharpness: 0.8
-  foamAmount: 0.8
+  foamAmount: 0.6
   foamColor: {r: 0.93, g: 0.96, b: 0.97, a: 1}
   seaRegime: 0
   swellHsOverride: -1
@@ -41,7 +41,7 @@ MonoBehaviour:
   detailStrength: 0.7
   detailFadeDist: 120
   foamThreshold: 0.42
-  foamDepth: 0.4
+  foamDepth: 0.12
   waveMode: 1
   fetchKm: 10
   waterDepthM: 40

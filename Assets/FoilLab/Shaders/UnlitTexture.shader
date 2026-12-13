@@ -7,7 +7,7 @@ Shader "FoilLab/UnlitTexture"
         [MainColor] _BaseColor ("Colour (linear)", Color) = (1, 1, 1, 1)
         [MainTexture] _BaseMap ("Texture (sRGB)", 2D) = "white" {}
         _FadeColor ("Fog colour (linear)", Color) = (0, 0, 0, 1)
-        _Fade ("Fog near, far (m)", Vector) = (1e6, 2e6, 0, 0)
+        _Fade ("Fog near, far (m)", Vector) = (1000000, 2000000, 0, 0)
     }
     SubShader
     {

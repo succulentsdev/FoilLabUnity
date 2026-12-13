@@ -25,7 +25,9 @@ namespace FoilLab
         [System.Serializable] sealed class BuoyInfo { public float x, z, rotY; public string kind; public bool lit; }
         [System.Serializable] sealed class Root { public BuoyInfo[] buoys; public float[] rim; }
 
-        sealed class Item { public Transform t; public BuoyInfo b; public Material bulb; public Vector4 bulbCol; public float period, phase, seed; }
+        sealed class Item { public Transform t; public BuoyInfo b; public List<Renderer> bulbs; public Vector4 bulbCol; public float period, phase, seed; }
+        static readonly int EmissiveId = Shader.PropertyToID("_Emissive");
+        MaterialPropertyBlock _bulbProps;   // each bulb blinks on its own renderer: the bulb materials are shared between buoys
         readonly List<Item> _items = new List<Item>();
         readonly List<Material> _mats = new List<Material>();
         readonly HashSet<Material> _rimMats = new HashSet<Material>();   // rimPatch'd (buoyRim1): paint and the white band
@@ -68,7 +70,7 @@ namespace FoilLab
                 mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 var em = PatchVal(B.Materials[e.Material].json, "emissive");
-                if (em != null && (em[0] + em[1] + em[2]) > 0) { it.bulb = m; it.bulbCol = new Vector4(em[0], em[1], em[2], 0); }
+                if (em != null && (em[0] + em[1] + em[2]) > 0) { (it.bulbs ??= new List<Renderer>(1)).Add(mr); it.bulbCol = new Vector4(em[0], em[1], em[2], 0); }
             }
             ApplyMode();
         }
@@ -113,7 +115,14 @@ namespace FoilLab
         {
             _appliedDay = day;
             foreach (var m in _mats) m.SetVector("_Rim", _rimMats.Contains(m) && day ? _rim : new Vector4(0, 0, 0, 1));
-            if (day) foreach (var it in _items) it.bulb?.SetVector("_Emissive", Vector4.zero);
+            if (day) foreach (var it in _items) SetBulbs(it, Vector4.zero);
+        }
+
+        void SetBulbs(Item it, Vector4 emissive)
+        {
+            if (it.bulbs == null) return;
+            _bulbProps ??= new MaterialPropertyBlock();
+            foreach (var r in it.bulbs) { r.GetPropertyBlock(_bulbProps); _bulbProps.SetVector(EmissiveId, emissive); r.SetPropertyBlock(_bulbProps); }
         }
 
         float Blink(Item it, float t)
@@ -127,7 +136,7 @@ namespace FoilLab
         void Update()
         {
             if (_items.Count == 0) return;
-            if (environment != null) day = environment.Day;
+            if (environment != null) day = EnvironmentView.LightsDay(environment, day);   // bulbs dark while the physical sun is up
             if (_appliedDay != day) ApplyMode();
             var sim = runner != null ? runner.Sim : null;
             double t = sim != null ? sim.St.T : Time.timeSinceLevelLoad;   // app.js: S.t ?? clock.elapsedTime
@@ -141,7 +150,7 @@ namespace FoilLab
                 // three Euler XYZ (rx, rotY, rz) mirrored in z: Rx(-rx) Ry(-rotY) Rz(rz)
                 it.t.localRotation = Quaternion.AngleAxis(-rx * Mathf.Rad2Deg, Vector3.right) * Quaternion.AngleAxis(-it.b.rotY * Mathf.Rad2Deg, Vector3.up)
                                    * Quaternion.AngleAxis(rz * Mathf.Rad2Deg, Vector3.forward);
-                if (!day && it.bulb != null) it.bulb.SetVector("_Emissive", it.bulbCol * (3.2f * Blink(it, (float)t)));
+                if (!day && it.bulbs != null) SetBulbs(it, it.bulbCol * (3.2f * Blink(it, (float)t)));
             }
         }
 

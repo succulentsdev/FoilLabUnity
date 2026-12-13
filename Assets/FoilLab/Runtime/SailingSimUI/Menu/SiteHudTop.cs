@@ -48,7 +48,7 @@ namespace SailingSim.UI
                 x += w + 2;
             }
             UIKit.Place(_switcher, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -Edge), new Vector2(x + 2, 62));
-            _blurb = SiteKit.Text(_root, "", 13, SiteKit.Ink2, false, TextAlignmentOptions.Top); _blurb.enableWordWrapping = true;
+            _blurb = SiteKit.Text(_root, "", 13, SiteKit.Ink2, false, TextAlignmentOptions.Top); _blurb.textWrappingMode = TextWrappingModes.Normal;
             UIKit.Place(_blurb.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -Edge - 62 - 8), new Vector2(520, 40));
 
             // the demo's stage card
@@ -58,7 +58,7 @@ namespace SailingSim.UI
             _cardChipBox = SiteKit.Box(_card, "Chip", 9, SiteKit.AccentSoft, SiteKit.AccentLine);
             _cardChip = SiteKit.Text(_cardChipBox.transform, "1 / 4", 11, SiteKit.Accent, false, TextAlignmentOptions.Center); UIKit.Stretch(_cardChip.rectTransform);
             _cardTitle = SiteKit.Text(_card, "", 20, SiteKit.Ink, true);
-            _cardText = SiteKit.Text(_card, "", 14, SiteKit.Ink2, false, TextAlignmentOptions.TopLeft); _cardText.enableWordWrapping = true;
+            _cardText = SiteKit.Text(_card, "", 14, SiteKit.Ink2, false, TextAlignmentOptions.TopLeft); _cardText.textWrappingMode = TextWrappingModes.Normal;
             _card.gameObject.SetActive(false);
         }
 
@@ -67,7 +67,7 @@ namespace SailingSim.UI
             var tb = SiteKit.Box(_root, "Toast", 10, Solid, SiteKit.Line);
             _toast = tb.rectTransform; _toastGroup = UIKit.Group(_toast); _toastGroup.blocksRaycasts = false; _toastGroup.alpha = 0;
             _toastBar = UIKit.Img(_toast, "Edge", UIKit.RoundRect(2), SiteKit.Accent, true);
-            _toastText = SiteKit.Text(_toast, "", 12.5f, SiteKit.Ink, false, TextAlignmentOptions.MidlineLeft); _toastText.enableWordWrapping = true;
+            _toastText = SiteKit.Text(_toast, "", 12.5f, SiteKit.Ink, false, TextAlignmentOptions.MidlineLeft); _toastText.textWrappingMode = TextWrappingModes.Normal;
             _toast.gameObject.SetActive(false);
         }
 

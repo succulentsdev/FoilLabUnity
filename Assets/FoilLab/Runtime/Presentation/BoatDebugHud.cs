@@ -31,9 +31,13 @@ namespace FoilLab
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD   // debug overlay: release players get no IMGUI cost and no F3 hotkey
             if (FindFirstObjectByType<BoatDebugHud>() == null && FindFirstObjectByType<SimRunner>() != null)
                 new GameObject("BoatDebugHud").AddComponent<BoatDebugHud>();
+#endif
         }
+
+        void Awake() => useGUILayout = false;   // OnGUI draws with GUI.* only
 
         void Start()
         {

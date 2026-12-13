@@ -299,6 +299,7 @@ float terPx = sqrt(length(ddx(vTerWorld.xz)) * length(ddy(vTerWorld.xz)));
       float wk = weedCover(wm, bq) * smoothstep(0.30, 0.80, bD) * exp(-max(bD - 4.80, 0.0) * 0.600);
       
       float rK = (1.0 - 0.85 * wk) * exp(-max(bD - 4.00, 0.0) * 0.700);
+      rK *= 1.0 - _FlRippleCut * (1.0 - 0.45 * smoothstep(0.55, 0.85, terNoise(bq * 0.07 + 5.3)));   // Unity per lake: faint, patchy ripples (LakeShoreProps)
 #ifdef GROUND_LITE
       rK *= 1.0 - smoothstep(25.0, 60.0, gDist);
       float rph = dot(bq, float2(3.500, 2.000)) + (terNoise(bq * 0.400) * 0.65 + terNoise(bq * 0.8280 + 3.3) * 0.35) * 5.000;

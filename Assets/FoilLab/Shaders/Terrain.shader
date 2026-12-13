@@ -36,6 +36,8 @@ Shader "FoilLab/Terrain"
         _VertexColors ("Use vertex colours", Float) = 1
         _AlphaClip ("Alpha clip on the map (0 = off)", Float) = 0
         _Map ("Map (sRGB)", 2D) = "white" {}
+        _FoliageOn ("Foliage cards (no back-face normal flip, tree normal map)", Float) = 0
+        _TreeNormal ("Tree normal map (linear RGB, flat = 0.5 0.5 1; bark on the trunk strip)", 2D) = "bump" {}
         _EmissiveMap ("Emissive map (sRGB)", 2D) = "white" {}
         _RMMap ("Roughness (G) / metalness (B) map", 2D) = "white" {}
         _AOTex ("Contact AO (R)", 2D) = "white" {}
@@ -61,21 +63,24 @@ Shader "FoilLab/Terrain"
         _FacadeGlassTint ("Facade glass tint (linear rgb, a = blend over the texture)", Color) = (0.07, 0.15, 0.22, 1)
         _FacadeStoneTint ("Facade stone tint (linear rgb, a = blend over the texture)", Color) = (0.6, 0.56, 0.48, 0)
         _GlassRefl ("Facade glass sky reflection", Float) = 0.8
+        _FacadePbr ("Facade PBR override (x stone smoothness, y glass smoothness, z glass metallic, w 1 = on)", Vector) = (0, 0, 0, 0)
+        _FacadeGlassRemap ("Facade glass mask remap (x mask value = stone, y = glass, z Fresnel floor, w sky fill on the pane); default is the packed mask as is", Vector) = (0, 1, 0.05, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (three FrontSide = Back)", Float) = 2
         [Toggle(_FL_INSTANCED)] _Instanced ("Instanced", Float) = 0
         [Toggle(_FL_FLAT)] _Flat ("Flat shading", Float) = 0
     }
 
     HLSLINCLUDE
-    #include "Include/FoilLabHDRP.hlsl"
+    #include "Include/FoilLabSun.hlsl"
+    #include "Include/FoilLabBoatSurface.hlsl"
     #include "Include/FoilLabDataTex.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
         float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
-        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl;
-        float4 _FacadeGlassTint, _FacadeStoneTint;
+        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl, _FoliageOn;
+        float4 _FacadeGlassTint, _FacadeStoneTint, _FacadePbr, _FacadeGlassRemap;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
@@ -195,6 +200,7 @@ Shader "FoilLab/Terrain"
                 float2 uv : TEXCOORD5;          // three's uv (landmark maps)
             };
             TEXTURE2D(_Map); SAMPLER(sampler_Map);
+            TEXTURE2D(_TreeNormal); SAMPLER(sampler_TreeNormal);
             TEXTURE2D(_EmissiveMap); SAMPLER(sampler_EmissiveMap);
             TEXTURE2D(_RMMap); SAMPLER(sampler_RMMap);
             TEXTURE2D(_FacadeAlbedo); SAMPLER(sampler_FacadeAlbedo);
@@ -202,6 +208,44 @@ Shader "FoilLab/Terrain"
             TEXTURE2D(_FacadeMask); SAMPLER(sampler_FacadeMask);
             TEXTURE2D(_AOTex); SAMPLER(sampler_AOTex);
             float2 FL_Uv(float2 uv, float4 r0, float4 r1) { float3 u = float3(uv, 1); return float2(dot(r0.xyz, u), dot(r1.xyz, u)); }   // three uvTransform
+
+            #if defined(_FL_FACADE) && !defined(SHADER_STAGE_VERTEX)
+                // ---- curtain-wall glass: one-step interior mapping behind the pane, per-pane warble, Fresnel-blended reflection --------------
+                TEXTURECUBE(_FlHarborCube);
+                SAMPLER(sampler_FlHarborCube);
+                float _FlHarborActive;
+                // Rooms are FL_BAY wide x FL_FLOOR tall x FL_BAY deep (real 4.5 m x 3.8 m, world = real x 0.7), panes half a bay wide.
+                #define FL_BAY 3.15
+                #define FL_FLOOR 2.66
+                float FL_Hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
+                float2 FL_Hash22(float2 p) { float a = FL_Hash21(p); return float2(a, FL_Hash21(p + a + 17.3)); }
+
+                // wall = (u along the wall, height) world m; vT = surface -> eye in the wall frame (x along u, y up, z out of the wall).
+                // Returns the room's radiance in the frame's units (HDRP pre-exposed in physical mode): daylight fill from amb, plus the
+                // room's own lamps when its random light state is on (more rooms, and warmer, at dusk).
+                float3 FL_Interior(float2 wall, float3 vT, float3 amb, float litK, float lampL)
+                {
+                    float2 cellF = wall / float2(FL_BAY, FL_FLOOR), id = floor(cellF);
+                    float3 o = float3(frac(cellF), 0.0);
+                    float3 dr = float3(-vT.x / FL_BAY, -vT.y / FL_FLOOR, max(vT.z, 0.05) / FL_BAY);
+                    dr.xy = (dr.xy >= 0.0 ? 1.0 : -1.0) * max(abs(dr.xy), 1e-4);   // a view square to the wall (or level with the eye) must not divide 0 / 0: NaN blooms white
+                    float3 tt = (step(0.0, dr) - o) / dr;                     // the room box's three far planes
+                    float t = min(min(tt.x, tt.y), tt.z); float3 h = o + dr * t;
+                    float r0 = FL_Hash21(id), r1 = FL_Hash21(id + 31.7), r2 = FL_Hash21(id + 77.1);
+                    float3 col; float lit;
+                    if (t == tt.z)      { col = float3(0.34, 0.33, 0.31); lit = 0.55; }                                        // back wall
+                    else if (t == tt.y) { if (dr.y > 0.0) { float2 g = abs(frac(h.xz * float2(2.0, 1.5)) - 0.5); col = float3(0.55, 0.55, 0.53); lit = 1.0 + 3.0 * step(max(g.x, g.y), 0.18); }   // ceiling, light panels
+                                          else { col = float3(0.10, 0.10, 0.11); lit = 0.7; } }                                 // carpet
+                    else                { col = float3(0.26, 0.25, 0.24) * (0.8 + 0.4 * r2); lit = 0.6; }                     // side walls
+                    float depth = lerp(1.0, 0.45, h.z);
+                    if (r2 < 0.22) { col = float3(0.42, 0.41, 0.38); lit = 0.8; depth = 1.0; }                                 // blinds down
+                    // lit offices come in clusters (3 bays x 2 storeys share a state), ~28 % of clusters x ~55 % of their rooms = ~15 % of the bays; none by day.
+                    // The lamp is amber #FFB86C (linear 1 / 0.48 / 0.15), a touch warmer or paler per room, never the cold white that read as speckle
+                    bool on = litK > 0.02 && FL_Hash21(floor(id / float2(3.0, 2.0)) + 11.3) < 0.28 && r0 < 0.55;
+                    float3 lamp = lerp(float3(1.0, 0.48, 0.15), float3(1.0, 0.62, 0.30), r1);
+                    return col * depth * (amb * 0.07 + (on ? lamp * lampL * lit * litK : 0.0));
+                }
+            #endif
 
             V2F Vert(FL_TerrainAttributes IN)
             {
@@ -244,17 +288,28 @@ Shader "FoilLab/Terrain"
                 #if defined(_FL_FLAT)
                     n = normalize(cross(ddy(i.posWS), ddx(i.posWS)));
                 #else
-                    n = front ? n : -n;   // three's DoubleSide flips back-face normals
+                    n = (front || _FoliageOn > 0.5) ? n : -n;   // three's DoubleSide flips back-face normals (foliage cards keep their crown-out normals both sides)
                 #endif
                 float4 mapC = SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_Uv(i.uv, _MapUv0, _MapUv1));
                 clip(mapC.a - _AlphaClip);   // 0: never (decal layers such as window overlays set it, with their depth / shadow passes off)
                 float3 albedo = i.albedo * mapC.rgb;   // map_fragment
-                float facadeAO = 1.0, facadeGlass = 0.0; float3 facadeSpec = 1.0;
+                if (_FoliageOn > 0.5)
+                {   // ConiferKit's atlas normal map (bark relief on the trunk strip, flat elsewhere): a cotangent frame from the screen derivatives
+                    float2 tuv = FL_Uv(i.uv, _MapUv0, _MapUv1);
+                    float3 tn = SAMPLE_TEXTURE2D(_TreeNormal, sampler_TreeNormal, tuv).xyz * 2.0 - 1.0;
+                    float3 dp1 = ddx(i.posWS), dp2 = ddy(i.posWS); float2 du1 = ddx(tuv), du2 = ddy(tuv);
+                    float3 p2 = cross(dp2, n), p1 = cross(n, dp1);
+                    float3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
+                    float m = max(dot(T, T), dot(B, B));
+                    if (m > 1e-20) { float k = rsqrt(m); float3 nb = T * k * tn.x + B * k * tn.y + n * tn.z; if (dot(nb, nb) > 1e-8) n = normalize(nb); }   // uv-less meshes (the bake's far cones) keep n
+                }
+                float facadeAO = 1.0, facadeGlass = 0.0, facadeGlassRough = 0.12; float3 facadeSpec = 1.0, facadeTU = 0.0, facadeNGeo = 0.0, facadePaneN = 0.0;
                 #if defined(_FL_FACADE)
                 if (n.y < 0.5)
                 {   // city walls: the facade set projected in world metres (u along the wall, v up), so a storey is a storey at any height or width;
                     // vertical faces only: roofs (n.y >= 0.5) keep their flat matte vertex colour. Vertex colour on walls is the +-10 % tint.
                     float2 h = normalize(n.xz + float2(1e-5, 0)); float3 tU = float3(-h.y, 0, h.x);
+                    facadeTU = tU; facadeNGeo = n;
                     float2 fuv = float2(dot(i.posWS.xz, tU.xz), i.posWS.y) / max(_FacadeSize, 0.1);
                     float3 fa = SAMPLE_TEXTURE2D(_FacadeAlbedo, sampler_FacadeAlbedo, fuv).rgb;
                     float4 fm = SAMPLE_TEXTURE2D(_FacadeMask, sampler_FacadeMask, fuv);
@@ -264,13 +319,23 @@ Shader "FoilLab/Terrain"
                     n = normalize(tn.x * tU + tn.y * float3(0, 1, 0) + tn.z * n);
                     // palette: glass panes take the glass tint (keeping the pane-to-pane light / blind variation), stone the stone tint
                     float luma = dot(fa, float3(0.299, 0.587, 0.114));
-                    float3 glassC = lerp(fa, _FacadeGlassTint.rgb * (0.5 + 1.8 * luma), _FacadeGlassTint.a);
-                    float3 stoneC = lerp(fa * 1.15, _FacadeStoneTint.rgb * (0.75 + 0.5 * saturate(luma / 0.6)), _FacadeStoneTint.a);
-                    facadeGlass = fm.b;   // packed glass mask
+                    float3 glassC = lerp(fa, _FacadeGlassTint.rgb * (0.6 + 1.4 * luma), _FacadeGlassTint.a);
+                    float3 stoneC = lerp(fa * 1.15, _FacadeStoneTint.rgb * (0.55 + 0.3 * saturate(luma / 0.6)), _FacadeStoneTint.a);
+                    facadeGlass = saturate((fm.b - _FacadeGlassRemap.x) / max(_FacadeGlassRemap.y - _FacadeGlassRemap.x, 1e-3));
                     albedo = i.albedo * lerp(stoneC, glassC, facadeGlass);
                     metal = fw ? 0.0 : fm.r; rough = 1.0 - fm.a; facadeAO = fm.g;
+                    if (_FacadePbr.w > 0.5) { metal = fw ? 0.0 : _FacadePbr.z * facadeGlass; rough = 1.0 - lerp(_FacadePbr.x, _FacadePbr.y, facadeGlass); }   // a venue palette (CdaProps: matte stone, low-metal tinted glass)
                     albedo *= lerp(1.0, fm.g, 0.6);
-                    facadeSpec = lerp(1.0, saturate(_FacadeGlassTint.rgb * 3.0), 0.5);
+                    float3 tintN = _FacadeGlassTint.rgb / max(max(_FacadeGlassTint.r, max(_FacadeGlassTint.g, _FacadeGlassTint.b)), 1e-4);
+                    facadeSpec = lerp(1.0, tintN, 0.2);   // coated glass tints its reflection only slightly
+                    // the glass is shaded on its own after the PBR term (reflection, glint, interior): the PBR pass sees it as dark matte so
+                    // its sharp sun lobe can't clip; stone, mullions and spandrels keep the packed matte values (metal 0, smoothness ~0.2)
+                    facadeGlassRough = max(rough, 0.06);
+                    rough = lerp(rough, 0.8, facadeGlass); metal *= 1.0 - facadeGlass;
+                    // per-pane warble: each pane (half a bay x a storey) tilts up to ~2 % so a wall breaks the sky into panes, not one slab
+                    float2 wall = float2(dot(i.posWS.xz, tU.xz), i.posWS.y);
+                    float2 pw = (FL_Hash22(floor(wall / float2(FL_BAY * 0.5, FL_FLOOR))) - 0.5) * 0.04;
+                    facadePaneN = normalize(n + pw.x * tU + pw.y * float3(0, 1, 0));
                 }
                 else { albedo = i.albedo * float3(0.28, 0.27, 0.26); rough = 0.92; metal = 0.0; }   // roof: tar / gravel x the per-building tint
                 #endif
@@ -318,6 +383,9 @@ Shader "FoilLab/Terrain"
                     float3 fwSH = d.bakedGI;
                     if (fw) d.bakedGI = 0;   // unifyMaterial: the indirect diffuse is added below, re-hued
                 #endif
+                #if defined(_FL_FACADE)
+                    if (n.y < 0.5 && _FacadeGlassRemap.w > 0.001) d.bakedGI *= float3(0.74, 0.86, 1.06);   // harbour palette: the shaded side of a tower is deeper and sky-blue, so it reads against the sunlit face
+                #endif
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
@@ -329,13 +397,89 @@ Shader "FoilLab/Terrain"
                     if (fw && _FwLandmark < 0.5) s.occlusion = 0;   // flattenTerrain: envMapIntensity 0
                 #endif
                 s.alpha = 1;
+                float2 ao = FL_ScreenAO(i.positionCS);
+                s.occlusion *= ao.x;
+                FL_DirectOcclusion = ao.y * FL_SunContactShadow(i.positionCS);
+                FL_DirectOcclusion *= FL_SunVisibility(i.positionCS, i.posWS, i.nrmWS);
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 #if defined(_FL_FACADE)
-                if (facadeGlass > 0.0 && n.y < 0.5)
-                {   // curtain-wall glass is a coated mirror: a Fresnel floor of 12 % on top of the PBR term, so towers carry the HDRP sky and the sun's sheen across the bay
-                    float3 gV = d.viewDirectionWS;
-                    float gF = 0.12 + 0.88 * pow(1.0 - saturate(dot(n, gV)), 5.0);
-                    c += min(GlossyEnvironmentReflection(reflect(-gV, n), max(1.0 - s.smoothness, 0.3), 1.0), 1.5) * gF * facadeGlass * _GlassRefl * facadeSpec;
+                if (facadeGlass > 0.0 && n.y < 0.5 && !fw)
+                {   // architectural glass, energy-conserving: the pane shows the sky by Fresnel and the lit office behind it by (1 - Fresnel),
+                    // blended over (not added to) the dark PBR base.
+                    float3 gV = d.viewDirectionWS, gn = facadePaneN;
+                    gn = dot(gn, gV) < 0.0 ? reflect(gn, facadeNGeo) : gn;   // a pane seen from behind its normal (flipped export, grazing wall) must not turn into a chrome mirror
+                    float NoV = max(saturate(dot(gn, gV)), 0.12);            // and Fresnel stops short of a full mirror at grazing: a wall seen nearly edge-on keeps its stone and windows
+                    float gF = _FacadeGlassRemap.z + (1.0 - _FacadeGlassRemap.z) * pow(1.0 - NoV, 5.0);
+                    float gDist = distance(_WorldSpaceCameraPos, i.posWS), gDf = saturate((gDist - 150.0) / 900.0);   // 0 close .. 1 across the bay
+                    Light gL = GetMainLight(d.shadowCoord);
+                    gL.shadowAttenuation *= FL_DirectOcclusion;
+                    float shadeK = step(0.001, _FacadeGlassRemap.w);   // the harbour palette (CityFacades / VenueHeroes set a sky fill): lit faces warm, shaded faces deeper and cool
+                    // sky reflection along reflect(-V, N): a vertical gradient. Lower floors mirror the pale horizon; the reflected ray is bent up with height (the
+                    // pane tilt a curtain wall really has), so the upper floors see the deeper zenith. Blurred with distance, never the probe's low-poly scene.
+                    float3 rV = reflect(-gV, gn), rB = normalize(rV + float3(0.0, 0.55 * saturate(i.posWS.y / 150.0), 0.0));
+                    // weathered glass: every pane carries its own film of grime (a third of the panes hazier, most near-clean) and some bays a
+                    // rain streak that is dirtiest low in the storey, so the sky reflection breaks up into panes of different gloss. Fades out
+                    // with distance, where the reflection is blurred anyway.
+                    float2 pnl = float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y);
+                    float2 pHash = FL_Hash22(floor(pnl / float2(FL_BAY * 0.5, FL_FLOOR)));
+                    float streakCol = FL_Hash22(float2(floor(pnl.x / (FL_BAY * 0.25)), 7.0)).x;
+                    float streak = step(0.8, streakCol) * (1.0 - smoothstep(0.0, 0.7, frac(pnl.y / FL_FLOOR)));
+                    float glassGrime = (0.10 * pHash.x * pHash.x * pHash.x + 0.12 * streak) * (1.0 - gDf);
+                    float3 env = GlossyEnvironmentReflection(rB, lerp(facadeGlassRough + glassGrime, 0.28, gDf), 1.0);
+                    env = lerp(env, SampleSH(rB) * 1.6, 0.25 * gDf);   // the ambient probe's own gradient steadies the far reflection
+                    if (_FlHarborActive > 0.5 && FL_IsPhysical())
+                    {
+                        // The waterfront probe supplies neighbouring buildings and the waterline.
+                        // Above the skyline retain the higher resolution atmospheric reflection.
+                        float3 ray = normalize(rV + float3(0, 0.0013 * (i.posWS.y - 24.0), 0));
+                        float mip = 0.7 + 2.4 * glassGrime + 0.75 * gDf;
+                        float3 local = SAMPLE_TEXTURECUBE_LOD(_FlHarborCube, sampler_FlHarborCube, ray, mip).rgb * FL_Exposure();
+                        float horizon = 1.0 - smoothstep(0.06, 0.36, ray.y);
+                        // Avoid repeating the captured solar disc on top of the analytic sun lobe.
+                        float peak = max(local.r, max(local.g, local.b));
+                        local /= 1.0 + peak * 0.45;
+                        env = lerp(env, local, 0.54 * horizon);
+                        gF = max(gF, 0.25 + 0.09 * pHash.y);
+                    }
+                    env *= facadeSpec;
+                    float3 gH = normalize(gL.direction + gV);
+                    float gNH = saturate(dot(gn, gH)), gSun = saturate(dot(gn, gL.direction));
+                    float gFres = 0.05 + 0.95 * pow(1.0 - saturate(dot(gL.direction, gH)), 5.0);
+                    // direct sun: a GGX lobe (D / D at the mirror direction, so the peak is a fixed gain), tight up close and a little wider across the bay so the per-pane
+                    // warble breaks it into scattered glints; the sun's own colour makes it gold at golden hour.
+                    float gAl = lerp(0.16, 0.30, gDf); gAl *= gAl; float gAl2 = gAl * gAl;
+                    float gDen = gNH * gNH * (gAl2 - 1.0) + 1.0;
+                    float glint = (gAl2 * gAl2) / (gDen * gDen) * lerp(22.0, 11.0, gDf) * gSun * gFres;
+                    // broad sheen on the sun-facing side: the sun's colour (warm gold low, near white at noon), shadowed
+                    float sheen = pow(gNH, 10.0) * gSun * gFres * 0.9 * gDf;
+                    float3 sun = gL.color * gL.shadowAttenuation * (glint + sheen);
+                    // interior: rooms lit by a share of the sky fill by day; at low sun (< 12 deg) clusters of warm lit offices
+                    float litK = 1.0 - smoothstep(0.10, 0.208, gL.direction.y);
+                    float lampL = FL_IsPhysical() ? (_FlHarborActive > 0.5 ? 550.0 : 70.0) * FL_Exposure() : 0.04 * (1.0 + 4.0 * litK);
+                    float3 vT = float3(dot(gV, facadeTU), gV.y, dot(gV, facadeNGeo));
+                    float3 room = FL_Interior(float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y), vT, SampleSH(facadeNGeo), litK, lampL);
+                    float3 tintN = _FacadeGlassTint.rgb / max(max(_FacadeGlassTint.r, max(_FacadeGlassTint.g, _FacadeGlassTint.b)), 1e-4);
+                    // floor-slab bands: spandrel vs vision glass, a dark band every storey (a heavier one every sixth), filtered out where a storey is under ~2 px
+                    float2 bw = float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y);
+                    float bPix = fwidth(bw.y) / FL_FLOOR, bFade = 1.0 - smoothstep(0.15, 0.5, bPix);
+                    float bf = frac(bw.y / FL_FLOOR), slab = smoothstep(0.0, 0.1, bf) * (1.0 - smoothstep(0.2, 0.3, bf));
+                    float bf6 = frac(bw.y / (FL_FLOOR * 6.0)), slab6 = smoothstep(0.0, 0.03, bf6) * (1.0 - smoothstep(0.03, 0.06, bf6));
+                    float bandK = 1.0 - bFade * 0.42 * slab - (1.0 - smoothstep(0.05, 0.3, fwidth(bw.y) / (FL_FLOOR * 6.0))) * 0.2 * slab6;
+                    // sun vs shadow: a face turned from the sun is deeper and cool sky-blue, the lit face crisp and warm
+                    float sunLit = saturate(dot(facadeNGeo, gL.direction) * 2.0) * gL.shadowAttenuation;
+                    float3 faceT = lerp(1.0, lerp(float3(0.76, 0.87, 1.10), float3(1.05, 1.0, 0.92), sunLit), shadeK) * lerp(1.0, lerp(0.72, 1.0, sunLit), shadeK);
+                    float3 glassC = (env * gF * saturate(_GlassRefl + 0.2) + room * (1.0 - gF) * lerp(1.0, tintN, 0.6) * 0.55 + SampleSH(facadeNGeo) * tintN * (_FacadeGlassRemap.w * (1.0 - gF))) * bandK * faceT + sun;
+                    if (_FlHarborActive > 0.5)
+                    {
+                        float2 cell = pnl / float2(0.5 * FL_BAY, FL_FLOOR);
+                        float2 px = max(fwidth(cell), 0.001);
+                        float2 edge = abs(frac(cell + 0.5) - 0.5);
+                        float2 bars = saturate((float2(0.033, 0.026) - edge) / px + 0.5)
+                            * (1.0 - smoothstep(0.28, 0.65, px));
+                        glassC = lerp(glassC, 0.16 * SampleSH(facadeNGeo), max(bars.x, bars.y));
+                    }
+                    glassC = max(glassC, 0.0);   // preserve HDR reflections for camera tonemapping
+                    c = lerp(c, c * 0.5 + glassC, facadeGlass);
                 }
                 #endif
                 #if defined(_FL_TREE)
@@ -404,9 +548,10 @@ Shader "FoilLab/Terrain"
 
         Pass
         {
-            Name "DepthOnly"
-            Tags { "LightMode" = "DepthOnly" }
-            ZWrite On ColorMask R
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On ColorMask 0
+            ZClip [_ZClip]
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -416,14 +561,53 @@ Shader "FoilLab/Terrain"
             #pragma multi_compile_local _ _FL_INSTANCED
             #pragma multi_compile_local _ _FL_KELP
 
-            float4 VertDepth(FL_TerrainAttributes IN) : SV_POSITION
+            TEXTURE2D(_Map); SAMPLER(sampler_Map);
+            float2 FL_UvD(float2 uv, float4 r0, float4 r1) { float3 u = float3(uv, 1); return float2(dot(r0.xyz, u), dot(r1.xyz, u)); }
+            struct DepthV2F { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
+            DepthV2F VertDepth(FL_TerrainAttributes IN)
             {
                 float3 posWS, nrmWS;
                 FL_TerrainWorld(IN, posWS, nrmWS);
                 posWS.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
-                return TransformWorldToHClip(posWS);
+                DepthV2F o; o.positionCS = TransformWorldToHClip(posWS); o.uv = IN.uv0; return o;
             }
-            half4 FragNull() : SV_Target { return 0; }
+            half4 FragNull(DepthV2F i) : SV_Target
+            {
+                if (_AlphaClip > 0.0) clip(SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_UvD(i.uv, _MapUv0, _MapUv1)).a - _AlphaClip);   // the foliage cards' needle cut-out, as the lit pass
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthForwardOnly"
+            Tags { "LightMode" = "DepthForwardOnly" }
+            ZWrite On
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertDepth
+            #pragma fragment FragNull
+            #pragma multi_compile_local _ _FL_INSTANCED
+            #pragma multi_compile_local _ _FL_KELP
+
+            TEXTURE2D(_Map); SAMPLER(sampler_Map);
+            float2 FL_UvD(float2 uv, float4 r0, float4 r1) { float3 u = float3(uv, 1); return float2(dot(r0.xyz, u), dot(r1.xyz, u)); }
+            struct DepthV2F { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 normalWS : TEXCOORD1; };
+            DepthV2F VertDepth(FL_TerrainAttributes IN)
+            {
+                float3 posWS, nrmWS;
+                FL_TerrainWorld(IN, posWS, nrmWS);
+                posWS.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
+                DepthV2F o; o.positionCS = TransformWorldToHClip(posWS); o.uv = IN.uv0; o.normalWS = nrmWS; return o;
+            }
+            void FragNull(DepthV2F i, bool front : SV_IsFrontFace, out float4 normalBuffer : SV_Target0)
+            {
+                if (_AlphaClip > 0.0) clip(SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_UvD(i.uv, _MapUv0, _MapUv1)).a - _AlphaClip);   // the foliage cards' needle cut-out, as the lit pass
+                FL_WriteNormalBuffer(front ? i.normalWS : -i.normalWS, _Roughness, normalBuffer);
+            }
             ENDHLSL
         }
     }

@@ -25,33 +25,109 @@ namespace FoilLab
             var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
             var detail = db != null ? VenueDetail.Read(db) : null;
             if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
-            if (sky != null) { int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, VenueSkyline.Read(sky), v.Id, detail?.Covered, baseMat != null)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null); }
+            // Blender hero landmarks (VenueHeroes): their keep-out boxes clear the skyline boxes and detail triangles they replace
+            var heroes = VenueHeroes.Load(v.Id); var keep = heroes != null ? VenueHeroes.KeepOuts(heroes, g) : null;
+            var bs = sky != null ? VenueSkyline.Read(sky) : null;
+            if (bs != null)
+            {
+                ICollection<int> skip = detail?.Covered;
+                if (keep != null) { var s = VenueHeroes.Covered(keep, bs); if (detail != null) s.UnionWith(detail.Covered); skip = s; }
+                int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
+            }
             if (detail != null)
             {
                 var mats = new Dictionary<string, Material>(); int i = 0;
-                foreach (var p in detail.Parts) add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
+                bool facades = baseMat != null && CityFacades.Library != null;
+                foreach (var p in detail.Parts)
+                {
+                    if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
+                    if (facades && VenueDetail.IsWindowOverlay(p)) { Dispose(p.Mesh); continue; }   // the facade sets carry their own windows
+                    if (facades && VenueDetail.IsFacadePart(p))
+                    {
+                        foreach (var (m, f) in VenueDetail.SplitFacades(p.Mesh)) add("detail " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : VenueDetail.Material(baseMat, p, mats));
+                        Dispose(p.Mesh); continue;
+                    }
+                    add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
+                }
             }
             var k = new MeshKit();
             switch (v.Id)
             {
-                case "sandiego": SanDiego(k, q, g); break;
+                case "sandiego": SanDiego(k, q, g, heroes != null); break;
                 case "auckland": Auckland(k, q, g); break;
                 case "newport": Newport(k, q, g); break;
                 case "solent": Solent(k, q, g); break;
                 case "kiel": Kiel(k, q, g); break;
             }
             if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f, null);
+            if (v.Id == "sandiego") HarborLights.Clear();
+            if (heroes != null) Debug.Log($"VenueHeroes: {v.Id} {heroes.Count} heroes, {VenueHeroes.Build(heroes, q, g, add, baseMat)} tris, {keep.Count} keep-outs");
+            if (v.Id == "sandiego") SanDiegoWaterfront.Build(q, g, keep, bs, add);
+            if (v.Id == "sandiego") { HarborLights.Emit(add); Debug.Log($"HarborLights: {HarborLights.Count} lights"); }
             var lanes = Lanes(v); var mk = new MeshKit();
-            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * 1000));
+            int boats = 0;
+            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) boats += Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * (v.Id == "sandiego" ? 10000 : 1000)), detailed: v.Id == "sandiego");
+            if (v.Id == "sandiego") Debug.Log($"San Diego slips: {boats} moored boats");
             if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
         }
+
+        static void Yacht(MeshKit k, Vector2 center, float yaw, float length, System.Random rng)
+        {
+            k.SetFrame(center, yaw);
+            bool sail = rng.NextDouble() < 0.76;
+            float half = length * 0.5f;
+            float beam = length * (sail ? 0.148f : 0.18f);
+            var canvas = rng.NextDouble() < 0.6 ? new Color(.018f, .044f, .09f) : Roof;
+            var hull = rng.NextDouble() < 0.18 ? NavyGrey : Hull * (0.7f + 0.3f * (float)rng.NextDouble());
+            Vector3 Gunwale(float t, int side)
+            {
+                float width = beam * (1f - .97f * Mathf.Pow(t, 3.5f) - .34f * Mathf.Pow(1f - t, 3f));
+                return new Vector3(length * (t - .5f), .78f + .23f * t * t, side * width);
+            }
+            Vector3 Chine(Vector3 v) => new Vector3(v.x * .96f, -.43f, v.z * .72f);
+            const int sections = 10;
+            for (int i = 0; i < sections; i++)
+            {
+                float t = i / (float)sections;
+                float next = (i + 1f) / sections;
+                var a = Gunwale(t, 1);
+                var b = Gunwale(next, 1);
+                var c = Gunwale(next, -1);
+                var d = Gunwale(t, -1);
+                k.Panel(a, b, c, d, White);
+                k.Panel(Chine(a), Chine(b), b, a, hull);
+                k.Panel(Chine(c), Chine(d), d, c, hull);
+                k.Beam(a, b, .038f, NavyGrey);
+                k.Beam(c, d, .038f, NavyGrey);
+                if (i == 0) k.Panel(Chine(d), Chine(a), a, d, hull);
+                if (i == sections - 1) k.Panel(Chine(b), Chine(c), c, b, hull);
+            }
+            k.BoxYaw(new Vector3(-0.45f, 0.98f, 0), 0, new Vector3(half * 0.46f, 0.25f, beam * 0.72f), White);
+            k.BoxYaw(new Vector3(-0.45f, 1.19f, 0), 0, new Vector3(half * 0.42f, 0.11f, beam * 0.74f), NavyGrey);
+            k.BoxYaw(new Vector3(-0.45f, 1.36f, 0), 0, new Vector3(half * 0.46f, 0.07f, beam * 0.76f), White);
+            k.BoxYaw(new Vector3(-half * 0.62f, 1.51f, 0), 0, new Vector3(0.72f, 0.15f, beam * 0.8f), canvas);
+            if (sail)
+            {
+                var mast = new Vector3(0.54f, length * (1.22f + (float)rng.NextDouble() * 0.3f), 0);
+                k.Beam(new Vector3(0.54f, 1, 0), mast, 0.065f, White);
+                k.Beam(new Vector3(-half * 0.74f, 2.1f, 0), new Vector3(0.54f, 2.1f, 0), 0.14f, canvas);
+                k.Beam(new Vector3(half, 0.9f, 0), mast, 0.026f, White);
+                k.Beam(new Vector3(-half, 0.8f, 0), mast, 0.019f, NavyGrey);
+                k.Beam(mast * 0.65f + Vector3.right * .189f - Vector3.forward, mast * 0.65f + Vector3.right * .189f + Vector3.forward, 0.035f, White);
+            }
+            k.SetFrame(Vector2.zero, 0);
+        }
+
+        static void Dispose(UnityEngine.Object o) { if (o == null) return; if (Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o); }
 
         // marina basins: lat, lon, compass heading of the main dock, length (real m)
         public static IEnumerable<(double lat, double lon, double heading, float len)> Marinas(string id)
         {
             switch (id)
             {
-                case "sandiego": return new[] { (32.7165, -117.2290, 300.0, 420f), (32.7250, -117.2050, 290.0, 380f), (32.7060, -117.1655, 200.0, 260f) };   // Shelter Island basin, Harbor Island West, Marriott Marina
+                case "sandiego": return new[] { (32.7165, -117.2290, 300.0, 420f), (32.7250, -117.2050, 290.0, 380f), (32.70645, -117.1663, 127.0, 298f), (32.70762, -117.16765, 128.0, 245f),
+                    (32.70714, -117.1680, 128.0, 175f), (32.70605, -117.1669, 128.0, 205f),
+                    (32.70935, -117.1727, 165.0, 180f), (32.70935, -117.17325, 165.0, 158f) };   // Shelter Island basin, Harbor Island West, Marriott Marina, Embarcadero Marina Park North (Seaport Village)
                 case "auckland": return new[] { (-36.8395, 174.7470, 20.0, 600f), (-36.8250, 174.7980, 110.0, 200f) };                                    // Westhaven, Devonport
                 case "newport": return new[] { (41.4870, -71.3225, 20.0, 380f), (41.4910, -71.3265, 15.0, 220f), (41.4790, -71.3320, 30.0, 200f) };       // Newport Harbor, Goat Island, Ida Lewis
                 case "solent": return new[] { (50.7620, -1.2965, 170.0, 300f), (50.7650, -1.2925, 170.0, 220f) };                                         // Cowes Yacht Haven, East Cowes
@@ -76,7 +152,9 @@ namespace FoilLab
         static bool Clear(Vector2 p, List<(Vector2 a, Vector2 b)> lanes) { foreach (var l in lanes) if (SegDist(p, l.a, l.b) < LaneClear) return false; return true; }
 
         /// <summary>A main dock with finger piers both sides and boats in the slips, only where the water is sheltered and off the lanes.</summary>
-        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null)
+        /// <summary>Extra chance (0..0.3) that a moored boat carries a mast: San Diego's harbour is a busy sailboat marina.</summary>
+        public static float MastBoost;
+        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false)
         {
             var rng = new System.Random(seed); var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
             bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes); }
@@ -84,6 +162,17 @@ namespace FoilLab
             {
                 var m = c + dir * s; if (!Ok(m)) continue;
                 k.BoxYaw(new Vector3(m.x, 0.35f, m.y), yaw, new Vector3(4.6f, 0.25f, 1.2f), Timber);
+                if (detailed)
+                {
+                    k.SetFrame(m, yaw);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        k.BoxYaw(new Vector3(0, .44f, sign * 1.23f), 0, new Vector3(4.5f, .08f, .05f), NavyGrey);
+                        k.BoxYaw(new Vector3(-3.8f, .54f, sign * 1.28f), 0, new Vector3(.14f, 1.18f, .14f), DeckGrey);
+                        k.BoxYaw(new Vector3(-3.8f, 1.76f, sign * 1.28f), 0, new Vector3(.16f, .08f, .16f), White);
+                    }
+                    k.SetFrame(Vector2.zero, 0);
+                }
                 foreach (int side in new[] { -1, 1 })
                 {
                     if (((int)(s / 9f) & 1) == 0)   // a finger every other bay
@@ -93,9 +182,18 @@ namespace FoilLab
                     if (rng.NextDouble() < 0.18) continue;   // an empty slip
                     var bp = m + across * side * (6f + (float)rng.NextDouble() * 1.5f) + dir * 4.5f; if (!Ok(bp)) continue;
                     float bl = 5.5f + (float)rng.NextDouble() * 4f, by = Mathf.Atan2(across.y * side, across.x * side);
+                    if (detailed)
+                    {
+                        if (bl * .5f + 1.3f > Vector2.Dot(bp - m, across * side)) continue;
+                        if (!Ok(bp + across * side * (bl * 0.5f)) || !Ok(bp - across * side * (bl * 0.5f))) continue;
+                        Yacht(k, bp, by, bl, rng);
+                        boats++;
+                        placed?.Add(bp);
+                        continue;
+                    }
                     k.BoxYaw(new Vector3(bp.x, 0.55f, bp.y), by, new Vector3(bl * 0.5f, 0.65f, bl * 0.17f), Hull);
                     k.BoxYaw(new Vector3(bp.x, 1.35f, bp.y), by, new Vector3(bl * 0.18f, 0.35f, bl * 0.12f), White);
-                    if (rng.NextDouble() < 0.7) k.Beam(new Vector3(bp.x, 1.1f, bp.y), new Vector3(bp.x, 1.1f + bl * 1.3f, bp.y), 0.07f, White);   // sailboat mast
+                    if (rng.NextDouble() < 0.7 + MastBoost) k.Beam(new Vector3(bp.x, 1.1f, bp.y), new Vector3(bp.x, 1.1f + bl * 1.3f, bp.y), 0.07f, White);   // sailboat mast
                     boats++; placed?.Add(bp);
                 }
             }
@@ -137,7 +235,7 @@ namespace FoilLab
         }
 
         // ---- venues ----
-        static void SanDiego(MeshKit k, TerrainQueries q, GeoFrame g)
+        static void SanDiego(MeshKit k, TerrainQueries q, GeoFrame g, bool heroes)
         {
             var old = g.ToWeb(32.6722, -117.2409); float oy = H(q, old);   // Old Point Loma Lighthouse (1855): Cape Cod house, lantern through the roof, on the 129 m clifftop
             House(k, old, oy - 1f, Yaw(g, 0), 11, 8, 6, Sandstone, Roof);
@@ -146,6 +244,7 @@ namespace FoilLab
             for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + Mathf.PI / 4; var f = npl + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3.2f; k.Beam(new Vector3(f.x, ny - 1, f.y), new Vector3(npl.x, ny + 13.5f, npl.y), 0.22f, White); }
             Oct(k, npl, ny + 7f, ny + 10.5f, 1.1f, White);
             Lighthouse(k, npl, ny + 13.5f, 1.5f, 1.4f, White, White, 0);
+            if (heroes) return;   // the Blender hero set (VenueHeroes) carries the Midway and Navy Pier; this box graybox is the fallback
             // USS Midway (CV-41) at Navy Pier: 296 m hull, 78 m flight deck, island to starboard; the pier along her north side
             var mid = g.ToWeb(32.7137, -117.1751); float yaw = Yaw(g, 268); var ax = g.Dir(268); var ac = new Vector2(-ax.y, ax.x);
             k.BoxYaw(new Vector3(mid.x, 1.8f, mid.y), yaw, new Vector3(96f, 5.8f, 12f), NavyGrey);                 // hull to the hangar deck

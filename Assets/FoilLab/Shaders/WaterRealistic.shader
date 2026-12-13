@@ -87,7 +87,7 @@ Shader "FoilLab/WaterRealistic"
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabSun.hlsl"
             #if defined(_FL_REFR)
             #endif
 
@@ -98,6 +98,7 @@ Shader "FoilLab/WaterRealistic"
             float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
+            float _FlShoreFoamCut;   // global, per lake (ShoreBoulders): thins shore-side foam so the shoreline rock reads; 0 = unchanged
             float _Turbidity, _CapillaryStrength, _WakeFoam, _ContactFoam;
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
@@ -366,7 +367,29 @@ Shader "FoilLab/WaterRealistic"
                 return DecodeHDREnvironment(enc, unity_SpecCube0_HDR);
             }
 
-            float DGgx(float nh, float a2) { float d = nh * nh * (a2 - 1) + 1; return a2 / (PI * d * d + 1e-6); }
+            float4 _FLHullTrack;
+            float FL_WaterF(float cosTheta)
+            {
+                float x = 1.0 - saturate(cosTheta);
+                return lerp(0.02037, 1.0, x*x*x*x*x);
+            }
+            float FL_WaterLobe(float nh, float nv, float nl, float a2)
+            {
+                float d = (1.0-nh*nh) + nh*nh*a2;
+                float vis = 0.5 / max(nl*sqrt(nv*nv*(1-a2)+a2) + nv*sqrt(nl*nl*(1-a2)+a2), 1e-5);
+                return nl * vis * a2 / max(PI*d*d, 1e-10);
+            }
+            float FL_KelvinAir(float2 pt, float seed)
+            {
+                float speed = max(length(_FLHullTrack.zw), 0.01);
+                float2 dir = _FLHullTrack.zw / speed;
+                float2 q = pt - _FLHullTrack.xy;
+                float aft = -dot(q,dir);
+                float beam = abs(dot(q,float2(-dir.y,dir.x)));
+                float delta = (beam - 0.353553*max(aft,0.0))/(0.55+0.045*max(aft,0.0));
+                return smoothstep(1.2,6.0,speed)*smoothstep(0.0,3.0,aft)*saturate(seed*5.0)
+                    * exp2(-delta*delta - max(aft,0.0)/(speed*2.8));
+            }
 
             // ---- fragment ----------------------------------------------------------------------------------------
             float4 Frag(V2F i) : SV_Target
@@ -391,7 +414,8 @@ Shader "FoilLab/WaterRealistic"
                 float lightAir = 1.0 - saturate((uWindSpeed - 3.0) / 9.0);
                 float detailK = _SeaDetail * lerp(1.0, 0.12 + 1.5 * paws, saturate(lightAir * _CatsPaws));
                 float slopeVar = 0;
-                if (fft) FL_FftShade(i.sea.xy, ddx(p), ddy(p), i.sea.z, i.shoreAndFog.x, detailK, nWeb, jac, slopeVar);
+                float3 nRes = 0;   // the resolved wave normal (no fine detail): the planar mirror follows this
+                if (fft) FL_FftShadeEx(i.sea.xy, ddx(p), ddy(p), i.sea.z, i.shoreAndFog.x, detailK, nWeb, nRes, jac, slopeVar);
                 else if (sea) seaShade(i.sea.xy, ddx(p), ddy(p), i.shoreAndFog.x, i.sea.z, detailK, nWeb, jac, slopeVar);
                 else waveShade(p, footprint, 1.0, nWeb, jac);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0)) * (sea ? lerp(1.0, 0.25 + 1.2 * paws, saturate(lightAir * _CatsPaws)) : 1.0);
@@ -438,12 +462,16 @@ Shader "FoilLab/WaterRealistic"
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * (1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint));
                 }
                 #endif
+                if (!fft) nRes = nWeb;
+                // reflection normal: resolved waves + footprint-filtered ripples (a quarter: the mirror cannot resolve them) + the wake
+                float3 nReflWeb = normalize(nRes + float3(-(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wg.x, 0, -(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wg.y));
                 nWeb = normalize(nWeb + float3(-slope.x - capSlope.x - wg.x, 0, -slope.y - capSlope.y - wg.y));
                 float3 N = float3(nWeb.x, nWeb.y, -nWeb.z);          // to Unity world
                 if (uCamUnder > 0.5) N = -N;
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(posWS));
                 float3 L = mainLight.direction;
+                mainLight.shadowAttenuation *= FL_SunVisibility(i.positionCS, posWS, float3(0, 1, 0));
                 float3 sunCol = mainLight.color * mainLight.shadowAttenuation;
                 float NdotV = max(dot(N, V), 0.03);
                 float3 amb = SampleSH(float3(0, 1, 0));
@@ -473,8 +501,9 @@ Shader "FoilLab/WaterRealistic"
                 // alike, so a foil a metre down fades into the water's colour instead of showing through as if the water were glass
                 float turb = max(_Turbidity, 0.0);
                 float3 ext = _AbsorbRGB.rgb / clarity + turb;
-                float3 Tr = exp(-ext * thick);
-                float depthK = 1.0 - exp(-thick * (0.6 / clarity + 0.5 * turb));
+                // Preserve spectral extinction. The turbidity term already accounts for suspended solids.
+                float3 Tr = exp(-ext * max(0.0,thick));
+                float depthK = 1.0 - exp(-max(0.0,thick) * (0.6 / clarity + 0.5 * turb));
                 float lightIn = saturate(L.y) * 0.65 + 0.35;
                 float3 inscatter;
                 if (FL_IsPhysical())
@@ -487,7 +516,7 @@ Shader "FoilLab/WaterRealistic"
                     float deepLum = dot(deepLin, float3(0.2126, 0.7152, 0.0722));
                     float rDeep = clamp(0.02 + 0.022 * turb, 0.02, 0.07);
                     float3 deepAlb = min(deepLin * (rDeep / deepLum), 0.25);
-                    float3 alb = lerp(max(_ShallowColor.rgb, deepAlb), deepAlb, depthK);
+                    float3 alb = lerp(lerp(deepAlb,max(_ShallowColor.rgb,deepAlb),exp(-0.48*turb)), deepAlb, depthK);
                     // sun into the water (cos θ / π: radiance from irradiance) + the sky's ambient probe (already irradiance / π);
                     // both pre-exposed, so noon reads blue-green, golden hour warm and dim, night dark
                     inscatter = alb * (amb + sunCol * saturate(L.y) * INV_PI);
@@ -501,7 +530,10 @@ Shader "FoilLab/WaterRealistic"
                 float steep = saturate(1.0 - jac);
                 float3 Hs = normalize(L + N * 0.35);
                 float sss = pow(saturate(dot(V, -Hs)), _SSSPower) * (0.25 + 0.75 * crestH) * (0.4 + 1.6 * steep);
-                sss *= smoothstep(-0.02, 0.12, L.y) * (1.0 - smoothstep(120.0, 900.0, dist));
+                // thin steep crests glow emerald when the sun is behind them: a wide lobe on the crest's height and its folding (Jacobian / crest foam source)
+                float thin = smoothstep(0.45, 0.95, crestH) * saturate(steep * 3.0 + (fft ? FL_FftFoam(i.sea.xy, ddx(p), ddy(p)).y * 0.6 : 0.0));
+                sss += pow(saturate(dot(V, -L)), 2.5) * thin * (0.7 + 0.8 * (1.0 - NdotV)) * exp(-0.35 * turb);
+                sss *= smoothstep(-0.02, 0.12, L.y) * (1.0 - smoothstep(180.0, 1500.0, dist));
                 inscatter += _SSSColor.rgb * sunCol * sss * _SSSIntensity;
 
                 // ---- Fresnel reflection -----
@@ -513,8 +545,9 @@ Shader "FoilLab/WaterRealistic"
                 float distAlpha = distK * 0.12 * _DistRough * lerp(0.5, 1.0, saturate(uWindSpeed / 12.0));
                 varAlpha = sqrt(varAlpha * varAlpha + distAlpha * distAlpha);
                 rough = clamp(sqrt(rough * rough + varAlpha), 0.03, 0.65);
-                float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower) * _GrazeReflect;
-                F *= lerp(1.0, 0.65, saturate(rough * 1.5));
+                float F = FL_IsPhysical() ? FL_WaterF(dot(N,V)) :
+                    (_FresnelF0 + (1.0-_FresnelF0)*pow(1.0-NdotV,_FresnelPower)*_GrazeReflect)*lerp(1.0,0.65,saturate(rough*1.5));
+                float windOpt = smoothstep(2.0, 22.0, uWindSpeed);
                 float3 R = reflect(-V, N);
                 R.y = abs(R.y);
                 // sky: the baked reflection probe when the project feeds one (uAtmEnvOn), else the project's horizon->zenith gradient
@@ -534,24 +567,30 @@ Shader "FoilLab/WaterRealistic"
                 {
                     float4 pc = mul(uPlanarMat, float4(posWS.x, 0.0, -posWS.z, 1.0));
                     float2 uv = pc.xy / max(pc.w, 1e-4);
-                    // warp from a smoothed normal, not the full fragment one: the ripple / capillary slopes are sub-pixel at the mirror's
-                    // half resolution and tore the reflected silhouettes into jittering slices. Half the slope keeps the swell's wobble,
-                    // and the warp dies out toward grazing view (the horizon / shoreline) and with distance.
-                    float2 nsm = N.xz * 0.5;
+                    // warp from the reflection normal (resolved waves, little fine ripple): the sub-pixel ripples tore the reflected
+                    // silhouettes into jittering slices, while the swell's own slopes carry the visible crests. Half of its slope keeps the
+                    // old amplitude; the warp dies out toward grazing view (the horizon / shoreline) and with distance.
+                    float2 nsm = float2(nReflWeb.x, -nReflWeb.z) * (uCamUnder > 0.5 ? -0.5 : 0.5);
                     float3 nv = mul((float3x3)UNITY_MATRIX_V, float3(nsm.x, 0, nsm.y));
                     float warpK = lerp(0.4, 1.0, smoothstep(0.05, 0.4, NdotV)) * lerp(0.4, 1.0, 1.0 - smoothstep(300.0, 1500.0, dist));   // never below 40 %: far reflections keep breaking up across the waves
-                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * (1.0 + 0.6 * capK) * warpK;
+                    float2 uv0 = uv;
+                    uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * (0.36 + 0.20 * windOpt) * (1.0 + 0.6 * capK) * warpK;
                     float2 e = min(uv, 1.0 - uv);
-                    float edge = smoothstep(0.0, 0.06, min(e.x, e.y));
-                    // real water breaks a skyline into soft vertical streaks: 5 taps stretched along the mirror's vertical, by the roughness
-                    // and by how oblique the view is, at a low mip (the stretch does the softening, not the mip chain)
-                    float pmip = clamp(saturate(rough + 0.04 * capK) * 4.0, 0.0, 1.0);
-                    float stretch = (0.0025 + 0.03 * saturate(rough * 2.0)) * (0.5 + (1.0 - NdotV));
+                    float edge = smoothstep(0.0, 0.115, min(e.x, e.y));
+                    // filtering in mirror texels: the mip follows the pixel's footprint in the mirror; the unresolved roughness (varAlpha,
+                    // already wind + distance) adds a bounded symmetric 1-2-1 blur along the mirror's vertical, where a rough surface
+                    // stretches a reflection. No jitter; offsets never exceed 6 texels (the old 5-tap pattern spanned ~66 at 810p).
+                    float2 mSize = max(_ScreenParams.xy * 0.75, 64.0);
+                    float2 fpT = max(abs(ddx(uv0)), abs(ddy(uv0))) * mSize;
+                    float fpTex = max(max(fpT.x, fpT.y), 1.0);
+                    float blurTex = min(mSize.y * (varAlpha + 0.009 * windOpt) * 0.16 * (0.4 + 0.6 * (1.0 - NdotV)), 12.0);
+                    float pmip = clamp(log2(fpTex) + 0.5 * log2(1.0 + 0.5 * blurTex), 0.0, 3.0);
                     float2 cu = clamp(uv, 0.002, 0.998);
-                    float4 r = 0;
-                    [unroll] for (int ti = -2; ti <= 2; ti++)
-                        r += (3.0 - abs(ti)) * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(cu + float2(0.0, ti * stretch), 0.002, 0.998), pmip);
-                    r /= 9.0;
+                    float dv = 0.5 * blurTex / mSize.y;
+                    float4 r = 2.0 * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, cu, pmip)
+                             + SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(cu + float2(0.0, dv), 0.002, 0.998), pmip)
+                             + SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(cu - float2(0.0, dv), 0.002, 0.998), pmip);
+                    r *= 0.25;   // premultiplied RGB and coverage filtered together; normalized once below
                     float fade = 1.0 - smoothstep(uLkRefl2.x, max(uLkRefl2.y, uLkRefl2.x + 1.0), dist);
                     float3 rc = r.rgb / max(r.a, 1e-3);
                     // the mirror was rendered at a fixed exposure (_FlMirrorExposure); bring it to the main camera's live one
@@ -566,14 +605,16 @@ Shader "FoilLab/WaterRealistic"
                 // ---- GGX sun glint -----
                 float rs = lerp(0.2, 0.012, _GlintSharpness);
                 rs = clamp(sqrt(rs * rs + fpNarrow * fpNarrow * 0.15), 0.01, 0.5);
-                float a2 = pow(rs, 4.0) + varAlpha * varAlpha;
-                float3 H = normalize(L + V);
+                float3 H = SafeNormalize(L + V);
                 float NdotL = saturate(dot(N, L));
-                float spec = DGgx(saturate(dot(N, H)), a2) * 0.25 / max(pow(saturate(dot(L, H)), 2.0), 0.1)
-                           * (_FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - saturate(dot(V, H)), _FresnelPower)) * NdotL;
-                spec = min(spec, 24.0) * smoothstep(-0.02, 0.08, L.y);
+                float nh = saturate(dot(N,H));
+                float a2 = max(0.000022, pow(rs,4.0) + varAlpha*varAlpha + 0.00085*windOpt);
+                float wide = 0.048 + 0.105*windOpt;
+                float spec = FL_WaterF(dot(V,H)) * lerp(FL_WaterLobe(nh,NdotV,NdotL,a2),
+                    FL_WaterLobe(nh,NdotV,NdotL,a2+wide*wide),0.16+0.30*windOpt);
+                spec *= smoothstep(-0.01,0.06,L.y);
                 float3 glint = sunCol * spec * _GlintIntensity;
-                glint /= 1.0 + glint * 0.125;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does
+                glint /= 1.0 + glint * 0.2;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does (peak 5 sun units)
 
                 // ---- foam: Jacobian whitecaps + soft intersection foam, noise broken -----
                 float2 fq = p * 1.7 + float2(_Time.y * 0.18, -_Time.y * 0.12);
@@ -584,6 +625,10 @@ Shader "FoilLab/WaterRealistic"
                 float crestP = sea ? CrestPatches(p, wd) : 0.5;
                 float cap = smoothstep(_FoamThreshold, _FoamThreshold + _FoamSoftness, comp + (fn - 0.5) * 0.18 + (crestP - 0.5) * 0.42)
                           * smoothstep(0.22, 0.55, crestP) * _FoamAmount;
+                // persistent crest foam (Open Ocean): the accumulated Jacobian trail, bicubic up close and trilinear far, noise-broken so it lies in streaks
+                float2 pfoam = fft ? FL_FftFoam(i.sea.xy, ddx(p), ddy(p)) : 0.0;
+                float trail = smoothstep(0.08, 0.45, pfoam.x + (fn - 0.5) * 0.25) * _FoamAmount;
+                cap = max(cap, trail);
                 float streak = 0, shoreFoam = 0;
                 if (sea)
                 {
@@ -595,10 +640,10 @@ Shader "FoilLab/WaterRealistic"
                            * saturate((uWindSpeed - 16.0) / 14.0) * _StreakAmount * _FoamAmount;
                     // shore break: shallow water under a raised crest
                     float depthW = i.sea.w;
-                    float surf = (1.0 - smoothstep(0.15, 0.6 + uSeaCfg2.z * 0.8, depthW)) * step(0.02, depthW);
+                    float surf = (1.0 - smoothstep(0.15, 0.6 + uSeaCfg2.z * 0.8, depthW)) * smoothstep(0.0, 0.08, depthW);
                     float crestUp = saturate(i.shoreAndFog.z / max(uSeaCfg2.z * 0.5, 0.05) * 0.5 + 0.5);
                     shoreFoam = surf * smoothstep(0.35, 0.85, fn * 0.6 + crestUp * 0.7) * _ShoreFoam * _FoamAmount;
-                    shoreFoam *= 1.0 - smoothstep(250.0, 900.0, dist);
+                    shoreFoam *= (1.0 - smoothstep(250.0, 900.0, dist)) * (1.0 - _FlShoreFoamCut);
                 }
                 // wake foam from the GPU field (bow wave, stern wake, the churn behind piercing foils): it already scales with speed
                 // and with how much hull is in the water, and thins out once the boat flies
@@ -606,6 +651,11 @@ Shader "FoilLab/WaterRealistic"
                 float wakeFoam = saturate(amt * 1.4) * lerp(smoothstep(0.30, 0.70, fn + 0.45 * amt), 1.0, smoothstep(0.6, 1.2, wk.b)) * _WakeFoam;
                 float wakeAir = saturate(0.45 * wk.a + 0.2 * wk.b) * _WakeFoam;
                 // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
+                #if defined(_FL_WAKE)
+                float aeration = FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
+                wakeAir = saturate(wakeAir + 0.38*aeration*_WakeFoam);
+                wakeFoam = saturate(wakeFoam + 0.48*aeration*smoothstep(0.25,0.75,fn)*_WakeFoam);
+                #endif
                 float contact = 0;
                 [unroll] for (int ci = 0; ci < 10; ci++)
                 {
@@ -624,6 +674,8 @@ Shader "FoilLab/WaterRealistic"
                     // wider and denser where the wake field holds churned water
                     collar = (1.0 - smoothstep(0.02, 0.10 + 0.25 * wakeAir, thick)) * smoothstep(-0.01, 0.045 + 0.03 * fn, thick + 0.01);   // soft, noise-modulated start: scene depth is per screen pixel
                     collar *= smoothstep(0.25, 0.6, fn + 0.3) * saturate(0.45 + 1.5 * wakeAir + contact) * _ContactFoam * interFade;
+                    float cutK = 1.0 - _FlShoreFoamCut * (1.0 - saturate(3.0 * wakeAir + 2.0 * contact));   // hulls keep their collar; a bare shallow shelf loses it
+                    inter *= 1.0 - _FlShoreFoamCut; collar *= cutK;
                 #endif
                 float foam = saturate(max(max(max(cap, inter), max(streak, shoreFoam)), max(max(wakeFoam, contact), collar)))
                            * (1.0 - smoothstep(300.0, 1200.0, dist));
@@ -632,6 +684,7 @@ Shader "FoilLab/WaterRealistic"
                 // the opaque texture already holds display-referred colour, so the bed is blended in display space
                 float3 inscTone = ToneMap(inscatter);
                 float3 bodyTone = haveScene ? sceneCol * Tr + inscTone * (1.0 - Tr) : inscTone;
+                bodyTone *= 1.0 - 0.18 * saturate(contact + collar);
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));   // the one place _ReflStrength applies (probe and planar alike)
                 col *= 1.0 - 0.07 * gust;   // a gust patch reads darker: its ripples mirror less of the bright sky
                 col += Disp(ToneMap(glint + 1e-5)) * step(0.0001, spec);

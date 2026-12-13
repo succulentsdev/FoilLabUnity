@@ -35,13 +35,15 @@ Shader "FoilLab/TerrainGround"
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_GROUND_LITE
 
-            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabSun.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Roughness, _EnvMapIntensity;
             CBUFFER_END
+            float _FlRippleCut;                    // ... the bed's sand ripples cut by this share (0..1) and left only in patches: 1.5 m corduroy reads as desert dunes
             float _FlSnowLine, _FlCliffTint;       // Unity-side per-lake additions (LakeShoreProps): snow above this height (world m above the lake), pale limestone on steep slopes
+            float _FlBedSilt, _FlSheenCut;         // ... and a murky-harbour look: the shallow bed's sand goes to silt (0..1), dry ground loses that share of its sky reflection
             float uFwOn;                         // FirewatchView: the Firewatch layer is on
             float3 _FlHemiSky, _FlHemiGround;    // env.js HemisphereLight (linear x intensity), as BoatLit
 
@@ -120,6 +122,11 @@ Shader "FoilLab/TerrainGround"
                     float cl = smoothstep(0.28, 0.5, vTerSlope) * smoothstep(8.0, 30.0, vTerH) * _FlCliffTint;
                     diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.36, 0.33, 0.27), cl);
                 }
+                float damp = smoothstep(-0.18,0.0,vTerH)*(1.0-smoothstep(0.04,0.43,vTerH));
+                diffuseColor.rgb *= 1.0-0.18*damp;
+                roughnessFactor = lerp(roughnessFactor,min(roughnessFactor,0.32),damp);
+                float dryK = smoothstep(-0.3, -0.02, vTerH);          // 1 on dry ground, 0 on the bed (ter_surface's own `under` ramp, inverted)
+                if (_FlBedSilt > 0.0) diffuseColor.rgb = lerp(diffuseColor.rgb, diffuseColor.rgb * float3(0.30, 0.33, 0.30), _FlBedSilt * (1.0 - dryK) * (1.0 - smoothstep(1.5, 6.0, -vTerH)));   // shallow sand -> olive-brown silt (the deep bed already is)
                 nWS = FL_ToWeb(mul(transpose(V3), normal));           // back to Unity world (V3 is orthonormal)
                 float3 fwAlb = diffuseColor.rgb;                      // flattenTerrain: before <lights_fragment_begin>
 
@@ -138,8 +145,10 @@ Shader "FoilLab/TerrainGround"
                 s.metallic = 0;
                 s.smoothness = 1 - roughnessFactor;                   // three roughness is perceptual, as URP's smoothness
                 s.occlusion = (fw ? 0.0 : _EnvMapIntensity) * (1.0 + terWet);   // envMapIntensity (0 under flattenTerrain), and FS_GROUND_SPEC's wet-band boost
+                s.occlusion *= 1.0 - _FlSheenCut * dryK;               // a grazing view of dark ground otherwise reflects the sky as a bluish sheen that reads as water
                 s.alpha = 1;
 
+                FL_DirectOcclusion = FL_SunVisibility(i.positionCS, i.positionWS, i.normalWS);
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * d.normalWS.y + 0.5) * s.albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 c *= uLightScale;                                      // FS_LIGHTSCALE (no emissive)

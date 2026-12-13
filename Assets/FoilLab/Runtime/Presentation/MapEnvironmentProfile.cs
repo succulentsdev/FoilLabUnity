@@ -104,10 +104,25 @@ namespace FoilLab
         [Tooltip("Water surface height above sea level, m (thinner air: deeper blue sky, stronger sun).")]
         public float elevationM;
 
+        [Tooltip("Open-Ocean / Heavy Swell sea state (Ocean regime only): a 3 m, 12 s ground swell under a 20+ kt wind sea. Opt-in: every other venue keeps its own scale.")]
+        public bool heavySwell;
+        /// <summary>Force Heavy Swell on or off for every Ocean-regime map (shot tool, debug); null = each profile's own flag.</summary>
+        public static bool? HeavySwellOverride;
+
+        /// <summary>The Ocean regime with a larger, longer, steeper swell. Same 1013 / 157 / 25 m patches (the swell stays inside the 1013 m patch: lambda 90-290 m),
+        /// so CPU and GPU still read one field. Steepness Hs/lambda stays ~1.4 % and the Sigma k.a cap (MaxKH 0.8) is untouched, so no fold and no NaN.</summary>
+        public static SeaStateParams HeavySwell(SeaStateParams p)
+        {
+            p.SwellHs = 3.2; p.SwellTp = 12; p.SwellGamma = 5; p.SwellLamMin = 90; p.SwellLamMax = 290; p.SwellSpreadDeg = 12;
+            p.WindGamma = 2.6; p.CrossSwellEnergy = 0.3; p.GroupAmp = 0.2; p.Choppiness = 1.1;
+            return p;
+        }
+
         /// <summary>The Sea spectrum's band layout for this map: the regime preset with the profile's swell overrides.</summary>
         public SeaStateParams SeaState()
         {
             var p = SeaStateParams.For(seaRegime);
+            if (p.Regime == SeaRegime.Ocean && (HeavySwellOverride ?? heavySwell)) p = HeavySwell(p);
             if (p.SwellSlots > 0 && swellHsOverride >= 0) p.SwellHs = swellHsOverride;
             if (p.SwellSlots > 0 && swellTpOverride > 0) p.SwellTp = swellTpOverride;
             return p;

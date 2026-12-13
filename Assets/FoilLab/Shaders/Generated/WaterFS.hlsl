@@ -316,6 +316,7 @@ uniform float4 uLkRefl;
 uniform float4 uLkRefl2;   
 uniform float2 uLkRefl3;   
 uniform float4 uLkFoam;    
+uniform float _FlShoreFoamCut;   // per-lake shore-break foam cut (ShoreBoulders: cda), 0 = the web look
 uniform float3 uLkFoamCol; 
 #define NL_MAX 24
 uniform float4 uNLA[NL_MAX];     
@@ -1181,7 +1182,7 @@ void water_fs_main() {
       col *= shdBody;   
 
       if(beach > 0.01 && dShore < 12.0) {
-        float dSw = max(dShore + (gn01(vWorld.xz * 0.065) - 0.5) * 2.2 + (gn01(vWorld.xz * 0.22 + 4.1) - 0.5) * 0.7, 0.0);
+        float dSw = max(dShore + (gn01(vWorld.xz * 0.065) - 0.5) * 2.2 + (gn01(vWorld.xz * 0.22 + 4.1) - 0.5) * 0.7, 0.0) * (1.0 + 1.5 * _FlShoreFoamCut);   // the cut narrows the band too
         float ph = vnoise(vWorld.xz / 23.0) * 6.2831853;
         float sw = 0.5 + 0.5 * sin(uTime * 0.75 + ph);                   
         float e = 0.7 + 3.0 * sw;                                         
@@ -1218,6 +1219,7 @@ void water_fs_main() {
             }
           }
         }
+        shoreFoam *= 1.0 - _FlShoreFoamCut;
         col = lerp(col, SH_WET * 0.8, 0.35 * beach * (1.0 - smoothstep(0.0, SHORE_WET_W, dSw)));   
       }
 

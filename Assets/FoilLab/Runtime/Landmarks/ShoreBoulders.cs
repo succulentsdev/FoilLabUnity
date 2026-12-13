@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.Rendering;
 
 namespace FoilLab
@@ -83,7 +84,7 @@ namespace FoilLab
         struct Cfg { public double X0, X1, Z0, Z1; public float Bright; public float[] PierZ; public Vector2? BridgeAt; }   // BridgeAt: web-frame crossing centre, picked from the DEM
         static readonly Dictionary<string, Cfg> Lakes = new Dictionary<string, Cfg>
         {
-            ["cda"]   = new Cfg { X0 = 1200, X1 = 1800, Z0 = 30, Z1 = 560 },                                  // Tubbs Hill peninsula
+            ["cda"]   = new Cfg { },                                                                          // Tubbs Hill: CdaProps' angular basalt outcrops replace the round boulders
             ["hoodriver"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = 200, Z1 = 760, BridgeAt = new Vector2(-700, -250) },   // Bridge of the Gods: N-S crossing about 0.8 km down-river (west) of the start, inside the near DEM so it is in view from the spawn; + south bank
             ["garda"] = new Cfg { X0 = -1100, X1 = 1100, Z0 = -1100, Z1 = 1100, Bright = 2.4f },                  // limestone shore rocks + villages, castle, cypress
             ["sfbay"] = new Cfg { },                                                                          // landmarks only (near level is all water)
@@ -114,12 +115,12 @@ namespace FoilLab
             return mat;
         }
 
-        void Add(string name, Mesh mesh, Material mat, float lodThreshold = 0.006f)
+        void Add(string name, Mesh mesh, Material mat, float lodThreshold = 0.006f, bool castShadows = false)
         {
             var go = new GameObject(name); go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = true;   // small props: no shadow casters
+            mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off; mr.receiveShadows = true;   // small props: no shadow casters (CdA buildings, docks and trees cast)
             var lod = go.AddComponent<LODGroup>();   // one LOD, culled below 0.6 % screen height: far props cost nothing
             lod.SetLODs(new[] { new LOD(lodThreshold, new Renderer[] { mr }) }); lod.RecalculateBounds();
         }
@@ -157,11 +158,59 @@ namespace FoilLab
             Add("scaliger castle", TownMesh.Castle(q, g.ToWeb(45.7647, 10.8085), Mathf.Atan2(g.Dir(60).y, g.Dir(60).x)), mat, 0.002f);   // 6.7 km out: keep it drawn
         }
 
-        // Per-lake terrain look driven through two shader globals (TerrainGround.shader): snow above a line, pale limestone cliffs.
+        // Per-lake terrain look driven through shader globals (TerrainGround.shader): snow above a line, pale limestone cliffs, murky silt bed and matte ground.
         static void SetTerrainLook(string lake)
         {
             Shader.SetGlobalFloat("_FlSnowLine", lake == "tahoe" ? 430f : 0f);       // Tahoe: ~2,500 m geo, the high Sierra crest
             Shader.SetGlobalFloat("_FlCliffTint", lake == "garda" ? 0.8f : 0f);      // Garda: Monte Baldo / Limone limestone
+            Shader.SetGlobalFloat("_FlBedSilt", lake == "sandiego" ? 1f : 0f);       // San Diego Bay: murky water over silt, not a clear-water sand beach in front of the seawall
+            Shader.SetGlobalFloat("_FlSheenCut", lake == "sandiego" ? 0.75f : 0f);   // ... and concrete that stays concrete at a grazing angle instead of mirroring the sky
+            Shader.SetGlobalFloat("_FlRippleCut", lake == "cda" ? 0.85f : 0f);     // CdA: fine lake sand and gravel, not 1.5 m dune ripples
+            Shader.SetGlobalFloat("_FlShoreFoamCut", lake == "cda" ? 0.85f : 0f);   // Tubbs basalt reads at the waterline: a thin, faint shore break
+        }
+
+        HDAdditionalReflectionData _harborProbe;
+        Vector3 _lastSun;
+
+        void CreateHarborProbe(GeoFrame frame)
+        {
+            var location = frame.ToWeb(32.7076, -117.168);
+            var go = new GameObject("Embarcadero reflections");
+            go.transform.SetParent(transform, false);
+            go.transform.position = SimToUnity.Point(location.x, 24, location.y);
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.farClipPlane = 3000f;
+            _harborProbe = go.GetComponent<HDAdditionalReflectionData>();
+            if (_harborProbe == null) _harborProbe = go.AddComponent<HDAdditionalReflectionData>();
+            _harborProbe.mode = ProbeSettings.Mode.Realtime;
+            _harborProbe.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
+            _harborProbe.timeSlicing = true;
+            RenderPipelineManager.beginCameraRendering += BindHarborReflection;
+            _harborProbe.influenceVolume.boxSize = new Vector3(2100f, 450f, 2100f);
+        }
+
+        void BindHarborReflection(ScriptableRenderContext context, Camera camera)
+        {
+            // Never sample a cubemap while HDRP is rendering into it.
+            var cube = camera.cameraType == CameraType.Game && _harborProbe != null ? _harborProbe.texture : null;
+            Shader.SetGlobalTexture("_FlHarborCube", cube);
+            Shader.SetGlobalFloat("_FlHarborActive", cube != null ? 1f : 0f);
+        }
+
+        void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= BindHarborReflection;
+            Shader.SetGlobalFloat("_FlHarborActive", 0f);
+            Shader.SetGlobalTexture("_FlHarborCube", null);
+        }
+
+        void LateUpdate()
+        {
+            if (_harborProbe == null || RenderSettings.sun == null) return;
+            Vector3 sun = RenderSettings.sun.transform.forward;
+            if (Vector3.Dot(sun, _lastSun) > 0.9994f) return;
+            _lastSun = sun;
+            _harborProbe.RequestRenderNextUpdate();
         }
 
         void Start()
@@ -185,7 +234,13 @@ namespace FoilLab
             }
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
-            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue) VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod), mat);
+            if (FoilLabLaunch.Lake == "cda" && GeoFrame.For("cda") is GeoFrame cdaFrame) CdaProps.Build(q, cdaFrame, mat, (n, m, lod, mt, cast) => Add(n, m, mt ?? mat, lod, cast));   // OSM waterfront (CdaCity)
+            if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue)
+            {
+                bool harbor = venue.Id == "sandiego";
+                VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod, castShadows: harbor), mat);
+                if (harbor) CreateHarborProbe(venue.Frame);
+            }
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
                 var centre = c.BridgeAt.Value; var axis = g.North;   // the real bridge runs N-S

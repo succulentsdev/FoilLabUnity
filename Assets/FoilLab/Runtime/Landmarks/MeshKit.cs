@@ -52,6 +52,20 @@ namespace FoilLab
             Box((a + b) * 0.5f, ex, ey, ez, new Vector3(len * 0.5f, r, r), color);
         }
 
+        // A flat-shaded panel in the current local frame, wound counterclockwise in web space.
+        public void Panel(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+        {
+            int start = _v.Count;
+            Vector3 origin = new Vector3(_o.x, 0, _o.y);
+            _v.Add(M(origin + R(a)));
+            _v.Add(M(origin + R(b)));
+            _v.Add(M(origin + R(c)));
+            _v.Add(M(origin + R(d)));
+            for (int i = 0; i < 4; i++) _c.Add(color);
+            _i.Add(start); _i.Add(start + 2); _i.Add(start + 1);
+            _i.Add(start); _i.Add(start + 3); _i.Add(start + 2);
+        }
+
         static Vector3 M(Vector3 p) => new Vector3(p.x, p.y, -p.z);   // web -> Unity
 
         public Mesh ToMesh(string name)

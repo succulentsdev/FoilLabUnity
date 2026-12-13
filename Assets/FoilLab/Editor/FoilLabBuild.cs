@@ -61,6 +61,7 @@ namespace FoilLab
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => !p.Contains("/Built-In/") && !p.Contains("/URP/") && !p.Contains("/Export/"))
                 .Select(AssetDatabase.LoadAssetAtPath<Shader>)
+                .Concat(new[] { Shader.Find("HDRP/Lit") })
                 .Where(x => x != null)
                 .Distinct()
                 .ToArray();

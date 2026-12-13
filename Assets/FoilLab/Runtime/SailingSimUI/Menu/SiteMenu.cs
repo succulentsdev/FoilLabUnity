@@ -103,7 +103,7 @@ namespace SailingSim.UI
                 new Color(3 / 255f, 6 / 255f, 13 / 255f, SiteKit.Stops(v, (0.35f, new Color(0, 0, 0, 0)), (0.62f, new Color(0, 0, 0, 0.55f)), (1f, new Color(0, 0, 0, 0.92f))).a)));
             // text block, bottom: name, sub, "Play ›" pill
             var name = SiteKit.Text(box.transform, g.name, 34, SiteKit.Ink, true, TextAlignmentOptions.BottomLeft); name.characterSpacing = -2.5f;
-            var sub = SiteKit.Text(box.transform, g.sub, 15, SiteKit.Ink2, false, TextAlignmentOptions.TopLeft); sub.enableWordWrapping = true; sub.lineSpacing = 8;
+            var sub = SiteKit.Text(box.transform, g.sub, 15, SiteKit.Ink2, false, TextAlignmentOptions.TopLeft); sub.textWrappingMode = TextWrappingModes.Normal; sub.lineSpacing = 8;
             float subW = Mathf.Min(w - 48, 400), subH = sub.GetPreferredValues(g.sub, subW, 200).y;
             var pill = SiteKit.Box(box.transform, "Go", 18, last ? SiteKit.Accent : SiteKit.A(SiteKit.Ink, 0.12f), last ? SiteKit.Accent : SiteKit.Line2);
             var pt = SiteKit.Text(pill.transform, (last && _p.Sailed ? "Last sailed" : "Play") + "  ›", 13, last ? SiteKit.OnAccent : SiteKit.Ink, true, TextAlignmentOptions.Center); pt.characterSpacing = 2f;
@@ -291,7 +291,7 @@ namespace SailingSim.UI
                     var ct = SiteKit.Text(chip.transform, "Best here", 10, SiteKit.Ok, false, TextAlignmentOptions.Center);
                     float cw = ct.GetPreferredValues().x + 14; SiteKit.At(chip.rectTransform, 16 + name.GetPreferredValues().x + 8, 15, cw, 18); UIKit.Stretch(ct.rectTransform);
                 }
-                var sub = SiteKit.Text(box.transform, o.sub, 13, SiteKit.Muted, false, TextAlignmentOptions.TopLeft); sub.enableWordWrapping = true;
+                var sub = SiteKit.Text(box.transform, o.sub, 13, SiteKit.Muted, false, TextAlignmentOptions.TopLeft); sub.textWrappingMode = TextWrappingModes.Normal;
                 SiteKit.At(sub.rectTransform, 16, 14 + 20 + 4, w - 60, 36);
                 string id = o.id; SiteKit.Clickable(box.gameObject, () => pick(id));
                 var list = into; AddRadioHover(box, () => (list == _gfxOpts ? _p.Gfx : _p.Look) == id);

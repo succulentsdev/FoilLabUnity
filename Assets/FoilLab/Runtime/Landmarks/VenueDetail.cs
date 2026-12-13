@@ -52,6 +52,74 @@ namespace FoilLab
             return d;
         }
 
+        /// <summary>Wall textures the facade pipeline replaces: OSM2World's plaster / concrete / glass-facade / brick / metal cladding and untextured coloured walls.</summary>
+        public static bool IsFacadePart(Part p)
+        {
+            if (p.Overlay) return false;
+            string t = p.Texture ?? "";
+            return t.Length == 0 || t.Contains("Plaster") || t.Contains("Concrete") || t.Contains("Facade") || t.Contains("Bricks") || t.Contains("Metal0");
+        }
+
+        /// <summary>The OSM2World window decals: dropped for buildings that take a facade set, since the set carries its own windows.</summary>
+        public static bool IsWindowOverlay(Part p) => p.Overlay && (p.Texture ?? "").Contains("Windows");
+
+        /// <summary>Splits a detail part into one mesh per CityFacadeLibrary set. Buildings are found as connected components of the mesh (corners
+        /// weld to 6 cm), and each takes a set from its own height and position, so a building never changes facade mid-wall. Walls get a +-10 %
+        /// tint in the vertex colour (the shader draws roofs flat gravel x that tint). A building with no set (-1) keeps the bake's colours.</summary>
+        public static List<(Mesh mesh, int facade)> SplitFacades(Mesh src)
+        {
+            var v = src.vertices; var nrm = src.normals; var col = src.colors; var idx = src.triangles; int nv = v.Length;
+            var pid = new int[nv]; var map = new Dictionary<(int, int, int), int>();
+            for (int i = 0; i < nv; i++)
+            {
+                var key = (Mathf.RoundToInt(v[i].x * 16f), Mathf.RoundToInt(v[i].y * 16f), Mathf.RoundToInt(v[i].z * 16f));
+                if (!map.TryGetValue(key, out int q)) map[key] = q = map.Count;
+                pid[i] = q;
+            }
+            int P = map.Count; var par = new int[P]; for (int i = 0; i < P; i++) par[i] = i;
+            int Find(int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+            for (int t = 0; t < idx.Length; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
+            var minY = new float[P]; var maxY = new float[P]; var minX = new float[P]; var minZ = new float[P];
+            for (int i = 0; i < P; i++) { minY[i] = minX[i] = minZ[i] = float.MaxValue; maxY[i] = float.MinValue; }
+            for (int i = 0; i < nv; i++)
+            {
+                int r = Find(pid[i]);
+                minY[r] = Mathf.Min(minY[r], v[i].y); maxY[r] = Mathf.Max(maxY[r], v[i].y); minX[r] = Mathf.Min(minX[r], v[i].x); minZ[r] = Mathf.Min(minZ[r], v[i].z);
+            }
+            const float S = (float)TerrainQueries.S;
+            var fac = new int[P]; var tint = new Color[P]; var seen = new bool[P];
+            var groups = new Dictionary<int, List<int>>();
+            for (int t = 0; t < idx.Length; t += 3)
+            {
+                int r = Find(pid[idx[t]]);
+                if (!seen[r])
+                {
+                    seen[r] = true; uint h = CityFacades.Hash(minX[r], minZ[r], 0);
+                    fac[r] = CityFacades.Pick(Mathf.Max(maxY[r] - Mathf.Max(minY[r], 0f), 0f) / S, h);
+                    tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u);
+                }
+                if (!groups.TryGetValue(fac[r], out var l)) groups[fac[r]] = l = new List<int>();
+                l.Add(t);
+            }
+            var res = new List<(Mesh, int)>();
+            foreach (var kv in groups)
+            {
+                var remap = new int[nv]; for (int i = 0; i < nv; i++) remap[i] = -1;
+                var nvx = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var ni = new List<int>();
+                foreach (int t in kv.Value)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int o = idx[t + k];
+                        if (remap[o] < 0) { remap[o] = nvx.Count; nvx.Add(v[o]); nn.Add(nrm[o]); nc.Add(kv.Key >= 0 ? tint[Find(pid[o])] : col[o]); }
+                        ni.Add(remap[o]);
+                    }
+                var m = new Mesh { name = src.name + (kv.Key >= 0 ? " f" + kv.Key : ""), indexFormat = IndexFormat.UInt32 };
+                m.SetVertices(nvx); m.SetNormals(nn); m.SetColors(nc); m.SetTriangles(ni, 0); m.RecalculateBounds();
+                res.Add((m, kv.Key));
+            }
+            return res;
+        }
+
         /// <summary>A material per texture from the props material: vertex-colour tint x the texture; window decals alpha-clip
         /// and draw no depth or shadow (they sit 4 cm proud of their wall).</summary>
         public static Material Material(Material baseMat, Part p, Dictionary<string, Material> cache)
@@ -65,7 +133,7 @@ namespace FoilLab
                 var t = Resources.Load<Texture2D>("Skylines/Detail/" + p.Texture);
                 if (t == null) Debug.LogWarning("VenueDetail: missing texture " + p.Texture); else m.SetTexture("_Map", t);
             }
-            if (p.Overlay) { m.SetFloat("_AlphaClip", 0.5f); m.SetShaderPassEnabled("DepthOnly", false); m.SetShaderPassEnabled("ShadowCaster", false); }
+            if (p.Overlay) { m.SetFloat("_AlphaClip", 0.5f); m.SetShaderPassEnabled("DepthForwardOnly", false); m.SetShaderPassEnabled("ShadowCaster", false); }
             return cache[key] = m;
         }
     }

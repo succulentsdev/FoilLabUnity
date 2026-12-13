@@ -47,7 +47,7 @@ namespace SailingSim.UI
             var bb = SiteKit.Box(_banner, "Box", 10, SiteKit.A(SiteKit.Accent, 0.08f), SiteKit.AccentLine); UIKit.Stretch(bb.rectTransform);
             _bannerDot = UIKit.Img(_banner, "Dot", UIKit.Circle(), SiteKit.Accent); _bannerDot.rectTransform.sizeDelta = new Vector2(8, 8);
             CentreAt(_bannerDot.rectTransform, 16, BannerH / 2);
-            _bannerText = SiteKit.Text(_banner, DrivenAuto, 12.5f, SiteKit.Ink2); _bannerText.enableWordWrapping = true;
+            _bannerText = SiteKit.Text(_banner, DrivenAuto, 12.5f, SiteKit.Ink2); _bannerText.textWrappingMode = TextWrappingModes.Normal;
             SiteKit.At(_bannerText.rectTransform, 30, 0, InnerW - 40, BannerH);
             _banner.gameObject.SetActive(false);
 
@@ -191,7 +191,7 @@ namespace SailingSim.UI
         {
             var row = Row(0, "Note");
             var le = row.GetComponent<LayoutElement>();
-            var t = SiteKit.Text(row, "", 12, SiteKit.Muted, false, TextAlignmentOptions.TopLeft); t.enableWordWrapping = true; t.richText = true;
+            var t = SiteKit.Text(row, "", 12, SiteKit.Muted, false, TextAlignmentOptions.TopLeft); t.textWrappingMode = TextWrappingModes.Normal; t.richText = true;
             SiteKit.At(t.rectTransform, 0, 0, InnerW, 0);
             string last = null;
             _slow.Add(() =>

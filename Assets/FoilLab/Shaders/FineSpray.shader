@@ -60,6 +60,9 @@ Shader "FoilLab/FineSpray"
                     _glFragCoord = i.positionCS;
                     _glPointCoord = corner * 0.5 + 0.5;
                     fine_fs_main();
+                    float mistWeight = 1.0-smoothstep(0.60,0.90,vBright);
+                    _glFragColor.a *= lerp(0.88,0.48,mistWeight)*(1.0-smoothstep(0.42,1.0,dot(corner,corner)));
+                    _glFragColor.rgb *= 1.0+0.26*mistWeight*vScatter;
                     return _glFragColor;
                 }
             #endif

@@ -67,14 +67,21 @@ namespace FoilLab
             var go = new GameObject("FoilLab Sky & Weather");
             go.AddComponent<WeatherDriver>();
             go.AddComponent<SkyWeatherController>();
-            go.AddComponent<SkyWeatherPanel>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            go.AddComponent<SkyWeatherPanel>();   // the F3 weather readout rides on BoatDebugHud, which is dev-only too
+#endif
             return go;
         }
 
+        /// <summary>The live driver, or null.</summary>
+        public static WeatherDriver Instance { get; private set; }
+        void OnDestroy() { if (ReferenceEquals(Instance, this)) Instance = null; }
+
         void Awake()
         {
+            Instance = this;
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
-            _maps = FindFirstObjectByType<MapEnvironmentController>();
+            _maps = MapEnvironmentController.Instance;
             Configure(true);
         }
 
@@ -120,7 +127,7 @@ namespace FoilLab
 
         void Update()
         {
-            if (_maps == null && (Time.frameCount & 63) == 0) _maps = FindFirstObjectByType<MapEnvironmentController>();
+            if (_maps == null) _maps = MapEnvironmentController.Instance;
             var p = _maps != null ? _maps.Active : null;
             string lake = LakeId;
             if (Venue != lake || !ReferenceEquals(p, _profileFor)) Configure(Venue != lake || _profileFor == null);   // the profile (date, start hour) may arrive a frame after Awake

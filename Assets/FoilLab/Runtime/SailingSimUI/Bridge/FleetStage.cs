@@ -21,7 +21,9 @@ namespace SailingSim.UI.Bridge
         // the stage's own glow over the screen: radial-gradient(90% 80% at 50% 70%, rgba(40,70,105,.32), transparent 70%) on #0b1525-ish
         static readonly Color Background = new Color(0.0065f, 0.0105f, 0.020f, 1f);
 
-        sealed class Slot { public FleetEntry B; public float W, X, Y0, H = 3, Cy = 1.5f; public Transform T, Model; public Material Halo; public bool ModelBuilt, Glb, Loading; }
+        sealed class Slot { public FleetEntry B; public float W, X, Y0, H = 3, Cy = 1.5f, HaloA = 0.4f; public Transform T, Model; public Material Halo; public Renderer HaloR; public bool ModelBuilt, Glb, Loading; }
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        MaterialPropertyBlock _haloProps;   // the per-frame halo colour (alpha eased in HaloA, not read back from the material)
 
         readonly List<Slot> _slots = new List<Slot>();
         readonly List<Object> _owned = new List<Object>();
@@ -90,7 +92,7 @@ namespace SailingSim.UI.Bridge
                 s.Halo = Additive(new Color(0.435f, 0.698f, 1f, 0.4f), glowTex);
                 var h = new GameObject("halo"); h.transform.SetParent(s.T, false);
                 h.transform.localScale = new Vector3(Mathf.Max(e.Beam, e.Loa * 0.45f) * 1.7f, 1, e.Loa * 1.5f);   // bow along local z
-                h.AddComponent<MeshFilter>().sharedMesh = quad; var mr = h.AddComponent<MeshRenderer>(); mr.sharedMaterial = s.Halo; mr.shadowCastingMode = ShadowCastingMode.Off;
+                h.AddComponent<MeshFilter>().sharedMesh = quad; var mr = h.AddComponent<MeshRenderer>(); mr.sharedMaterial = s.Halo; mr.shadowCastingMode = ShadowCastingMode.Off; s.HaloR = mr;
                 s.T.localRotation = Quaternion.Euler(0, Yaw * Mathf.Rad2Deg, 0);
                 s.W = e.Loa * Mathf.Abs(Mathf.Cos(Yaw)) + e.Beam * Mathf.Abs(Mathf.Sin(Yaw));
                 if (prev != null) x += prev.W * 0.5f + Gap(prev.W, s.W) + s.W * 0.5f;
@@ -276,10 +278,13 @@ namespace SailingSim.UI.Bridge
             for (int i = 0; i < n; i++)
             {
                 var s = _slots[i]; bool on = i == cur;
-                if (s.Halo != null)
+                if (s.Halo != null && s.HaloR != null)
                 {
-                    var c = s.Halo.GetColor("_BaseColor"); var want = on ? new Color(1f, 0.643f, 0.353f) : new Color(0.435f, 0.698f, 1f);
-                    s.Halo.SetColor("_BaseColor", new Color(want.r, want.g, want.b, Mathf.Lerp(c.a, on ? 0.7f : 0.3f, 0.15f)));
+                    var want = on ? new Color(1f, 0.643f, 0.353f) : new Color(0.435f, 0.698f, 1f);
+                    s.HaloA = Mathf.Lerp(s.HaloA, on ? 0.7f : 0.3f, 0.15f);
+                    _haloProps ??= new MaterialPropertyBlock();
+                    _haloProps.SetColor(BaseColorId, new Color(want.r, want.g, want.b, s.HaloA));
+                    s.HaloR.SetPropertyBlock(_haloProps);
                 }
                 // a slow float, a hair of heel and swing (web rotation.z / .y; mirrored)
                 if (s.Model != null) s.Model.localPosition = new Vector3(0, s.Y0 + Mathf.Sin(_clock * 0.8f + i * 1.7f) * 0.012f * s.H, 0);

@@ -100,6 +100,19 @@ namespace FoilLab
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= InstallForScene;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += InstallForScene;
+            EnsureController();
+        }
+
+        static void InstallForScene(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (FoilLabLaunch.Lake == "sandiego" && FoilLabLaunch.InGame && !FoilLabLaunch.TestMode)
+                EnsureController();
+        }
+
+        static void EnsureController()
+        {
             if (FindFirstObjectByType<MapEnvironmentController>() != null || FindFirstObjectByType<SimRunner>() == null) return;
             new GameObject("MapEnvironmentController").AddComponent<MapEnvironmentController>();
         }
@@ -114,7 +127,10 @@ namespace FoilLab
             Select();
         }
 
-        void OnDestroy() { if (runner != null) runner.Rebuilt -= OnRebuilt; }
+        /// <summary>The live controller, or null.</summary>
+        public static MapEnvironmentController Instance { get; private set; }
+        void Awake() => Instance = this;
+        void OnDestroy() { if (ReferenceEquals(Instance, this)) Instance = null; if (runner != null) runner.Rebuilt -= OnRebuilt; }
 
         // a new boat class / reset builds a new WaveModel and FoilSim: put the sea back
         void OnRebuilt() { if (Look != null) ApplySea(Look); }
@@ -163,7 +179,7 @@ namespace FoilLab
         void ApplyOnce(MapEnvironmentProfile p)
         {
             // the realistic pass holds the Beer-Lambert / Schlick / SSS / ripple / foam shading; the profile drives it
-            if (p.useRealisticWater && _style != null && _style.style == WaterStyleControls.Style.OriginalFoilLab)
+            if (p.useRealisticWater && _style != null && !_style.UserStyleOverride && _style.style == WaterStyleControls.Style.OriginalFoilLab)
                 _style.SetStyleFromProfile(WaterStyleControls.Style.Realistic_Tropical);   // F8 still cycles styles afterwards
 
             var sun = RenderSettings.sun;
@@ -193,7 +209,7 @@ namespace FoilLab
         void LateUpdate()
         {
             if (_all == null) return;
-            if (_style == null) _style = FindFirstObjectByType<WaterStyleControls>();
+            if (_style == null) _style = WaterStyleControls.Instance;
             if (_loadedFor != Key()) Select();
             var p = Look;
             if (p == null) return;

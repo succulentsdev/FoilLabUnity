@@ -50,10 +50,12 @@ namespace FoilLab
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD   // look-dev panel: not installed in release players (its Baseline matches the shader defaults)
             if (FindFirstObjectByType<GraphicsTuningPanel>() != null) return;
             var go = new GameObject("GraphicsTuningPanel");
             DontDestroyOnLoad(go);
             go.AddComponent<GraphicsTuningPanel>();
+#endif
         }
 
         void OnEnable() => SceneManager.activeSceneChanged += OnScene;

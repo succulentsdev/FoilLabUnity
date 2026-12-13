@@ -36,7 +36,7 @@ namespace FoilLab
         [Tooltip("Cloud shadows on the water, boat and terrain (and HDRP's own volumetric cloud shadows).")]
         public bool cloudShadows = true;
         [Tooltip("Enable HDRP VolumetricClouds raymarching and cloud-map bakes (off by default for FPS; PhysicallyBasedSky, CloudLayer and Fog remain active).")]
-        public bool enableVolumetricClouds = false;
+        public bool enableVolumetricClouds = true;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
         [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
         public float exposureCompensation = 0f;
@@ -155,6 +155,15 @@ namespace FoilLab
             _vc = _profile.Add<VolumetricClouds>(true);
             _cl = _profile.Add<UnityEngine.Rendering.HighDefinition.CloudLayer>(true);
             _fog = _profile.Add<Fog>(true);
+            if (FoilLabLaunch.Lake == "sandiego")
+            {
+                var shadows = _profile.Add<HDShadowSettings>();
+                shadows.maxShadowDistance.Override(2200f);
+                shadows.cascadeShadowSplitCount.Override(4);
+                shadows.cascadeShadowSplit0.Override(0.025f);
+                shadows.cascadeShadowSplit1.Override(0.12f);
+                shadows.cascadeShadowSplit2.Override(0.42f);
+            }
             _exp = _profile.Add<Exposure>(true);
             _tm = _profile.Add<Tonemapping>(true);
             _ilc = _profile.Add<IndirectLightingController>(true);
@@ -177,14 +186,9 @@ namespace FoilLab
             _vc.cloudControl.Override(VolumetricClouds.CloudControl.Manual);
             _vc.cloudMapSpeedMultiplier.Override(0f);   // the map is placed by tiling / offset, never scrolled by HDRP
             _vc.shapeSpeedMultiplier.Override(1f); _vc.erosionSpeedMultiplier.Override(1f);
-            // HDRP tiles its shape noise every 100 km / shapeScale and its erosion noise every 100 km / erosionScale. Its
-            // defaults (5, 107) suit storm-sized decks: on the sim's 1-2 km cumulus the shape noise barely changed across a
-            // cloud, so each one came out as its cloud-map footprint pushed straight up (flat walls, flat tops). A 6 km
-            // shape tile and a 450 m erosion tile break each cloud into turrets and ragged edges.
-            _vc.shapeFactor.Override(0.9f); _vc.shapeScale.Override(16f);
-            // erosion 0.9 (was 0.8) carves the edges harder, so a cloud reads as a crisp silhouette, not a soft blob; more
-            // multiple scattering and powder light the sunward edges and darken the cores, which is what reads as volume
-            _vc.erosionFactor.Override(0.9f); _vc.erosionScale.Override(220f);
+            // Retain more low-density edges in sunset light.
+            _vc.shapeFactor.Override(0.94f); _vc.shapeScale.Override(32f);
+            _vc.erosionFactor.Override(0.76f); _vc.erosionScale.Override(172f);
             _vc.multiScattering.Override(0.65f); _vc.powderEffectIntensity.Override(0.4f);
             _vc.scatteringTint.Override(new Color(0f, 0f, 0f));
             _vc.altitudeDistortion.Override(0.25f);
@@ -208,8 +212,12 @@ namespace FoilLab
             _exp.mode.Override(ExposureMode.AutomaticHistogram);
             _exp.meteringMode.Override(MeteringMode.CenterWeighted);
             _exp.adaptationMode.Override(AdaptationMode.Progressive);
-            _exp.histogramPercentages.Override(new Vector2(40f, 90f));
+            _exp.histogramPercentages.Override(new Vector2(45f, 94f));
             _tm.mode.Override(TonemappingMode.ACES);
+            var bloom = _profile.Add<Bloom>();
+            bloom.intensity.Override(0.085f);
+            bloom.threshold.Override(1.15f);
+            bloom.scatter.Override(0.54f);
 
             _mist = NewLocalFog("FoilLab Mist");
             _marine = NewLocalFog("FoilLab Marine Layer");
@@ -281,15 +289,14 @@ namespace FoilLab
                 _haveSky = false; _skyRow = -1; _lastSkyKey = double.NaN;
             }
             // HDRP-side quality
-            // raymarch: 32 primary steps (HDRP's minimum) stepped through a 1-2 km cumulus in 60 m slices, which showed as
-            // vertical banding; 96 / 48 and more light steps give the self-shadowed cores their gradient
-            _vc.numPrimarySteps.Override(hi ? 96 : 48);
-            _vc.numLightSteps.Override(hi ? 10 : 6);
+            // HDRP minimum is 32. Reserve extra steps on high for low-sun cloud edges.
+            _vc.numPrimarySteps.Override(hi ? 36 : 32);
+            _vc.numLightSteps.Override(hi ? 4 : 3);
             // micro erosion: the high-frequency wisps on the edges, on both tiers (lighter on Mid)
             _vc.microErosion.Override(true);
-            _vc.microErosionScale.Override(hi ? 600f : 450f); _vc.microErosionFactor.Override(hi ? 0.6f : 0.45f);
+            _vc.microErosionScale.Override(hi ? 600f : 450f); _vc.microErosionFactor.Override(hi ? 0.46f : 0.32f);
             // less history than HDRP's 0.95: the follow camera moves with the boat, and long history smeared the clouds
-            _vc.temporalAccumulationFactor.Override(hi ? 0.85f : 0.9f);
+            _vc.temporalAccumulationFactor.Override(0.9f);   // fewer steps lean on the history to hide banding
             _vc.ghostingReduction.Override(true);
             _vc.shadowResolution.Override(hi ? VolumetricClouds.CloudShadowResolution.Medium256 : VolumetricClouds.CloudShadowResolution.Low128);
             _vc.fadeInMode.Override(VolumetricClouds.CloudFadeInMode.Automatic);
@@ -491,9 +498,12 @@ namespace FoilLab
             }
             // low sun: relief ramps in below 30° and out again below -3° (night is metered on its own)
             double el = w.Sun.ElevationDeg;
-            float low = lowSunRelief * (1f - Smooth01(8f, 30f, (float)el)) * Smooth01(-3f, 3f, (float)el);
+            // At low sun the bright bay dominates the histogram and silhouettes the shore.
+            float relief = FoilLabLaunch.Lake == "sandiego" ? lowSunRelief - 1.15f : lowSunRelief;
+            float low = relief * (1f - Smooth01(8f, 30f, (float)el)) * Smooth01(-3f, 3f, (float)el);
             float hi = Smooth01(15f, 35f, (float)el);   // 0 at golden hour and below, 1 by 35° of sun: sunrise / sunset stay as they were
-            float ev = _ev - (exposureCompensation + look.exposureBias - low + middayLift * hi);
+            float lift = VenueAtmosphere.For(FoilLabLaunch.Lake).MiddayLift ?? middayLift;   // San Diego: sunlit sandstone and glass stay mid-tone
+            float ev = _ev - (exposureCompensation + look.exposureBias - low + lift * hi);
             _ca.contrast.Override(Mathf.Clamp(look.contrast + middayContrast * hi, -100f, 100f));
             _ca.saturation.Override(Mathf.Clamp(look.saturation + middaySaturation * hi, -100f, 100f));
             // bounded automatic exposure: the floor rises by day so overcast brightens, the ceiling stops sun blowing out; the
@@ -504,11 +514,15 @@ namespace FoilLab
             // sheet or bright sky can't drag the day off the physical exposure (it read 1-2 stops dim and muddy)
             lo = Mathf.Lerp(lo, Mathf.Max(lo, _ev - 2f), hi);
             up = Mathf.Lerp(up, Mathf.Max(Mathf.Min(up, _ev + 0.5f), lo + 0.5f), hi);
+            // Limit metering swings while orbiting from dark sails toward the sun.
+            float sunsetMeter = dayK * (1f-hi);
+            lo = Mathf.Lerp(lo, Mathf.Clamp(_ev-1.5f,lo,up-0.5f),sunsetMeter);
+            up = Mathf.Lerp(up, Mathf.Clamp(_ev+1f,lo+0.5f,up),sunsetMeter);
             SetOverride(_exp.limitMin, lo);
             SetOverride(_exp.limitMax, up);
             SetOverride(_exp.adaptationSpeedDarkToLight, adaptDarkToLight);
             SetOverride(_exp.adaptationSpeedLightToDark, adaptLightToDark);
-            SetOverride(_exp.compensation, exposureCompensation + look.exposureBias - low + middayLift * hi);   // the F4 Exposure Bias slider
+            SetOverride(_exp.compensation, exposureCompensation + look.exposureBias - low + lift * hi);   // the F4 Exposure Bias slider
             // capture cameras (the planar mirror) have no exposure of their own: give the FoilLab shaders the main one
             FoilLabPipelineGlobals.CaptureExposure = 1f / (1.2f * Mathf.Pow(2f, ev));
             SetOverride(_ilc.indirectDiffuseLightingMultiplier, indirectDiffuseMultiplier);
@@ -564,15 +578,16 @@ namespace FoilLab
             // surface extinction minus what the PB sky already applies (aerosol near the ground + air), so haze isn't doubled
             double skyExt = a.AerosolOpticalDepth / System.Math.Max(a.HazeScaleHeightM, 100.0) + 13.5e-6 * a.RayleighScale;
             double ext = System.Math.Max(1.0 / System.Math.Max(s.MeanFreePathM, 1.0) - skyExt, 1.0 / 400000.0);
-            SetOverride(_fog.meanFreePath, (float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul, 0.01f), 0.1f);
+            var va = VenueAtmosphere.For(FoilLabLaunch.Lake);   // coastal venues: a cooler, denser marine haze (aerial perspective across the bay)
+            SetOverride(_fog.meanFreePath, (float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul * va.HazeMul, 0.01f), 0.1f);
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
-            double top = baseH + System.Math.Max(a.HazeScaleHeightM, 150.0);
+            double top = baseH + System.Math.Max(System.Math.Max(a.HazeScaleHeightM, 150.0), va.MinHazeTop);
             if (a.MarineLayer > 0.05) top = System.Math.Max(top, a.MarineLayerTopM);
             if (a.Rain > 0.05) top = System.Math.Max(top, 1200.0 * a.Rain);
             SetOverride(_fog.baseHeight, (float)baseH, 0.05f);
             SetOverride(_fog.maximumHeight, (float)top, 0.1f);
             SetOverride(_fog.anisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.8f));
-            SetOverride(_fog.albedo, a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : Color.white);
+            SetOverride(_fog.albedo, a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : va.Albedo);
             SetOverride(_fog.globalLightProbeDimmer, 1f);
 
             // morning mist: a thin slab on the water around the camera
@@ -648,7 +663,7 @@ namespace FoilLab
                 SetOverride(_vc.altitudeRange, (float)(_slabTop - _slabBottom), 0.1f);
                 double dens = System.Math.Max(cu.Density * (cu.Coverage > 0.01 ? 1 : 0), st.Density * (st.Coverage > 0.01 ? 1 : 0));
                 // denser than before (0.2 + 0.45 d): a thin deck let the sky through every cloud, which read as airbrushed
-                SetOverride(_vc.densityMultiplier, Mathf.Clamp((float)(0.3 + 0.55 * dens), 0.05f, 1f));
+                SetOverride(_vc.densityMultiplier, Mathf.Clamp((float)(0.22 + 0.47 * dens), 0.05f, 1f));
                 // one period of the sim's field per uv unit, placed under the drifted deck (see CloudSystemState.HdrpCloudMapPlacement)
                 cl.HdrpCloudMapPlacement(CloudSystemState.HdrpNormalization(_slabBottom, _slabTop), out double tx, out double ty, out double ox, out double oy);
                 SetOverride(_vc.cloudTiling, new Vector2((float)tx, (float)ty));
@@ -669,7 +684,7 @@ namespace FoilLab
                     _lastVcWindOri = ori;
                 }
                 SetOverride(_vc.shadows, cloudShadows);
-                SetOverride(_vc.erosionFactor, Mathf.Clamp01(0.9f * look.erosionMul));
+                SetOverride(_vc.erosionFactor, Mathf.Clamp01(0.76f * look.erosionMul));
             }
 
             // high decks: altocumulus (R) and cirrus (G) on an upper-hemisphere lat-long around the camera, ping-ponged so
@@ -688,6 +703,14 @@ namespace FoilLab
                 double cx = cam.x, cz = -cam.z;
                 cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Altocumulus, 0, cx, cz);
                 cl.FillSkyLayerRows(_skyBuf, _skyW, _skyH, _skyRow, _rowsPerFrame, CloudGenus.Cirrus, 1, cx, cz);
+                // CloudSystemState.FillSkyLayerRows clamps the ray to the deck at 60 km, so below ~4 deg every row samples the same point and
+                // the horizon rows repeat vertically: pillars of cloud rising above a low skyline. Fade the horizon band out (gone below ~7 deg, full by ~21 deg).
+                for (int j = _skyRow; j < System.Math.Min(_skyH, _skyRow + _rowsPerFrame); j++)
+                {
+                    double el = (j + 0.5) / _skyH * 0.5 * System.Math.PI, u = System.Math.Min(1.0, System.Math.Max(0.0, (el - 0.12) / 0.24));
+                    float horizonK = (float)(u * u * (3.0 - 2.0 * u)); if (horizonK >= 1f) break;
+                    for (int i = 0; i < _skyW; i++) { int k = 4 * (j * _skyW + i); _skyBuf[k] *= horizonK; _skyBuf[k + 1] *= horizonK; }
+                }
                 _skyRow += _rowsPerFrame;
                 if (_skyRow >= _skyH)
                 {
@@ -698,7 +721,10 @@ namespace FoilLab
                     _haveSky = true; _skyRow = -1;
                 }
             }
-            SetOverride(_cl.opacity, _haveSky ? 1f : 0f);
+            // the flat lat-long deck is hidden while the raymarched clouds are drawing (it was the airbrush-dot look), and returns
+            // when volumetrics are off or have nothing to draw (no map baked yet, or no cover)
+            bool volumetricLive = enableVolumetricClouds && _vc.enable.overrideState && _vc.enable.value;
+            SetOverride(_cl.opacity, _haveSky && !volumetricLive ? 1f : 0f);
             SetOverride(_cl.layerA.altitude, (float)ac.MidHeightM, 0.5f);
             SetOverride(_cl.layerB.altitude, (float)ci.MidHeightM, 0.5f);
             SetOverride(_cl.layerA.opacityR, Mathf.Clamp01((float)(ac.MaxOpacity * ac.Density * 1.6)));
@@ -733,15 +759,17 @@ namespace FoilLab
                     double b = wSt * stB + (1.0 - wSt) * cuB;
                     double rel = Clamp01((h - b) / System.Math.Max(1.0 - b, 0.05));
                     // HDRP keeps a point where its shape noise n passes (2·sf − 1)/sf at full cover and density, with
-                    // sf = 0.91·erosion. Erosion 0.5 put that below 0: every column of full cover was solid, straight down
+                    // sf = 0.946·erosion. Erosion 0.5 put that below 0: every column of full cover was solid, straight down
                     // to one flat floor (the blocks with hard-cut undersides). Erosion ≈ 0.77 asks for n > ~0.55, so the
                     // noise carves turrets and gaps; density fading in over the lowest 18 % (HDRP's Cumulus curve reaches
                     // 1 at 15 %) raises that bar near the base, which rounds and varies the undersides, and the taper
                     // toward the top domes them. Stratus stay a flat sheet.
                     double rampSt = Smooth(b, b + 0.05, h), rampCu = h > b ? Smooth(0.0, 0.18, rel) : 0.0, rampCb = h > b ? Smooth(0.0, 0.1, rel) : 0.0;
                     double dens = wSt * rampSt + wCu * rampCu * (1.0 - 0.6 * rel * System.Math.Sqrt(rel)) + wCb * rampCb * (1.0 - 0.15 * rel);
-                    double ero = wSt * 0.3 + wCu * (0.77 - 0.06 * System.Math.Sin(System.Math.PI * rel)) + wCb * 0.7;
-                    double ao = wSt * 0.85 + (1.0 - wSt) * (0.45 + 0.55 * rel);
+                    // Fade cumulus before the cloud-map height cutoff. Keep stratus and storm columns intact.
+                    dens *= 1.0 - wCu * Smooth(0.58, 0.98, rel);
+                    double ero = wSt * 0.3 + wCu * (0.78 - 0.07 * System.Math.Sin(System.Math.PI * rel)) + wCb * 0.7;
+                    double ao = wSt * 0.85 + (1.0 - wSt) * (0.64 + 0.36 * rel);
                     int k = 4 * (j * LutW + i);
                     _lutBuf[k] = (float)dens; _lutBuf[k + 1] = (float)ero; _lutBuf[k + 2] = (float)ao; _lutBuf[k + 3] = 1f;
                 }

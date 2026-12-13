@@ -28,7 +28,7 @@ Shader "FoilLab/BoatSail"
         // Shared by both passes: the material buffer (identical in every pass for the SRP batcher) and the cloth motion,
         // so the depth prepass puts the sail exactly where the lit pass draws it.
         HLSLINCLUDE
-        #include "Include/FoilLabHDRP.hlsl"
+        #include "Include/FoilLabSun.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack;
             float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull;
@@ -106,7 +106,7 @@ Shader "FoilLab/BoatSail"
                     float wu = dL / 0.028, wv = dF / 0.028;
                     float fw = 1.0 - smoothstep(0.18, 0.45, max(max(fwidth(wu), fwidth(wv)), 1e-5));
                     float pil = sin(6.2831853 * wu) * sin(6.2831853 * wv);
-                    float hgt = fw * 0.0006 * pil + 0.0010 * seam + 0.0007 * tape;
+                    float hgt = fw * 0.00028 * pil + 0.0010 * seam + 0.0007 * tape;
                     float3 dpx = ddx(i.positionWS), dpy = ddy(i.positionWS);
                     float3 r1 = cross(dpy, n), r2 = cross(n, dpx);
                     float det = dot(dpx, r1);
@@ -125,7 +125,8 @@ Shader "FoilLab/BoatSail"
                 float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
                 sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity * ao.x; sd.alpha = 1;
                 sd.emission = _BaseColor.rgb * 0.05 * _FlSailDay;   // emissive = colour × 0.05 × daylight (glowMats)
-                FL_DirectOcclusion = ao.y;
+                float visibility = FL_SunVisibility(i.positionCS, i.positionWS, n);
+                FL_DirectOcclusion = visibility * ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
                 FL_DirectOcclusion = 1.0;
                 c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI * ao.x;
@@ -133,7 +134,7 @@ Shader "FoilLab/BoatSail"
                 {
                     Light L = GetMainLight(dd.shadowCoord);
                     float3 Ld = L.direction;                                   // toward the light
-                    float3 lc = L.color * L.shadowAttenuation;                 // three's colour / π, shadowed
+                    float3 lc = L.color * visibility * L.shadowAttenuation;                 // three's colour / π, shadowed
                     float gate = smoothstep(0.80, 0.96, dot(Ld, _FlSailSun));
                     float back = saturate(-dot(n, Ld));
                     float vl = dot(-v, Ld);
@@ -142,8 +143,13 @@ Shader "FoilLab/BoatSail"
                     float trans = _SailTrans * (0.25 + 0.75 * _FlSailDay);
                     c += lc * tint * (trans * gate * seamT * back * (0.35 + _SailLobe * lobe));
                     float rim = pow(1.0 - abs(dot(n, v)), 3.0) * smoothstep(0.1, 0.7, vl);
-                    c += lc * (tint * 0.5 + float3(0.16, 0.10, 0.05)) * (trans * gate * rim * 1.4);
-                    float glow = pow(saturate(vl), 3.0);
+                    c += lc * (tint * 0.5 + float3(0.16, 0.10, 0.05)) * (trans * gate * rim * 0.65);
+                    float3 warpAxis = cross(n,float3(0,1,0));
+                    float3 halfDir = SafeNormalize(v+Ld);
+                    float fiber = dot(SafeNormalize(warpAxis),halfDir);
+                    float sheen = exp2(-22.0*fiber*fiber)*pow(1.0-saturate(dot(n,v)),3.0);
+                    c += lc * 0.055 * sheen * seamT * saturate(dot(n,Ld));
+                    float glow = pow(saturate(vl), 5.0)*0.38;
                     c += lc * (tint * float3(1.0, 0.84, 0.6)) * (trans * gate * seamT * seamT * (0.3 + 0.7 * back) * glow * 1.1);
                     float bk = pow(saturate(vl), _SailBack.y) * back;
                     c += lc * albedo * (_SailBack.x * _FlSailDay * gate * seamT * seamT * bk);
@@ -158,6 +164,33 @@ Shader "FoilLab/BoatSail"
         // Depth prepass. Without it HDRP's prepass and depth pyramid miss the sail, and volumetric clouds, fog and
         // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
         // target is HDRP's normal buffer, which SSAO reads, so the pass writes the cloth's normal and roughness into it.
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On ColorMask 0
+            ZClip [_ZClip]
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertDepth
+            #pragma fragment FragDepth
+            #include "Include/FoilLabBoatSurface.hlsl"
+
+            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
+            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+            DepthVaryings VertDepth(DepthAttributes IN)
+            {
+                DepthVaryings o;
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
+                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                return o;
+            }
+            half4 FragDepth(DepthVaryings i) : SV_Target { return 0; }
+            ENDHLSL
+        }
+
         Pass
         {
             Name "DepthForwardOnly"

@@ -88,7 +88,7 @@ namespace FoilLab
                     int na = r.ReadByte();
                     for (int a = 0; a < na; a++)
                     {
-                        r.BaseStream.Position += r.ReadUInt16();
+                        { int nameLen = r.ReadUInt16(); r.BaseStream.Position += nameLen; }   // read first: 'Position += Read()' takes Position before the read moves it
                         var atType = (ArrayType)r.ReadByte();
                         int itemSize = r.ReadByte();
                         r.BaseStream.Position += 2;
@@ -106,7 +106,7 @@ namespace FoilLab
                         r.BaseStream.Position += (long)ic * 64;
                         if (r.ReadByte() != 0) r.BaseStream.Position += (long)ic * 12;
                     }
-                    if (b.Version >= 2) r.BaseStream.Position += r.ReadUInt16();
+                    if (b.Version >= 2) { int extraLen = r.ReadUInt16(); r.BaseStream.Position += extraLen; }
                     continue;
                 }
                 var m = new MeshEntry { Name = meshName, Kind = kind, Flags = (Flags)r.ReadUInt32(), RenderOrder = r.ReadInt32() };

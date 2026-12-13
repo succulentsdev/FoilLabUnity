@@ -33,6 +33,20 @@ namespace FoilLab
         readonly float[] _cfg = new float[SpectralOcean.GpuFloats];
         readonly Vector4[] _cfgV = new Vector4[SpectralOcean.GpuFloats / 4];
         SpectralOcean _owner;
+
+        // persistent crest foam (Ocean regime only): two 256² ARGBHalf targets in the wind-sea cascade's grid space, ping-ponged once per frame
+        // by Hidden/FoilLab/CrestFoam. Foam grows on folding crests (horizontal Jacobian) and decays exponentially, so crests leave streaks.
+        public const int FoamSize = 256;
+        public const float FoamTau = 2.6f, FoamGrow = 30f;   // a crest sweeps a texel in ~0.05 s: grow fast, then the foam lies behind it for a few seconds
+        static readonly int IdFoamTex = Shader.PropertyToID("_FftFoam"), IdFoamOn = Shader.PropertyToID("uFoamOn"), IdFoamDt = Shader.PropertyToID("_FoamDt"),
+            IdFoamTau = Shader.PropertyToID("_FoamTau"), IdFoamGrow = Shader.PropertyToID("_FoamGrow"), IdFoamThr = Shader.PropertyToID("_FoamThr"),
+            IdFoamSoft = Shader.PropertyToID("_FoamSoft"), IdFoamF = Shader.PropertyToID("_FoamF"), IdFoamPrev = Shader.PropertyToID("_FoamPrev"), IdFoamTexel = Shader.PropertyToID("_FoamTexel"), IdFoamK = Shader.PropertyToID("_FoamK");
+        RenderTexture _fa, _fb, _fd;   // ping-pong (no mips, as WakeFieldView), and the display copy the water samples (with its mip chain)
+        readonly UnityEngine.Rendering.CommandBuffer _cmd = new UnityEngine.Rendering.CommandBuffer { name = "FoilLab Crest Foam" };
+        Material _foamMat;
+        double _foamT = double.NaN; 
+        /// <summary>The foam target the water reads (null off the Ocean regime).</summary>
+        public RenderTexture Foam => _fd;
         int _rev = -1;
         Material _boundMat;
         bool _detail;
@@ -70,6 +84,51 @@ namespace FoilLab
                 _boundMat = m;
             }
             m.SetVectorArray(uFft, _cfgV);
+            StepFoam(ocean, t, m);
+        }
+
+        void StepFoam(SpectralOcean ocean, double t, Material water)
+        {
+            bool on = ocean != null && ocean.Params.Regime == SeaRegime.Ocean;
+            if (!on) { water.SetFloat(IdFoamOn, 0); _foamT = double.NaN; return; }
+            if (_foamMat == null)
+            {
+                var sh = Shader.Find("Hidden/FoilLab/CrestFoam");
+                if (sh == null || !sh.isSupported) { water.SetFloat(IdFoamOn, 0); return; }
+                _foamMat = new Material(sh) { name = "FoilLab Crest Foam (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                _fa = MakeFoam("A", false); _fb = MakeFoam("B", false); _fd = MakeFoam("D", true);
+            }
+            double dt = t - _foamT;
+            bool restart = double.IsNaN(_foamT) || dt < 0 || dt > 0.5;
+            if (restart)
+            {
+                // first frame, a seek or a long stall: start from clear water
+                Graphics.SetRenderTarget(_fa); GL.Clear(false, true, Color.clear); Graphics.SetRenderTarget(_fb); GL.Clear(false, true, Color.clear);
+                Graphics.SetRenderTarget(null); dt = 0;
+            }
+            if (dt > 1e-4 || restart)
+            {
+                for (int c = 0; c < 2; c++) { _foamMat.SetTexture(NId[c, 0], _n[c, 0]); _foamMat.SetTexture(NId[c, 1], _n[c, 1]); _foamMat.SetTexture(DId[c, 0], _d[c, 0]); _foamMat.SetTexture(DId[c, 1], _d[c, 1]); }
+                _foamMat.SetVectorArray(uFft, _cfgV);
+                _foamMat.SetFloat(IdFoamDt, (float)dt); _foamMat.SetFloat(IdFoamTau, FoamTau); _foamMat.SetFloat(IdFoamGrow, FoamGrow);
+                _foamMat.SetFloat(IdFoamThr, 0.03f); _foamMat.SetFloat(IdFoamSoft, 0.12f); _foamMat.SetFloat(IdFoamF, 1f); _foamMat.SetFloat(IdFoamK, 16f);
+                _foamMat.SetFloat(IdFoamTexel, 1f / FoamSize);
+                _cmd.Clear(); _cmd.SetGlobalTexture(IdFoamPrev, _fa); _cmd.Blit(_fa, _fb, _foamMat); _cmd.Blit(_fb, _fd); _cmd.GenerateMips(_fd); Graphics.ExecuteCommandBuffer(_cmd);   // as WakeFieldView: a command buffer, executed now
+                (_fa, _fb) = (_fb, _fa);
+                _foamT = t;
+            }
+            water.SetTexture(IdFoamTex, _fd); water.SetFloat(IdFoamOn, 1);
+        }
+
+        static RenderTexture MakeFoam(string tag, bool mips)
+        {
+            var rt = new RenderTexture(FoamSize, FoamSize, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+            {
+                name = "FoilLab Crest Foam " + tag, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Repeat,
+                useMipMap = mips, autoGenerateMips = false, hideFlags = HideFlags.HideAndDontSave,
+            };
+            rt.Create();
+            return rt;
         }
 
         /// <summary>The same for a compute kernel (GerstnerGpuParityTests): textures and uFft.</summary>
@@ -128,6 +187,11 @@ namespace FoilLab
             foreach (var t in _d) Kill(t);
             foreach (var t in _n) Kill(t);
             foreach (var t in _s) Kill(t);
+            if (_fa != null) { _fa.Release(); UnityEngine.Object.Destroy(_fa); _fa = null; }
+            if (_fb != null) { _fb.Release(); UnityEngine.Object.Destroy(_fb); _fb = null; }
+            if (_fd != null) { _fd.Release(); UnityEngine.Object.Destroy(_fd); _fd = null; }
+            if (_foamMat != null) { UnityEngine.Object.Destroy(_foamMat); _foamMat = null; }
+            _cmd.Release();
         }
 
         static void Kill(UnityEngine.Object o)

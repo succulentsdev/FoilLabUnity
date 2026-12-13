@@ -129,6 +129,24 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Between Begin and End: wind-blown spray torn off a breaking crest at pos (Open Ocean / Heavy Swell): n droplets thrown up a little
+        /// and carried downwind at a share of the wind (windX, windZ: m/s), half of them fine mist.</summary>
+        public void CrestSpray(V3 pos, int n, double windX, double windZ, double up)
+        {
+            if (!_emit) return;
+            n = Math.Min(n, Max / 6);
+            for (int k = 0; k < n; k++)
+            {
+                bool mist = _rand.Next() < 0.5;
+                double sc = 0.35 + 0.5 * _rand.Next();
+                double vx = windX * sc + (_rand.Next() - 0.5) * 1.2, vz = windZ * sc + (_rand.Next() - 0.5) * 1.2;
+                double vy = up * (0.4 + 0.8 * _rand.Next());
+                double life = mist ? 1.2 + 1.0 * _rand.Next() : 0.7 + 0.8 * _rand.Next();
+                double size = mist ? 0.04 + 0.06 * _rand.Next() : 0.008 + 0.014 * _rand.Next();
+                Emit(pos.x + (_rand.Next() - 0.5) * 1.5, pos.y + 0.1 + 0.3 * _rand.Next(), pos.z + (_rand.Next() - 0.5) * 1.5, vx, vy, vz, _t, life, size, mist ? 0.55 : 0.9);
+            }
+        }
+
         /// <summary>Part 3: the live count (the view uploads [DirtyLo, DirtyHi] and resets it).</summary>
         public void End()
         {

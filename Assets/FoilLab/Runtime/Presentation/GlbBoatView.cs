@@ -73,7 +73,7 @@ namespace FoilLab
                 classView.HideMeshes(e.replace);   // before the glb joins the model (a bare root has none to hide)
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                SwapMaterials(holder); HideGlbSpars(holder.transform);
+                SwapMaterials(holder); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
                 GlbHardwareDriver.Attach(holder, runner, cls);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
@@ -106,7 +106,7 @@ namespace FoilLab
             }
             holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);
             holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-            SwapMaterials(holder); HideGlbSpars(holder.transform);
+            SwapMaterials(holder); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
             holder.SetActive(true);
             return true;
         }
@@ -183,6 +183,27 @@ namespace FoilLab
                 r.sharedMaterials = dst;
             }
             BoatMaterialDetails.ApplyTo(go.transform);   // by the glb's material names (Docs/HDRP_BOAT_MATERIALS.md)
+        }
+    }
+
+    /// <summary>Boat parts too small to throw a visible shadow (cleats, blocks, bolts, bezels, LEDs) skip the shadow passes: each caster
+    /// is drawn again into every cascade that covers the boat. Size is the mesh's bounds at world scale, so it also works on objects
+    /// that are still inactive. Hull, spars, sails and crew are far above the cutoff.</summary>
+    public static class SmallPartShadows
+    {
+        public const float MaxDiagonal = 0.15f;   // metres
+
+        public static bool IsSmall(Mesh mesh, Transform t) => mesh != null && Vector3.Scale(mesh.bounds.size, t.lossyScale).magnitude < MaxDiagonal;
+
+        /// <summary>On for a part at or above the cutoff, Off below it.</summary>
+        public static UnityEngine.Rendering.ShadowCastingMode For(Mesh mesh, Transform t) =>
+            IsSmall(mesh, t) ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+
+        /// <summary>Turn shadow casting off on every small mesh under root (a loaded glb).</summary>
+        public static void Apply(Transform root)
+        {
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+                if (IsSmall(mf.sharedMesh, mf.transform) && mf.TryGetComponent<MeshRenderer>(out var r)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
     }
 }

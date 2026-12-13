@@ -1,7 +1,6 @@
 // UIKit.cs - the design system in code: palette, procedurally generated rounded / ring / gradient sprites (so the
 // UI needs zero art assets) and builders for every widget the menus and HUD use. See Docs/SailingSimUI.md for the
 // visual spec. Change a colour here and the whole UI follows.
-#pragma warning disable CS0618 // TMP enableWordWrapping
 using System;
 using System.Collections.Generic;
 using TMPro;
@@ -242,7 +241,7 @@ namespace SailingSim.UI
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
             var rf = ResolvedFont; if (rf != null) t.font = rf;
             t.text = text; t.fontSize = size; t.color = color; t.fontStyle = style; t.alignment = align; t.characterSpacing = spacing;
-            t.raycastTarget = false; t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow;
+            t.raycastTarget = false; t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow;
             return t;
         }
 

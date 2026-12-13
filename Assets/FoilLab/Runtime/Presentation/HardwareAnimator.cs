@@ -121,7 +121,7 @@ namespace FoilLab
             var go = GameObject.CreatePrimitive(t); go.name = name;
             var col = go.GetComponent<Collider>(); if (col != null) Destroy(col);
             go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localScale = scale;
-            var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.On;
+            var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = SmallPartShadows.For(go.GetComponent<MeshFilter>().sharedMesh, go.transform);
             return go.transform;
         }
 

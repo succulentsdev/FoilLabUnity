@@ -1,9 +1,11 @@
 // ShotTool.cs — headless screenshots for look work: opens the scene, plays it, and writes PNGs of the main camera at fixed times.
 //   Unity.exe -batchmode -projectPath <p> -executeMethod FoilLab.EditorTools.ShotTool.Begin   (no -nographics: it needs the GPU)
-// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_SUN (sun elevation deg), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat), FOILLAB_SHOT_LOOK (fixed viewpoint, see below).
+// Env: FOILLAB_SHOT_DIR (output folder), FOILLAB_SHOT_MAP / FOILLAB_SHOT_LAKE (fantasy map or lake id), FOILLAB_SHOT_TIMES ("8,14,20" seconds of play), FOILLAB_SHOT_SIZE ("1920x1080"), FOILLAB_SHOT_SUN (sun elevation deg), FOILLAB_SHOT_GODRAYS (god rays density, 0 = off), FOILLAB_SHOT_DIAG (volfog / localfog / cloudlayer off), FOILLAB_SHOT_ORBIT=1 (after the last shot, look around from the boat), FOILLAB_SHOT_LOOK (fixed viewpoint, see below).
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -25,10 +27,65 @@ namespace FoilLab.EditorTools
             EditorApplication.EnterPlaymode();
         }
 
+        static void CaptureWithoutCasters(Camera cam, int index)
+        {
+            // Fixed EV prevents the camera histogram compensating when shadows disappear.
+            var host = new GameObject("Shadow verification");
+            var volume = host.AddComponent<Volume>();
+            volume.priority = 10000;
+            volume.isGlobal = true;
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            volume.sharedProfile = profile;
+            var exposure = profile.Add<Exposure>();
+            exposure.mode.Override(ExposureMode.Fixed);
+            exposure.fixedExposure.Override(11.5f);
+            var casters = new System.Collections.Generic.Dictionary<Renderer, UnityEngine.Rendering.ShadowCastingMode>();
+            try
+            {
+                Shoot(cam, $"casters{index}.png");
+                foreach (var renderer in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                {
+                    var mode = renderer.shadowCastingMode;
+                    if (mode != UnityEngine.Rendering.ShadowCastingMode.On && mode != UnityEngine.Rendering.ShadowCastingMode.TwoSided) continue;
+                    casters.Add(renderer, mode);
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                Debug.Log($"ShotTool shadow control: disabled {casters.Count} mesh casters");
+                Shoot(cam, $"no-casters{index}.png");
+            }
+            finally
+            {
+                foreach (var pair in casters) pair.Key.shadowCastingMode = pair.Value;
+            }
+            Shoot(cam, $"restored{index}.png");
+            volume.enabled = false;
+            UnityEngine.Object.Destroy(profile);
+            UnityEngine.Object.Destroy(host);
+        }
+
+        static bool _sunLocked;
         static void Shoot(Camera cam, string file)
         {
+            var weather = UnityEngine.Object.FindFirstObjectByType<WeatherDriver>()?.Weather;
+            var water = UnityEngine.Object.FindFirstObjectByType<EnvironmentView>()?.WaterMaterial;
+            if (weather != null && water != null)
+                Debug.Log($"ShotTool lighting: climate {weather.Climate}, sun {weather.Sun.ElevationDeg:F2}, clarity {water.GetFloat("_Clarity")}, SSS {water.GetFloat("_SSSIntensity")}");
+            var probe = UnityEngine.Object.FindFirstObjectByType<UnityEngine.Rendering.HighDefinition.HDAdditionalReflectionData>();
+            if (probe != null) Debug.Log($"ShotTool probe: {probe.name} texture {probe.texture?.width}");
             var rt = RenderTexture.GetTemporary(_w, _h, 24, RenderTextureFormat.ARGB32);
-            var prev = cam.targetTexture; cam.targetTexture = rt; cam.Render(); cam.targetTexture = prev;
+            var prev = cam.targetTexture; cam.targetTexture = rt;
+            // FOILLAB_SHOT_WARM=n: n extra renders first, so TAA / exposure history settles after the camera jumps to a look view
+            // (one render after a jump ghosts bright history into soft white blobs)
+            int warm = int.TryParse(Environment.GetEnvironmentVariable("FOILLAB_SHOT_WARM"), out var wn) ? wn : 0;
+            var sw = new System.Diagnostics.Stopwatch(); int timed = 0;
+            for (int k = 0; k < warm; k++) { if (k >= warm / 2) { sw.Start(); cam.Render(); sw.Stop(); timed++; } else cam.Render(); }
+            cam.Render(); cam.targetTexture = prev;
+            // perf line: CPU-side ms per camera render over the settled half of the warm renders (render thread + GPU sync in the editor:
+            // a rough proxy, not a player frame time), the editor's stats for the last render, and the tree instances per LOD
+            { var mc = MapEnvironmentController.Instance; var rr = UnityEngine.Object.FindFirstObjectByType<SimRunner>(); var oc = rr != null && rr.Waves != null ? rr.Waves.Ocean : null;
+              Debug.Log($"ShotTool sea: profile {(mc != null && mc.Active != null ? mc.Active.name : "none")}, lake {FoilLabLaunch.Lake}, regime {(oc != null ? oc.Params.Regime.ToString() : "n/a")}, swell Hs {(oc != null ? oc.Params.SwellHs : 0):0.0}, tws {(rr != null && rr.Sim != null ? rr.Sim.Ctl.Tws : 0):0.0} kt"); }
+            Debug.Log($"ShotTool perf {file}: render {(timed > 0 ? sw.Elapsed.TotalMilliseconds / timed : -1):0.0} ms, batches {UnityStats.batches}, draw calls {UnityStats.drawCalls}, setpass {UnityStats.setPassCalls}, " +
+                      $"tris {UnityStats.triangles / 1e6:0.00} M, trees lod0 {TerrainView.TreesLod0} lod1 {TerrainView.TreesLod1} far {TerrainView.TreesFar}");
             var old = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(_w, _h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, _w, _h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
@@ -36,10 +93,71 @@ namespace FoilLab.EditorTools
             UnityEngine.Object.DestroyImmediate(tex);
         }
 
+        // FOILLAB_SHOT_DIAG=volfog | localfog | cloudlayer | bloom | fwclouds: switches one HDRP atmosphere layer off, to tell which one draws an artefact in the frame
+        static void Diag(string what)
+        {
+            if (string.IsNullOrEmpty(what)) return;
+            foreach (var vol in UnityEngine.Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
+            {
+                var p = vol.profile; if (p == null) continue;
+                if (what == "volfog" && p.TryGet(out UnityEngine.Rendering.HighDefinition.Fog f)) f.enableVolumetricFog.Override(false);
+                if (what == "cloudlayer" && p.TryGet(out UnityEngine.Rendering.HighDefinition.CloudLayer c)) c.opacity.Override(0f);
+                if (what == "bloom" && p.TryGet(out UnityEngine.Rendering.HighDefinition.Bloom b)) b.intensity.Override(0f);
+            }
+            if (what == "fwclouds") foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Cloud")) r.enabled = false;
+            if (what == "localfog") foreach (var lf in UnityEngine.Object.FindObjectsByType<UnityEngine.Rendering.HighDefinition.LocalVolumetricFog>(FindObjectsSortMode.None)) lf.enabled = false;
+            if (what.StartsWith("destroyfog=")) foreach (var lf in UnityEngine.Object.FindObjectsByType<UnityEngine.Rendering.HighDefinition.LocalVolumetricFog>(FindObjectsSortMode.None)) { Debug.Log($"LOCALFOG {lf.gameObject.name} active {lf.gameObject.activeInHierarchy} size {lf.parameters.size} mfp {lf.parameters.meanFreePath}"); if (lf.gameObject.name.Contains(what.Substring(11))) UnityEngine.Object.Destroy(lf.gameObject); }
+            if (what == "destroylocalfog") foreach (var lf in UnityEngine.Object.FindObjectsByType<UnityEngine.Rendering.HighDefinition.LocalVolumetricFog>(FindObjectsSortMode.None)) UnityEngine.Object.Destroy(lf.gameObject);
+            if (what == "novol" || what == "nofx")
+            {
+                var hd = Camera.main != null ? Camera.main.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalCameraData>() : null;
+                if (hd != null)
+                {
+                    hd.customRenderingSettings = true;
+                    var F = UnityEngine.Rendering.HighDefinition.FrameSettingsField.Volumetrics;
+                    hd.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)F] = true; hd.renderingPathCustomFrameSettings.SetEnabled(F, false);
+                    if (what == "nofx")
+                    {
+                        foreach (var f2 in new[] { UnityEngine.Rendering.HighDefinition.FrameSettingsField.CustomPass, UnityEngine.Rendering.HighDefinition.FrameSettingsField.ScreenSpaceShadows })
+                        { hd.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)f2] = true; hd.renderingPathCustomFrameSettings.SetEnabled(f2, false); }
+                    }
+                }
+            }
+            if (what == "list")
+                foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                { var sh = r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "?"; if (r.enabled && r.gameObject.activeInHierarchy && sh != "FoilLab/Terrain" && !sh.StartsWith("Universal") && !sh.StartsWith("HDRP/Lit")) Debug.Log($"LIST {r.gameObject.name} [{sh}] {r.GetType().Name} sz {r.bounds.size.x:0}x{r.bounds.size.y:0}x{r.bounds.size.z:0} at {r.bounds.center}"); }
+            if (what.StartsWith("kill=")) { var key = what.Substring(5); foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.gameObject.name.Contains(key) || (r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains(key))) r.enabled = false; }
+            Debug.Log($"ShotTool diag: {what} off");
+        }
+
+        // The water grid, sky and atmosphere dome snap to the camera in EnvironmentView.LateUpdate. A look view jumps the camera and renders in the same
+        // frame, so they stayed at the boat (1+ km away) and the capture showed bare seabed: run that update for the new position first.
+        static void FollowCamera(Camera cam)
+        {
+            var ev = UnityEngine.Object.FindFirstObjectByType<EnvironmentView>(); if (ev == null) return;
+            var m = typeof(EnvironmentView).GetMethod("LateUpdate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            for (int k = 0; k < 2; k++) m?.Invoke(ev, null);
+        }
+
+        // FOILLAB_SHOT_DIAG=ray: logs every renderer whose bounds a ray through the streak pixels crosses
+        static void RayProbe(Camera cam)
+        {
+            foreach (var px in new[] { (920, 440), (1010, 440), (1140, 440), (1280, 440) })
+            {
+                var ray = cam.ViewportPointToRay(new Vector3(px.Item1 / 1920f, 1f - px.Item2 / 1080f, 0));
+                var hits = new System.Collections.Generic.List<string>();
+                foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    if (r.enabled && r.gameObject.activeInHierarchy && r.bounds.IntersectRay(ray, out float d) && d > 30f)
+                        hits.Add($"{d:0}m {r.gameObject.name} [{(r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "?")}] size {r.bounds.size.x:0}x{r.bounds.size.y:0}x{r.bounds.size.z:0}");
+                hits.Sort(); Debug.Log($"RAY {px}: " + string.Join(" | ", hits.GetRange(0, Math.Min(hits.Count, 14))));
+            }
+        }
+
         static void Tick()
         {
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
             var map = Environment.GetEnvironmentVariable("FOILLAB_SHOT_MAP");   // a fantasy map id or "dreaming-river": set the launch state the menu would, then reload the scene
+            if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_HEAVY") == "1") MapEnvironmentProfile.HeavySwellOverride = true;   // Open-Ocean / Heavy Swell sea state
             var lake = Environment.GetEnvironmentVariable("FOILLAB_SHOT_LAKE");   // a lake / venue id: the same, for the lake game
             if ((!string.IsNullOrEmpty(map) || !string.IsNullOrEmpty(lake)) && !_reloaded)
             {
@@ -55,10 +173,29 @@ namespace FoilLab.EditorTools
                 _times = Array.ConvertAll(t, s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture));
                 var sz = (Environment.GetEnvironmentVariable("FOILLAB_SHOT_SIZE") ?? "1920x1080").Split('x'); _w = int.Parse(sz[0]); _h = int.Parse(sz[1]);
                 var run = UnityEngine.Object.FindFirstObjectByType<SimRunner>(); if (run != null) run.Paused = false;   // the title menu pauses the sim
+                if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_PROFILE") == "1" && MapEnvironmentController.Instance == null) new GameObject("MapEnvironmentController").AddComponent<MapEnvironmentController>();   // the map profile (sea regime, water look): the headless session does not install it
+                if (float.TryParse(Environment.GetEnvironmentVariable("FOILLAB_SHOT_TWS"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tws) && run != null && run.Sim != null)
+                { run.Sim.SetControls(new FoilLab.Sim.ControlPatch { Tws = tws }); if (run.Settings != null) run.Settings.controls.Tws = tws; }   // true wind (kt)
+                var gr = Environment.GetEnvironmentVariable("FOILLAB_SHOT_GODRAYS");   // god rays density (the graphics panel's slider, default 0.02): 0 switches the shafts off, for telling them from sky / cloud artefacts
+                if (!string.IsNullOrEmpty(gr) && UnityEngine.Object.FindFirstObjectByType<EnvironmentView>() is EnvironmentView ev) ev.Godrays.Density = float.Parse(gr, System.Globalization.CultureInfo.InvariantCulture);
+                Diag(Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIAG"));
+                // the look views render in one tick, right after the camera jumps: pick tree LODs for them from the start
+                var lk = Environment.GetEnvironmentVariable("FOILLAB_SHOT_LOOK");
+                if (!string.IsNullOrEmpty(lk) && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame lf)
+                    foreach (var view in lk.Split(';'))
+                    {
+                        var v = Array.ConvertAll(view.Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)); var a = lf.ToWeb(v[0], v[1]);
+                        TerrainView.LodFocus.Add(SimToUnity.Point(a.x, v[2], a.y));
+                    }
+                _t0 = EditorApplication.timeSinceStartup;
+            }
+            // Startup presets and the venue profile both set the clock after scene load.
+            if (!_sunLocked && EditorApplication.timeSinceStartup - _t0 >= 1.0)
+            {
                 var sun = Environment.GetEnvironmentVariable("FOILLAB_SHOT_SUN");   // sun elevation in degrees (afternoon side): 50 = midday, 5 = golden hour
                 if (!string.IsNullOrEmpty(sun) && UnityEngine.Object.FindFirstObjectByType<WeatherDriver>() is WeatherDriver wd && wd.Weather != null)
                 { VisualPresets.SetSunElevation(wd.Weather, double.Parse(sun, System.Globalization.CultureInfo.InvariantCulture), false); wd.Weather.Clock.Paused = true; }
-                _t0 = EditorApplication.timeSinceStartup;
+                _sunLocked = true;
             }
             if (_next >= _times.Length) { SessionState.SetBool(Key, false); EditorApplication.Exit(0); return; }
             if (EditorApplication.timeSinceStartup - _t0 < _times[_next]) return;
@@ -79,14 +216,28 @@ namespace FoilLab.EditorTools
             var look = Environment.GetEnvironmentVariable("FOILLAB_SHOT_LOOK");   // "fromLat,fromLon,fromH,toLat,toLon,toH[;...]" (world m heights): framed shots look0.png... from fixed viewpoints
             if (_next == _times.Length - 1 && !string.IsNullOrEmpty(look) && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame gf)
             {
-                var (p0, r0) = (cam.transform.position, cam.transform.rotation); int li = 0;
-                foreach (var view in look.Split(';'))
+                var (p0, r0) = (cam.transform.position, cam.transform.rotation);
+                var views = look.Split(';');
+                void RenderViews(bool check)
                 {
-                    var v = Array.ConvertAll(view.Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
-                    var (a0, a1) = (gf.ToWeb(v[0], v[1]), gf.ToWeb(v[3], v[4]));
-                    cam.transform.position = SimToUnity.Point(a0.x, v[2], a0.y); cam.transform.LookAt(SimToUnity.Point(a1.x, v[5], a1.y));
-                    Shoot(cam, $"look{li++}.png");
+                    for (int index = 0; index < views.Length; index++)
+                    {
+                        var v = Array.ConvertAll(views[index].Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                        var from = gf.ToWeb(v[0], v[1]);
+                        var to = gf.ToWeb(v[3], v[4]);
+                        cam.transform.position = SimToUnity.Point(from.x, v[2], from.y);
+                        cam.transform.LookAt(SimToUnity.Point(to.x, v[5], to.y));
+                        FollowCamera(cam);
+                        if (check) CaptureWithoutCasters(cam, index);
+                        else
+                        {
+                            if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIAG") == "ray") RayProbe(cam);
+                            Shoot(cam, $"look{index}.png");
+                        }
+                    }
                 }
+                RenderViews(false);
+                if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_SHADOW_CHECK") == "1") RenderViews(true);
                 cam.transform.SetPositionAndRotation(p0, r0);
             }
             var r = UnityEngine.Object.FindFirstObjectByType<SimRunner>();

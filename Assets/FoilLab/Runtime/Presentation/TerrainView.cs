@@ -40,6 +40,12 @@ namespace FoilLab
 
     public sealed class TerrainView : MonoBehaviour
     {
+        // live instances, so other views need not search the scene for one (FindFirstObjectByType polling)
+        static readonly List<TerrainView> Live = new List<TerrainView>(2);
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetLive() => Live.Clear();
+        /// <summary>The first live terrain whose DEM queries are built, or null.</summary>
+        public static TerrainView WithQueries { get { foreach (var t in Live) if (t != null && t.Queries != null) return t; return null; } }
+
         [Tooltip("Data/Baked/terrain/terrain-high.bytes (unity/tools/extract_terrain.mjs)")] [SerializeField] TextAsset bake;
         [SerializeField] Shader terrainShader;
         /// <summary>The serialized FoilLab/Terrain shader: always in a player build, unlike Shader.Find (used by the lake landmark props).</summary>
@@ -70,7 +76,7 @@ namespace FoilLab
         bool _built, _isLandmarks;
         bool IsLandmarksView => demNear == null && string.IsNullOrEmpty(demNearPath);
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public Texture2D m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; public Mesh lod0, lod1; }
         // landmarks (bake v2): renderers that update() culls or applyMode shows by night, the glows, the accent lights
         sealed class Culled { public Renderer r; public bool nightOnly; public float hideBeyond; public Vector3 c; public float radius; }
         readonly List<Culled> _culled = new List<Culled>();
@@ -124,6 +130,7 @@ namespace FoilLab
 
         void Awake()
         {
+            Live.Add(this);
             if (FoilLabLaunch.DeferWorldForMenu || FoilLabLaunch.TestMode) { enabled = false; return; }
             string activeBakePath = bakePath;
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? FindLakeInScene(FoilLabLaunch.Lake);
@@ -202,6 +209,7 @@ namespace FoilLab
             _plain = new Material[nm]; _inst = new Material[nm];
             var meshCache = new Dictionary<string, Mesh>();
             int skipped = 0;
+            if (FoilLabLaunch.Lake == "cda") CdaBakeFilter.Apply(Bake, CdaCity.Load());   // the OSM waterfront replaces the web bake's placeholder city, resort and marina
             foreach (var e in Bake.Meshes)
             {
                 if (!drawGround && IsGround(e.Name)) continue;
@@ -247,6 +255,7 @@ namespace FoilLab
                         bt.nightOnly = ex.nightOnly; bt.hideBeyond = ex.hideBeyond;
                         if (ex.bs != null && ex.bs.Length == 4) { bt.bsCentre = transform.TransformPoint(new Vector3(ex.bs[0], ex.bs[1], -ex.bs[2])); bt.bsRadius = ex.bs[3]; }
                     }
+                    if (FoilLabLaunch.Lake == "cda" && e.Name.StartsWith("terrain.trees.")) CdaConifers(bt, e.Name);
                     _batches.Add(bt);
                 }
                 else
@@ -273,6 +282,25 @@ namespace FoilLab
             if (skipped > 0) Debug.Log($"TerrainView: {skipped} meshes not drawn (rock contact-shadow decals)");
             if (Landmarks) BuildAccents();
         }
+
+        /// <summary>CdA's lidar forest: the bake's stacked-cone trees swapped, tile by tile, for ConiferKit's bough-frond Douglas firs and
+        /// ponderosas near the camera (LOD 0 inside TreeLod0 m, LOD 1 inside TreeLod1 m, the bake's cone past that). Same instances
+        /// (position, scale, yaw, tint), same shared material, drawn double-sided and a touch less rough (needle sheen ~0.2 smoothness).</summary>
+        void CdaConifers(Batch bt, string name)
+        {
+            // terrain.trees.fir0.t3 / ponderosa2.s9: the type picks the silhouette, so neighbouring trees (other types) differ
+            var type = name.Substring("terrain.trees.".Length); int dot = type.IndexOf('.'); if (dot > 0) type = type.Substring(0, dot);
+            int k = type.Length > 0 && char.IsDigit(type[type.Length - 1]) ? type[type.Length - 1] - '0' : 0;
+            int variant = type.StartsWith("ponderosa") ? (k % 2 == 0 ? 1 : 3) : (k % 2 == 0 ? 0 : 2);
+            bt.lod0 = ConiferKit.Unit(variant, 0); bt.lod1 = ConiferKit.Unit(variant, 1);
+            ConiferKit.Apply(bt.mat);   // needle-card atlas, alpha cut, bark normal map, double-sided foliage normals (the shared tree material)
+            bt.mat.SetFloat(TerrainViewIds._Roughness, 0.8f);
+        }
+        const float TreeLod0 = 220f, TreeLod1 = 1500f;
+        /// <summary>Tree instances drawn last frame per level (ConiferKit LOD 0 / LOD 1 / the bake's cone), for ShotTool's perf line.</summary>
+        public static int TreesLod0, TreesLod1, TreesFar;
+        /// <summary>Extra points the tree LODs are picked from besides the main camera (ShotTool's look views, rendered right after a jump).</summary>
+        public static readonly List<Vector3> LodFocus = new List<Vector3>();
 
         // landmarks.js accentPts: warm shoreline PointLights (intensity 7 by night, 0 by day)
         void BuildAccents()
@@ -541,10 +569,11 @@ namespace FoilLab
         void Update()
         {
             if (!_built) return;
+            day = EnvironmentView.LightsDay(environment, day);   // before the glows draw this frame
             if (Landmarks) UpdateLandmarks();
             if (environment != null)
             {
-                day = environment.Day;
+                day = EnvironmentView.LightsDay(environment, day);   // the physical sun owns the shore lights and glows (on below -4 deg)
                 if (environment.WaterMaterial != null)
                 {
                     var md = environment.WaterMaterial.GetVector(TerrainViewIds.uMoonDir);   // env's moon / sun direction (web frame)
@@ -559,11 +588,21 @@ namespace FoilLab
                 var lp = new RenderParams(_lightsMat) { worldBounds = _lightBounds, layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
                 Graphics.RenderPrimitives(lp, MeshTopology.Triangles, _lightCount * 6);
             }
+            var lodCam = Camera.main; var lodPos = lodCam != null ? lodCam.transform.position : Vector3.zero;
+            if (!Landmarks) TreesLod0 = TreesLod1 = TreesFar = 0;
             foreach (var b in _batches)
             {
                 if ((b.nightOnly && day) || b.hidden) continue;
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = b.layer };
-                Graphics.RenderMeshPrimitives(rp, b.mesh, 0, b.count);
+                var mesh = b.mesh;
+                if (b.lod0 != null && lodCam != null)   // ConiferKit's trees by the tile's distance from the camera
+                {
+                    float d2 = b.bounds.SqrDistance(lodPos);
+                    foreach (var f in LodFocus) d2 = Mathf.Min(d2, b.bounds.SqrDistance(f));
+                    mesh = d2 < TreeLod0 * TreeLod0 ? b.lod0 : d2 < TreeLod1 * TreeLod1 ? b.lod1 : b.mesh;
+                    if (mesh == b.lod0) TreesLod0 += b.count; else if (mesh == b.lod1) TreesLod1 += b.count; else TreesFar += b.count;
+                }
+                Graphics.RenderMeshPrimitives(rp, mesh, 0, b.count);
             }
         }
 
@@ -589,6 +628,7 @@ namespace FoilLab
 
         void OnDestroy()
         {
+            Live.Remove(this);
             if (_glows != null) Destroy(_glows);
             foreach (var t in _texs) Destroy(t);
             foreach (var b in _batches) { if (b.m != null) Destroy(b.m); if (b.c != null) Destroy(b.c); if (b.k != null) Destroy(b.k); }

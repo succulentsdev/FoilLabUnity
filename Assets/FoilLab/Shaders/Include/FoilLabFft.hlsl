@@ -90,7 +90,7 @@ void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d
 
 // normal (web frame), Jacobian and unresolved slope variance at mesh-local lm; detailK scales the normal-only cascade
 // (with the cascade-1 factor). dpx / dpy: ddx / ddy of the position.
-void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float jac, out float slopeVar)
+void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float3 nRes, out float jac, out float slopeVar)
 {
     float w = uFft[0].y;
     float4 acc = 0;   // (Sx, Sz, Jxx, Jzz)
@@ -98,6 +98,11 @@ void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float de
     slopeVar = 0;
     FL_FftCascadeShade(_FftN0_0, _FftN0_1, _FftD0_0, _FftD0_1, 0, lm, dpx, dpy, f0, w, acc, jxz, slopeVar);
     FL_FftCascadeShade(_FftN1_0, _FftN1_1, _FftD1_0, _FftD1_1, 1, lm, dpx, dpy, f1, w, acc, jxz, slopeVar);
+    // the wave normal before the normal-only detail cascade: what a planar mirror should follow (nRes)
+    {
+        float3 Tr = float3(1 + acc.z, acc.x, jxz), Br = float3(jxz, acc.y, 1 + acc.w);
+        nRes = normalize(cross(Br, Tr));
+    }
     if (uFft[6].y > 0.5)
     {
         float4 cc = uFft[3];
@@ -114,6 +119,43 @@ void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float de
     float3 Bv = float3(jxz, acc.y, 1 + acc.w);
     nWeb = normalize(cross(Bv, T));
     jac = (1 + acc.z) * (1 + acc.w) - jxz * jxz;
+}
+
+void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float jac, out float slopeVar)
+{
+    float3 nRes;
+    FL_FftShadeEx(lm, dpx, dpy, f0, f1, detailK, nWeb, nRes, jac, slopeVar);
+}
+
+// persistent crest foam (CrestFoam.shader, FftOceanUpload): 256² in the wind-sea cascade's grid space, mip chain. uFoamOn = 0 leaves the
+// calm venues exactly as they were (the Jacobian whitecaps alone).
+TEXTURE2D(_FftFoam);
+uniform float uFoamOn;
+static const float FL_FOAM_TEX = 256.0;
+
+// adaptive foam filter: a Catmull-Rom bicubic (five bilinear taps) while a pixel covers under ~0.6 foam texels, so close-up foam edges stay
+// crisp; the trilinear, gradient-filtered bilinear read as the footprint grows past ~1.5 texels, so mid and far foam never shimmers.
+float2 FL_FftFoam(float2 lm, float2 dpx, float2 dpy)
+{
+    if (uFoamOn < 0.5) return 0;
+    float4 cc = uFft[2];
+    float2 uv = (FL_FftGrid(1, lm) + 0.5) / cc.w;
+    float2 gx = dpx * (cc.x / cc.w), gy = dpy * (cc.x / cc.w);
+    float rho = max(length(gx), length(gy)) * FL_FOAM_TEX;   // foam texels per pixel
+    float2 bil = SAMPLE_TEXTURE2D_GRAD(_FftFoam, sampler_FftN0_0, uv, gx, gy).xy;
+    if (rho > 1.5) return bil;
+    float2 pos = uv * FL_FOAM_TEX, c = floor(pos - 0.5) + 0.5, f = pos - c;
+    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    float2 w12 = w1 + w2, off = w2 / w12;
+    float2 t0 = (c - 1.0) / FL_FOAM_TEX, t3 = (c + 2.0) / FL_FOAM_TEX, t12 = (c + off) / FL_FOAM_TEX;
+    float2 r = SAMPLE_TEXTURE2D_LOD(_FftFoam, sampler_FftN0_0, float2(t12.x, t0.y), 0.0).xy * (w12.x * w0.y)
+             + SAMPLE_TEXTURE2D_LOD(_FftFoam, sampler_FftN0_0, float2(t0.x, t12.y), 0.0).xy * (w0.x * w12.y)
+             + SAMPLE_TEXTURE2D_LOD(_FftFoam, sampler_FftN0_0, float2(t12.x, t12.y), 0.0).xy * (w12.x * w12.y)
+             + SAMPLE_TEXTURE2D_LOD(_FftFoam, sampler_FftN0_0, float2(t3.x, t12.y), 0.0).xy * (w3.x * w12.y)
+             + SAMPLE_TEXTURE2D_LOD(_FftFoam, sampler_FftN0_0, float2(t12.x, t3.y), 0.0).xy * (w12.x * w3.y);
+    float sw = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    float2 cubic = max(r / sw, 0.0);
+    return lerp(cubic, bil, smoothstep(0.6, 1.5, rho));
 }
 
 #endif
