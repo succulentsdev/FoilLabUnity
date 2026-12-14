@@ -36,7 +36,9 @@ namespace FoilLab
         [Tooltip("Cloud shadows on the water, boat and terrain (and HDRP's own volumetric cloud shadows).")]
         public bool cloudShadows = true;
         [Tooltip("Enable HDRP VolumetricClouds raymarching and cloud-map bakes (off by default for FPS; PhysicallyBasedSky, CloudLayer and Fog remain active).")]
-        public bool enableVolumetricClouds = true;
+        public bool enableVolumetricClouds = false;
+        [Tooltip("Sky from the HDRI library (Resources/FoilLabHdriSky) instead of the physical sky + clouds. No volumetric clouds, cloud layer, cloud bakes or cloud shadows are built or run. Falls back to the physical sky when the library is missing.")]
+        public bool useHdriSky = true;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
         [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
         public float exposureCompensation = 0f;
@@ -67,6 +69,7 @@ namespace FoilLab
         VisualEnvironment _ve; PhysicallyBasedSky _pb; VolumetricClouds _vc; UnityEngine.Rendering.HighDefinition.CloudLayer _cl;
         Fog _fog; Exposure _exp; Tonemapping _tm; IndirectLightingController _ilc; ColorAdjustments _ca;
         LocalVolumetricFog _mist, _marine;
+        HDRISky _hs; HdriSkyManager _hdriMgr;
 
         Light _sun, _moon; HDAdditionalLightData _sunHd, _moonHd;
         bool _sunSaved; Color _sunColor; float _sunIntensity, _sunTemp, _sunAngDia; bool _sunUseTemp; Quaternion _sunRot; LightShadows _sunShadows;
@@ -151,6 +154,7 @@ namespace FoilLab
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.name = "FoilLab Sky (runtime)";
             _ve = _profile.Add<VisualEnvironment>(true);
+            _hs = _profile.Add<HDRISky>(true);
             _pb = _profile.Add<PhysicallyBasedSky>(true);
             _vc = _profile.Add<VolumetricClouds>(true);
             _cl = _profile.Add<UnityEngine.Rendering.HighDefinition.CloudLayer>(true);
@@ -322,6 +326,25 @@ namespace FoilLab
         }
 
         // ---- frame -----------------------------------------------------------------------------------------------------
+        void Update()
+        {
+            // F2: next sky in the HDRI library (wraps); the preset name shows for two seconds
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || !kb.f2Key.wasPressedThisFrame || !useHdriSky || !HdriReady()) return;
+            _hdriMgr.Next();
+            _skyLabelUntil = Time.unscaledTime + 2f;
+        }
+
+        float _skyLabelUntil; GUIStyle _skyLabelStyle;
+        void OnGUI()
+        {
+            if (Time.unscaledTime > _skyLabelUntil || _hdriMgr == null || _hdriMgr.Count == 0) return;
+            if (_skyLabelStyle == null) _skyLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold };
+            var preset = _hdriMgr.Current;
+            if (preset == null) return;
+            GUI.Label(new Rect(0, 40, Screen.width, 36), $"Sky {_hdriMgr.Index + 1}/{_hdriMgr.Count}: {preset.name}  (F2)", _skyLabelStyle);
+        }
+
         void LateUpdate() => Step();
 
         /// <summary>One frame of the sky: lights, exposure, sky, fog, clouds and cloud shadows from the sim's snapshot.
@@ -337,7 +360,9 @@ namespace FoilLab
             bool want = physical && w != null && isActiveAndEnabled;
             if (!want) { if (_applied) Restore(); return; }
             if (_volume == null) BuildVolume();
-            if (_builtTier != quality) BuildBakes(quality);
+            bool hdri = useHdriSky && HdriReady();
+            if (hdri) { if (_builtTier != (SkyQualityTier)(-1)) FreeBakes(); }
+            else if (_builtTier != quality) BuildBakes(quality);
             else if (BakesLost())
             {   // something destroyed a bake texture under us (it showed as a NullReferenceException in UpdateClouds every
                 // frame): build the missing ones again rather than write into a dead texture
@@ -350,12 +375,99 @@ namespace FoilLab
             ref readonly var s = ref w.Snapshot;
             Vector3 camPos = _cam != null ? _cam.transform.position : Vector3.zero;
 
+            if (hdri)
+            {
+                UpdateHdri();
+                UpdateFog(w, in s, camPos);
+                SetOverride(_fog.enableVolumetricFog, w.Atmosphere.Mist > 0.03 || w.Atmosphere.MarineLayer > 0.03);   // only the mist / marine slabs need the froxel pass
+                return;
+            }
+            _hdriWas = false;
             UpdateLights(w, in s);
             UpdateExposure(w, in s);
             UpdateSky(w, in s);
             UpdateFog(w, in s, camPos);
             UpdateClouds(w, camPos);
             UpdateCloudShadow(w, in s, camPos);
+        }
+
+        // ---- HDRI sky (replaces the physical sky and every cloud pass) ---------------------------------------------------
+        bool _hdriWas;
+        public HdriSkyManager Hdri => _hdriMgr;
+
+        bool HdriReady()
+        {
+            if (_hdriMgr == null && !TryGetComponent(out _hdriMgr)) _hdriMgr = gameObject.AddComponent<HdriSkyManager>();
+            if (_hdriMgr.library == null) _hdriMgr.Init();
+            return _hdriMgr.Ready;
+        }
+
+        /// <summary>Frees the cloud map / LUT / shadow / cloud-layer bakes: the raymarch and its textures are unused under the HDRI.</summary>
+        void FreeBakes()
+        {
+            Free(_mapTex); Free(_lutTex); Free(_shadowTex);
+            for (int i = 0; i < 2; i++) Free(_skyTex[i]);
+            _mapTex = _lutTex = _shadowTex = null; _skyTex[0] = _skyTex[1] = null;
+            _mapBuf = _lutBuf = _shadowBuf = _skyBuf = null;
+            _haveMap = _haveShadow = _haveSky = false; _mapRow = _shadowRow = _skyRow = -1; _skyW = _skyH = 0;
+            _builtTier = (SkyQualityTier)(-1);
+            Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero);
+            _lastShadowActive = false;
+        }
+
+        void UpdateHdri()
+        {
+            _hdriMgr.Tick(Time.unscaledDeltaTime);
+            var p = _hdriMgr.Shown;
+            if (p == null || p.cubemap == null) return;
+            if (_hdriMgr.RefreshProbes) { FoilLabLookSetup.RequestProbeRefresh(); _hdriMgr.AckProbes(); }
+
+            // volume: HDRI sky and ambient, every cloud override off
+            if (!_hdriWas)
+            {
+                _ve.skyType.Override((int)SkyType.HDRI);
+                _ve.cloudType.Override(0);
+                _ve.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
+                _vc.enable.Override(false); _vc.shadows.Override(false);
+                _hs.rotation.Override(0f);
+                _hs.skyIntensityMode.Override(SkyIntensityMode.Lux);
+                _hs.updateMode.Override(EnvironmentUpdateMode.OnChanged);
+                _hs.distortionMode.Override(HDRISky.DistortionMode.None);
+                _hs.upperHemisphereOnly.Override(false);
+                _hs.includeSunInBaking.Override(false);
+                Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero);
+                _ev = float.NaN; _hdriWas = true;
+            }
+            SetOverride(_hs.hdriSky, p.cubemap);
+            SetOverride(_hs.upperHemisphereLuxValue, Mathf.Max(p.upperHemisphereIrradiance, 1e-4f), 1e-6f);
+            SetOverride(_hs.desiredLuxValue, p.skyLux * _hdriMgr.Fade, 1f);
+
+            // sun: on the disc in the picture (direction measured from the HDRI), warm temperature, lux from the preset
+            if (_sun == null) FindSun();
+            Vector3 d = _hdriMgr.SunDirection;
+            float lux = _hdriMgr.CurrentSunLux;
+            _sun.transform.rotation = Quaternion.LookRotation(-d, Vector3.up);
+            _sun.useColorTemperature = true; _sun.colorTemperature = _hdriMgr.CurrentKelvin;
+            _sun.intensity = lux * look.sunMul;
+            _sun.shadows = d.y > -0.02f ? LightShadows.Soft : LightShadows.None;
+            if (_sunHd != null) { _sunHd.angularDiameter = 0.53f; _sunHd.interactsWithSky = false; }   // the HDRI already paints the disc
+            if (_moon != null) { _moon.intensity = 0f; _moon.shadows = LightShadows.None; }
+            Color k = Mathf.CorrelatedColorTemperatureToRGB(_hdriMgr.CurrentKelvin);
+            float f = lux / Mathf.PI * look.sunMul;
+            FoilLabPipelineGlobals.OverrideSunDir = new Vector4(d.x, d.y, d.z, 0f);
+            FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r * f, k.g * f, k.b * f, 0f);
+            EnvironmentView.ExternalSunWeb = new Vector3(d.x, d.y, -d.z);
+
+            // exposure: auto histogram centred on the preset's EV100
+            float comp = exposureCompensation + look.exposureBias;
+            _ev = _hdriMgr.CurrentEV100;
+            SetOverride(_exp.limitMin, _ev - 3f); SetOverride(_exp.limitMax, _ev + 2f);
+            SetOverride(_exp.adaptationSpeedDarkToLight, adaptDarkToLight); SetOverride(_exp.adaptationSpeedLightToDark, adaptLightToDark);
+            SetOverride(_exp.compensation, comp);
+            _ca.contrast.Override(Mathf.Clamp(look.contrast, -100f, 100f)); _ca.saturation.Override(Mathf.Clamp(look.saturation, -100f, 100f));
+            FoilLabPipelineGlobals.CaptureExposure = 1f / (1.2f * Mathf.Pow(2f, _ev - comp));
+            SetOverride(_ilc.indirectDiffuseLightingMultiplier, indirectDiffuseMultiplier);
+            SetOverride(_ilc.reflectionLightingMultiplier, reflectionMultiplier);
         }
 
         void Engage()

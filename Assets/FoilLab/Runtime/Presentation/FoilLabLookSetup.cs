@@ -39,9 +39,14 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Set when the sky changes (HDRI swap): the next frame re-renders the reflection probe at once.</summary>
+        public static void RequestProbeRefresh() => _refreshNow = true;
+        static bool _refreshNow;
+
         void LateUpdate()
         {
             if (_probe == null) return;
+            if (_refreshNow) { _refreshNow = false; _t = probeRefreshSeconds; }
             if (runner != null && runner.Sim != null) { runner.GetInterpolatedPose(out var p, out _); _probe.transform.position = p + Vector3.up * 3f; }
             _t += Time.unscaledDeltaTime;
             if (_t >= probeRefreshSeconds) { _t = 0; _probe.RenderProbe(); }

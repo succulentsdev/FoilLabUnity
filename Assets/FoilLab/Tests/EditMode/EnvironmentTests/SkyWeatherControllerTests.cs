@@ -43,7 +43,7 @@ namespace FoilLab.Tests
         public void FrameAllocatesNothingOnceBuilt(SkyQualityTier tier)
         {
             var w = MakeSim(WeatherKind.Squall);
-            var c = _root.AddComponent<SkyWeatherController>();
+            var c = _root.AddComponent<SkyWeatherController>(); c.useHdriSky = false;
             c.WeatherOverride = w; c.quality = tier; c.physical = true; c.cloudShadows = true;
             // warm up: build the volume and bakes, and finish at least one full cloud-map, shadow and sky-layer bake
             for (int i = 0; i < 400; i++) { w.Tick(1 / 60.0, 12, 250); c.Step(); }
@@ -59,7 +59,7 @@ namespace FoilLab.Tests
         public void ReleaseHandsTheSceneBack()
         {
             var w = MakeSim(WeatherKind.FairCumulus);
-            var c = _root.AddComponent<SkyWeatherController>();
+            var c = _root.AddComponent<SkyWeatherController>(); c.useHdriSky = false;
             c.WeatherOverride = w; c.quality = SkyQualityTier.MidPCSteamDeck;
             for (int i = 0; i < 10; i++) { w.Tick(1 / 60.0, 10, 0); c.Step(); }
             Assert.IsTrue(c.PhysicalApplied);
@@ -76,7 +76,7 @@ namespace FoilLab.Tests
         public void TurningPhysicalOffRestores()
         {
             var w = MakeSim(WeatherKind.Clear);
-            var c = _root.AddComponent<SkyWeatherController>();
+            var c = _root.AddComponent<SkyWeatherController>(); c.useHdriSky = false;
             c.WeatherOverride = w; c.quality = SkyQualityTier.MidPCSteamDeck;
             c.Step();
             Assert.IsTrue(c.PhysicalApplied);

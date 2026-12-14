@@ -28,3 +28,7 @@ Tools/BoatPipeline/**/__pycache__/
 Tools/VenueBake/cache/
 Tools/VenueBake/preview/
 Tools/VenueBake/**/__pycache__/
+
+# sky HDRIs: 84-100 MB each (GitHub rejects >100 MB); re-extract from ArtSource/*hdri*.zip
+Assets/FoilLab/Art/Sky/*.hdr
+Assets/FoilLab/Art/Sky/*.exr
