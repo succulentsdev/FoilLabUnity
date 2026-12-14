@@ -36,8 +36,9 @@ namespace FoilLab.SailingAudio
         }
 
         // Helm eye (same boat-local frame as the hull contact points) → nearest contact that is under water.
-        float HullDistanceFromHelm(SimOutput o)
+        float HullDistanceFromHelm(SimOutput o, out float lift)
         {
+            lift = 0f;
             var boat = runner.Sim.Boat;
             if (boat == null) return 0f;
             if (!ReferenceEquals(boat, _camBoat)) { _camBoat = boat; _camProfile = CameraModel.ProfileFor(boat); }
@@ -45,12 +46,23 @@ namespace FoilLab.SailingAudio
             var eye = CameraModel.ComputeHelmEye(_camProfile, boat, o, o.CrewSide).EyeLocal;
             double best = double.MaxValue;
             var cs = o.Contacts;
+            float left = 0, right = 0;
             for (int i = 0; i < cs.Length; i++)
             {
                 if (cs[i].Depth <= 0) continue;                       // only hull points actually in the water
+                float depth = (float)cs[i].Depth;
+                if (cs[i].Local.x < 0) left = Mathf.Max(left, depth);
+                else right = Mathf.Max(right, depth);
                 double dx = eye.x - cs[i].Local.x, dy = eye.y - cs[i].Local.y, dz = eye.z - cs[i].Local.z;
                 double d2 = dx * dx + dy * dy + dz * dz;
                 if (d2 < best) best = d2;
+            }
+            if (cs.Length > 0)
+            {
+                float contact = boat.Hull.Count == 2
+                    ? (Mathf.Clamp01(left / .06f) + Mathf.Clamp01(right / .06f)) * .5f
+                    : Mathf.Clamp01(Mathf.Max(left, right) / .06f);
+                lift = 1f - Mathf.Sqrt(contact);
             }
             return best == double.MaxValue ? 0f : (float)System.Math.Sqrt(best);   // 0 = no hull wet (foiling) → keep last distance
         }
@@ -59,7 +71,7 @@ namespace FoilLab.SailingAudio
         {
             d = default;
             var o = runner != null && runner.Sim != null ? runner.Sim.Out : null;
-            if (o == null || runner.Paused) return false;   // title screen and pause menu both set runner.Paused
+            if (o == null || runner.Paused) { _have = false; _vy = _trim = 0f; return false; }   // title screen and pause menu both set runner.Paused
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
 
             float ride = (float)o.Ride, main = (float)o.MainAngle * Mathf.Rad2Deg;
@@ -82,7 +94,12 @@ namespace FoilLab.SailingAudio
             d.RudderInput = Mathf.Clamp((float)o.RudderDeg / rudderFullDeg, -1f, 1f);
             d.SheetTrimRate = _trim;
             d.Airborne = (float)o.Flight;
-            d.HullDistance = HullDistanceFromHelm(o);
+            d.HullDistance = HullDistanceFromHelm(o, out d.HullLift);
+            d.Slam = (float)o.SlamIntensity;
+            d.BoomAngle = main;
+            d.SwingRate = (float)o.BoomSwingRate;
+            d.Maneuver = o.Maneuver;
+            d.GybeSlam = o.GybeSlam;
             d.ShoreProximity = OnCanopy(o) ? Mathf.Max(shoreProximity, canopyFrogs) : shoreProximity; d.Rain = rain;
             d.Capsized = o.Capsized;
             d.SheetingIn = ManualHelm.PlayerSheetingIn;

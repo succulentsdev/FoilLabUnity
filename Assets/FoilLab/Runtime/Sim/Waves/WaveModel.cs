@@ -446,7 +446,16 @@ namespace FoilLab.Sim
         public double Fade(double x, double z) => FadeAt(x, z);
 
         /// <summary>Surface height at world (x, z): the horizontal displacement inverted by 3 fixed-point steps. phys: the boat's filtered view.</summary>
+        // Only physics consumes this extra height. The ocean shader samples the GPU field directly.
+        public WakeSurface Wake { get; set; }
+
         public double HeightAt(double x, double z, double t, bool phys = false)
+        {
+            double sea = SeaHeight(x, z, t, phys);
+            return phys && Wake != null ? sea + Wake.Sample(x, z, t) : sea;
+        }
+
+        double SeaHeight(double x, double z, double t, bool phys = false)
         {
             if (_ocean != null) return _ocean.HeightAt(x, z, t);
             if (_sea) return _field.HeightAt(x, z, t);   // one surface: phys and drawn are the same
@@ -606,6 +615,65 @@ namespace FoilLab.Sim
             if (_sea || s == _physScale) return;
             _physScale = s;
             if (_g4 && _physL > 0) ApplyPhysFilter();
+        }
+    }
+
+    /// <summary>Successive GPU snapshots retain their own world origins. Interpolate in
+    /// time at the physics clock, with a finite response and expiry on stalled frames.</summary>
+    public sealed class WakeSurface
+    {
+        struct Frame
+        {
+            public float[] Data;
+            public double X, Z, Dx, Time, Scale;
+
+            public double Sample(int n, double x, double z)
+            {
+                double u = (x - X) / Dx - 0.5, v = (z - Z) / Dx - 0.5;
+                if (!(u >= 0 && v >= 0 && u < n - 1 && v < n - 1)) return 0;
+                int i = (int)u, j = (int)v, k = j * n + i;
+                double a = u - i, b = v - j;
+                double h = ((1-a)*Data[k] + a*Data[k+1])*(1-b)
+                         + ((1-a)*Data[k+n] + a*Data[k+n+1])*b;
+                if (double.IsNaN(h) || double.IsInfinity(h)) return 0;
+                double r = (u + 0.5) / n - 0.5, s = (v + 0.5) / n - 0.5;
+                double fade = Math.Max(0, Math.Min(1, (0.5 - Math.Sqrt(r*r+s*s)) / 0.14));
+                return 0.22 * Math.Tanh(h * Scale / 0.22) * fade * fade * (3 - 2 * fade);
+            }
+        }
+
+        readonly int _n;
+        Frame _last, _next;
+        bool _ready;
+        public WakeSurface(int n)
+        {
+            _n = n;
+            _last.Data = new float[n*n];
+            _next.Data = new float[n*n];
+        }
+
+        public void Reset() => _ready = false;
+        public float[] WriteBuffer => _last.Data;
+        public void Publish(double x, double z, double dx, double time, double scale)
+        {
+            (_last, _next) = (_next, _last);
+            _next.X = x; _next.Z = z; _next.Dx = dx; _next.Time = time; _next.Scale = scale;
+            if (!_ready || time <= _last.Time || time - _last.Time > 0.2)
+            {
+                _last.Scale = 0;
+                _last.Time = time - 0.04;
+            }
+            _ready = true;
+        }
+
+        public double Sample(double x, double z, double time)
+        {
+            double age = time - _next.Time;
+            if (!_ready || !(age >= 0 && age < 0.3)) return 0;
+            double t = Math.Min(1, age / (_next.Time - _last.Time));
+            double h = _next.Sample(_n, x, z) * t;
+            if (t < 1 && _last.Scale > 0) h += _last.Sample(_n, x, z) * (1 - t);
+            return h * Math.Min(1, (0.3 - age) / 0.15);
         }
     }
 }

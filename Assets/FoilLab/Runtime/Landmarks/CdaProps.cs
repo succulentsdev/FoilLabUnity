@@ -780,6 +780,28 @@ namespace FoilLab
                     }
             }
             if (sand.I.Count > 0) add("cda beaches", sand.ToMesh("cda beaches"), 0.002f, null, false);
+
+            // The Spokane River outlet to the resort: the three OSM beaches (Independence Point x 55-386, City Beach x 363-826, the strip beside the resort x 861-921; the cda-city bake): the library's shoreline_beach_rocks
+            // surface (shore_riprap) laid just over the bake's vertex-colour sand. Left out where the surface is not imported.
+            var rocky = SurfaceMesh.For("shore_riprap", "cda", out var rockyMat);
+            if (rocky != null)
+            {
+                foreach (var a in city.Areas)
+                {
+                    if (a.Kind != CdaCity.AreaKind.Beach || a.Bounds.xMax >= CdaBakeFilter.ResortZone.xMax || a.Bounds.yMin < -600f || a.Bounds.width * a.Bounds.height < 400f) continue;
+                    const float cell = 3f;
+                    for (float x = a.Bounds.xMin; x < a.Bounds.xMax; x += cell)
+                        for (float z = a.Bounds.yMin; z < a.Bounds.yMax; z += cell)
+                        {
+                            Vector2 p0 = new Vector2(x, z), p1 = p0 + new Vector2(cell, 0), p2 = p0 + new Vector2(cell, cell), p3 = p0 + new Vector2(0, cell);
+                            if (!CdaCity.Inside((p0 + p2) * 0.5f, a.Pts) || q.IsWater(p0.x, p0.y) || q.IsWater(p1.x, p1.y) || q.IsWater(p2.x, p2.y) || q.IsWater(p3.x, p3.y)) continue;
+                            float Y(Vector2 p) => Mathf.Max((float)q.HeightAt(p.x, p.y), 0f) + 0.16f;
+                            if (Mathf.Max(Mathf.Max(Y(p0), Y(p1)), Mathf.Max(Y(p2), Y(p3))) > 5f) continue;
+                            rocky.Quad(new Vector3(p0.x, Y(p0), p0.y), new Vector3(p1.x, Y(p1), p1.y), new Vector3(p2.x, Y(p2), p2.y), new Vector3(p3.x, Y(p3), p3.y), Vector2.right);
+                        }
+                }
+                if (!rocky.Empty) add("cda beach rocks", rocky.ToMesh("cda beach rocks"), 0.002f, rockyMat, false);
+            }
         }
     }
 }

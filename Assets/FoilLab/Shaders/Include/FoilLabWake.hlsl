@@ -6,11 +6,8 @@
 //   Layer A  subsurface bubble trail: wider than the foam, soft noise-eroded edges, tints the water toward aerated
 //            turquoise (uWakeAirDeep -> uWakeAirShallow). The caller lights it with the scene's sky and sun, so it dims
 //            with them at dusk instead of glowing.
-//   Layer B  surface foam lace: Worley cell walls (F2 - F1 edge distance) at two scales over a gentle domain warp,
-//            sampled in WORLD space anchored to the water (it drifts with the water, never with a ribbon or a quad).
-//            The mask puts it on the two diverging arms of a sailboat's hollow V. Erosion by age thins the walls: light,
-//            broken foam at the transom (no prop wash), crisp webbing in clumps mid-wake, sparse filaments far aft, gone
-//            along a ragged line before the trail ends. Dark water shows through every cell.
+//   Layer B  broken contours of warped, water-advected noise. Density and age
+//            determine the thickness and survival of the strands.
 //
 // Nothing here is a ribbon-local coordinate, so a turn can't bend the pattern and no quad or segment edge exists to show.
 // Because it is evaluated in the water's own fragment, the foam rides the live FFT / Gerstner surface exactly.
@@ -51,26 +48,6 @@ float FLW_VNoise(float2 x)
     float2 u = f * f * (3.0 - 2.0 * f);
     float a = FLW_Hash12(i), b = FLW_Hash12(i + float2(1, 0)), c = FLW_Hash12(i + float2(0, 1)), d = FLW_Hash12(i + float2(1, 1));
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
-}
-
-// cellular edge distance: 0 on a cell wall, ~0.5 at the cell centre (half of F2 - F1, in cell units). Thresholding it
-// at a thickness gives filaments of even width that thin out evenly (no star-shaped leftovers at the junctions). The
-// feature points breathe very slowly (period ~40 s, a tenth of a cell) so the lace evolves without swirling.
-float FLW_Edge(float2 x, float t)
-{
-    float2 i = floor(x), f = frac(x);
-    float d1 = 8.0, d2 = 8.0;
-    [unroll] for (int y = -1; y <= 1; y++)
-    [unroll] for (int xx = -1; xx <= 1; xx++)
-    {
-        float2 g = float2(xx, y);
-        float2 h = FLW_Hash22(i + g);
-        float2 o = 0.12 + 0.76 * h + 0.07 * sin(t * 0.16 + 6.2831 * h.yx);
-        float2 r = g + o - f;
-        float d = dot(r, r);
-        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-    }
-    return 0.5 * (sqrt(d2) - sqrt(d1));
 }
 
 float4 FLW_Mask(float2 pw)
@@ -151,12 +128,16 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float dens = density * 0.85;
     float medN = FLW_VNoise(lp / (2.0 * scale)) * 0.6 + FLW_VNoise(lp / (0.9 * scale) + 31.7) * 0.4;
     float bubN = FLW_VNoise(lp / (0.22 * scale) + 5.1) * 0.55 + FLW_VNoise(lp / (0.1 * scale) - 3.3) * 0.45;
-    float thr = lerp(0.72, 0.38, saturate(dens * 1.6));
-    float softM = max(0.03, 1.2 * footprint / (0.9 * scale));
-    float foam = smoothstep(thr, thr + softM, medN + 0.2 * dens) * lerp(0.08, 1.0, smoothstep(0.44, 0.52, bubN));
-    foam *= smoothstep(0.02, 0.1, dens);
-    float avg = saturate(dens * 1.2) * 0.45;   // far away the micro layer drops under a pixel: area-average coverage instead
-    foam = lerp(foam, avg, smoothstep(0.04 * scale, 0.12 * scale, footprint));
+    // Band-pass the warped field. High frequency noise punctures the strands,
+    // while the shrinking band leaves disconnected tips as the foam ages.
+    float ridge = abs(medN + 0.19 * (bubN - 0.5) - 0.51);
+    float width = lerp(0.009, 0.098, saturate(dens * 1.7));
+    float aa = clamp(footprint / scale, 0.008, 0.09);
+    float strand = 1.0 - smoothstep(width - aa, width + aa, ridge);
+    float fragments = smoothstep(0.30, 0.56, bubN + 0.23 * (patch - 0.5));
+    float foam = strand * fragments * smoothstep(0.012, 0.15, dens);
+    float avg = 0.34 * saturate(dens * 1.45);
+    foam = lerp(foam, avg, smoothstep(0.035 * scale, 0.14 * scale, footprint));
     o.foam = saturate(foam);
 
     // ---- Layer A: aerated subsurface trail -----------------------------------------------------------------------

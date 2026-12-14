@@ -10,7 +10,8 @@ namespace FoilLab.SailingAudio
         [SerializeField, Min(1)] int capacity = 24;
 
         AudioSource[] _sources;
-        float[] _startTime;
+        float[] _startTime, _levels;
+        float _gain = 1f;
 
         void Awake() => Build();
 
@@ -18,6 +19,7 @@ namespace FoilLab.SailingAudio
         {
             if (_sources != null) return;
             _sources = new AudioSource[capacity];
+            _levels = new float[capacity];
             _startTime = new float[capacity];
             for (int i = 0; i < capacity; i++)
             {
@@ -45,7 +47,8 @@ namespace FoilLab.SailingAudio
             s.Stop();
             s.transform.position = position;
             s.clip = clip;
-            s.volume = Mathf.Clamp01(volume);
+            _levels[idx] = Mathf.Clamp01(volume);
+            s.volume = _levels[idx] * _gain;
             s.pitch = pitch;
             s.outputAudioMixerGroup = group;
             s.spatialBlend = spatialBlend;
@@ -54,6 +57,20 @@ namespace FoilLab.SailingAudio
             s.Play();
             _startTime[idx] = Time.unscaledTime;
             return s;
+        }
+
+        public void SetGain(float gain)
+        {
+            if (_gain == gain) return;
+            _gain = gain;
+            if (_sources == null) return;
+            for (int i = 0; i < _sources.Length; i++)
+            {
+                var source = _sources[i];
+                if (source == null || !source.isPlaying) continue;
+                source.volume = _levels[i] * gain;
+                if (gain == 0f) source.Stop();
+            }
         }
 
         int Acquire(bool allowSteal)

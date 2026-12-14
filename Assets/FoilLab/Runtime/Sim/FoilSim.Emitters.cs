@@ -71,17 +71,23 @@ namespace FoilLab.Sim
             // Evaluate the waterplane at the sampled section, even when planing
             // has moved first contact well aft of the stem. Use the same section
             // law as HalfBreadth, with the emitter's own beam and rocker for amas.
-            double entryBeam = 0;
-            if (entryDepth > 0)
+            double Breadth(double fraction, double immersion = -1)
             {
-                double x = bowX - 0.12 * (bowX - sternX);
+                if (!isWet) return 0;
+                double x = bowX - fraction * (bowX - sternX);
+                if (immersion < 0)
+                {
+                    var point = ToLevel(new V3(x, KeelY(x / lenK) + yOff, zc));
+                    immersion = Surf(point) - point.y - WetDepth;
+                }
+                if (!(immersion > 0)) return 0;
                 double u = Clamp(x / half, -1, 1);
                 double taper = Math.Pow(Math.Abs(u), ama ? 2 : R?.BreadthPow ?? 2);
                 double plan = 1 - taper * (u > 0 ? 1 : 1 - (R?.TransomK ?? 0.5));
                 double depth = Math.Max(0.1 * hull.Depth, hull.Depth * (1 + 0.25 * u * u) - KeelY(x / lenK));
                 double chine = Math.Max(0.001, depth * (R?.ChineK ?? 1));
-                double q = Math.Pow(Math.Min(1, entryDepth / chine), Math.Max(0, R?.SectionQ ?? 0.5));
-                entryBeam = halfBeam * plan * q * (1 + (R?.Flare ?? 0) * Math.Max(0, entryDepth - chine) / depth);
+                double q = Math.Pow(Math.Min(1, immersion / chine), Math.Max(0, R?.SectionQ ?? 0.5));
+                return halfBeam * plan * q * (1 + (R?.Flare ?? 0) * Math.Max(0, immersion - chine) / depth);
             }
             o.Hulls[o.HullCount++] = new HullEmitter
             {
@@ -91,7 +97,8 @@ namespace FoilLab.Sim
                 Immersion = isWet ? maxD : 0, Speed = speed, HullSpeed = 0.4 * Math.Sqrt(G * len),
                 HalfBeam = halfBeam, Sharpness = Clamp((slender - 3) / 9, 0, 1),
                 BowSurge = entryVelocity.x, BowSway = entryVelocity.z, EntryDepth = entryDepth,
-                EntryHalfBeam = entryBeam,
+                EntryHalfBeam = Breadth(0.12, entryDepth),
+                ShoulderBeam = Breadth(0.25), MidBeam = Breadth(0.52), ExitBeam = Breadth(0.81),
                 Wet = isWet, Ama = ama,
             };
         }

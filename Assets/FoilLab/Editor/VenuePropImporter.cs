@@ -92,7 +92,7 @@ namespace FoilLab
                 new Spec { Id = "shrub_bush", Src = "Archive/Ground/bush.glb", Folder = "Ground", Kind = VenuePropKind.Bush, Venues = Everywhere, Lods = One(250) },
                 new Spec { Id = "saguaro_cactus", Src = "Archive/Ground/realistic_saguaro_cactus_1_3d_model_free.glb", Folder = "Ground", Kind = VenuePropKind.Cactus, Venues = None, Lods = One(400) },
                 new Spec { Id = "grass_clump", Src = "Archive/Ground/realisticgrass.glb", Folder = "Ground", Kind = VenuePropKind.Grass, Venues = Everywhere, Lods = One(120), Scale = 0.01f },
-                new Spec { Id = "beach_rock_patch", Src = "Archive/Ground/beachwithscatteredrocks.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = Everywhere, Lods = One(200) },
+                new Spec { Id = "beach_rock_patch", Src = "Archive/Ground/beachwithscatteredrocks.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(200) },
                 new Spec { Id = "channel_buoy", Src = "Archive/Ocean/oceanbuoy.glb", Folder = "Ocean", Kind = VenuePropKind.Buoy, Venues = Marinas, Lods = One(900) },
                 new Spec { Id = "rope_coil", Src = "Archive/Other/bundled_rope_coils_vhnmee2s_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = Marinas, Lods = One(80) },
                 new Spec { Id = "wall_kit", Src = "Archive/Other/modular_building_wall_kit_vjqiejkdw_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = None, Lods = One(300) },
@@ -149,7 +149,7 @@ namespace FoilLab
         static readonly SurfaceSpec[] Surfaces =
         {
             new SurfaceSpec { Id = "dock_planks", Zip = "Waterfront/Woodenplanksfordock.zip", Venues = Marinas, SmoothMin = 0.15f, SmoothMax = 0.25f },
-            new SurfaceSpec { Id = "shore_riprap", Zip = "Waterfront/shoreline_beach_rocks_ulsldj0dy_2k_ue_mid.zip", Venues = SanDiego, SmoothMin = 0.12f, SmoothMax = 0.30f },
+            new SurfaceSpec { Id = "shore_riprap", Zip = "Waterfront/shoreline_beach_rocks_ulsldj0dy_2k_ue_mid.zip", Venues = new[] { "sandiego", "cda" }, SmoothMin = 0.12f, SmoothMax = 0.30f },
         };
 
         // ---- entry points --------------------------------------------------------------------------------------------------------------

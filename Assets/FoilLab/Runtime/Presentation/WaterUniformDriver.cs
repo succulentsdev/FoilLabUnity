@@ -481,6 +481,7 @@ namespace FoilLab
         public struct HullFx
         {
             public V3 Bow, Stern, Fwd, Right;
+            public double ShoulderBeam, MidBeam, ExitBeam;
             public double Immersion, Speed, HullSpeed, HalfBeam, Sharpness, Length, Strength;
             /// <summary>0..1: the stem pierces the air-water interface (0 airborne or buried under the sea); Submerge: m of sea above the bow deck.</summary>
             public double Pierce, Submerge;
@@ -622,21 +623,20 @@ namespace FoilLab
                 var entry = BowEntry.From(s, Hyp(b.x - a.x, b.z - a.z), BowWaveGain);
                 double fr = s.HullSpeed > 0 ? SimMath.Clamp(s.Speed / s.HullSpeed, 0, 1) : 0;
                 double strength = s.Wet ? SimMath.Clamp(s.Immersion * 6, 0, 1) * fr * Smooth(0.3, 1.2, s.Speed) : 0;
-                // Ease the bow wave in and out with the waterline contact and spike it when the stem slams into a crest. A hull
-                // that has just lifted clear keeps its last wet shape, fading, at its last stem station on today's sea.
-                bool liveEntry = s.Wet && entry.Run > 0;
+                // Let detached waves decay in the field. Never move old contact along with a dry hull.
                 var blDraw = bl;
                 Coupling.Step(i, s, o.T, dtR, o.SlamIntensity, ref entry, ref strength, ref blDraw, ref pierce);
-                if (!liveEntry && Coupling.Fade(i) > 0)
+                if (!s.Wet || !(s.Immersion > 0))
                 {
-                    b = Rotate(blDraw, roll, heading, pitch) + boatPos;
-                    if (waves != null) b = new V3(b.x, waves.HeightAt(b.x, b.z, t), b.z);
+                    entry = default;
+                    strength = pierce = 0;
                 }
                 Hulls[i] = new HullFx
                 {
+                    ShoulderBeam = s.ShoulderBeam, MidBeam = s.MidBeam, ExitBeam = s.ExitBeam,
                     Entry = entry, Bow = b, Stern = a, Fwd = fwd, Right = right, Immersion = s.Immersion, Speed = s.Speed, HullSpeed = s.HullSpeed,
                     HalfBeam = s.HalfBeam, Sharpness = s.Sharpness, Length = s.Length, Strength = strength, Wet = s.Wet, Ama = s.Ama,
-                    Pierce = pierce, Submerge = sub, Slam = Coupling.Slam(i), Fade = Coupling.Fade(i),
+                    Pierce = pierce, Submerge = sub, Slam = s.Wet ? Coupling.Slam(i) : 0, Fade = s.Wet ? Coupling.Fade(i) : 0,
                 };
             }
             HullFxCount = n;

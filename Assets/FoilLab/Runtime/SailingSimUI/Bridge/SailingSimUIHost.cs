@@ -315,7 +315,7 @@ namespace SailingSim.UI.Bridge
         // ------------------------------------------------------------------ old UI Toolkit panels
         void Update()
         {
-            if (UIInput.WasPressed(UIKey.F2)) { _dev = !_dev; _hideAt = 0; }
+            // F2 used to bring back the old dev UI (look-preset bar, debug HUD, Toolkit panels); it now belongs to the sky toggle
             if (Time.unscaledTime >= _hideAt) { _hideAt = Time.unscaledTime + 0.4f; HideOldUi(); }
         }
 

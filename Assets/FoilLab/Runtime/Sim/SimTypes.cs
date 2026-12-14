@@ -154,6 +154,7 @@ namespace FoilLab.Sim
         /// <summary>Waterline half-beam, m, and slenderness 0 (full monohull bow) … 1 (wave-piercing cat or ama bow).</summary>
         public double HalfBeam, Sharpness;
         // Local velocity through the water at entry, and depth just behind it.
+        public double ShoulderBeam, MidBeam, ExitBeam; // wet half breadths, metres
         public double BowSurge, BowSway, EntryDepth, EntryHalfBeam;
         public bool Wet, Ama;
     }

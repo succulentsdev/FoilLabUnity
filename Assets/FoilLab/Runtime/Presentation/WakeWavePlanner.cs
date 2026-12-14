@@ -7,6 +7,7 @@
 // stamps nothing. Foil struts, rudders and ventilation flashes come in as round point sources from the driver's wake
 // sources. The wave equation spreads each into its own V; neighbouring hulls' Vs cross and interfere on the GPU.
 using System;
+using FoilLab.Sim;
 
 namespace FoilLab
 {
@@ -37,7 +38,8 @@ namespace FoilLab
         /// <summary>Foil strut / rudder / ventilation sources.</summary>
         public double PointGain = 1;
         /// <summary>Pulsing share of a hull's dipole: rings of crests inside the V, like a Kelvin wake's transverse waves.</summary>
-        public double HullOsc = 0.15;
+        public double HullOsc;
+        readonly BowMound _pressure = new BowMound(FoilSim.MaxHullEmitters);
 
         // ---- outputs of the last Plan ----
         public int Substeps, StampCount;
@@ -150,34 +152,33 @@ namespace FoilLab
         public int BuildImpulses(WaterUniformDriver.HullFx[] hulls, int hullCount, WakeSource[] sources, int sourceCount,
             Span<WakeImpulse> output)
         {
-            int n = 0;
-            for (int h = 0; h < hullCount && n + 2 <= output.Length; h++)
+            _pressure.Reset(); // only the current wet footprint can source a new wave
+            int n = _pressure.Build(hulls, hullCount, HullGain, HullOsc, output);
+            for (int h = 0; h < hullCount; h++)
             {
                 var e = hulls[h];
-                if (!e.Wet || !(e.Immersion > 0)) continue;   // clear of the water: no wake at all
-                double k = Clamp(e.Immersion / 0.15, 0, 1) * Smooth(0.3, 1.5, e.Speed) * HullGain;
-                if (k < 1e-3) continue;
-                double wl = Math.Sqrt((e.Bow.x - e.Stern.x) * (e.Bow.x - e.Stern.x) + (e.Bow.z - e.Stern.z) * (e.Bow.z - e.Stern.z));
-                double L = Math.Max(Math.Max(e.Length, wl), 1.0), hb = Math.Max(e.HalfBeam, 0.15);
-                double u = Math.Min(e.Speed, 12);
-                // m/s²: with c = U / 3 the crest height barely changes with speed. Slender hulls (cat and tri hulls, amas)
-                // get up to 4^0.75 more per square metre so their thinner stamp still throws a crest that reads and foams
-                // where neighbouring Vs cross; a 1.6 m half-beam monohull is unchanged.
-                double slender = Math.Pow(Math.Min(Math.Max(1.6 / hb, 1), 4), 0.75);
-                double accel = 0.1 * Math.Sqrt(hb / L) * slender * u * u * k;
-                double fx = e.Fwd.x, fz = e.Fwd.z;
-                double rate = 2 * Math.PI * Math.Max(u / 3, 1) / Math.Max(0.3 * L, 1.5);
-                for (int part = 0; part < 2; part++)
+                if (!e.Wet || !(e.Immersion > 0) || !(e.Speed > 0.3)) continue;
+                double dx = e.Stern.x - e.Bow.x, dz = e.Stern.z - e.Bow.z;
+                double length = Math.Sqrt(dx * dx + dz * dz);
+                if (!(length > 0.05)) continue;
+                double fr = e.Speed / Math.Sqrt(9.81 * length);
+                double shear = Math.Min(e.Speed, 14) * Smooth(0.08, 0.48, fr)
+                    * Smooth(0, 0.15, e.Immersion) * HullGain;
+                for (int j = 0; j < 3 && n + 2 <= output.Length; j++)
                 {
-                    double off = part == 0 ? 0.12 : 0.62;   // bow crest a little abaft the stem, trough past mid-hull
-                    output[n++] = new WakeImpulse
-                    {
-                        X = e.Bow.x - fx * off * L, Z = e.Bow.z - fz * off * L, DirX = fx, DirZ = fz,
-                        RAlong = 0.22 * L, RAcross = hb,
-                        Accel = part == 0 ? accel : -accel,
-                        Foam = (part == 0 ? 1.0 : 0.3) * k, Bub = (part == 0 ? 1.0 : 3.0) * k,
-                        Osc = HullOsc, OscRate = rate, Phase = 7 * off + h,
-                    };
+                    double beam = j == 0 ? e.ShoulderBeam : j == 1 ? e.MidBeam : e.ExitBeam;
+                    if (!(beam > 0.005)) continue;
+                    double t = j == 0 ? 0.25 : j == 1 ? 0.52 : 0.81;
+                    double rate = shear * Smooth(0, 0.18, beam) * (j == 0 ? 1 + e.Slam : j == 1 ? 0.38 : 0.16);
+                    for (int side = -1; side <= 1; side += 2)
+                        output[n++] = new WakeImpulse
+                        {
+                            X = e.Bow.x + t * dx - side * beam * dz / length,
+                            Z = e.Bow.z + t * dz + side * beam * dx / length,
+                            DirX = dx / length, DirZ = dz / length,
+                            RAlong = 0.16 * length, RAcross = Math.Min(0.32, 0.12 + beam * 0.14),
+                            Foam = rate * 1.6, Bub = rate * 2.1
+                        };
                 }
             }
             for (int i = 0; i < sourceCount && n < output.Length; i++)

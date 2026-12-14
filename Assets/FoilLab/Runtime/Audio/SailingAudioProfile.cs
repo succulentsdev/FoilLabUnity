@@ -64,8 +64,8 @@ namespace FoilLab.SailingAudio
         [Tooltip("How much leeway counts as extra water noise: effective speed = sqrt(fwd² + (lateral*w)²).")]
         public float lateralSpeedWeight = 1.5f;
         [Range(0f, 1f)] public float masterVolume = 1f;
-        [Tooltip("Below this boat speed (knots) only the hull lapping plays: wind, wake, planing, ocean bed and wave crests are muted.")]
-        public float quietBelowKt = 7f;
+        [Tooltip("Wake and offshore ambience fade in above this boat speed (knots).")]
+        public float quietBelowKt = 1f;
         [Tooltip("Knots over which those layers fade in once past Quiet Below Kt.")]
         public float quietFadeKt = 1.5f;
         [Tooltip("Layers with no clip (hull cruise/planing wake, wind low/mid/high) play synthesised noise instead of silence.")]
@@ -92,9 +92,10 @@ namespace FoilLab.SailingAudio
         [Tooltip("Seconds to smooth the measured distance (the nearest hull changes as the boat heels).")]
         public float hullDistanceSmooth = 0.4f;
         [Tooltip("Fraction of hull loop volume kept when fully airborne / foiling (foil and rudder wash still audible).")]
-        [Range(0f, 1f)] public float airborneHullKeep = 0.3f;
+        [Range(0f, 1f)] public float airborneHullKeep = 0f;
 
         [Header("Hull impacts (slam / splash one-shots)")]
+        public bool waveImpacts = true;
         public OneShotSet hullSlap = new OneShotSet();
         public OneShotSet bowSplash = new OneShotSet();
         [Tooltip("Min upward change in vertical velocity (m/s) to count as an impact.")]

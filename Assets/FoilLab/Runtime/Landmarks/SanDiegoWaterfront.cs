@@ -160,12 +160,32 @@ namespace FoilLab
                 }
             }
 
+            BeachRocks(q, g, keep, occ);
             int c = 0, tris = 0;
             foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
             int pt = 0, pc = 0;
             foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
             if (riprap != null && !riprap.Empty) add("sd riprap", riprap.ToMesh("sd riprap"), 0.004f, ripMat);
             Debug.Log($"SanDiegoWaterfront: seawall + riprap {tris} tris in {c} draws ({Rocks} rocks), {Palms} palms {pt} tris in {pc} draws");
+        }
+
+        public static int RockPatches { get; private set; }
+
+        /// <summary>The library's beach_rock_patch (beach with scattered rocks) on San Diego's sandy shore outside the seawall corridor.</summary>
+        static void BeachRocks(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep, Occupancy occ)
+        {
+            RockPatches = 0; var inst = PropInstancer.Ready; var patch = inst?.Find("beach_rock_patch"); if (patch == null) return;
+            var rng = new System.Random(5531);
+            var c = g.ToWeb(32.7110, -117.1700);
+            foreach (var pt in ShoreScatter.Scatter(q, c.x - 3500, c.x + 3500, c.y - 3500, c.y + 3500, seed: 5531, max: 500, step: 14, nearLand: -14, nearWater: 1.0, keep: 0.5))
+            {
+                var p = new Vector2(pt.X, pt.Z);
+                if (q.BeachAt(p.x, p.y) < 0.25 || occ.Hit(p, 4f) || (keep != null && VenueHeroes.Inside(keep, p))) continue;
+                float sc = S * (0.9f + 0.5f * (float)rng.NextDouble());
+                inst.Add(patch, new Vector3(p.x, (float)q.HeightAt(p.x, p.y) - patch.Embed * sc, p.y), (float)rng.NextDouble() * 6.283f, sc);
+                RockPatches++;
+            }
+            Debug.Log($"SanDiegoWaterfront: {RockPatches} beach rock patches");
         }
 
         /// <summary>The DEM's water edge near p along the bay direction: march toward the bay from land, or back from the water.</summary>

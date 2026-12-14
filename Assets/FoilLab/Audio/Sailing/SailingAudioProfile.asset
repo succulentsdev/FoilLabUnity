@@ -12,65 +12,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d19c9ec757877bd46824bf33b4326c98, type: 3}
   m_Name: SailingAudioProfile
   m_EditorClassIdentifier: 
-  synthesizeMissing: 0
+  synthesizeMissing: 1
+  waveImpacts: 0
+  masterVolume: 0.72
+  quietBelowKt: 7
+  waterSlapMaxKt: 7
+  waterFadeKt: 3
+  quietFadeKt: 4
+  airborneHullKeep: 0
   hullCruise:
-    maxVolume: 0
-    volume:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0
-        inSlope: 0
-        outSlope: 0.0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.22
-        value: 0
-        inSlope: 0.0
-        outSlope: 3.571
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.5
-        value: 1
-        inSlope: 3.571
-        outSlope: -1.0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.8
-        value: 0.7
-        inSlope: -1.0
-        outSlope: -1.5
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 0.4
-        inSlope: -1.5
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
+    maxVolume: 0.22
+  windLow:
+    maxVolume: 0.0
+  windMid:
+    maxVolume: 0.0
+  windHigh:
+    maxVolume: 0.0
   sheetPulleyLoop:
     clip: {fileID: 8300000, guid: 5d3c1b7a9e2f4c60b8a1d2e3f4a5b6c7, type: 3}
   hullPlaning:
-    maxVolume: 0
+    maxVolume: 0.105
   hullIdle:
+    maxVolume: 0.70
     clip: {fileID: 8300000, guid: fa3358a72cffae74f9e5ce3aa088cb92, type: 3}
     pitch:
       serializedVersion: 2
@@ -130,6 +93,7 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   sailLuff:
+    maxVolume: 0.71
     clip: {fileID: 8300000, guid: 3d85a10bec9051247aa39b9303b3a29a, type: 3}
   shoreline:
     clip: {fileID: 8300000, guid: cd1d4a7d5573d284c9bb833fb33085c4, type: 3}
@@ -138,10 +102,14 @@ MonoBehaviour:
   rainHeavy:
     clip: {fileID: 8300000, guid: 35e9ae0cd9586674f8d2c1a367dbdc91, type: 3}
   sailBillow:
+    spatialBlend: 0.55
+    volume: {x: 0.26, y: 0.55}
     clips:
     - {fileID: 8300000, guid: 56e548f9c94f2c84db2b29685bd9f813, type: 3}
     pitch: {x: 0.85, y: 1.0}
   sailSnap:
+    spatialBlend: 0.55
+    volume: {x: 0.26, y: 0.55}
     clips:
     - {fileID: 8300000, guid: 56e548f9c94f2c84db2b29685bd9f813, type: 3}
     pitch: {x: 1.15, y: 1.35}

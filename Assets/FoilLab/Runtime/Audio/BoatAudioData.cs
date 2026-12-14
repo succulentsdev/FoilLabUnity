@@ -32,6 +32,10 @@ namespace FoilLab.SailingAudio
         public float SheetTrimRate;
         /// <summary>0 = hull in the water, 1 = fully clear of it (foiling / launched off a wave). Mutes hull noise.</summary>
         public float Airborne;
+        public float Slam, BoomAngle, SwingRate;
+        public bool GybeSlam;
+        public int Maneuver; // 1 tack, 2 gybe
+        public float HullLift; // fraction of hulls clear or barely touching
         /// <summary>Distance in metres from the helm / camera POV to the nearest hull point that is in the water. 0 = unknown (profile defaults apply).</summary>
         public float HullDistance;
         /// <summary>0 = open water, 1 = right next to the shore. Fades in the shoreline ambience. Optional.</summary>

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sailborne.local/schemas/venue-sector.schema.json",
+  "title": "Sailborne venue sector manifest",
+  "type": "object",
+  "required": ["schema", "venue", "sector", "state", "distance_basis", "range_m", "frame", "source_ledger", "camera_split", "surface_ids", "outputs", "fallback", "rights_status"],
+  "properties": {
+    "schema": {"const": 1},
+    "venue": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+    "sector": {"type": "string", "pattern": "^[a-z0-9_-]+$"},
+    "state": {"enum": ["awaiting_capture", "synthetic_fixture", "curated", "solved", "registered", "trained", "baked", "integrated", "validated"]},
+    "distance_basis": {"const": "geographic_horizontal_m"},
+    "range_m": {"type": "array", "prefixItems": [{"type": "number", "minimum": 0}, {"type": "number", "minimum": 0}], "minItems": 2, "maxItems": 2},
+    "frame": {
+      "type": "object", "required": ["local", "origin_wgs84", "vertical_datum", "reconstruction_to_enu", "venue_scale_applied"],
+      "properties": {
+        "local": {"const": "ENU_m"}, "origin_wgs84": {"type": ["object", "null"]},
+        "vertical_datum": {"type": ["string", "null"]}, "reconstruction_to_enu": {"type": ["array", "null"]},
+        "venue_scale_applied": {"type": "boolean"}
+      }, "additionalProperties": true
+    },
+    "source_ledger": {"type": "string"},
+    "camera_split": {"type": "string"},
+    "surface_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "training_revision": {"type": ["string", "null"]},
+    "proxy_hash": {"type": ["string", "null"]},
+    "outputs": {"type": "object"},
+    "fallback": {"type": "string", "minLength": 1},
+    "rights_status": {"enum": ["pending", "cleared", "owned_synthetic", "restricted"]},
+    "validation_run": {"type": ["string", "null"]}
+  },
+  "additionalProperties": true
+}

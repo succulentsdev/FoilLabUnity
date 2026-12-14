@@ -15,6 +15,40 @@ namespace FoilLab.Tests
         };
 
         [Test]
+        public void ShearTracksWetSectionsAndStopsAtLiftOff()
+        {
+            var p = new WakeWavePlanner(false);
+            var hull = Hull(0, 0, 0.2);
+            hull.MidBeam = 0.6;
+            var output = new WakeImpulse[32];
+            int n = p.BuildImpulses(new[] { hull }, 1, Array.Empty<WakeSource>(), 0, output);
+            Assert.AreEqual(4, n);
+            Assert.AreEqual(1.2, Math.Abs(output[2].Z - output[3].Z), 1e-6);
+            Assert.Greater(output[2].Foam, 0);
+            Assert.Zero(output[1].Bub);
+            hull.Wet = false;
+            hull.Fade = 1;
+            Assert.Zero(p.BuildImpulses(new[] { hull }, 1, Array.Empty<WakeSource>(), 0, output));
+        }
+
+        [Test]
+        public void WakeSamplingPreservesSignAcrossGridShiftsAndRejectsBadData()
+        {
+            var wake = new FoilLab.Sim.WakeSurface(8);
+            wake.WriteBuffer[36] = 1;
+            wake.Publish(0, 0, 1, 0, 1);
+            Assert.That(wake.Sample(4.5, 4.5, 0.05), Is.InRange(0.2, 0.22));
+            wake.WriteBuffer[35] = -1;
+            wake.Publish(1, 0, 1, 0.05, 1);
+            Assert.AreEqual(0, wake.Sample(4.5, 4.5, 0.075), 1e-6);
+            Assert.Less(wake.Sample(4.5, 4.5, 0.11), 0);
+            Assert.Zero(wake.Sample(4.5, 4.5, 0.4));
+            wake.WriteBuffer[36] = float.NaN;
+            wake.Publish(0, 0, 1, 0.5, 1);
+            Assert.Zero(wake.Sample(4.5, 4.5, 0.6));
+        }
+
+        [Test]
         public void WindowIs120MetresOf512Texels()
         {
             var p = new WakeWavePlanner(small: false);
@@ -136,6 +170,12 @@ namespace FoilLab.Tests
         {
             var p = new WakeWavePlanner(small: false);
             var hulls = new[] { Hull(0, 0, 0.3), Hull(0, 4, 0.3) };
+            for (int i = 0; i < hulls.Length; i++)
+            {
+                hulls[i].ShoulderBeam = 0.35;
+                hulls[i].MidBeam = 0.6;
+                hulls[i].ExitBeam = 0.45;
+            }
             var src = new[] { new WakeSource { Id = (1 << 24) | 7, X = 3, Z = 1, R = 0.17, Push = 24, Foam = 13, Bub = 12 } };
             var outp = new WakeImpulse[WakeWavePlanner.MaxStamps];
             double x = 0;
@@ -148,7 +188,9 @@ namespace FoilLab.Tests
             for (int i = 0; i < 10; i++) Frame();
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 200; i++) Frame();
-            Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "bytes allocated by 200 warm frames");
+            // Capture before NUnit boxes the expected value.
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(0L, allocated, "bytes allocated by 200 warm frames");
         }
     }
 }

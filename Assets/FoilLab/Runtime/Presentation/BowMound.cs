@@ -1,9 +1,4 @@
-// BowMound.cs — each hull's bow pressure mound and amidships trough, stamped into the wave-equation wake
-// (WakeWaveSimulator.AddImpulse) from the bow wave's waterline coupling, in plain C# (no UnityEngine), web frame.
-// The mound and trough match WakeWavePlanner's own hull dipole (same size, placement and push, so the wake's V is unchanged
-// at steady speed), and add what the bow wave knows: a hull that lifts clear ebbs out over the coupling's fade instead of
-// stopping in one frame, and a crest slam heaps the mound up for a moment. While it runs, the simulator's own hull dipoles
-// are switched off (builtInHullDipoles = false). No allocation per frame.
+// Pressure pair shared by the live waterline and the wake planner.
 using System;
 using FoilLab.Sim;
 
@@ -41,11 +36,16 @@ namespace FoilLab
                     if (e.Fade <= 0) { _k[h] = 0; _speed[h] = 0; }
                 }
                 k *= hullGain;
-                if (k < 1e-3 || n + 2 > output.Length) continue;
+                if (!(k >= 1e-3) || n + 2 > output.Length) continue;
                 double wl = Math.Sqrt((e.Bow.x - e.Stern.x) * (e.Bow.x - e.Stern.x) + (e.Bow.z - e.Stern.z) * (e.Bow.z - e.Stern.z));
-                double L = Math.Max(Math.Max(e.Length, wl), 1.0), hb = Math.Max(e.HalfBeam, 0.15);
-                double slender = Math.Pow(Math.Min(Math.Max(1.6 / hb, 1), 4), 0.75);
-                double accel = 0.1 * Math.Sqrt(hb / L) * slender * u * u * k;
+                if (!(wl > 0.05)) continue;
+                double L = wl;
+                double hb = Math.Max(0.06, Math.Max(e.MidBeam, e.ShoulderBeam));
+                if (e.MidBeam + e.ShoulderBeam <= 0) hb = Math.Max(0.06, e.HalfBeam);
+                // Scale dynamic pressure by immersed cross section. Limit the head as
+                // the hull approaches planing speed, without boosting slender hulls.
+                double head = u * u / (1 + u * u / (9.81 * L));
+                double accel = 0.14 * Math.Sqrt(hb / L) * head * k;
                 double slam = 1 + SlamGain * Clamp(e.Slam, 0, 1);
                 double fx = e.Fwd.x, fz = e.Fwd.z;
                 double rate = 2 * Math.PI * Math.Max(u / 3, 1) / Math.Max(0.3 * L, 1.5);
@@ -55,10 +55,10 @@ namespace FoilLab
                     output[n++] = new WakeImpulse
                     {
                         X = e.Bow.x - fx * off * L, Z = e.Bow.z - fz * off * L, DirX = fx, DirZ = fz,
-                        RAlong = 0.22 * L, RAcross = hb,
+                        RAlong = 0.16 * L, RAcross = hb,
                         Accel = part == 0 ? accel * slam : -accel,
-                        Foam = (part == 0 ? 1.0 : 0.3) * k, Bub = (part == 0 ? 1.0 : 3.0) * k,
-                        Osc = hullOsc, OscRate = rate, Phase = 7 * off + h,
+                        Foam = 0, Bub = 0,
+                        Osc = hullOsc, OscRate = rate, Phase = h,
                     };
                 }
             }

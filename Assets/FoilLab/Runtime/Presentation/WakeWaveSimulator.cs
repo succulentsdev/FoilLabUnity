@@ -9,6 +9,7 @@
 //     _WakeHeightScale. _WakeGridParams.z = 0 means off (the water then falls back to the older 64 m field, if any).
 // EnvironmentView adds this component and calls Step once a frame after the water driver has run. No allocation per frame.
 using UnityEngine;
+using FoilLab.Sim;
 using UnityEngine.Rendering;
 
 namespace FoilLab
@@ -18,7 +19,7 @@ namespace FoilLab
         [Header("Wave")]
         [Tooltip("Vertical scale of the wake height on the water (1 = the simulated metres).")]
         [Range(0f, 3f)] public float heightScale = 1f;
-        [Tooltip("Hull dipole strength (1: about 0.25 m crests off a 10 m monohull at 8 m/s).")]
+        [Tooltip("Wet hull pressure and shear multiplier.")]
         [Range(0f, 4f)] public float hullGain = 1f;
         [Tooltip("Foil strut, rudder and ventilation sources.")]
         [Range(0f, 4f)] public float pointGain = 1f;
@@ -29,7 +30,7 @@ namespace FoilLab
         [Tooltip("Restoring frequency, rad/s: pulls the surface back to flat so a hull leaves crests and troughs, not a permanent mound.")]
         [Range(0f, 3f)] public float restoreRate = 1.2f;
         [Tooltip("Share of each hull's push that pulses: rings of crests inside the V.")]
-        [Range(0f, 0.5f)] public float hullPulse = 0.15f;
+        [Range(0f, 0.5f)] public float hullPulse = 0f;
         [Tooltip("Sponge border, share of the window on each side (absorbs waves so none reflect).")]
         [Range(0.04f, 0.15f)] public float spongeShare = 0.09f;
 
@@ -41,7 +42,7 @@ namespace FoilLab
         [Tooltip("Seconds for fresh foam to age (drives the lace's erosion).")]
         [Range(0.5f, 12f)] public float youthLife = 4f;
         [Tooltip("Curvature (1/m) where a crest starts making foam, and the range over which it reaches full.")]
-        public Vector2 crestCurvature = new Vector2(0.04f, 0.12f);
+        public Vector2 crestCurvature = new Vector2(0.12f, 0.42f);
         [Tooltip("Crest height (m) where foam starts, and the range over which it reaches full.")]
         public Vector2 crestHeight = new Vector2(0.02f, 0.08f);
         [Tooltip("Slope where steep water (arms piling into each other) starts making foam, and its range.")]
@@ -49,7 +50,7 @@ namespace FoilLab
         [Tooltip("Weight of the steepness term against the curvature term.")]
         [Range(0f, 2f)] public float steepWeight = 0.6f;
         [Tooltip("Foam made per second on a full crest.")]
-        [Range(0f, 6f)] public float crestFoamRate = 1.6f;
+        [Range(0f, 6f)] public float crestFoamRate = 2.4f;
 
         public WakeWavePlanner Planner { get; private set; }
         public bool Supported { get; private set; }
@@ -66,10 +67,6 @@ namespace FoilLab
         readonly WakeImpulse[] _impulses = new WakeImpulse[WakeWavePlanner.MaxStamps];
         readonly WakeImpulse[] _external = new WakeImpulse[WakeWavePlanner.MaxStamps / 2];
         int _externalCount;
-
-        /// <summary>When false, the simulator stamps no hull dipoles of its own, so another component (the bow wave) can
-        /// stamp each hull's mound and trough through <see cref="AddImpulse"/> instead. Foil and rudder sources stay.</summary>
-        public bool builtInHullDipoles = true;
 
         /// <summary>Queue one impulse for the next <see cref="Step"/> (call it each frame from Update or LateUpdate before the
         /// EnvironmentView's LateUpdate; the queue empties every Step). Web frame metres: X = Unity x, Z = −Unity z; DirX/DirZ
@@ -135,7 +132,7 @@ namespace FoilLab
             return rt;
         }
 
-        public void Clear() { if (Planner != null) Planner.Clear(); }
+        public void Clear() { if (Planner != null) Planner.Clear(); _surface?.Reset(); _pending = false; }
 
         /// <summary>One frame: plan from the driver (window, wave speed, impulses), run the substeps, publish the globals.</summary>
         public void Step(WaterUniformDriver d)
@@ -146,7 +143,7 @@ namespace FoilLab
             int ext = _externalCount;
             System.Array.Copy(_external, _impulses, ext);
             _externalCount = 0;
-            int count = ext + p.BuildImpulses(d.Hulls, builtInHullDipoles ? d.HullFxCount : 0, d.WakeSources, d.WakeCount,
+            int count = ext + p.BuildImpulses(d.Hulls, d.HullFxCount, d.WakeSources, d.WakeCount,
                 new System.Span<WakeImpulse>(_impulses, ext, _impulses.Length - ext));
             p.Plan(d.Dt, d.WakeCentreX, d.WakeCentreZ, d.WakeWaveSpeed, new System.ReadOnlySpan<WakeImpulse>(_impulses, 0, count),
                 d.CurrentX, d.CurrentZ);
@@ -156,6 +153,7 @@ namespace FoilLab
                 _cmd.Clear();
                 if (p.ClearPending)
                 {
+                    _surface?.Reset(); _pending = false;
                     ClearTarget(_h0); ClearTarget(_h1); ClearTarget(_h2); ClearTarget(_f0); ClearTarget(_f1);
                     p.ClearPending = false;
                 }
@@ -175,7 +173,7 @@ namespace FoilLab
                     _cmd.SetComputeFloatParam(cs, IdSpring, (float)(restoreRate * restoreRate * dt * dt));
                     _cmd.SetComputeFloatParam(cs, IdSponge, spongeShare * p.N);
                     _cmd.SetComputeFloatParam(cs, IdDx, (float)p.Dx);
-                    _cmd.SetComputeFloatParam(cs, IdHMax, 2f);
+                    _cmd.SetComputeFloatParam(cs, IdHMax, 0.38f);
                     _cmd.SetComputeFloatParam(cs, IdFoamK, (float)System.Math.Exp(-dt / Mathf.Max(foamLife, 0.05f)));
                     _cmd.SetComputeFloatParam(cs, IdBubK, (float)System.Math.Exp(-dt / Mathf.Max(bubbleLife, 0.05f)));
                     _cmd.SetComputeFloatParam(cs, IdYouthK, (float)System.Math.Exp(-dt / Mathf.Max(youthLife, 0.05f)));
@@ -211,28 +209,52 @@ namespace FoilLab
                 Graphics.ExecuteCommandBuffer(_cmd);
             }
             Publish();
-            LogHealth(d, count);
+            UpdatePhysics(d);
         }
 
-        float _nextLog; bool _readPending;
-        /// <summary>Every 2 s: what the wake is doing (substeps, stamps, hulls, real height range read back from the GPU).</summary>
-        void LogHealth(WaterUniformDriver d, int stamps)
+        WaveModel _waves;
+        WakeSurface _surface;
+        AsyncGPUReadbackRequest _request;
+        bool _pending;
+        double _x, _z, _scale;
+        float _requestedAt;
+
+        public void BindWaves(WaveModel waves)
         {
-            if (Time.unscaledTime < _nextLog || _readPending || !Planner.Published) return;
-            _nextLog = Time.unscaledTime + 2f;
-            _readPending = true;
-            int hulls = d.HullFxCount, wet = 0;
-            for (int i = 0; i < hulls; i++) if (d.Hulls[i].Wet && d.Hulls[i].Immersion > 0) wet++;
-            string head = $"[FoilLab] Wake: substeps={Planner.Substeps} stamps={stamps} hulls={hulls} wet={wet} speed={Planner.WaveSpeed:F2}m/s dt={d.Dt:F4} heightScale={heightScale} gain={hullGain} bowMound={builtInHullDipoles == false}";
-            UnityEngine.Rendering.AsyncGPUReadback.Request(_h1, 0, req =>
+            if (ReferenceEquals(waves, _waves)) return;
+            Disconnect();
+            if (waves == null || !Supported || !SystemInfo.supportsAsyncGPUReadback) return;
+            _waves = waves;
+            _surface ??= new WakeSurface(Planner.N);
+            waves.Wake = _surface;
+        }
+
+        void Disconnect()
+        {
+            if (_waves != null && ReferenceEquals(_waves.Wake, _surface)) _waves.Wake = null;
+            _waves = null;
+            _surface?.Reset();
+            _pending = false;
+        }
+
+        void UpdatePhysics(WaterUniformDriver d)
+        {
+            if (_waves == null) return;
+            if (_pending)
             {
-                _readPending = false;
-                if (req.hasError) { Debug.Log(head + " readback error"); return; }
-                var a = req.GetData<float>();
-                float mx = float.MinValue, mn = float.MaxValue;
-                for (int i = 0; i < a.Length; i++) { float v = a[i]; if (v > mx) mx = v; if (v < mn) mn = v; }
-                Debug.Log($"{head} height max={mx:F3} min={mn:F3} m");
-            });
+                if (!_request.done) return;
+                _pending = false;
+                if (!_request.hasError && Time.unscaledTime - _requestedAt < 0.15f)
+                {
+                    _request.GetData<float>().CopyTo(_surface.WriteBuffer);
+                    _surface.Publish(_x, _z, Planner.Dx, d.SeaTime, _scale);
+                }
+            }
+            if (Planner.Substeps == 0 || Time.unscaledTime - _requestedAt < 0.033f) return;
+            _x = Planner.OriginX; _z = Planner.OriginZ; _scale = heightScale;
+            _requestedAt = Time.unscaledTime;
+            _request = AsyncGPUReadback.Request(_h1, 0);
+            _pending = true;
         }
 
         /// <summary>Copy one height level across by the window's move into the scratch target, then swap them.</summary>
@@ -260,6 +282,7 @@ namespace FoilLab
         /// <summary>Turn the water's use of this field off (paused while the web look is showing).</summary>
         public void Unpublish()
         {
+            Disconnect();
             if (!_published) return;
             Shader.SetGlobalVector(IdGrid, Vector4.zero);
             _published = false;
@@ -267,6 +290,8 @@ namespace FoilLab
 
         void Release()
         {
+            Disconnect();
+            _surface = null;
             if (_published || Supported) Shader.SetGlobalVector(IdGrid, Vector4.zero);
             _published = false;
             _cmd?.Release(); _cmd = null;

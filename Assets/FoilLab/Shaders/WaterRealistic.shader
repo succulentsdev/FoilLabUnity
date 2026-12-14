@@ -496,6 +496,7 @@ Shader "FoilLab/WaterRealistic"
                 // the boat's GPU wake field: R = height (its slope shades the surface), B = foam, A = entrained bubbles
                 float4 wk = 0;
                 float2 wg = 0;
+                float2 wgR = 0;   // the wake's slope for the mirror warp: a wide, smooth stencil (the 1-texel one prints the wake grid as facets)
                 float wakeYouth = -1.0;
                 #if defined(_FL_WAKE)
                 if (FL_WaveWakeOn())
@@ -513,7 +514,29 @@ Shader "FoilLab/WaterRealistic"
                     wk = float4(h0, 0.0, wf.r, wf.g) * wm;
                     wakeYouth = wf.b;
                     // far off, where a pixel spans several texels, the slope averages out instead of aliasing
-                    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * (_WakeHeightScale * wm * 4.0) * (1.0 - smoothstep(6.0 * texM, 24.0 * texM, footprint));
+                    float fadeW = (_WakeHeightScale * wm * 1.65) * (1.0 - smoothstep(6.0 * texM, 24.0 * texM, footprint));
+                    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * fadeW;
+                    // mirror: bilinear taps 2.5 texels out on the axes and the diagonals average the grid's texel-scale content away
+                    float t2 = 2.5 * tx, d2 = 1.8 * tx;
+                    float gE = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(t2, 0.0), 0.0).r
+                             + 0.5 * (SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(d2, d2), 0.0).r + SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(d2, -d2), 0.0).r);
+                    float gW = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(t2, 0.0), 0.0).r
+                             + 0.5 * (SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(-d2, d2), 0.0).r + SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(d2, d2), 0.0).r);
+                    float gN = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(0.0, t2), 0.0).r
+                             + 0.5 * (SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(d2, d2), 0.0).r + SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(-d2, d2), 0.0).r);
+                    float gS = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(0.0, t2), 0.0).r
+                             + 0.5 * (SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(d2, -d2), 0.0).r + SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(d2, d2), 0.0).r);
+                    wgR = float2(gE - gW, gN - gS) / (8.6 * texM) * fadeW;
+                    float churn = wf.a * wm * (1.0 - smoothstep(0.025, 0.16, footprint));
+                    [branch] if (churn > 0.001)
+                    {
+                        float2 qWake = float2(posWS.x, -posWS.z) - uWakeMaskDrift * uTime;
+                        float2 ripple = noised(qWake * 5.8 + float2(0.31, -0.45) * uTime).yz;
+                        ripple += 0.52 * noised(qWake * 13.7 - 0.61 * uTime).yz
+                                * (1.0 - smoothstep(0.012, 0.06, footprint));
+                        wg += ripple * (0.047 * churn);
+                        wgR += ripple * (0.024 * churn);
+                    }
                 }
                 else if (uWakeOn > 0.5)
                 {
@@ -529,14 +552,16 @@ Shader "FoilLab/WaterRealistic"
                     float hS = WakeBicubic(cuv - float2(0.0, tx)).r;
                     wk.ba = max(wk.ba, 0.0);   // Catmull-Rom can ring slightly negative at a foam edge
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * (1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint));
+                    wgR = wg;
                 }
                 #endif
                 float4 bow = FL_Bow(float2(posWS.x, -posWS.z));
                 float bowFade = 1.0 - smoothstep(0.06, 0.35, footprint);
                 wg += bow.yz * bowFade;
+                wgR += bow.yz * bowFade;
                 if (!fft) nRes = nWeb;
                 // reflection normal: resolved waves + footprint-filtered ripples (a quarter: the mirror cannot resolve them) + the wake
-                float3 nReflWeb = normalize(nRes + float3(-(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wg.x, 0, -(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wg.y));
+                float3 nReflWeb = normalize(nRes + float3(-(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wgR.x, 0, -(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wgR.y));
                 nWeb = normalize(nWeb + float3(-slope.x - capSlope.x - wg.x, 0, -slope.y - capSlope.y - wg.y));
                 float3 N = float3(nWeb.x, nWeb.y, -nWeb.z);          // to Unity world
                 if (uCamUnder > 0.5) N = -N;
@@ -610,7 +635,7 @@ Shader "FoilLab/WaterRealistic"
 
                 // ---- Fresnel reflection -----
                 float gust = sea ? paws * saturate(_CatsPaws) * (1.0 - lightAir) * saturate(uWindSpeed / 10.0) : 0.0;   // gusts roughen the patch
-                float rough = clamp(sqrt(0.0009 + fpNarrow * fpNarrow * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
+                float rough = clamp(sqrt(0.0022 + fpNarrow * fpNarrow * 0.5 + (1.0 - detailFade) * 0.02 + gust * 0.004 + capK * 0.0035), 0.03, 0.55);
                 float varAlpha = sqrt(2.0 * slopeVar) * _SubPixelRough;   // GGX alpha of the unresolved waves (alpha² = 2σ²)
                 // distance roughness: the footprint grows, so ever more unresolved chop sits in each pixel; far water reads as
                 // diffused, wind-swept water (calmer air = glassier) instead of a mirror
