@@ -307,12 +307,22 @@ namespace FoilLab
             {
                 float h = M[i].GetColumn(1).magnitude; var pos = M[i].GetColumn(3);
                 uint hs = (uint)(Mathf.FloorToInt(pos.x * 7.3f) * 73856093 ^ Mathf.FloorToInt(pos.z * 7.3f) * 19349663);
-                // only firtreespack (young_fir_1-9, ~3/4 of trees), with douglas_fir and spruce_fir now and then for variance; 7-9 are the small ones
+                // the bake's lidar heights run to ~70 world units and its matrices stretch x/z wider than tall: cap the height (~43 m real) and scale uniformly, so trunks
+                // and bark stay in proportion (a 9 m firtreespack tree blown up 7x has a 20 m-wide trunk)
+                h = Mathf.Min(h, MaxTreeH); var mi = Matrix4x4.TRS(pos, M[i].rotation, Vector3.one * h);
+                // firtreespack (young_fir_1-9) for ~3/4 of the trees it can reach without more than TreeStretch x enlargement, douglas_fir / spruce_fir now and then for variance
+                // and for everything taller; the small 7-9 are for saplings
                 uint r = (hs >> 4) % 100u;
-                string id = r < 74 ? (h < 11f ? "young_fir_" + (7 + (int)(hs % 3)) : "young_fir_" + (1 + (int)(hs % 6))) : r < 87 ? "douglas_fir" : "spruce_fir";
+                string id = null;
+                if (r < 74)
+                {
+                    int n = 0; for (int k = 0; k < PackIds.Length; k++) { float ph = PackH(k) * (float)TerrainQueries.S; if (h <= ph * TreeStretch && h >= ph * 0.45f) n++; }
+                    if (n > 0) { int pick = (int)(hs % (uint)n); for (int k = 0; k < PackIds.Length; k++) { float ph = PackH(k) * (float)TerrainQueries.S; if (h <= ph * TreeStretch && h >= ph * 0.45f && pick-- == 0) { id = PackIds[k]; break; } } }
+                }
+                if (id == null) id = (hs >> 12) % 2u == 0u ? "douglas_fir" : "spruce_fir";
                 int bucket = (int)((hs >> 8) % PropInstancer.Buckets);
                 if (!lists.TryGetValue((id, bucket), out var l)) lists[(id, bucket)] = l = new List<Matrix4x4>();
-                l.Add(M[i]);
+                l.Add(mi);
                 // understory: a shrub clump beside every third full-size trunk (same instanced library, so no extra material), so the trunks stand in brush, not bare ground
                 if (shrub != null && h >= 6f && hs % 3u == 0u)
                 {
@@ -325,6 +335,9 @@ namespace FoilLab
             bt.libParts = new List<(string, int, Matrix4x4[])>();
             foreach (var kv in lists) bt.libParts.Add((kv.Key.Item1, kv.Key.Item2, kv.Value.ToArray()));
         }
+        const float MaxTreeH = 30f, TreeStretch = 3f;   // world units (~43 m real) / the most a firtreespack tree is enlarged
+        static readonly string[] PackIds = { "young_fir_1", "young_fir_2", "young_fir_3", "young_fir_4", "young_fir_5", "young_fir_6", "young_fir_7", "young_fir_8", "young_fir_9" };
+        static float PackH(int k) => PropInstancer.Ready?.Find(PackIds[k])?.Height ?? 1f;
         void RegisterLibraryTrees(Batch b, int index)
         {
             b.libReg = true;
