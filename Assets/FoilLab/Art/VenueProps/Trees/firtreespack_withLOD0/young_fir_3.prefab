@@ -27,7 +27,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 8.02597, y: 8.02597, z: 8.02597}
+  m_LocalScale: {x: 8.092175, y: 8.092175, z: 8.092175}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7658063302447262140}
@@ -44,25 +44,25 @@ LODGroup:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2808078620275382856}
   serializedVersion: 2
-  m_LocalReferencePoint: {x: 0.002636984, y: 0.5086737, z: 0.0053167045}
-  m_Size: 1.0173475
+  m_LocalReferencePoint: {x: 0.018530548, y: 0.5096789, z: -0.011614993}
+  m_Size: 1.0193578
   m_FadeMode: 0
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
   m_LODs:
-  - screenRelativeHeight: 0.30115265
+  - screenRelativeHeight: 0.3056826
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 5934045173046078043}
-  - screenRelativeHeight: 0.12906542
+  - screenRelativeHeight: 0.13100684
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 5143071245604169465}
-  - screenRelativeHeight: 0.03613832
+  - screenRelativeHeight: 0.036681913
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 8407478197350244531}
-  - screenRelativeHeight: 0.006023053
+  - screenRelativeHeight: 0.006113652
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 5551521378515753746}

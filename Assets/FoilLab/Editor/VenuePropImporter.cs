@@ -368,6 +368,7 @@ namespace FoilLab
             public string Key; public SrcMat Src; public bool Palette, Cover;
             public readonly List<Vector3> P = new List<Vector3>(), N = new List<Vector3>(); public readonly List<Vector2> U = new List<Vector2>();
             public readonly List<int> I = new List<int>();
+            public readonly List<Color> C = new List<Color>();   // COLOR_0 (baked crown AO on conifers), empty when the source has none
             public readonly List<string> K = new List<string>();   // palette cell per vertex
         }
 
@@ -402,6 +403,7 @@ namespace FoilLab
                     var pos = g.Accessor((int)attrs["POSITION"], out _);
                     float[] nrm = attrs["NORMAL"] != null ? g.Accessor((int)attrs["NORMAL"], out _) : null;
                     float[] uv = attrs["TEXCOORD_0"] != null ? g.Accessor((int)attrs["TEXCOORD_0"], out _) : null;
+                    int ccomps = 0; float[] vcol = attrs["COLOR_0"] != null ? g.Accessor((int)attrs["COLOR_0"], out ccomps) : null;
                     int vc = pos.Length / 3;
                     float[] idxF = prim["indices"] != null ? g.Accessor((int)prim["indices"], out _) : Enumerable.Range(0, vc).Select(x => (float)x).ToArray();
                     var idx = idxF.Select(x => (int)x).ToArray();
@@ -418,6 +420,7 @@ namespace FoilLab
                         if (map.TryGetValue(v, out var o)) return o;
                         o = part.P.Count; map[v] = o; part.P.Add(wp[v]); part.N.Add(wn[v]);
                         if (pal) part.K.Add(ck);
+                        if (vcol != null && !pal) part.C.Add(new Color(vcol[v * ccomps], vcol[v * ccomps + 1], vcol[v * ccomps + 2], 1f));
                         part.U.Add(pal ? Vector2.zero : uv != null ? new Vector2(uv[v * 2], 1f - uv[v * 2 + 1]) : Vector2.zero);
                         if (first) { box = new Bounds(wp[v], Vector3.zero); first = false; } else box.Encapsulate(wp[v]);
                         return o;
@@ -699,6 +702,7 @@ namespace FoilLab
                 }
                 else m.SetFloat("_Smoothness", Mathf.Lerp(sMin, sMax, Mathf.Clamp01(1f - src.Roughness)));
                 if (clip) Clip(m, Mathf.Clamp(src.Cutoff, 0.35f, 0.6f));
+                if (clip && spec.Kind == VenuePropKind.Conifer) m.SetFloat("_DoubleSidedNormalMode", 2f);   // None: the crown's smooth outward normals must not flip/mirror on the back face
             });
         }
 
@@ -764,7 +768,7 @@ namespace FoilLab
                 if (li == 0 && BottomPivot(spec.Kind)) prop.Embed = Mathf.Max(0f, -box.min.y) * scale;
 
                 var mesh = new Mesh { name = $"{spec.Id}_LOD{li}" };
-                var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var subs = new List<List<int>>(); var mats = new List<Material>();
+                var cols = new List<Color>(); var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var subs = new List<List<int>>(); var mats = new List<Material>();
                 bool needNormals = false, needTangents = false;
                 foreach (var part in b.Parts)
                 {
@@ -774,6 +778,7 @@ namespace FoilLab
                         verts.Add((rot * part.P[i] - pivot) * scale);
                         norms.Add(part.N.Count == part.P.Count ? (rot * part.N[i]).normalized : Vector3.up);
                         uvs.Add(part.Palette ? PaletteUv(palette, part.K[i]) : part.U[i]);
+                        cols.Add(part.C.Count == part.P.Count ? part.C[i] : Color.white);
                     }
                     if (part.N.Count != part.P.Count) needNormals = true;
                     subs.Add(part.I.Select(i => i + v0).ToList());
@@ -784,6 +789,7 @@ namespace FoilLab
                 }
                 mesh.indexFormat = verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                 mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetUVs(0, uvs);
+                if (cols.Count == verts.Count) mesh.SetColors(cols);   // conifer crown AO (needs a shader that reads vertex colour; HDRP/Lit ignores it)
                 mesh.subMeshCount = subs.Count;
                 for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s, false);
                 if (needNormals) mesh.RecalculateNormals();

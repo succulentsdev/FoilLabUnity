@@ -27,16 +27,15 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 22ed151917c1b02499cd1b8a6663f2f1, type: 2}
       MaxDistance: 220
       CastShadows: 1
-      Triangles: 5096
-    Height: 33.30797
+      Triangles: 7016
+    Height: 33.296772
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
     Prefab: {fileID: 4822416115984882610, guid: 67d0aac9f03e8cd48842f38a58aa5188, type: 3}
-    Credit: '"Fir Douglas Pine" by High Quality Work (https://sketchfab.com/Varleyhal),
-      SKETCHFAB Standard (https://sketchfab.com/licenses), https://sketchfab.com/3d-models/fir-douglas-pine-d962847495f44c7d9daaab10c2c4878e'
+    Credit: 
   - Id: spruce_fir
     Kind: 0
     Venues:
@@ -51,16 +50,15 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 3cbff32800bfb1642971db739bc21a7a, type: 2}
       MaxDistance: 220
       CastShadows: 1
-      Triangles: 1612
-    Height: 31.777409
+      Triangles: 2032
+    Height: 31.77739
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
     Prefab: {fileID: 7970284323118722985, guid: 1851c9975a0612744b7233565e5b2d6b, type: 3}
-    Credit: '"Tree 3d model Fir Spruce Pine" by Qruad (https://sketchfab.com/epic.gamez1204),
-      SKETCHFAB Standard (https://sketchfab.com/licenses), https://sketchfab.com/3d-models/tree-3d-model-fir-spruce-pine-d774856e77f24daa852187d701a528f7'
+    Credit: 
   - Id: ponderosa_pine
     Kind: 0
     Venues:
@@ -954,28 +952,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 12969
+      Triangles: 15549
     - Mesh: {fileID: 4300000, guid: 70d0b69613bd8c649ae48476089f7b63, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 6633
+      Triangles: 8726
     - Mesh: {fileID: 4300000, guid: 5e96c83fa3104414dbecae6c5cfd7014, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 3268
+      Triangles: 4714
     - Mesh: {fileID: 4300000, guid: 67fb99c2fb7665a4a8cb5451b6af239d, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 9.293007
+    Height: 9.523518
     Length: 0
     Beam: 0
     Draft: 0
@@ -997,28 +995,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 9872
+      Triangles: 12048
     - Mesh: {fileID: 4300000, guid: d3471640e22d46945b23e459db593594, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 5228
+      Triangles: 6918
     - Mesh: {fileID: 4300000, guid: 1a72313eece3e92429e4131c18ec54dd, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 2506
+      Triangles: 3532
     - Mesh: {fileID: 4300000, guid: ea4b89b1f85937a468323c7d2af0b63a, type: 2}
       Materials:
       - {fileID: 2100000, guid: c546c5257f3a7db4b87fdfd9a749d7f4, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 9.229427
+    Height: 9.211142
     Length: 0
     Beam: 0
     Draft: 0
@@ -1040,28 +1038,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 11786
+      Triangles: 14176
     - Mesh: {fileID: 4300000, guid: 929185b09da910042939be63f959a60b, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 6019
+      Triangles: 7752
     - Mesh: {fileID: 4300000, guid: 275b509f3476cdb48b00a60fa691058b, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 3014
+      Triangles: 4197
     - Mesh: {fileID: 4300000, guid: b3e6df35ee8b4cc4fa4360484282bb32, type: 2}
       Materials:
       - {fileID: 2100000, guid: 9cf12b63c2f2d694a80d10fc28696668, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 8.02597
+    Height: 8.092175
     Length: 0
     Beam: 0
     Draft: 0
@@ -1083,28 +1081,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 7844
+      Triangles: 9654
     - Mesh: {fileID: 4300000, guid: e656da61caf9a3d4b8e1ec8f73c009dd, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 3856
+      Triangles: 5052
     - Mesh: {fileID: 4300000, guid: e5c0736685801ad4da154d9e9bc031cf, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 1961
+      Triangles: 2904
     - Mesh: {fileID: 4300000, guid: 74411b58429b1974887e4e90e32a257a, type: 2}
       Materials:
       - {fileID: 2100000, guid: 65e9661ef114d4448959832b980b85bb, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.4187565
+    Height: 4.555374
     Length: 0
     Beam: 0
     Draft: 0
@@ -1126,28 +1124,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 6813
+      Triangles: 8322
     - Mesh: {fileID: 4300000, guid: 5553deee8f7081e4eafc404c87de796e, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 3598
+      Triangles: 4948
     - Mesh: {fileID: 4300000, guid: 4a7917530a9453e4db8913e51e9eceda, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 2278
+      Triangles: 3541
     - Mesh: {fileID: 4300000, guid: 44958925cbddd7a4bad8adafdf56f764, type: 2}
       Materials:
       - {fileID: 2100000, guid: 8d943609e1b7fd14a964de1175657c02, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.158271
+    Height: 4.5121384
     Length: 0
     Beam: 0
     Draft: 0
@@ -1169,28 +1167,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 11581
+      Triangles: 14094
     - Mesh: {fileID: 4300000, guid: dd47bb445a737f749a006c0b8ec43152, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 5266
+      Triangles: 6872
     - Mesh: {fileID: 4300000, guid: 9bb5ac57c279a8b41bf02a0690ec9abd, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 2476
+      Triangles: 3636
     - Mesh: {fileID: 4300000, guid: 6e1e9322a1cf3e444929118de21e2bcd, type: 2}
       Materials:
       - {fileID: 2100000, guid: 91a58ac158c3f804e9172a7c2c6ba6a0, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 6.591677
+    Height: 6.8123407
     Length: 0
     Beam: 0
     Draft: 0
@@ -1212,28 +1210,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 599
+      Triangles: 867
     - Mesh: {fileID: 4300000, guid: a8eef27f9a1b02649b47378325e3596f, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 437
+      Triangles: 600
     - Mesh: {fileID: 4300000, guid: 64458c27d4005474f99c1c3186c5833e, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 318
+      Triangles: 469
     - Mesh: {fileID: 4300000, guid: e8d9a7815972a3d44adef6c0f02f0805, type: 2}
       Materials:
       - {fileID: 2100000, guid: 257268c6b67ef104ea50b3379272ca7a, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 1.5314906
+    Height: 1.8961592
     Length: 0
     Beam: 0
     Draft: 0
@@ -1255,28 +1253,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 583
+      Triangles: 839
     - Mesh: {fileID: 4300000, guid: bce3a9e4a4cc1c64d9bb4c8c78c58d02, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 418
+      Triangles: 606
     - Mesh: {fileID: 4300000, guid: 406e169943646a441a2031d74af96b4f, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 296
+      Triangles: 444
     - Mesh: {fileID: 4300000, guid: aeb06b4598667dc4d92f4a45dd6ed4f0, type: 2}
       Materials:
       - {fileID: 2100000, guid: f5b99e98062f4fa4d9b20f1643addd95, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 1.3382058
+    Height: 1.5102437
     Length: 0
     Beam: 0
     Draft: 0
@@ -1298,28 +1296,28 @@ MonoBehaviour:
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 30
       CastShadows: 1
-      Triangles: 501
+      Triangles: 751
     - Mesh: {fileID: 4300000, guid: 258a1e5d58870b34fa83ab33a4cda8c3, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
-      Triangles: 390
+      Triangles: 626
     - Mesh: {fileID: 4300000, guid: 8d4b7fadbb83e8849b22dfa5d722da63, type: 2}
       Materials:
       - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
-      Triangles: 296
+      Triangles: 461
     - Mesh: {fileID: 4300000, guid: b16c82ca220aa3940a0ec85fef01e86e, type: 2}
       Materials:
       - {fileID: 2100000, guid: b2489fcafeadf334db29b2aa659dc265, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 1.5244169
+    Height: 1.7231116
     Length: 0
     Beam: 0
     Draft: 0
