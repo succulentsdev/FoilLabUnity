@@ -146,8 +146,9 @@ namespace FoilLab.Tests
                 p.Plan(1 / 60.0, x, 0, 3, new ReadOnlySpan<WakeImpulse>(outp, 0, n));
             }
             for (int i = 0; i < 10; i++) Frame();
-            Assert.That(() => { for (int i = 0; i < 200; i++) Frame(); },
-                UnityEngine.TestTools.Constraints.Is.Not.AllocatingGCMemory());
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++) Frame();
+            Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before, "bytes allocated by 200 warm frames");
         }
     }
 }
