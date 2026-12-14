@@ -77,7 +77,8 @@ namespace FoilLab
         public bool bowMound = true;
         readonly BowMound _bowMound = new BowMound(FoilLab.Sim.FoilSim.MaxHullEmitters);
         readonly WakeImpulse[] _moundBuf = new WakeImpulse[2 * FoilLab.Sim.FoilSim.MaxHullEmitters];
-        WakeWaveSimulator _waveSim;   // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
+        float _waveOffLog;
+        WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
         readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
@@ -526,6 +527,7 @@ namespace FoilLab
             _waveUpload.Push(runner.Waves != null ? runner.Waves.Shelter : null);
             // realistic water: the wave-equation wake (120 m, displaces and bends the surface); web look: the web build's field
             bool waveOn = _waveSim != null && _waveSim.Supported && _water.GetShaderPassEnabled("SRPDefaultUnlit");
+            if (!waveOn && Time.unscaledTime > _waveOffLog) { _waveOffLog = Time.unscaledTime + 5f; Debug.Log($"[FoilLab] Wave wake OFF: sim={(_waveSim != null)} supported={(_waveSim != null && _waveSim.Supported)} unlitPass={_water.GetShaderPassEnabled("SRPDefaultUnlit")} (the web 64 m field runs instead)"); }
             _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;

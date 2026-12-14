@@ -26,6 +26,8 @@ namespace FoilLab
         [Range(1f, 30f)] public float waveLife = 9f;
         [Tooltip("Viscosity on the surface velocity: smooths grid-scale ripples.")]
         [Range(0f, 0.08f)] public float viscosity = 0.02f;
+        [Tooltip("Restoring frequency, rad/s: pulls the surface back to flat so a hull leaves crests and troughs, not a permanent mound.")]
+        [Range(0f, 3f)] public float restoreRate = 1.2f;
         [Tooltip("Share of each hull's push that pulses: rings of crests inside the V.")]
         [Range(0f, 0.5f)] public float hullPulse = 0.15f;
         [Tooltip("Sponge border, share of the window on each side (absorbs waves so none reflect).")]
@@ -85,7 +87,7 @@ namespace FoilLab
             IdFoamIn = Shader.PropertyToID("_FoamIn"), IdHNext = Shader.PropertyToID("_HNext"), IdFoamOut = Shader.PropertyToID("_FoamOut"),
             IdStamps = Shader.PropertyToID("_Stamps"), IdN = Shader.PropertyToID("_N"), IdBase = Shader.PropertyToID("_StampBase"),
             IdCount = Shader.PropertyToID("_StampCount"), IdShift = Shader.PropertyToID("_Shift"), IdC2 = Shader.PropertyToID("_C2"),
-            IdDamp = Shader.PropertyToID("_Damp"), IdNu = Shader.PropertyToID("_Nu"), IdSponge = Shader.PropertyToID("_Sponge"),
+            IdDamp = Shader.PropertyToID("_Damp"), IdNu = Shader.PropertyToID("_Nu"), IdSpring = Shader.PropertyToID("_Spring"), IdSponge = Shader.PropertyToID("_Sponge"),
             IdDx = Shader.PropertyToID("_Dx"), IdHMax = Shader.PropertyToID("_HMax"), IdFoamK = Shader.PropertyToID("_FoamK"),
             IdBubK = Shader.PropertyToID("_BubK"), IdYouthK = Shader.PropertyToID("_YouthK"), IdCrest = Shader.PropertyToID("_Crest"),
             IdSteep = Shader.PropertyToID("_Steep"), IdDt = Shader.PropertyToID("_Dt"),
@@ -170,6 +172,7 @@ namespace FoilLab
                     _cmd.SetComputeFloatParam(cs, IdC2, (float)p.C2);
                     _cmd.SetComputeFloatParam(cs, IdDamp, (float)(1 - System.Math.Exp(-dt / Mathf.Max(waveLife, 0.1f))));
                     _cmd.SetComputeFloatParam(cs, IdNu, viscosity);
+                    _cmd.SetComputeFloatParam(cs, IdSpring, (float)(restoreRate * restoreRate * dt * dt));
                     _cmd.SetComputeFloatParam(cs, IdSponge, spongeShare * p.N);
                     _cmd.SetComputeFloatParam(cs, IdDx, (float)p.Dx);
                     _cmd.SetComputeFloatParam(cs, IdHMax, 2f);
@@ -208,6 +211,28 @@ namespace FoilLab
                 Graphics.ExecuteCommandBuffer(_cmd);
             }
             Publish();
+            LogHealth(d, count);
+        }
+
+        float _nextLog; bool _readPending;
+        /// <summary>Every 2 s: what the wake is doing (substeps, stamps, hulls, real height range read back from the GPU).</summary>
+        void LogHealth(WaterUniformDriver d, int stamps)
+        {
+            if (Time.unscaledTime < _nextLog || _readPending || !Planner.Published) return;
+            _nextLog = Time.unscaledTime + 2f;
+            _readPending = true;
+            int hulls = d.HullFxCount, wet = 0;
+            for (int i = 0; i < hulls; i++) if (d.Hulls[i].Wet && d.Hulls[i].Immersion > 0) wet++;
+            string head = $"[FoilLab] Wake: substeps={Planner.Substeps} stamps={stamps} hulls={hulls} wet={wet} speed={Planner.WaveSpeed:F2}m/s dt={d.Dt:F4} heightScale={heightScale} gain={hullGain} bowMound={builtInHullDipoles == false}";
+            UnityEngine.Rendering.AsyncGPUReadback.Request(_h1, 0, req =>
+            {
+                _readPending = false;
+                if (req.hasError) { Debug.Log(head + " readback error"); return; }
+                var a = req.GetData<float>();
+                float mx = float.MinValue, mn = float.MaxValue;
+                for (int i = 0; i < a.Length; i++) { float v = a[i]; if (v > mx) mx = v; if (v < mn) mn = v; }
+                Debug.Log($"{head} height max={mx:F3} min={mn:F3} m");
+            });
         }
 
         /// <summary>Copy one height level across by the window's move into the scratch target, then swap them.</summary>

@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 0}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -313,6 +313,9 @@ MonoBehaviour:
   - {fileID: 4900000, guid: cb416b900b804d0bb6f4c33f2d4a321b, type: 3}
   runner: {fileID: 2099246046}
   boatShader: {fileID: 4800000, guid: b59b9b19f45fdf04697fd55547ee1620, type: 3}
+  sailEdgeInset: 0.06
+  sailCloth: {x: 90, y: 0.6, z: 0.25}
+  mainBattens: 5
 --- !u!114 &719133107
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -850,8 +853,11 @@ MonoBehaviour:
   introOnLoad: 1
   surfaceClearance: 0.35
   waveSlamShake: 1
+  waveHeaveFollow: 0.2
   shakeIntensity: 1
   helmNearClip: 0.08
+  helmUpright: 0.75
+  helmUprightGiveWay: {x: 40, y: 75}
   helmFollowMouse: 1
   lockCursorInHelm: 1
   helmLookSensitivity: 0.45
@@ -1342,6 +1348,7 @@ MonoBehaviour:
   mainLight: {fileID: 1596900747}
   day: 1
   quality: 0
+  meshTier: -1
   firewatch: {fileID: 1309117931}
   waterExtent: 20000
   waterShader: {fileID: 4800000, guid: e667028b42ac06540888b3738826a0d3, type: 3}
@@ -1350,6 +1357,8 @@ MonoBehaviour:
   wakeShader: {fileID: 4800000, guid: c49c31febb1a4fb43879f4f7d3f68bae, type: 3}
   foamTrailShader: {fileID: 4800000, guid: 4183b28905327114f8063ab2f55d9b5f, type: 3}
   fineSprayShader: {fileID: 4800000, guid: 5c6ec432017b33044b5313f949de8883, type: 3}
+  bowSheetShader: {fileID: 0}
+  underwaterShader: {fileID: 0}
   shoreFieldPng: {fileID: 0}
   shoreSdf: {fileID: 0}
   terrainGround: {fileID: 0}
@@ -1365,6 +1374,7 @@ MonoBehaviour:
   refraction: 1
   planarReflection: 1
   noReflectLayer: 4
+  bowMound: 1
 --- !u!4 &1752018771
 Transform:
   m_ObjectHideFlags: 0

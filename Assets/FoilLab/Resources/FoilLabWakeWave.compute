@@ -27,6 +27,7 @@ float4 _Shift;     // xy: whole-texel window move (Shift kernels: dst[p] = src[p
 float _C2;         // Courant number squared
 float _Damp;       // per-step loss
 float _Nu;         // viscosity on the velocity (kills grid-scale ripples)
+float _Spring;     // restoring force per step (omega0^2 dt^2): a heaped or dished surface relaxes back to flat instead of staying a mound
 float _Sponge;     // sponge width, texels
 float _Dx;         // texel size, m
 float _HMax;       // height clamp, m
@@ -116,7 +117,7 @@ void Step(uint3 id : SV_DispatchThreadID)
     float sg = saturate(1.0 - min(ed.x, ed.y) / max(_Sponge, 1.0));
     sg *= sg;
     float damp = _Damp + 0.35 * sg;
-    float hn = h + vC * (1.0 - damp) + _C2 * lap + _Nu * vL + force;
+    float hn = h + vC * (1.0 - damp) + _C2 * lap + _Nu * vL + force - _Spring * h;
     hn *= 1.0 - 0.12 * sg;
     hn = clamp(hn, -_HMax, _HMax);
 

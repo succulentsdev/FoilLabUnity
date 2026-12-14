@@ -27,11 +27,12 @@ namespace FoilLab
         SimRunner _runner; Camera _cam; CameraRig _rig; WeatherDriver _weather;
         CamMode _mode = CamMode.Orbit;
         bool _strip = true, _freeze, _started;
+        float _speedKt;                     // 0 = boat floats in place; > 0 = forward speed held, the boat travels so the wake and bow wave show
         float _wind01 = 0.5f;               // 0 glass, 0.5 = 15 kt, 1 = 25 kt
         float _yaw = 145f, _pitch = 14f, _dist = 9f, _ty = 145f, _tp = 14f, _td = 9f;
         Vector3 _pan, _tPan;
         Rect _stripRect;
-        string _windLabel = "", _timeLabel = ""; float _lastHour = -1, _lastWind = -1;
+        string _windLabel = "", _timeLabel = "", _speedLabel = ""; float _lastSpeed = -1; float _lastHour = -1, _lastWind = -1;
         GUIStyle _box, _lbl, _btn, _btnOn;
 
         /// <summary>Install the controller (SailingSimUIHost, in Test Mode).</summary>
@@ -196,7 +197,8 @@ namespace FoilLab
         void Pin(SimOutput o)
         {
             var st = _runner.Sim.St;
-            st.Px = 0.0; st.Pz = 0.0; st.U = 0.0;
+            if (_speedKt <= 0.05f) { st.Px = 0.0; st.Pz = 0.0; st.U = 0.0; }
+            else st.U = _speedKt * 0.514444;   // held forward speed; position is free so the hull really moves through the water
         }
 
         // ------------------------------------------------------------------ strip
@@ -217,7 +219,7 @@ namespace FoilLab
                 if (GUI.Button(new Rect(Screen.width - 112, 8, 104, 24), "Look-Dev (F9)", _btn)) _strip = true;
                 return;
             }
-            const float W = 880f, H = 74f;
+            const float W = 1100f, H = 74f;
             _stripRect = new Rect((Screen.width - W) * 0.5f, 8f, W, H);
             GUI.Box(_stripRect, GUIContent.none, _box);
             float x = _stripRect.x + 10, y = _stripRect.y + 6;
@@ -242,6 +244,20 @@ namespace FoilLab
             float nw = GUI.HorizontalSlider(new Rect(x, y + 24, 200, 18), _wind01, 0f, 1f);
             if (!Mathf.Approximately(nw, _wind01)) { _wind01 = nw; ApplySea(); }
             GUI.Label(new Rect(x, y + 42, 200, 18), "calm glass         15 kt             25 kt", _lbl);
+            x += 220;
+            if (!Mathf.Approximately(_lastSpeed, _speedKt))
+            {
+                _lastSpeed = _speedKt;
+                _speedLabel = "Boat speed  " + (_speedKt <= 0.05f ? "moored" : _speedKt.ToString("0.0") + " kt");
+            }
+            GUI.Label(new Rect(x, y, 200, 20), _speedLabel, _lbl);
+            float ns = GUI.HorizontalSlider(new Rect(x, y + 24, 200, 18), _speedKt, 0f, 35f);
+            if (!Mathf.Approximately(ns, _speedKt))
+            {
+                bool wasMoored = _speedKt <= 0.05f; _speedKt = ns < 0.25f ? 0f : ns;
+                if (_speedKt <= 0.05f && !wasMoored) ResetBoat();   // back to the origin when stopped
+            }
+            GUI.Label(new Rect(x, y + 42, 200, 18), "moored            17 kt             35 kt", _lbl);
             x += 220;
 
             bool fz = GUI.Toggle(new Rect(x, y, 120, 20), _freeze, _freeze ? " Frozen" : " Freeze / Bob", _lbl);

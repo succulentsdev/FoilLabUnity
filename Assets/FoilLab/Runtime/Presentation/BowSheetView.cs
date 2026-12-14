@@ -82,8 +82,9 @@ namespace FoilLab
                 m.SetColor(BowSheetIds._ShallowColor, water.GetColor(BowSheetIds._ShallowColor));
                 m.SetColor(BowSheetIds._FoamColor, water.GetColor(BowSheetIds._FoamColor));
                 m.SetFloat(BowSheetIds._Brightness, water.GetFloat(BowSheetIds._Brightness));
-                m.SetFloat(BowSheetIds.uTM, water.GetFloat(BowSheetIds.uTM));
-                m.SetFloat(BowSheetIds.uAtmExposure, water.GetFloat(BowSheetIds.uAtmExposure));
+                // FoilLab/Water declares these as plain uniforms (set per material from code), not Properties: GetFloat would log an error
+                m.SetFloat(BowSheetIds.uTM, water.HasProperty(BowSheetIds.uTM) ? water.GetFloat(BowSheetIds.uTM) : Shader.GetGlobalFloat(BowSheetIds.uTM));
+                m.SetFloat(BowSheetIds.uAtmExposure, water.HasProperty(BowSheetIds.uAtmExposure) ? water.GetFloat(BowSheetIds.uAtmExposure) : Shader.GetGlobalFloat(BowSheetIds.uAtmExposure));
             }
         }
 

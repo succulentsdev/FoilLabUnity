@@ -137,10 +137,6 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float2 warp = (float2(FLW_VNoise(wq), FLW_VNoise(wq + 7.7)) - 0.5) * 1.3
                 + (float2(FLW_VNoise(q * 1.1 + 3.3), FLW_VNoise(q * 1.1 - 9.1)) - 0.5) * 0.35;
     float2 lp = q + warp + spread;
-    float cellA = 1.25 * scale, cellB = 0.46 * scale;
-    float eA = FLW_Edge(lp / cellA, t);
-    float eB = FLW_Edge(lp / cellB + 31.7, t * 1.3);
-
     // once the churn opens up, the foam gathers in meandering clumps with bare turquoise between them
     float pq = 0.09 / scale;
     float pn = FLW_VNoise(q * pq + warp * 0.4) * 0.7 + FLW_VNoise(q * (pq * 2.7) + 5.5) * 0.3;
@@ -150,22 +146,17 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     // erosion: density falls with age; the filaments thin with it until only a sparse web is left, then nothing
     float ero = pow(smoothstep(0.02, 0.8, ageN), 0.7) * look.z;
     float density = saturate(cP * saturate(1.0 - ero) * stern * tailK);
-    // filament thickness (cell units; ~0.5 fills the cell solid). Noise along the web tapers it to zero in places,
-    // so the net breaks into open lace instead of a closed mesh.
-    float brk = FLW_VNoise(lp * 0.7 + 11.0) * 0.6 + FLW_VNoise(lp * 2.1 - 4.0) * 0.4;
-    float thickA = 0.5 * pow(density, 1.3) * clamp(brk * 1.6 - 0.3, 0.0, 1.2) * lerp(0.7, 1.0, smoothstep(0.0, 0.2, ageN));
-    // the fine bubbles exist only just behind the transom, and stay broken there
-    float thickB = 0.3 * pow(density, 1.5) * clamp(brk * 1.6 - 0.4, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.3, ageN));
-
-    // crisp, but never sharper than a pixel can show
-    float fp = footprint;
-    float softA = max(look.y, 1.2 * fp / cellA), softB = max(look.y, 1.2 * fp / cellB);
-    float foam = max(1.0 - smoothstep(thickA - softA, thickA + softA, eA),
-                     1.0 - smoothstep(thickB - softB, thickB + softB, eB));
-    foam *= smoothstep(0.0, 0.04, thickA + thickB);   // a vanishing thickness leaves nothing, not a hairline
-    // far away the cells drop under a pixel: fade to their area-average coverage instead of shimmering
-    float avg = saturate(density * 1.6) * 0.8;
-    foam = lerp(foam, avg, smoothstep(0.18 * cellB, 0.45 * cellA, fp));
+    // organic foam, no cellular noise: a domain-warped broken mask (lp is already warped) under a bubbly micro layer.
+    // Coverage is ~60% sparser than the old lace; the density (the wave sim's crest / hull-entry foam, aged) sets the threshold.
+    float dens = density * 0.85;
+    float medN = FLW_VNoise(lp / (2.0 * scale)) * 0.6 + FLW_VNoise(lp / (0.9 * scale) + 31.7) * 0.4;
+    float bubN = FLW_VNoise(lp / (0.22 * scale) + 5.1) * 0.55 + FLW_VNoise(lp / (0.1 * scale) - 3.3) * 0.45;
+    float thr = lerp(0.72, 0.38, saturate(dens * 1.6));
+    float softM = max(0.03, 1.2 * footprint / (0.9 * scale));
+    float foam = smoothstep(thr, thr + softM, medN + 0.2 * dens) * lerp(0.08, 1.0, smoothstep(0.44, 0.52, bubN));
+    foam *= smoothstep(0.02, 0.1, dens);
+    float avg = saturate(dens * 1.2) * 0.45;   // far away the micro layer drops under a pixel: area-average coverage instead
+    foam = lerp(foam, avg, smoothstep(0.04 * scale, 0.12 * scale, footprint));
     o.foam = saturate(foam);
 
     // ---- Layer A: aerated subsurface trail -----------------------------------------------------------------------

@@ -234,7 +234,7 @@ Shader "FoilLab/WaterRealistic"
                     float2 wuv;
                     float wf = FL_WaveWakeUv(w.xz, wuv);
                     float wh = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv, 0.0).r;
-                    w.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(1.0, 2.5, v.uv.x));
+                    w.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(3.0, 8.0, v.uv.x));
                 }
                 else
                 {
@@ -346,17 +346,35 @@ Shader "FoilLab/WaterRealistic"
                 return n;
             }
 
-            // slope of one scrolling layer; fades by cycles-per-pixel so it never aliases
+            // Ripple slopes from one baked, seamlessly tileable ocean slope map (Resources/FoilLabOceanNormal; FoilLab > Bake Ocean Normal Map),
+            // sampled twice per layer at non-commensurate scales (1x at 0 deg, 2.37x at 37 deg), panned at different speeds and blended with
+            // Reoriented Normal Mapping. Replaces a sum of three cosines whose interference drew a hexagonal, quilted lattice in smooth reflections;
+            // the map's random-phase spectrum has no lattice, and the two tiles never line up. Mip filtering is the footprint filter.
+            TEXTURE2D(uOceanNormal); SAMPLER(sampler_uOceanNormal);
+            float2 OceanSlope(float2 uv) { return (SAMPLE_TEXTURE2D(uOceanNormal, sampler_uOceanNormal, uv).rg * 2.0 - 1.0) * 4.0; }
+            float2 RnmSlope(float2 s1, float2 s2)
+            {
+                float3 n1 = normalize(float3(-s1, 1.0)), n2 = normalize(float3(-s2, 1.0));
+                float3 t = n1 + float3(0, 0, 1), u = n2 * float3(-1, -1, 1);
+                float3 r = t * dot(t, u) / t.z - u;
+                return -r.xy / r.z;
+            }
             float2 detailLayer(float2 p, float2 dir, float scale, float speed, float amp, float footprint)
             {
+                const float TILE = 0.17;          // map tiles per layer unit
+                const float C37 = 0.79864, S37 = 0.60182;   // cos / sin 37 deg
                 float2 perp = float2(-dir.y, dir.x);
                 float2 q = float2(dot(p, dir), dot(p, perp)) * scale;
-                float t = _Time.y * speed * scale;
-                float3 a = noised(q - float2(t, 0));
-                float3 b = noised(q * 2.13 + float2(-0.7 * t, 0.31 * t) + 17.3);
-                float fade = 1.0 - smoothstep(0.25, 0.7, footprint * scale * 2.13);
-                float2 g = (a.yz + 0.5 * b.yz * 2.13) * scale * amp * fade;
-                return g.x * dir + g.y * perp;
+                float travel = _Time.y * speed * scale;
+                float2 uv1 = (q - float2(travel, 0.0)) * TILE;
+                float2 w2 = q - float2(travel * 0.71, 0.0);
+                float2 uv2 = float2(C37 * w2.x - S37 * w2.y, S37 * w2.x + C37 * w2.y) * (TILE * 2.37) + float2(0.317, 0.719);
+                float2 s1 = OceanSlope(uv1);
+                float2 s2 = OceanSlope(uv2);
+                s2 = float2(C37 * s2.x + S37 * s2.y, -S37 * s2.x + C37 * s2.y);     // back to the layer frame
+                float2 keep = 1.0 - smoothstep(0.12, 0.40, footprint * scale * float2(1.3, 3.1));
+                float2 slope = RnmSlope(s1 * (0.60 * keep.x), s2 * (0.36 * keep.y)) * (scale * amp);
+                return slope.x * dir + slope.y * perp;
             }
 
             // ---- tone map (same curves as WaterFS atmTone) ---------------------------------------------------------
@@ -495,7 +513,7 @@ Shader "FoilLab/WaterRealistic"
                     wk = float4(h0, 0.0, wf.r, wf.g) * wm;
                     wakeYouth = wf.b;
                     // far off, where a pixel spans several texels, the slope averages out instead of aliasing
-                    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * (_WakeHeightScale * wm) * (1.0 - smoothstep(2.0 * texM, 8.0 * texM, footprint));
+                    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * (_WakeHeightScale * wm * 4.0) * (1.0 - smoothstep(6.0 * texM, 24.0 * texM, footprint));
                 }
                 else if (uWakeOn > 0.5)
                 {
