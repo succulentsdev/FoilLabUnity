@@ -88,6 +88,7 @@ Shader "FoilLab/WaterRealistic"
             #pragma multi_compile_local _ _FL_PLANAR
 
             #include "Include/FoilLabSun.hlsl"
+            #include "Include/FoilLabBow.hlsl"
             #if defined(_FL_REFR)
             #endif
 
@@ -216,6 +217,7 @@ Shader "FoilLab/WaterRealistic"
                     float2 e = min(wuv, 1.0 - wuv);
                     w.y += wh * uWakeHeight * uWakeOn * smoothstep(0.0, 0.15, min(e.x, e.y)) * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 #endif
+                w.y += FL_Bow(w.xz).x * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 float height = w.y;
                 float2 dc = w.xz - ToWeb(_WorldSpaceCameraPos).xz;
                 w.y -= dot(dc, dc) * 9.76e-8;                       // earth curvature, as the web build
@@ -440,8 +442,11 @@ Shader "FoilLab/WaterRealistic"
                 // breaks up the mirror image of the hull and sail as real 1-3 cm ripples do; further out, where the footprint fades
                 // it, the same ripples come back as reflection roughness (below), so the sky reflection widens with the wind.
                 float capK = saturate((uWindSpeed - 2.0) / 13.0) * _CapillaryStrength;
-                float2 capSlope = detailLayer(p, Rot(wd, 0.51), 8.71 * _DetailScale, 1.2, 0.012, footprint)
-                                + detailLayer(p, Rot(wd, 1.24), 15.3 * _DetailScale, 1.6, 0.006, footprint);
+                // These fast, fine slopes amplified the water grid in grazing reflections and
+                // glints. Fade the capillary octaves before they approach the pixel size.
+                float capFootprint = 2.0 * max(footprint, 0.0015 * dist);
+                float2 capSlope = detailLayer(p, Rot(wd, 0.51), 8.71 * _DetailScale, 0.3, 0.006, capFootprint)
+                                + detailLayer(p, Rot(wd, 1.24), 15.3 * _DetailScale, 0.36, 0.003, capFootprint);
                 capSlope *= capK * detailFade * i.shoreAndFog.x;
                 // the boat's GPU wake field: R = height (its slope shades the surface), B = foam, A = entrained bubbles
                 float4 wk = 0;
@@ -463,6 +468,9 @@ Shader "FoilLab/WaterRealistic"
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * (1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint));
                 }
                 #endif
+                float4 bow = FL_Bow(float2(posWS.x, -posWS.z));
+                float bowFade = 1.0 - smoothstep(0.06, 0.35, footprint);
+                wg += bow.yz * bowFade;
                 if (!fft) nRes = nWeb;
                 // reflection normal: resolved waves + footprint-filtered ripples (a quarter: the mirror cannot resolve them) + the wake
                 float3 nReflWeb = normalize(nRes + float3(-(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wg.x, 0, -(0.25 + 0.18*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wg.y));
@@ -657,6 +665,26 @@ Shader "FoilLab/WaterRealistic"
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
                 // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
+                // Breaking water is intermittent. Keep the attached ridge out of
+                // the saturated wake texture response so reflections survive in the gaps.
+                float breaker = saturate(bow.w * bowFade);
+                [branch] if (breaker > 0.002)
+                {
+                    float2 localFoam = float2(posWS.x, -posWS.z);
+                    // Include elevation to avoid stretching the foam down steep faces.
+                    float2 cells = localFoam * 7.5 + float2(0.34, -0.21) * uTime;
+                    cells += float2(3.0, -6.0) * posWS.y;
+                    float coarse = noised(cells).x;
+                    float2 warped = Rot(cells,0.73) + float2(coarse, noised(cells + 9.7).x) * 0.68;
+                    float mid = noised(warped * 2.5 + posWS.y * 5.0).x;
+                    float fine = noised(warped * 6.2 - posWS.y * 9.0).x;
+                    float strand = abs(0.66*mid + 0.34*coarse + 0.15*(fine-0.5) - 0.5);
+                    float lace = 1.0 - smoothstep(0.012, 0.074, strand);
+                    float flecks = smoothstep(0.51, 0.78, 0.38*coarse + 0.46*fine + 0.16*fn);
+                    float cover = lerp(max(flecks, lace * (0.44 + 0.56*fine)), 0.30, smoothstep(0.006, 0.05, footprint));
+                    wakeFoam = max(wakeFoam, saturate(0.92 * breaker * cover * _WakeFoam));
+                    wakeAir = max(wakeAir, saturate(0.20 * breaker * (0.5+coarse) * _WakeFoam));
+                }
                 float contact = 0;
                 [unroll] for (int ci = 0; ci < 10; ci++)
                 {

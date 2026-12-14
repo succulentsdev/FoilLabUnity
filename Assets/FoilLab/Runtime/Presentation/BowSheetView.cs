@@ -1,9 +1,5 @@
-// BowSheetView.cs — the curling bow sheet a displacement hull throws: a heightfield cannot fold past vertical, so each wet
-// hull / ama gets two low-poly wings (port and starboard) of water peeling off the stem, drawn by BowSheet.shader. The
-// shape comes from WaterUniformDriver.Hulls every frame: rooted on the live waterline at the bow entry, its height, outward
-// flare and aft sweep grow with speed² and the hull's immersion, and the whole sheet eases to nothing at rest or as the hull
-// leaves the water. One dynamic mesh in absolute Unity world space (the object sits at the origin), arrays allocated once.
-// EnvironmentView owns it; Dispose destroys the mesh, material and object.
+// A rolling breaker above the pressure ridge. A cross section runs from
+// the submerged inner face over a rounded lip and back down the outer face.
 using UnityEngine;
 using UnityEngine.Rendering;
 using FoilLab.Sim;
@@ -12,10 +8,10 @@ namespace FoilLab
 {
     public sealed class BowSheetView : System.IDisposable
     {
-        const int NU = 14, NV = 8, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
+        const int NU = 61, NV = 25, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
         const double G = 9.81;
         public readonly Material Material;
-        /// <summary>Scales the sheet height (1 = tuned); 0 hides it.</summary>
+        /// <summary>Scales the breaker opacity (1 = tuned); 0 hides it.</summary>
         public float Gain = 1f;
 
         readonly Mesh _mesh;
@@ -23,11 +19,10 @@ namespace FoilLab
         readonly MeshRenderer _r;
         readonly Vector3[] _pos = new Vector3[Wings * PerWing], _nrm = new Vector3[Wings * PerWing];
         readonly Vector4[] _uv0 = new Vector4[Wings * PerWing], _uv1 = new Vector4[Wings * PerWing];
-        readonly double[] _amp = new double[FoilSim.MaxHullEmitters], _h = new double[FoilSim.MaxHullEmitters];
         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
-        public BowSheetView(Transform parent, Shader shader)
+        public BowSheetView(Transform parent, Shader shader, int layer)
         {
             Material = new Material(shader) { name = "FoilLab Bow Sheet (runtime)", hideFlags = HideFlags.HideAndDontSave };
             var idx = new int[Wings * (NU - 1) * (NV - 1) * 6];
@@ -44,7 +39,7 @@ namespace FoilLab
             _mesh.SetVertices(_pos); _mesh.SetNormals(_nrm); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1);
             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
             _mesh.bounds = Huge;
-            _go = new GameObject("BowSheets");
+            _go = new GameObject("BowSheets") { layer = layer };
             _go.transform.SetParent(parent, false);
             _go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             _go.AddComponent<MeshFilter>().sharedMesh = _mesh;
@@ -56,29 +51,22 @@ namespace FoilLab
             _r.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
-        static double Smooth(double a, double b, double x) { double t = System.Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-
-        /// <summary>After WaterUniformDriver.Update. water: the water material, whose colours and tone mapping the sheet shares.</summary>
-        public void Push(WaterUniformDriver d, Material water, float dt)
+        public void Push(WaterUniformDriver d, Material water, WaveModel waves)
         {
             bool any = false;
-            for (int h = 0; h < FoilSim.MaxHullEmitters; h++)
+            for (int w = 0; w < Wings; w++)
             {
-                bool live = h < d.HullFxCount && !d.CamUnder;
-                var e = live ? d.Hulls[h] : default;
-                // sheet height: the stagnation head U²/2g, scaled down to the thin sheet that actually peels off the stem, by how deep
-                // the bow is in for its size, and less for a fine piercing bow; capped by the hull's own size
-                double immK = live && e.Wet ? System.Math.Clamp(e.Immersion / (0.04 * e.Length + 0.05), 0, 1.5) : 0;
-                double head = live ? e.Speed * e.Speed / (2 * G) : 0;
-                double fr = live && e.HullSpeed > 0 ? Smooth(0.25, 0.9, e.Speed / e.HullSpeed) : 0;
-                double target = 0.4 * head * immK * fr * (1 - 0.4 * (live ? e.Sharpness : 0)) * System.Math.Sqrt(System.Math.Max(live ? e.Length : 1, 1) / 4.3) * Gain;
-                if (live) target = System.Math.Min(target, 0.1 * e.Length);   // arc length: the sheet stands ~0.4 of it
-                double k = 1 - System.Math.Exp(-dt / (target > _h[h] ? 0.18 : 0.35));   // rise quickly, settle more slowly
-                _h[h] += (target - _h[h]) * k;
-                _amp[h] += ((target > 0.01 ? 1 : 0) - _amp[h]) * k;
-                bool draw = live && _h[h] > 0.008 && _amp[h] > 0.02;
-                for (int s = 0; s < 2; s++) BuildWing(h * 2 + s, draw ? e : default, s == 0 ? -1 : 1, draw ? _h[h] : 0, draw ? _amp[h] : 0);
-                any |= draw;
+                var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
+                int side = (w & 1) == 0 ? -1 : 1;
+                double strength = hull.Breaking(side) * hull.Strength * Gain * hull.Pierce;
+                bool live = strength > 0.015 && hull.ThrowSpeed(side) > 0.25;
+                if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
+                else if (_uv1[w * PerWing].x > 0)
+                {
+                    System.Array.Clear(_pos, w * PerWing, PerWing);
+                    System.Array.Clear(_uv1, w * PerWing, PerWing);
+                }
+                any |= live;
             }
             _r.enabled = any;
             if (!any) return;
@@ -88,7 +76,7 @@ namespace FoilLab
             _mesh.SetUVs(1, _uv1, 0, _uv1.Length, Quiet);
             _mesh.bounds = Huge;
             var m = Material;
-            m.SetFloat(BowSheetIds.uTime, (float)d.Time);
+            m.SetFloat(BowSheetIds.uTime, (float)d.SeaTime);
             if (water != null)
             {
                 m.SetColor(BowSheetIds._ShallowColor, water.GetColor(BowSheetIds._ShallowColor));
@@ -99,45 +87,66 @@ namespace FoilLab
             }
         }
 
-        // One wing: u runs aft from the stem along the hull side (0 … 1), v up the sheet from the waterline root to the lip. The
-        // section is an arc leaving the hull ~20° off vertical and curling outward past vertical toward the lip, swept aft as it
-        // rises (the water is left behind), its height a hump along u that returns to the surface where the sheet rejoins the
-        // bow wave. Web-frame maths, written out as Unity world positions.
-        void BuildWing(int w, WaterUniformDriver.HullFx e, int side, double H, double amp)
+        // Follow the pressure-driven arc on both sides of its centreline.
+        // The envelope narrows the base towards each end of the breaker.
+        // At the tip the two offsets join with a common tangent.
+        static Vector2 Section(double angle, double up, double across, double radius)
+        {
+            double t = System.Math.Sin(angle);
+            double halfWidth = radius * System.Math.Cos(angle) * (1 - 0.42 * t);
+            double duration = 1.58 * up / G;
+            double age = t * duration;
+            double x = across * age * (0.52 + 0.48 * t);
+            double y = age * (up - 0.5 * G * age);
+            double dx = across * (0.52 + 0.96 * t), dy = up - G * age;
+            double offset = halfWidth / System.Math.Max(1e-5, System.Math.Sqrt(dx * dx + dy * dy));
+            return new Vector2((float)(x - dy * offset), (float)(y + dx * offset));
+        }
+
+        void BuildWing(int w, WaterUniformDriver.HullFx e, int side, double strength, WaveModel waves, double time)
         {
             int b0 = w * PerWing;
-            if (H <= 0)
-            {
-                for (int i = 0; i < PerWing; i++) { _pos[b0 + i] = Vector3.zero; _uv1[b0 + i] = Vector4.zero; }
-                return;
-            }
-            double len = System.Math.Max(0.35, System.Math.Min(0.22 * e.Length, 0.5 + 3.2 * H));   // sheet length along the hull
-            double entryLen = System.Math.Max(0.25, 0.3 * e.Length);                               // stem to full beam
-            double flare = (0.55 + 0.5 * e.Sharpness) * H, sweep = 0.9 * H;
-            double curl = 1.25 + 0.35 * (1 - e.Sharpness);                                         // radians turned root → lip
-            V3 f = e.Fwd, r = e.Right * side;
-            double speedK = e.HullSpeed > 0 ? e.Speed / e.HullSpeed : 0;
+            double speed = e.ThrowSpeed(side);
+            double length = 0.32 * e.Entry.Run;
+            double seed = w * 2.37;
+            var outward = e.Right * side;
+            // Eleven sea queries per side, interpolated across the finer film grid.
+            const int step = 6;
+            var from = e.Lip(side, 0.0, waves, time);   // root starts exactly at the stem-waterline contact
+            var to = from;
             for (int i = 0; i < NU; i++)
             {
+                if (i % step == 0 && i + step < NU)
+                {
+                    from = to;
+                    to = e.Lip(side, 0.32 * (i + step) / (NU - 1), waves, time);
+                }
                 double u = (double)i / (NU - 1);
-                double along = u * len;
-                double hb = e.HalfBeam * System.Math.Min(1, System.Math.Sqrt(along / entryLen)) + 0.01;
-                var root = e.Bow - f * along + r * hb;
-                double hu = H * System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.62));          // hump: peaks ~a third aft
-                double a0 = 0.35, kap = curl / System.Math.Max(hu, 1e-3);
+                double x = u * length;
+                var root = i == NU - 1 ? to : from + (to - from) * ((double)(i % step) / step);
+                double phase = x - time * System.Math.Min(1.9, e.Speed * 0.24);
+                double fold = 0.10 * System.Math.Sin(9 * phase + seed)
+                            + 0.058 * System.Math.Sin(19 * phase + seed * 3 + time * 3)
+                            + 0.028 * System.Math.Sin(41 * phase - seed);
+                double envelope = System.Math.Pow(System.Math.Max(0, System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.4))), 0.72);
+                double up = speed * (0.815 + fold) * envelope;
+                double across = speed * (0.43 - 0.21 * fold);
+                double radius = System.Math.Min(0.4 * e.Entry.Width, 0.2 * up * up / G);   // fuller, rounder shoulder
                 for (int j = 0; j < NV; j++)
                 {
-                    double v = (double)j / (NV - 1);
-                    double sArc = v * hu, a = a0 + kap * sArc;
-                    // closed-form integral of (sin a, cos a) ds along the arc: outward, up
-                    double outv = hu > 1e-4 ? (System.Math.Cos(a0) - System.Math.Cos(a)) / kap : 0;
-                    double upv = hu > 1e-4 ? (System.Math.Sin(a) - System.Math.Sin(a0)) / kap : 0;
-                    outv += flare * v * v * System.Math.Sin(System.Math.PI * System.Math.Min(1, u * 1.3));
-                    var p = root + r * outv + new V3(0, upv, 0) - f * (sweep * v * (0.4 + u));
+                    double angle = System.Math.PI * j / (NV - 1);
+                    double v = System.Math.Sin(angle);
+                    var cross = Section(angle, up, across, radius);
+                    double lift = cross.y - 0.05 * radius * v * v * v * (0.4 + u) - (0.026 + 0.55 * radius) * (1 - v) - 0.2 * (1 - v) * (1 - v);   // root buried ~0.2 m under the sea
+                    // Sweep trailing water aft without pinching the returning face.
+                    double aft = System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it
+                    lift += radius * v * v * (0.29 * System.Math.Sin(49 * phase + seed + 6 * v)
+                                             + 0.18 * System.Math.Sin(74 * phase - 8 * v));
+                    var p = root + outward * cross.x - e.Fwd * aft + new V3(0, lift, 0);
                     int k = b0 + i * NV + j;
                     _pos[k] = SimToUnity.Point(p);
-                    _uv0[k] = new Vector4((float)u, (float)v, (float)along, (float)sArc);
-                    _uv1[k] = new Vector4((float)amp, (float)H, (float)e.Speed, (float)(w * 0.37 + (side > 0 ? 0.5 : 0)));
+                    _uv0[k] = new Vector4((float)u, (float)v, (float)x, (float)System.Math.Cos(angle));
+                    _uv1[k] = new Vector4((float)strength, (float)radius, (float)e.Speed, (float)seed);
                 }
             }
             // normals from the grid (central differences; the shader shades both faces)
@@ -147,7 +156,7 @@ namespace FoilLab
                     int k = b0 + i * NV + j;
                     var du = _pos[b0 + System.Math.Min(i + 1, NU - 1) * NV + j] - _pos[b0 + System.Math.Max(i - 1, 0) * NV + j];
                     var dv = _pos[b0 + i * NV + System.Math.Min(j + 1, NV - 1)] - _pos[b0 + i * NV + System.Math.Max(j - 1, 0)];
-                    var n = Vector3.Cross(du, dv);
+                    var n = Vector3.Cross(du, dv) * -side;
                     _nrm[k] = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
                 }
         }

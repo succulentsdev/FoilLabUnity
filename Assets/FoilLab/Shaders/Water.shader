@@ -100,6 +100,7 @@ Shader "FoilLab/Water"
 
             #define FL_NO_SCENE_DECL   // the generated fragment code declares uSceneTex / uSceneDepth itself
             #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabBow.hlsl"
 
             #define WATER_SUNSHADOW
             #define USE_ATM_ENV

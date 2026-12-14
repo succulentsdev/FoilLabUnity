@@ -639,7 +639,7 @@ namespace FoilLab
             if (inst != null)
             {   // library species and size: understory (young firs, saplings) now and then, otherwise ponderosa / Douglas / grand fir at 0.8-1.25x
                 double r = rng.NextDouble();
-                string id = r < 0.22 ? "young_fir_" + (1 + rng.Next(6)) : r < 0.27 ? "conifer_sapling" : pine ? "ponderosa_pine" : rng.NextDouble() < 0.6 ? "douglas_fir" : "spruce_fir";
+                string id = r < 0.22 ? "young_fir_" + (1 + rng.Next(9)) : r < 0.27 ? "conifer_sapling" : pine ? "ponderosa_pine" : rng.NextDouble() < 0.5 ? (rng.NextDouble() < 0.5 ? "douglas_fir" : "douglas_fir_tall") : "spruce_fir";
                 lib = inst.Find(id);
                 if (lib != null) h = lib.Height * S * (0.8f + 0.45f * (float)rng.NextDouble());
             }
@@ -649,7 +649,14 @@ namespace FoilLab
             ConiferKit.AppendWeb(buf.V, buf.N, buf.C, buf.U, buf.I, new Vector3(p.x, y - 0.3f, p.y), h, 0.9f + 0.25f * (float)rng.NextDouble(), yaw, variant, 1, tint);
             if (lib != null)
             {
-                inst.Add(lib, new Vector3(p.x, y - 0.15f, p.y), yaw, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk)));
+                string grp = TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk));
+                inst.Add(lib, new Vector3(p.x, y - 0.15f, p.y), yaw, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp);
+                var shrub = rng.NextDouble() < 0.3 ? inst.Find("shrub_bush") : null;   // understory shrub beside the trunk
+                if (shrub != null)
+                {
+                    float a = (float)rng.NextDouble() * 6.283f, d = 1.5f + 3f * (float)rng.NextDouble();
+                    inst.Add(shrub, new Vector3(p.x + Mathf.Cos(a) * d, y - 0.1f, p.y + Mathf.Sin(a) * d), (float)rng.NextDouble() * 6.283f, shrub.Height * S * (0.8f + 0.7f * (float)rng.NextDouble()), 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp);
+                }
                 TreeLib++;
             }
         }
@@ -715,6 +722,12 @@ namespace FoilLab
                 inst.Add(prop, new Vector3(p.X, y, p.Z), p.Yaw, sc, ((float)rng.NextDouble() - 0.5f) * 8f, ((float)rng.NextDouble() - 0.5f) * 8f);
                 ShoreRocks++;
                 var v = new Vector2(p.X, p.Z);
+                var grass = inst.Find("grass_clump");
+                if (grass != null && rng.NextDouble() < 0.4)   // a clump of shore grass against the rock, on dry ground
+                {
+                    var gp = v + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 3.5f;
+                    if (!q.IsWater(gp.x, gp.y) && q.BeachAt(gp.x, gp.y) < 0.1) inst.Add(grass, new Vector3(gp.x, (float)q.HeightAt(gp.x, gp.y) - grass.Embed * 2f, gp.y), (float)rng.NextDouble() * 6.283f, 2f + 2f * (float)rng.NextDouble(), 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage);
+                }
                 // a log at the water's edge now and then, a snag a few metres inland
                 if (log != null && rng.NextDouble() < 0.035)
                 {

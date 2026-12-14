@@ -52,13 +52,14 @@ def lin(c): c = np.asarray(c, float); return np.where(c <= 0.04045, c / 12.92, (
 def fetch(vid, out):
     s, w, n, e = VENUES[vid]["detail"]["bbox"]
     nodes, ways, rels = {}, {}, {}
-    k = 3
-    for i in range(k):
-        for j in range(k):
-            b = (w + (e - w) * j / k, s + (n - s) * i / k, w + (e - w) * (j + 1) / k, s + (n - s) * (i + 1) / k)
+    ky, kx = max(3, math.ceil((n - s) / 0.007)), max(3, math.ceil((e - w) / 0.007))   # tiles of <= 0.007 deg: the /map call is capped at 50k nodes
+    for i in range(ky):
+        for j in range(kx):
+            b = (w + (e - w) * j / kx, s + (n - s) * i / ky, w + (e - w) * (j + 1) / kx, s + (n - s) * (i + 1) / ky)
             url = "https://api.openstreetmap.org/api/0.6/map?bbox=" + ",".join(f"{x:.5f}" for x in b)
             req = urllib.request.Request(url, headers={"User-Agent": "foillab-venue-bake/1"})
-            root = ET.fromstring(urllib.request.urlopen(req, timeout=180).read())
+            try: root = ET.fromstring(urllib.request.urlopen(req, timeout=180).read())
+            except Exception as ex: print("tile", i, j, "FAILED", ex); time.sleep(5); continue
             for el in root:
                 {"node": nodes, "way": ways, "relation": rels}.get(el.tag, {})[el.get("id")] = el
             print("tile", i, j, len(nodes), len(ways), len(rels)); time.sleep(1)

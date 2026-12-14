@@ -30,7 +30,9 @@ void wake_fs_main() {
   float4 w = at(t - float2(1.0, 0.0));
   float4 n = at(t + float2(0.0, 1.0));
   float4 s = at(t - float2(0.0, 1.0));
-  float h = c.r, v = c.g;
+  float4 ne = at(t + float2(1.0, 1.0)), nw = at(t + float2(-1.0, 1.0)), se = at(t + float2(1.0, -1.0)), sw = at(t + float2(-1.0, -1.0));
+  float4 sm = 0.25 * c + 0.125 * (e + w + n + s) + 0.0625 * (ne + nw + se + sw);   // 3x3 binomial
+  float h = lerp(c.r, sm.r, 0.35), v = lerp(c.g, sm.g, 0.35);                    // light diffusion kills checkerboard modes
   float lapH = e.r + w.r + n.r + s.r - 4.0 * h;
   float lapV = e.g + w.g + n.g + s.g - 4.0 * v;
   float vn = v * (1.0 - uDamp) + uC2 * lapH + uNu * lapV - uSpring * h;
@@ -41,9 +43,10 @@ void wake_fs_main() {
     float4 A = uSrcA[i];
     float4 B = uSrcB[i];
     float2 d = _glFragCoord.xy - A.xy;
-    float r2 = dot(d, d) / (A.z * A.z);
+    float rz = max(A.z, 2.75);                       // QR fix: Gaussian never narrower than ~2.75 texels (no Nyquist ringing)
+    float r2 = dot(d, d) / (rz * rz);
     if(r2 > 9.0) continue;
-    float g = exp(-r2);
+    float g = exp(-r2) * (A.z * A.z) / (rz * rz);    // keep total impulse / deposit of the original narrow stamp
     
     float ph = uTime * 22.0 + B.w + 1.3 * sin(uTime * 3.1 + B.w * 2.0);
     float osc = (1.0 - B.z) + B.z * 2.2 * sin(ph);
@@ -59,10 +62,10 @@ void wake_fs_main() {
   hn *= sponge; vn *= sponge;
 
   float slope = length(float2(e.r - w.r, n.r - s.r)) / (2.0 * uDx);
-  float favg = 0.25 * (e.b + w.b + n.b + s.b);
-  float f = lerp(c.b, favg, 0.05) * uFoamK + (frate + 2.5 * max(slope - uSteep, 0.0)) * uDt;
-  float bavg = 0.25 * (e.a + w.a + n.a + s.a);
-  float b = lerp(c.a, bavg, 0.08) * uBubK + brate * uDt;
+  float favg = sm.b;
+  float f = lerp(c.b, favg, 0.35) * uFoamK + (frate + 2.5 * max(slope - uSteep, 0.0)) * uDt;
+  float bavg = sm.a;
+  float b = lerp(c.a, bavg, 0.35) * uBubK + brate * uDt;
   f *= edge; b *= edge;
   _glFragColor = float4(hn, vn, min(f, 2.0), min(b, 2.0));
 }

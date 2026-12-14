@@ -1,0 +1,174 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &291796131351223434
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3311970230162338238}
+  - component: {fileID: 1354185165270710116}
+  m_Layer: 0
+  m_Name: ferry_cruise
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3311970230162338238
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 291796131351223434}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 8833472738125823942}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &1354185165270710116
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 291796131351223434}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.0000019073486, y: 21.445051, z: -0.0000076293945}
+  m_Size: 217.99998
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.03289617
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3951357724660268025}
+  m_Enabled: 1
+--- !u!1 &3937048213694349398
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8833472738125823942}
+  - component: {fileID: 9095557407075533540}
+  - component: {fileID: 3951357724660268025}
+  m_Layer: 0
+  m_Name: LOD0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8833472738125823942
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3937048213694349398}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3311970230162338238}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &9095557407075533540
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3937048213694349398}
+  m_Mesh: {fileID: 4300000, guid: 803867b61d62c1948b136ce5d39bdadd, type: 2}
+--- !u!23 &3951357724660268025
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3937048213694349398}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: ece0a745dacdd2c4680589462fe4ad8e, type: 2}
+  - {fileID: 2100000, guid: c79ee998957ba584c86c28c76bd678e1, type: 2}
+  - {fileID: 2100000, guid: 3f58e6c3c6c9a9a4db19744de9fe28eb, type: 2}
+  - {fileID: 2100000, guid: 993f41e4e24107a499411ada23d82f44, type: 2}
+  - {fileID: 2100000, guid: ed5c578ad66ef4c499e2760b77f61f1b, type: 2}
+  - {fileID: 2100000, guid: 9716560a86e346b4e9682d6a5c1ae2ac, type: 2}
+  - {fileID: 2100000, guid: 6b10e05c1b2c2b043b92e6432e8c4d70, type: 2}
+  - {fileID: 2100000, guid: e581aa4593cf02d4590c27ce57d127ce, type: 2}
+  - {fileID: 2100000, guid: ec7965f903513b344b37658040013a4c, type: 2}
+  - {fileID: 2100000, guid: 223573abacbf0424496c33ec77421a77, type: 2}
+  - {fileID: 2100000, guid: ccbb76b3a8b57fc42934d0038792a59d, type: 2}
+  - {fileID: 2100000, guid: 8ef231dc868db6845874e48794d742a6, type: 2}
+  - {fileID: 2100000, guid: 9e38295e793c3404e877b0f07f976542, type: 2}
+  - {fileID: 2100000, guid: e5bfc85aaf0d4564aa304940c900ade0, type: 2}
+  - {fileID: 2100000, guid: ee8547459b868a9458cef8848be68514, type: 2}
+  - {fileID: 2100000, guid: c06236aafc5572a498de1567fa205d7e, type: 2}
+  - {fileID: 2100000, guid: 32d8ea7804b25a644843d43acd5f1e0e, type: 2}
+  - {fileID: 2100000, guid: a62837c6ea0f61b42a3ac5d8ee43a440, type: 2}
+  - {fileID: 2100000, guid: f6868285528c77348aae661167384ccf, type: 2}
+  - {fileID: 2100000, guid: 9362054c2269f114ea951d4f04440fb1, type: 2}
+  - {fileID: 2100000, guid: ab81b2861de90f44a8b81da21d3e791e, type: 2}
+  - {fileID: 2100000, guid: 6d743db8ed2a24348b06d08c0af5ac66, type: 2}
+  - {fileID: 2100000, guid: 9ad0077173f9eb74aa54a548a93c328f, type: 2}
+  - {fileID: 2100000, guid: dd995bdca2f29a54c8519d9d917484e6, type: 2}
+  - {fileID: 2100000, guid: 1a546e80d7e9eca4687f77b5676fa1e1, type: 2}
+  - {fileID: 2100000, guid: 2cf09a9a69027894083876750600c57b, type: 2}
+  - {fileID: 2100000, guid: 7abbe63b43687ed45b25916992726856, type: 2}
+  - {fileID: 2100000, guid: d655a29f287408249a5af7a1815eb87e, type: 2}
+  - {fileID: 2100000, guid: c188349b275202240893ce1d0a65f4ae, type: 2}
+  - {fileID: 2100000, guid: 667620c38a6eb9d4d8d1bc71446f5fea, type: 2}
+  - {fileID: 2100000, guid: fab3f666902b50843a2af536676e08ef, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}

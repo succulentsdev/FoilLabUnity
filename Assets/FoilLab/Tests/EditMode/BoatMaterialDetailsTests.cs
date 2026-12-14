@@ -49,7 +49,7 @@ namespace FoilLab.Tests
                 Check(BoatMaterialDetails.Kind.Carbon, 0.50f, 0.58f, 0f, 0.03f);
                 Check(BoatMaterialDetails.Kind.Paint, 0.38f, 0.46f, 0f, 0.03f);
                 Check(BoatMaterialDetails.Kind.NonSkid, 0.18f, 0.26f, 0f, 1f);
-                Check(BoatMaterialDetails.Kind.Gelcoat, 0.85f, 0.90f, 0f, 0.01f);
+                Check(BoatMaterialDetails.Kind.Gelcoat, 0.62f, 0.74f, 0f, 0.06f);
                 Check(BoatMaterialDetails.Kind.Foil, 0.85f, 0.90f, 0f, 0.01f);
                 Check(BoatMaterialDetails.Kind.Anodized, 0.55f, 0.70f, 0.85f, 0.03f);
                 Check(BoatMaterialDetails.Kind.Metal, 0.55f, 0.70f, 0.85f, 0.03f);

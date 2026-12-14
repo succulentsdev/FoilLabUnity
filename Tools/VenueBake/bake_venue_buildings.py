@@ -112,7 +112,7 @@ def bake(vid):
                 ll = [tile_latlon(tx + x / ext, ty + y / ext) for x, y in pts]
                 clat = sum(p[0] for p in ll) / len(ll); clon = sum(p[1] for p in ll) / len(ll)
                 kind = next((k for s, w, n, e, k, *_ in zw if s <= clat <= n and w <= clon <= e), None)
-                if kind is None: continue
+                if kind is None or kind == "skip": continue   # "skip": zones already baked elsewhere (appending a venue extension)
                 web = [to_web(a, la, lo) for la, lo in ll]
                 ar = area_xz(web)
                 if ar < 0: web.reverse(); ar = -ar   # CCW seen from +y in the web frame: x right, z down the screen

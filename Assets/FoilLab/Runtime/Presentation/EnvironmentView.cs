@@ -73,6 +73,7 @@ namespace FoilLab
         FoamSprayView _fx;
         WakeMaskView _wakeMask;
         BowSheetView _sheets;
+        readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
@@ -150,15 +151,18 @@ namespace FoilLab
             _driver.WakeW = _wake.Stepper.W;
             if (_wake.Supported) _water.EnableKeyword("_FL_WAKE");
             // wake.js foam trails and fine foil spray (fed by the driver, drawn here)
+            // A small docked Game view can still render high resolution HDRP
+            // cameras. Use the selected quality tier for the spray budget.
+            bool smallSpray = quality != WaterQuality.High || ResolveMeshTier(meshTier) == WaterMeshTier.SteamDeck;
             _fx = new FoamSprayView(transform, smallDevice,
                 foamTrailShader != null ? foamTrailShader : Shader.Find("FoilLab/FoamTrails"),
-                fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
+                fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1, smallSpray);
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
             // the trails as a world-space wake mask: WaterRealistic draws lace foam and the bubble trail from it
             _wakeMask = new WakeMaskView(smallDevice, Shader.Find("Hidden/FoilLab/WakeMask"), _fx);
-            var bss = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
-            if (bss != null) _sheets = new BowSheetView(transform, bss);
+            var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
+            if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
@@ -267,8 +271,15 @@ namespace FoilLab
             if (low) WaterUniformDriver.GridAxis(true, extent, out coord, out spacing);
             else WaterUniformDriver.GridAxisDense(extent, WaterUniformDriver.GrowthFor((int)tier), out coord, out spacing);   // fine mesh under the boat (wave sync)
             int n = coord.Length;
-            var pos = new Vector3[n * n];
-            var uv = new Vector2[n * n];
+            // A 25 cm grid aliases narrow pressure crests. Subdivide the central
+            // 16 m square only. Keep the original wave filtering at the seam.
+            int split = low || tier == WaterMeshTier.SteamDeck ? 1 : tier == WaterMeshTier.Medium ? 2 : 4;
+            int radius = split == 1 ? 0 : System.Math.Min(32, n / 2 - 2);
+            int lo = n / 2 - radius, hi = n / 2 + radius;
+            int cells = hi - lo, fine = cells * split, stride = fine + 1;
+            int extra = cells > 0 ? stride * stride : 0;
+            var pos = new Vector3[n * n + extra];
+            var uv = new Vector2[pos.Length];
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
                 {
@@ -276,14 +287,49 @@ namespace FoilLab
                     pos[k] = SimToUnity.Point(coord[i], 0, coord[j]);
                     uv[k] = new Vector2((float)System.Math.Max(spacing[i], spacing[j]), 0);
                 }
-            var idx = new int[(n - 1) * (n - 1) * 6];
+            int triangles = 2 * ((n - 1) * (n - 1) - cells * cells + fine * fine) + 4 * cells * (split - 1);
+            var idx = new int[3 * triangles];
             int q = 0;
+            void Tri(int a, int b, int c) { idx[q++] = a; idx[q++] = b; idx[q++] = c; }
+            int Fine(int x, int z) => n * n + z * stride + x;
+            // Subdivide just the edge shared with the fine patch. The other
+            // three edges retain the original endpoints, avoiding T junctions.
+            void Stitch(int outerA, int outerB, int start, int step)
+            {
+                for (int k = 0; k < split; k++) Tri(outerA, start + k * step, start + (k + 1) * step);
+                Tri(outerA, start + split * step, outerB);
+            }
+            if (cells > 0)
+            {
+                double dx = (coord[hi] - coord[lo]) / fine;
+                for (int z = 0; z <= fine; z++)
+                    for (int x = 0; x <= fine; x++)
+                    {
+                        int v = Fine(x, z);
+                        pos[v] = SimToUnity.Point(coord[lo] + dx * x, 0, coord[lo] + dx * z);
+                        uv[v] = uv[lo * n + lo];
+                        if (x == fine || z == fine) continue;
+                        Tri(v, v + stride, v + 1);
+                        Tri(v + stride, v + stride + 1, v + 1);
+                    }
+            }
             for (int j = 0; j < n - 1; j++)
                 for (int i = 0; i < n - 1; i++)
                 {
                     int a = j * n + i, b = (j + 1) * n + i, c = j * n + i + 1, d = (j + 1) * n + i + 1;
-                    idx[q++] = a; idx[q++] = b; idx[q++] = c;   // CCW from +y in the web frame (env.js) ...
-                    idx[q++] = b; idx[q++] = d; idx[q++] = c;
+                    if (i >= lo && i < hi)
+                    {
+                        if (j >= lo && j < hi) continue;
+                        if (j == lo - 1) { Stitch(a, c, Fine((i - lo) * split, 0), 1); continue; }
+                        if (j == hi) { Stitch(d, b, Fine((i - lo + 1) * split, fine), -1); continue; }
+                    }
+                    if (j >= lo && j < hi)
+                    {
+                        if (i == lo - 1) { Stitch(b, a, Fine(0, (j - lo + 1) * split), -stride); continue; }
+                        if (i == hi) { Stitch(c, d, Fine(fine, (j - lo) * split), stride); continue; }
+                    }
+                    Tri(a, b, c);
+                    Tri(b, d, c);
                 }
             SimToUnity.FlipWinding(idx);                         // ... reversed for Unity (the pass draws both faces anyway)
             var m = new Mesh { name = low ? "FoilLab Water Grid (low)" : "FoilLab Water Grid", indexFormat = IndexFormat.UInt32 };
@@ -518,7 +564,20 @@ namespace FoilLab
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"));   // realistic pass on: the water draws the wake
-            _sheets?.Push(d, w, (float)d.Dt);
+            _sheets?.Push(d, w, runner.Waves);
+            int count = 0;
+            for (int i = 0; i < d.HullFxCount; i++)
+            {
+                var hull = d.Hulls[i];
+                var e = hull.Entry;
+                if (e.Run <= 0) continue;
+                int j = 3 * count++;
+                _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
+                _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
+                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, 0, 0);
+            }
+            w.SetFloat("_FLBowCount", count);
+            if (count > 0) w.SetVectorArray("_FLBowData", _bowData);
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);

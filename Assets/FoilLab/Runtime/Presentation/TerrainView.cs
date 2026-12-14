@@ -309,7 +309,7 @@ namespace FoilLab
             {
                 float h = M[i].GetColumn(1).magnitude; var pos = M[i].GetColumn(3);
                 uint hs = (uint)(Mathf.FloorToInt(pos.x * 7.3f) * 73856093 ^ Mathf.FloorToInt(pos.z * 7.3f) * 19349663);
-                string id = h < 3.5f ? "conifer_sapling" : h < 11f ? "young_fir_" + (1 + (int)(hs % 6)) : main;
+                string id = h < 3.5f ? "conifer_sapling" : h < 11f ? "young_fir_" + (1 + (int)(hs % 9)) : main;
                 int bucket = (int)((hs >> 8) % PropInstancer.Buckets);
                 if (!lists.TryGetValue((id, bucket), out var l)) lists[(id, bucket)] = l = new List<Matrix4x4>();
                 l.Add(M[i]);

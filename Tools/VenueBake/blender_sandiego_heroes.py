@@ -205,15 +205,41 @@ def broadway():
 
 # ---- 3. Manchester Grand Hyatt: twin stepped sandstone slabs with dark glass spines ------------------------------------------------------------
 def hyatt_tower(name, lat, lon, axis, L, W, H):
+    """Setback tiers (stone cornice and roof terrace at each step), notched corners, proud stone pilasters that cast shadow lines on the
+    punched-window precast, spandrel bands, a two-storey plinth, the stepped gable crown, a mechanical penthouse and an antenna."""
     h = Hero(name, lat, lon, axis, L / 2 + 8, W / 2 + 8)
     hx, hy = L / 2, W / 2
     body = H * 0.80
-    h.box("precast", -hx, hx, -hy, hy, SK, body)
-    h.box("darkglass", -hx - 1, hx + 1, -hy - 1, hy + 1, SK, 7.0, top=False)                   # dark glass lobby
-    for sy in (-1, 1):   # the dark-glass spine up the middle of each long face
-        h.box("glass", -5.5, 5.5, sy * hy - 0.6, sy * hy + 0.6, 7.0, H * 0.90)
+    # tiers: (z0, z1, half length, half width). The long ends step in more than the sides, so the slab reads as terraced from the water.
+    tiers = [(SK, H * 0.40, hx, hy), (H * 0.40, H * 0.62, hx - 3.0, hy - 1.2), (H * 0.62, body, hx - 6.0, hy - 2.4)]
+    # plinth and dark-glass lobby: a stone base course ringing the tower two storeys high
+    h.prism("stone", chamfer(hx + 2.2, hy + 2.2, 4.2), SK, 9.0, top_g="roof")
+    h.prism("darkglass", chamfer(hx + 1.0, hy + 1.0, 3.6), 1.2, 7.4, top=False)
+    for i, (z0, z1, tx, ty) in enumerate(tiers):
+        c = 3.4
+        z0 = 9.0 if i == 0 else z0
+        h.prism("precast", chamfer(tx, ty, c), z0, z1, top=False)
+        h.prism("stone", chamfer(tx + 0.7, ty + 0.7, c + 0.3), z1 - 0.2, z1 + 1.0, top_g="roof")             # cornice and roof terrace at the step
+        # spandrel bands every ~7 floors, a touch proud so each reads as a horizontal shadow line
+        z = z0 + 24.5
+        while z < z1 - 3.0:
+            h.prism("stone", chamfer(tx + 0.35, ty + 0.35, c + 0.15), z, z + 0.9, top=False)
+            z += 24.5
+        # pilasters: stone piers 0.9 m wide standing 0.55 m proud, every ~6 m on the long faces and ~7 m on the ends
+        nx = max(2, int((2 * (tx - c - 1.5)) / 6.0)); ny = max(1, int((2 * (ty - c - 1.5)) / 7.0))
+        for k in range(nx + 1):
+            x = -(tx - c - 1.5) + k * (2 * (tx - c - 1.5)) / nx
+            for sy in (-1, 1): h.box("stone", x - 0.45, x + 0.45, sy * ty if sy > 0 else -ty - 0.55, sy * ty + 0.55 if sy > 0 else -ty, z0 + 0.5, z1 - 0.3, top=False)
+        for k in range(ny + 1):
+            y = -(ty - c - 1.5) + k * (2 * (ty - c - 1.5)) / ny
+            for sx in (-1, 1): h.box("stone", tx if sx > 0 else -tx - 0.55, tx + 0.55 if sx > 0 else -tx, y - 0.45, y + 0.45, z0 + 0.5, z1 - 0.3, top=False)
+    hx, hy = tiers[-1][2], tiers[-1][3]
+    # the dark-glass spine up the middle of each long face (inset into the top two tiers)
+    for sy in (-1, 1):
+        h.box("glass", -5.5, 5.5, sy * tiers[1][3] - 0.6, sy * tiers[1][3] + 0.6, 9.0, H * 0.62 + 0.5)
+        h.box("glass", -5.5, 5.5, sy * hy - 0.6, sy * hy + 0.6, H * 0.62 + 1.0, H * 0.90)
     # stepped gable crown: five steps in from both ends, a stone cornice under each
-    z, cx = body, hx
+    z, cx = body + 1.0, hx
     for k in range(5):
         h.box("stone", -cx - 0.5, cx + 0.5, -hy - 0.5, hy + 0.5, z, z + 0.9)
         cx *= 0.80; zn = z + (H * 0.12) / 5
@@ -223,6 +249,9 @@ def hyatt_tower(name, lat, lon, axis, L, W, H):
     for sy in (-1, 1): h.poly("metal", [(-cx, sy * hy, z + 1.0), (cx, sy * hy, z + 1.0), (0, sy * hy, H)] if sy < 0 else [(cx, sy * hy, z + 1.0), (-cx, sy * hy, z + 1.0), (0, sy * hy, H)])
     h.quad("metal", (cx, -hy, z + 1.0), (cx, hy, z + 1.0), (0, hy, H), (0, -hy, H))
     h.quad("metal", (-cx, hy, z + 1.0), (-cx, -hy, z + 1.0), (0, -hy, H), (0, hy, H))
+    # mechanical penthouse on the ridge and a lightning mast
+    h.box("concrete", -cx * 0.45, cx * 0.45, -hy * 0.35, hy * 0.35, H, H + 3.2)
+    h.box("metal", -0.25, 0.25, -0.25, 0.25, H + 3.2, H + 16.0)
 
 # ---- 4. Marriott Marquis: twin crescent towers in mirrored glass, stepped down at the ends ---------------------------------------------------
 def marriott_tower(name, lat, lon, heading, L, W, H):

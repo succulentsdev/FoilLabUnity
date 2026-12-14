@@ -39,7 +39,7 @@ namespace FoilLab
             if (detail != null)
             {
                 var mats = new Dictionary<string, Material>(); int i = 0;
-                bool facades = baseMat != null && CityFacades.Library != null;
+                bool facades = DetailFacades && baseMat != null && CityFacades.Library != null;   // false: OSM2World detail keeps its own materials / textures; the generic facade library only dresses the plain box skyline
                 foreach (var p in detail.Parts)
                 {
                     if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
@@ -55,7 +55,7 @@ namespace FoilLab
             var k = new MeshKit();
             switch (v.Id)
             {
-                case "sandiego": SanDiego(k, q, g); NavyPier(k, g); break;
+                case "sandiego": SanDiego(k, q, g); NavyPier(k, g); SanDiegoAirfields.Build(k, q, g); break;
                 case "auckland": Auckland(k, q, g); break;
                 case "newport": Newport(k, q, g); break;
                 case "solent": Solent(k, q, g); break;
@@ -66,11 +66,19 @@ namespace FoilLab
             if (v.Id == "sandiego") { var mk2 = new MeshKit(); MidwayBlocks(mk2, g); add(MidwayStandIn, mk2.ToMesh("uss midway blocks"), 0.0015f, null); }
             if (heroes != null) Debug.Log($"VenueHeroes: {v.Id} {heroes.Count} heroes, {VenueHeroes.Build(heroes.FindAll(h => h.Name != MidwayHero), q, g, add, baseMat)} tris, {keep.Count} keep-outs");
             if (v.Id == "sandiego") SanDiegoWaterfront.Build(q, g, keep, bs, add);
+            if (v.Id == "sandiego") VenueRoads.Build(q, v.Id, keep, add);
             if (v.Id == "sandiego") { HarborLights.Emit(add); Debug.Log($"HarborLights: {HarborLights.Count} lights"); }
             var lanes = Lanes(v); var mk = new MeshKit();
             int boats = 0;
             var planks = SurfaceMesh.For("dock_planks", v.Id, out var plankMat);   // the library's timber decking on the marina docks (vertex-colour boxes stay under it)
-            foreach (var (lat, lon, heading, len) in Marinas(v.Id)) boats += Marina(mk, q, g.ToWeb(lat, lon), g.Dir(heading), len * S, lanes, v.Id.Length * 7919 + (int)(lat * (v.Id == "sandiego" ? 10000 : 1000)), detailed: v.Id == "sandiego", venue: v.Id, planks: planks);
+            var grid = new SlipGrid();
+            foreach (var (lat, lon, heading, len, rows, style) in Marinas(v.Id))
+            {   // a basin is several parallel main docks (RowGap apart), each with a finger and a boat at every slip
+                var cc = g.ToWeb(lat, lon); var dd = g.Dir(heading); var across = new Vector2(-dd.y, dd.x);
+                for (int r = 0; r < rows; r++)
+                    boats += Marina(mk, q, cc + across * ((r - (rows - 1) * 0.5f) * RowGap), dd, len * S, lanes, v.Id.Length * 7919 + (int)(lat * (v.Id == "sandiego" ? 10000 : 1000)) + r * 131,
+                        detailed: v.Id == "sandiego", venue: v.Id, planks: planks, style: style, grid: grid);
+            }
             if (v.Id == "sandiego") Debug.Log($"San Diego slips: {boats} moored boats");
             if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
             if (planks != null && !planks.Empty) add("marina decks", planks.ToMesh(v.Id + " marina decks"), 0.004f, plankMat);
@@ -127,20 +135,55 @@ namespace FoilLab
 
         static void Dispose(UnityEngine.Object o) { if (o == null) return; if (Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o); }
 
-        // marina basins: lat, lon, compass heading of the main dock, length (real m)
-        public static IEnumerable<(double lat, double lon, double heading, float len)> Marinas(string id)
+        // marina basins: lat, lon, compass heading of the main dock, length (real m), parallel docks, style (0 cruising / sail, 1 mixed with some yachts, 2 yacht harbour with large yachts at the dock ends)
+        const float RowGap = 30f;
+        static (double lat, double lon, double heading, float len, int rows, int style) M(double lat, double lon, double h, float len, int rows = 1, int style = 0) => (lat, lon, h, len, rows, style);
+        public static IEnumerable<(double lat, double lon, double heading, float len, int rows, int style)> Marinas(string id)
         {
             switch (id)
             {
-                case "sandiego": return new[] { (32.7165, -117.2290, 300.0, 420f), (32.7250, -117.2050, 290.0, 380f), (32.70645, -117.1663, 127.0, 298f), (32.70762, -117.16765, 128.0, 245f),
-                    (32.70714, -117.1680, 128.0, 175f), (32.70605, -117.1669, 128.0, 205f),
-                    (32.70935, -117.1727, 165.0, 180f), (32.70935, -117.17325, 165.0, 158f) };   // Shelter Island basin, Harbor Island West, Marriott Marina, Embarcadero Marina Park North (Seaport Village)
-                case "auckland": return new[] { (-36.8395, 174.7470, 20.0, 600f), (-36.8250, 174.7980, 110.0, 200f) };                                    // Westhaven, Devonport
-                case "newport": return new[] { (41.4870, -71.3225, 20.0, 380f), (41.4910, -71.3265, 15.0, 220f), (41.4790, -71.3320, 30.0, 200f) };       // Newport Harbor, Goat Island, Ida Lewis
-                case "solent": return new[] { (50.7620, -1.2965, 170.0, 300f), (50.7650, -1.2925, 170.0, 220f) };                                         // Cowes Yacht Haven, East Cowes
-                case "kiel": return new[] { (54.4255, 10.1745, 20.0, 380f), (54.4045, 10.2210, 120.0, 260f) };                                            // Schilksee Olympic harbour, Laboe
+                case "sandiego": return new[] {
+                    // Shelter Island and Point Loma yacht basins (OSM leisure=marina): San Diego YC, Half Moon, Shelter Cove, Island Palms, Southwestern YC, Kona Kai, Point Loma Marina
+                    M(32.71874, -117.22883, 300, 330, 3, 0), M(32.71706, -117.22480, 300, 230, 2, 1), M(32.71594, -117.22568, 300, 260, 3, 0), M(32.71990, -117.22176, 300, 200, 2, 1),
+                    M(32.71447, -117.22818, 300, 250, 3, 1), M(32.71454, -117.23401, 300, 330, 3, 0), M(32.71101, -117.23149, 300, 420, 4, 1), M(32.72447, -117.22397, 300, 120, 2, 0),
+                    // Harbor Island: West Marina / Marina Cortez, Cabrillo Isle, Sunroad Resort Marina (the yacht harbours)
+                    M(32.72500, -117.20500, 290, 380, 3, 2), M(32.72590, -117.20090, 90, 250, 3, 2), M(32.72566, -117.19137, 95, 520, 4, 2),
+                    // downtown: Marriott Marquee Marina (A-J docks), Embarcadero Marina Park North (Seaport Village)
+                    M(32.70645, -117.16630, 127, 298, 1, 1), M(32.70762, -117.16765, 128, 245, 1, 1), M(32.70714, -117.16800, 128, 175, 1, 1), M(32.70605, -117.16690, 128, 205, 1, 1),
+                    M(32.70935, -117.17270, 165, 180), M(32.70935, -117.17325, 165, 158),
+                    M(32.70450, -117.17030, 160, 150, 1, 1),   // Embarcadero Marina Park South
+                    // Coronado: Glorietta Bay Marina, Coronado Yacht Club, Ferry Landing / Tidelands marina, Coronado Cays (two yacht basins)
+                    M(32.67280, -117.17420, 20, 170, 2, 1), M(32.67700, -117.17600, 20, 140, 1, 1), M(32.69870, -117.16800, 150, 120, 1, 1), M(32.62580, -117.13540, 40, 260, 3, 2), M(32.62950, -117.13250, 40, 200, 2, 2),
+                    // Chula Vista: Bayside / South Bay marina
+                    M(32.62430, -117.10450, 162, 200, 2, 1), M(32.62190, -117.10020, 162, 180, 2, 1),
+                    // National City: Pier 32 Marina (six N-S docks)
+                    M(32.65120, -117.10850, 0, 150, 5, 1) };
+                case "auckland": return new[] { M(-36.8395, 174.7470, 20.0, 600f), M(-36.8250, 174.7980, 110.0, 200f) };                                    // Westhaven, Devonport
+                case "newport": return new[] { M(41.4870, -71.3225, 20.0, 380f), M(41.4910, -71.3265, 15.0, 220f), M(41.4790, -71.3320, 30.0, 200f) };       // Newport Harbor, Goat Island, Ida Lewis
+                case "solent": return new[] { M(50.7620, -1.2965, 170.0, 300f), M(50.7650, -1.2925, 170.0, 220f) };                                         // Cowes Yacht Haven, East Cowes
+                case "kiel": return new[] { M(54.4255, 10.1745, 20.0, 380f), M(54.4045, 10.2210, 120.0, 260f) };                                            // Schilksee Olympic harbour, Laboe
             }
-            return Array.Empty<(double, double, double, float)>();
+            return Array.Empty<(double, double, double, float, int, int)>();
+        }
+
+        /// <summary>Boat footprints already placed (several circles per hull), so basins that overlap never stack boats.</summary>
+        public sealed class SlipGrid
+        {
+            readonly Dictionary<(int, int), List<(Vector2 p, float r)>> _g = new Dictionary<(int, int), List<(Vector2, float)>>();
+            static (int, int) Key(Vector2 p) => (Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.y / 8f));
+            bool Free(Vector2 p, float r)
+            {
+                var (cx, cz) = Key(p);
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                    if (_g.TryGetValue((cx + dx, cz + dz), out var l)) foreach (var (q, rr) in l) if ((q - p).sqrMagnitude < (r + rr) * (r + rr)) return false;
+                return true;
+            }
+            /// <summary>A hull along axis (unit) of length len and beam, centred at c: three circles along its length.</summary>
+            public bool FreeHull(Vector2 c, Vector2 axis, float len, float beam) { for (int i = -1; i <= 1; i++) if (!Free(c + axis * (i * len * 0.33f), beam * 0.5f)) return false; return true; }
+            public void AddHull(Vector2 c, Vector2 axis, float len, float beam)
+            {
+                for (int i = -1; i <= 1; i++) { var p = c + axis * (i * len * 0.33f); var k = Key(p); if (!_g.TryGetValue(k, out var l)) _g[k] = l = new List<(Vector2, float)>(); l.Add((p, beam * 0.5f)); }
+            }
         }
 
         /// <summary>Every route leg of the venue (web frame).</summary>
@@ -161,17 +204,28 @@ namespace FoilLab
         /// <summary>A main dock with finger piers both sides and boats in the slips, only where the water is sheltered and off the lanes.</summary>
         /// <summary>Extra chance (0..0.3) that a moored boat carries a mast: San Diego's harbour is a busy sailboat marina.</summary>
         public static float MastBoost;
-        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false, string venue = null, SurfaceMesh planks = null)
+        /// <summary>true: OSM2World detail buildings are re-skinned with the CityFacades library (the old look). Default false: their own OSM2World textures.</summary>
+        public static bool DetailFacades = false;
+        public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false, string venue = null, SurfaceMesh planks = null, int style = 0, SlipGrid grid = null)
         {
             var inst = venue != null ? PropInstancer.Ready : null;   // authored boats (VenuePropLibrary) in the slips when imported; the procedural hull is the fallback
             var sail = LibBoat(inst, "sailboat_cruiser", venue); var motor = LibBoat(inst, "motor_yacht_40m", venue);
+            var j80 = LibBoat(inst, "j80_sailboat", venue);   // a few racing keelboats among the cruisers (its sails are not drawn: moored)
+            var rope = LibBoat(inst, "rope_coil", venue); var buoy = LibBoat(inst, "channel_buoy", venue);
             var rng = new System.Random(seed); var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
             bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes); }
+            var small = LibBoat(inst, "motor_yacht_small", venue);
+            if (detailed && sail != null && grid != null) return DenseMarina(k, q, c, dir, len, lanes, rng, planks, inst, sail, j80, motor, small, rope, buoy, grid, style, Ok);
             for (float s = -len * 0.5f; s <= len * 0.5f; s += 9f)
             {
                 var m = c + dir * s; if (!Ok(m)) continue;
                 k.BoxYaw(new Vector3(m.x, 0.35f, m.y), yaw, new Vector3(4.6f, 0.25f, 1.2f), Timber);
                 planks?.Deck(m, yaw, 4.55f, 1.17f, 0.61f);
+                if (rope != null && ((int)(s / 9f) % 3) == 0)   // a rope coil on the deck every third bay
+                {
+                    var rp = m + across * ((rng.NextDouble() < 0.5 ? -1f : 1f) * 0.7f);
+                    inst.Add(rope, new Vector3(rp.x, 0.61f - rope.Embed * 1.5f, rp.y), (float)rng.NextDouble() * 6.283f, 1.5f);
+                }
                 if (detailed)
                 {
                     k.SetFrame(m, yaw);
@@ -196,7 +250,13 @@ namespace FoilLab
                     {
                         if (bl * .5f + 1.3f > Vector2.Dot(bp - m, across * side)) continue;
                         if (!Ok(bp + across * side * (bl * 0.5f)) || !Ok(bp - across * side * (bl * 0.5f))) continue;
-                        if (sail != null) PlaceMoored(inst, sail, bp, by, bl, rng); else Yacht(k, bp, by, bl, rng);
+                        if (sail != null)
+                        {
+                            double pick = rng.NextDouble();
+                            if (j80 != null && pick < 0.10) PlaceMoored(inst, j80, bp, by, bl, rng);
+                            else PlaceMoored(inst, sail, bp, by, bl, rng);
+                        }
+                        else Yacht(k, bp, by, bl, rng);
                         boats++;
                         placed?.Add(bp);
                         continue;
@@ -208,6 +268,76 @@ namespace FoilLab
                 }
             }
             if (motor != null && detailed && len >= 290f * S) boats += OuterYacht(inst, motor, q, c, dir, len, lanes, rng);
+            if (buoy != null && detailed)
+            {   // two channel buoys off the dock's outer end, on sheltered water clear of the lanes
+                for (int e = 0; e < 2; e++)
+                {
+                    var bpos = c + dir * ((e == 0 ? 0.5f : -0.5f) * len + (e == 0 ? 1f : -1f) * (35f + 20f * (float)rng.NextDouble())) + across * (((float)rng.NextDouble() - 0.5f) * 30f);
+                    double sd = q.IsWater(bpos.x, bpos.y) ? q.DistanceToShore(bpos.x, bpos.y) : 0;
+                    if (sd > 12 && sd < 260 && Clear(bpos, lanes)) inst.Add(buoy, new Vector3(bpos.x, -0.3f, bpos.y), (float)rng.NextDouble() * 6.283f, 2.2f);
+                }
+            }
+            return boats;
+        }
+
+        /// <summary>A San Diego-style basin: a main dock with a finger pier between every pair of slips (3.7 m pitch), a boat in nearly every slip
+        /// (cruising sailboats, a few J/80s, and in mixed / yacht harbours small luxury yachts), and large yachts bows-out at the dock ends.</summary>
+        static int DenseMarina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, System.Random rng, SurfaceMesh planks, PropInstancer inst,
+            VenuePropLibrary.Prop sail, VenuePropLibrary.Prop j80, VenuePropLibrary.Prop motor, VenuePropLibrary.Prop small, VenuePropLibrary.Prop rope, VenuePropLibrary.Prop buoy, SlipGrid grid, int style, Func<Vector2, bool> Ok)
+        {
+            var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
+            // the main dock: decked bays with rails and posts
+            for (float s = -len * 0.5f; s <= len * 0.5f; s += 9f)
+            {
+                var m = c + dir * s; if (!Ok(m)) continue;
+                k.BoxYaw(new Vector3(m.x, 0.35f, m.y), yaw, new Vector3(4.6f, 0.25f, 1.2f), Timber);
+                planks?.Deck(m, yaw, 4.55f, 1.17f, 0.61f);
+                if (rope != null && ((int)(s / 9f) % 3) == 0) { var rp = m + across * ((rng.NextDouble() < 0.5 ? -1f : 1f) * 0.7f); inst.Add(rope, new Vector3(rp.x, 0.61f - rope.Embed * 1.5f, rp.y), (float)rng.NextDouble() * 6.283f, 1.5f); }
+                k.SetFrame(m, yaw);
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    k.BoxYaw(new Vector3(0, .44f, sign * 1.23f), 0, new Vector3(4.5f, .08f, .05f), NavyGrey);
+                    k.BoxYaw(new Vector3(-3.8f, .54f, sign * 1.28f), 0, new Vector3(.14f, 1.18f, .14f), DeckGrey);
+                    k.BoxYaw(new Vector3(-3.8f, 1.76f, sign * 1.28f), 0, new Vector3(.16f, .08f, .16f), White);
+                }
+                k.SetFrame(Vector2.zero, 0);
+            }
+            const float pitch = 3.7f;
+            float sailRatio = sail.Beam / Mathf.Max(1f, sail.Length), yachtRatio = (small ?? motor) != null ? (small ?? motor).Beam / Mathf.Max(1f, (small ?? motor).Length) : 0.2f;
+            for (float s = -len * 0.5f + 1.5f; s <= len * 0.5f; s += pitch)
+            {
+                var m = c + dir * s; if (!Ok(m)) continue;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    if (rng.NextDouble() < 0.05) continue;   // an empty slip
+                    bool yachtSlip = (small != null || motor != null) && rng.NextDouble() < (style == 2 ? 0.45 : style == 1 ? 0.22 : 0.06);
+                    // five distinct yacht sizes from the one small-yacht model (plus the 40 m yacht left to the dock ends)
+                    float[] sizes = { 9.5f, 11.5f, 14f, 17.5f, 22f }; double[] cum = { 0.30, 0.58, 0.80, 0.94, 1.0 };
+                    double sz = rng.NextDouble(); int si = 0; while (si < 4 && sz > cum[si]) si++;
+                    var yachtProp = small ?? motor;
+                    float bl = yachtSlip ? sizes[si] * (0.96f + 0.08f * (float)rng.NextDouble()) : 6.5f + 3.2f * (float)rng.NextDouble();
+                    bool race = !yachtSlip && j80 != null && rng.NextDouble() < 0.06; if (race) bl = 6.8f + 1.4f * (float)rng.NextDouble();
+                    float beam = bl * (yachtSlip ? yachtRatio : race ? j80.Beam / Mathf.Max(1f, j80.Length) : sailRatio);
+                    var axis = across * side; var bp = m + axis * (1.5f + bl * 0.5f);
+                    if (!Ok(bp) || !Ok(bp + axis * (bl * 0.5f))) continue;
+                    if (!grid.FreeHull(bp, axis, bl, beam)) continue;
+                    // the finger pier at this slip's stern side, as long as the boat
+                    var fp = m - dir * (pitch * 0.5f) + axis * (1.2f + bl * 0.4f);
+                    k.BoxYaw(new Vector3(fp.x, 0.3f, fp.y), yaw + Mathf.PI / 2, new Vector3(bl * 0.4f, 0.16f, 0.2f), Timber);
+                    float by = Mathf.Atan2(axis.y, axis.x);
+                    PlaceMoored(inst, yachtSlip ? yachtProp : race ? j80 : sail, bp, by, bl, rng);
+                    grid.AddHull(bp, axis, bl, beam); boats++;
+                }
+            }
+            // large yachts bows-out at the dock ends of the yacht harbours (and the bigger mixed ones)
+            if (motor != null && (style == 2 || (style == 1 && len >= 290f * S))) boats += OuterYacht(inst, motor, q, c, dir, len, lanes, rng);
+            if (buoy != null)
+                for (int e = 0; e < 2; e++)
+                {
+                    var bpos = c + dir * ((e == 0 ? 0.5f : -0.5f) * len + (e == 0 ? 1f : -1f) * (35f + 20f * (float)rng.NextDouble())) + across * (((float)rng.NextDouble() - 0.5f) * 30f);
+                    double sd = q.IsWater(bpos.x, bpos.y) ? q.DistanceToShore(bpos.x, bpos.y) : 0;
+                    if (sd > 12 && sd < 260 && Clear(bpos, lanes)) inst.Add(buoy, new Vector3(bpos.x, -0.3f, bpos.y), (float)rng.NextDouble() * 6.283f, 2.2f);
+                }
             return boats;
         }
 
@@ -222,7 +352,7 @@ namespace FoilLab
         public static void PlaceMoored(PropInstancer inst, VenuePropLibrary.Prop p, Vector2 at, float yaw, float length, System.Random rng)
         {
             float jitter = ((float)rng.NextDouble() - 0.5f) * 0.07f, roll = ((float)rng.NextDouble() - 0.5f) * 3f;
-            inst.Add(p, new Vector3(at.x, 0f, at.y), yaw + jitter, length / Mathf.Max(1f, p.Length), roll, 0f, rng.Next(PropInstancer.Buckets * PropInstancer.Buckets), PropInstancer.Palette.Canvas);   // sail-cover x hull-paint tint buckets
+            inst.Add(p, new Vector3(at.x, 0f, at.y), yaw + jitter, length / Mathf.Max(1f, p.Length), roll, 0f, rng.Next(PropInstancer.Buckets) + PropInstancer.Buckets * rng.Next(2), PropInstancer.Palette.Canvas);   // sail-cover x hull-paint tint buckets
         }
 
         /// <summary>A motor yacht moored bows-out at the outer T-head of a main dock: only when the water along its hull is sheltered and off the lanes.</summary>

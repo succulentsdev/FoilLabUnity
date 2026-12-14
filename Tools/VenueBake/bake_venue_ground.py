@@ -39,7 +39,7 @@ PALETTE = {
     "solent": ((0.08, 0.11, 0.04), (0.11, 0.12, 0.05), (0.15, 0.13, 0.09)),       # downs and chalk
     "kiel": ((0.08, 0.12, 0.04), (0.12, 0.13, 0.05), (0.12, 0.11, 0.08)),         # Holstein farmland, glacial till
 }
-SAND, URBAN, BED_SHALLOW, BED_DEEP = np.array((0.33, 0.27, 0.16)), np.array((0.14, 0.135, 0.125)), np.array((0.26, 0.22, 0.13)), np.array((0.04, 0.05, 0.035))
+SAND, URBAN, BED_SHALLOW, BED_DEEP = np.array((0.33, 0.27, 0.16)), np.array((0.21, 0.20, 0.185)), np.array((0.26, 0.22, 0.13)), np.array((0.04, 0.05, 0.035))
 # per-venue overrides. San Diego Bay: the water is murky green-brown, so a clear-water look over a beach-sand bed reads as a second beach in front of
 # the seawall (and the dark 0.14 urban grey takes a blue sky sheen at grazing angles, which reads as flooded ground): silt for the bed, mid concrete
 # for the waterfront

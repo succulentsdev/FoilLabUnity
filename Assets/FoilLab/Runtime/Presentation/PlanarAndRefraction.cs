@@ -19,6 +19,10 @@ namespace FoilLab
         // the shader fades the mirror over 3 % at the uv border; a mirror 12 % wider than the view keeps the screen edge clear of that fade (no pale band)
         const float EdgeMargin = 1.12f;
         public const float ReflNear = 0.5f, ReflFar = 60000f;   // LOOK.reflection.near / far
+        /// <summary>San Diego: the mirror reaches Point Loma and the mid ring (5-6 km) plus margin; past it the fogged horizon is the sky's (coverage alpha 0).</summary>
+        public const float HarborReflFar = 9000f;
+        const float MirrorLodScale = 0.6f;
+        float _far = ReflFar;
         public static Camera ViewCamera { get; private set; }
         public static bool RefractionActive { get; private set; }
 
@@ -60,7 +64,13 @@ namespace FoilLab
                 data.clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
                 data.backgroundColorHDR = new Color(0, 0, 0, 0);   // alpha 0 = coverage
                 HdrpCameraSetup.StripForCapture(data);              // env.js: no shadow redraw, no post for the mirror
+                // LODGroup props shrink out of the mirror sooner (a 0.6 % screen-height prop becomes ~1 %): sub-pixel reflections only
+                var lmask = data.renderingPathCustomFrameSettingsOverrideMask; var lfs = data.renderingPathCustomFrameSettings;
+                lmask.mask[(uint)FrameSettingsField.LODBiasMode] = true; lmask.mask[(uint)FrameSettingsField.LODBias] = true;
+                lfs.lodBiasMode = LODBiasMode.ScaleQualitySettings; lfs.lodBias = MirrorLodScale;
+                data.renderingPathCustomFrameSettingsOverrideMask = lmask; data.renderingPathCustomFrameSettings = lfs;
                 _reflData = data;
+                _far = FoilLabLaunch.Lake == "sandiego" ? HarborReflFar : ReflFar;
                 water.EnableKeyword("_FL_PLANAR");
             }
             else { water.DisableKeyword("_FL_PLANAR"); water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); }
@@ -82,7 +92,13 @@ namespace FoilLab
         {
             if (_rendering) return;
             var eye = cam.transform.position;
-            if (eye.y <= 0.02f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
+            // the chop / helm cams ride the wave surface a few cm up, so eye.y dips below 0.02 in every trough; switching the mirror off
+            // there made the reflection blink several times a second. Clamp the mirrored eye instead; give up only when really under.
+            if (eye.y < -1f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
+            eye.y = Mathf.Max(eye.y, 0.05f);
+            // no water on screen: every view ray (down to the frame's corners, so a rolled camera is covered) points above the horizon
+            float halfDiag = Mathf.Atan(Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * Mathf.Sqrt(1f + cam.aspect * cam.aspect)) * Mathf.Rad2Deg;
+            if (Mathf.Asin(Mathf.Clamp(cam.transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg - halfDiag > 1f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
 
             int w = Mathf.Max(1, Mathf.RoundToInt(cam.pixelWidth * 0.75f)), h = Mathf.Max(1, Mathf.RoundToInt(cam.pixelHeight * 0.75f));   // 3/4 res (was 1/2): the mirror's edges alias less
             if (_rt == null || _rt.width != w || _rt.height != h)
@@ -99,7 +115,7 @@ namespace FoilLab
             var rup = new Vector3(up.x, -up.y, up.z);
             _refl.transform.SetPositionAndRotation(reye, Quaternion.LookRotation(rtarget - reye, rup));
             _refl.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * EdgeMargin) * Mathf.Rad2Deg; _refl.aspect = cam.aspect;   // uPlanarMat uses this projection, so the mirror just covers more
-            _refl.nearClipPlane = ReflNear; _refl.farClipPlane = ReflFar;
+            _refl.nearClipPlane = ReflNear; _refl.farClipPlane = _far;
             _refl.cullingMask = cam.cullingMask & ~(1 << _noReflectLayer);
             _refl.ResetProjectionMatrix();
             var proj = _refl.projectionMatrix;   // GL convention; Unity flips for the target itself, sampling stays consistent

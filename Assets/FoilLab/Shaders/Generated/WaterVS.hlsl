@@ -123,6 +123,7 @@ void water_vs_main() {
     vWorld.y += wh * uWakeHeight * wakeMask(wuv) * (1.0 - smoothstep(0.25, 0.8, aSpacing));
   }
   #endif
+  vWorld.y += FL_Bow(vWorld.xz).x * (1.0 - smoothstep(0.25, 0.8, aSpacing));
   vWaveHeight = vWorld.y;
   
   float2 dc = vWorld.xz - cameraPosition.xz;

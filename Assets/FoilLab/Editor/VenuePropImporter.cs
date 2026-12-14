@@ -32,6 +32,8 @@ namespace FoilLab
         static readonly string[] Pnw = { "cda", "tahoe", "hoodriver", "r2ak" };
         static readonly string[] SanDiego = { "sandiego" };
         static readonly string[] Marinas = { "sandiego", "cda" };
+        static readonly string[] Everywhere = { "sandiego", "cda", "tahoe", "hoodriver", "r2ak" };
+        static readonly string[] None = new string[0];
 
         // ---- specs -------------------------------------------------------------------------------------------------------------------
 
@@ -46,7 +48,9 @@ namespace FoilLab
             public float Scale = 1f;               // source units -> metres (when TargetLength is 0)
             public float TargetLength;             // boats / ships: real length overall (m)
             public float Waterline;                // boats / ships: waterline height in source units (glTF frame)
+            public float WaterlineFrac;            // boats / ships: or the waterline as a fraction of the hull bounds height above its lowest point
             public Vector3 BowGltf = Vector3.forward;
+            public bool Lying;                     // pre-rotate: raw length along y (bow -y), up along -z -> glTF frame bow +z, up +y
             public int MaxTex = 1024;
             public float SmoothMin = -1, SmoothMax = -1;
             public bool Palette;                   // pack untextured materials into one palette material
@@ -83,6 +87,26 @@ namespace FoilLab
                 new Spec { Id = "palm_short", Src = "Trees/palmtreerrealisticshort.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
                 new Spec { Id = "palm_tall", Src = "Trees/tallpalmtreerealistic.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
                 new Spec { Id = "palm_windmill", Src = "Trees/windmillpalm.glb", Folder = "Trees", Kind = VenuePropKind.Palm, Venues = SanDiego, Lods = One(600) },
+                // ---- the archive: every other model in ArtSource/VenueProps/Archive ----
+                new Spec { Id = "douglas_fir_tall", Src = "Archive/Trees/tree_3d_model_fir_douglas_pine.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = One(220) },
+                new Spec { Id = "shrub_bush", Src = "Archive/Ground/bush.glb", Folder = "Ground", Kind = VenuePropKind.Bush, Venues = Everywhere, Lods = One(250) },
+                new Spec { Id = "saguaro_cactus", Src = "Archive/Ground/realistic_saguaro_cactus_1_3d_model_free.glb", Folder = "Ground", Kind = VenuePropKind.Cactus, Venues = None, Lods = One(400) },
+                new Spec { Id = "grass_clump", Src = "Archive/Ground/realisticgrass.glb", Folder = "Ground", Kind = VenuePropKind.Grass, Venues = Everywhere, Lods = One(120), Scale = 0.01f },
+                new Spec { Id = "beach_rock_patch", Src = "Archive/Ground/beachwithscatteredrocks.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = Everywhere, Lods = One(200) },
+                new Spec { Id = "channel_buoy", Src = "Archive/Ocean/oceanbuoy.glb", Folder = "Ocean", Kind = VenuePropKind.Buoy, Venues = Marinas, Lods = One(900) },
+                new Spec { Id = "rope_coil", Src = "Archive/Other/bundled_rope_coils_vhnmee2s_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = Marinas, Lods = One(80) },
+                new Spec { Id = "wall_kit", Src = "Archive/Other/modular_building_wall_kit_vjqiejkdw_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = None, Lods = One(300) },
+                new Spec { Id = "j80_sailboat", Src = "Archive/Boats/j80sailboat.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900), Scale = 1f, Waterline = -0.9f, SmoothMin = 0.40f, SmoothMax = 0.78f },
+                new Spec { Id = "dinghy_wooden", Src = "Archive/Boats/smallwoodensailboatdinghy.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(700), Scale = 1f, Waterline = -0.2f, BowGltf = Vector3.right, MaxTex = 1024 },
+                new Spec { Id = "motor_yacht_small", Src = "Archive/Boats/smallmotoryacht.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900), TargetLength = 15f, Lying = true, DropNodes = new HashSet<string> { "Object_66", "Object_68", "Object_73", "Object_92", "Object_93", "Object_113", "Object_115", "Icosphere" }, WaterlineFrac = 0.22f, SmoothMin = 0.40f, SmoothMax = 0.78f },
+                new Spec { Id = "destroyer_modern", Src = "Archive/Boats/modernusnavydestroyer.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000), TargetLength = 154f, Waterline = 415f, BowGltf = Vector3.right, Palette = true, SmoothMin = 0.25f, SmoothMax = 0.45f },
+                new Spec { Id = "ferry_cruise", Src = "Archive/Boats/cruiseshipvikingglory.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000), TargetLength = 218f, WaterlineFrac = 0.085f, BowGltf = Vector3.right, SmoothMin = 0.35f, SmoothMax = 0.60f },
+                // marine wildlife (metres, nose +z, bottom at y 0): offshore San Diego
+                new Spec { Id = "whale_blue", Src = "Archive/animals/blue_whale_-_textured.glb", Folder = "Wildlife", Kind = VenuePropKind.Wildlife, Venues = SanDiego, Lods = One(2500), TargetLength = 24f },
+                new Spec { Id = "whale_killer", Src = "Archive/animals/killer_whale.glb", Folder = "Wildlife", Kind = VenuePropKind.Wildlife, Venues = SanDiego, Lods = One(1500), TargetLength = 7f },
+                new Spec { Id = "turtle_green", Src = "Archive/animals/model_46a_-_subadult_green_sea_turtle.glb", Folder = "Wildlife", Kind = VenuePropKind.Wildlife, Venues = SanDiego, Lods = One(300), TargetLength = 1.1f },
+                new Spec { Id = "turtle_loggerhead", Src = "Archive/animals/model_47a_-_loggerhead_sea_turtle.glb", Folder = "Wildlife", Kind = VenuePropKind.Wildlife, Venues = SanDiego, Lods = One(300), TargetLength = 1.0f },
+                new Spec { Id = "dolphin_bottlenose", Src = "Archive/animals/model_61a_-_bottlenose_dolphin.glb", Folder = "Wildlife", Kind = VenuePropKind.Wildlife, Venues = SanDiego, Lods = One(600), TargetLength = 2.8f },
                 // moored boats (real metres, waterline at 0, bow +z)
                 new Spec { Id = "sailboat_cruiser", Src = "Boats/genericsailboat.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900),
                            Scale = 0.01f, Waterline = 20f, SmoothMin = 0.40f, SmoothMax = 0.78f,
@@ -104,14 +128,15 @@ namespace FoilLab
                 new Spec { Id = "frigate", Src = "Boats/Usnavydestroyer.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000),
                            TargetLength = 136f, Waterline = -270f, BowGltf = Vector3.right, Palette = true, SmoothMin = 0.25f, SmoothMax = 0.45f },
             };
-            // young firs (realistic fir trees pack): its LOD1 / LOD2 meshes and the cross billboard, as understory and shoreline saplings
-            for (int k = 1; k <= 6; k++)
+            // young firs (realistic fir trees pack, exported from the pack's .blend so the full-detail LOD0 is there too): nine trees, each LOD0
+            // (close up) .. LOD3 (cross billboard); trees 7-9 are the small ones
+            for (int k = 1; k <= 9; k++)
             {
                 string n = k == 1 ? "Christmas tree" : "Christmas tree_" + k;
                 s.Add(new Spec
                 {
-                    Id = "young_fir_" + k, Src = "Trees/realisticfirtreesPACK.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw,
-                    Lods = new[] { new LodSpec { Node = n + "_LOD1", MaxDistance = 70 }, new LodSpec { Node = n + "_LOD2", MaxDistance = 250 },
+                    Id = "young_fir_" + k, Src = "Trees/firtreespack_withLOD0.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw,
+                    Lods = new[] { new LodSpec { Node = n + "_LOD0", MaxDistance = 30 }, new LodSpec { Node = n + "_LOD1", MaxDistance = 70 }, new LodSpec { Node = n + "_LOD2", MaxDistance = 250 },
                                    new LodSpec { Node = n + "_LOD3", MaxDistance = 1500, Shadows = false } }
                 });
             }
@@ -346,6 +371,8 @@ namespace FoilLab
             public readonly List<string> K = new List<string>();   // palette cell per vertex
         }
 
+        static readonly Matrix4x4 LyingM = new Matrix4x4(new Vector4(-1, 0, 0, 0), new Vector4(0, 0, -1, 0), new Vector4(0, -1, 0, 0), new Vector4(0, 0, 0, 1));   // columns: x->-x, y->-z, z->-y
+
         sealed class Built { public List<Part> Parts = new List<Part>(); public Bounds Box; }
 
         /// <summary>Bakes the node subtree into per-material parts in Unity's frame, in source units.</summary>
@@ -353,9 +380,10 @@ namespace FoilLab
         {
             var parts = new Dictionary<string, Part>(); var order = new List<Part>();
             bool first = true; var box = new Bounds(); var stripped = new List<Vector3>();
-            foreach (var (meshIndex, world, nodeName) in g.MeshNodes(node))
+            foreach (var (meshIndex, world0, nodeName) in g.MeshNodes(node))
             {
                 if (spec.DropNodes != null && spec.DropNodes.Contains(nodeName)) continue;
+                var world = spec.Lying ? LyingM * world0 : world0;   // source hull lies on its side (length along y, up = -z): stand it up bow +z
                 var normalM = world.inverse.transpose;
                 foreach (var prim in (JArray)g.J["meshes"][meshIndex]["primitives"])
                 {
@@ -460,7 +488,9 @@ namespace FoilLab
             Cap(0, a, false); Cap(Rings, b, true);
         }
 
-        static bool UnitHeight(VenuePropKind k) => k == VenuePropKind.Conifer || k == VenuePropKind.Palm || k == VenuePropKind.Snag;
+        static bool UnitHeight(VenuePropKind k) => k == VenuePropKind.Conifer || k == VenuePropKind.Palm || k == VenuePropKind.Snag || k == VenuePropKind.Bush || k == VenuePropKind.Cactus;
+        /// <summary>Metre props whose pivot is the bottom centre and whose Embed is how far the source sat below its ground.</summary>
+        static bool BottomPivot(VenuePropKind k) => k == VenuePropKind.Rock || k == VenuePropKind.Log || k == VenuePropKind.Grass || k == VenuePropKind.Buoy || k == VenuePropKind.Debris || k == VenuePropKind.Wildlife;
         static bool Boat(VenuePropKind k) => k == VenuePropKind.MooredBoat || k == VenuePropKind.Ship;
         static bool Vegetation(VenuePropKind k) => !Boat(k);
 
@@ -728,10 +758,10 @@ namespace FoilLab
             for (int li = 0; li < built.Length; li++)
             {
                 var b = built[li]; var box = Rotated(b, rot);
-                Vector3 pivot = Boat(spec.Kind) ? new Vector3(box.center.x, spec.Waterline, box.center.z)
-                    : spec.Kind == VenuePropKind.Rock || spec.Kind == VenuePropKind.Log ? new Vector3(box.center.x, box.min.y, box.center.z)
+                Vector3 pivot = Boat(spec.Kind) ? new Vector3(box.center.x, spec.WaterlineFrac > 0f ? box.min.y + spec.WaterlineFrac * box.size.y : spec.Waterline, box.center.z)
+                    : BottomPivot(spec.Kind) ? new Vector3(box.center.x, box.min.y, box.center.z)
                     : BaseCentre(b, rot, box);
-                if (li == 0 && (spec.Kind == VenuePropKind.Rock || spec.Kind == VenuePropKind.Log)) prop.Embed = Mathf.Max(0f, -box.min.y) * scale;
+                if (li == 0 && BottomPivot(spec.Kind)) prop.Embed = Mathf.Max(0f, -box.min.y) * scale;
 
                 var mesh = new Mesh { name = $"{spec.Id}_LOD{li}" };
                 var verts = new List<Vector3>(); var norms = new List<Vector3>(); var uvs = new List<Vector2>(); var subs = new List<List<int>>(); var mats = new List<Material>();

@@ -169,6 +169,14 @@ namespace FoilLab
             }
         }
 
+        // Material.name allocates a new string on every read: decide once per material, not per submesh per frame
+        readonly Dictionary<Material, bool> _sailMat = new Dictionary<Material, bool>();
+        bool IsSailMaterial(Material m)
+        {
+            if (!_sailMat.TryGetValue(m, out bool sail)) _sailMat[m] = sail = m.name.Contains("sails");
+            return sail;
+        }
+
         void DrawCell(Cell c, Vector3 cp)
         {
             if (c.List.Count == 0) return;
@@ -181,6 +189,7 @@ namespace FoilLab
             {
                 var mat = lod.Materials != null && lod.Materials.Length > 0 ? lod.Materials[Mathf.Min(s, lod.Materials.Length - 1)] : null;
                 if (mat == null) continue;
+                if (c.Prop.Id == "j80_sailboat" && IsSailMaterial(mat)) continue;   // moored: the sails are down (their own submesh / material)
                 if (!mat.enableInstancing) mat.enableInstancing = true;
                 var rp = new RenderParams(mat) { worldBounds = c.B, shadowCastingMode = lod.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer, matProps = Block(c, li, s) };
                 for (int start = 0; start < c.Arr.Length; start += 1023)

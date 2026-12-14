@@ -69,6 +69,8 @@ namespace FoilLab.Sim
         double[] _zs = Array.Empty<double>();   // lateral buoyancy points, cached at Reset (the step allocates nothing)
         double[] HullZs() => Boat.Hull.SpringPointsZ ?? new[] { -Boat.Hull.CentreZ, Boat.Hull.CentreZ };
         double ZWeight(int iz, int n) => Boat.Hull.SpringWeightsZ != null ? Boat.Hull.SpringWeightsZ[iz] : 1.0 / n;
+        /// <summary>The keel line's height in the boat frame at x (presentation re-solves the waterline against it).</summary>
+        public double KeelProfileY(double x) => KeelY(x);
         double KeelY(double x)
         {
             double u = x / Boat.Hull.HalfLength;

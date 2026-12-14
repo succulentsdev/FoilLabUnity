@@ -192,6 +192,12 @@ Shader "FoilLab/BoatLit"
                 }
                 s.alpha = 1;
                 float film = (1.0-smoothstep(0.02,max(0.12,_Wet.x*2.0),i.positionWS.y))*saturate(_Coat.x*5.0);
+                if (_Coat.x > 0.5 && _Coat.z < 0.999)
+                {   // gelcoat only: a faint darker wet / mineral line over the lowest ~0.35 m, smoother coat above the waterline
+                    float band = 1.0 - smoothstep(0.03, 0.35, i.positionWS.y);
+                    s.albedo *= 1.0 - 0.12 * band;
+                    film = max(film, 0.5 * band);
+                }
                 s.clearCoatMask = lerp(_Coat.x,1.0,film) * (1.0-deckUp);
                 s.clearCoatSmoothness = lerp(_Coat.y,max(_Coat.y,0.975),film); s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;

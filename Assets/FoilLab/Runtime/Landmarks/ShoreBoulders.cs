@@ -131,6 +131,8 @@ namespace FoilLab
         // glTFast. On HDRP it keeps glTFast's own HDRP Lit shader-graph materials (base colour, metallic-roughness, double sided), so it
         // gets the pipeline's lighting, shadows, SSAO and fog; it casts shadows (the island on the deck, the deck edge on the hull).
         // Its box stand-in stays up until the glb is in, and for good if glTFast is missing or the load fails.
+        const float MidwayUnderDeckFraction = 0.33f;   // fraction of the model's height below which a mesh no longer casts shadows (glb z <= 8 of -6.5..37.4)
+
         async void LoadMidway(GeoFrame g)
         {
             if (GlbBoatView.Loader == null) { Debug.Log("LakeShoreProps: glTFast is not installed; keeping the USS Midway stand-in"); return; }
@@ -146,16 +148,23 @@ namespace FoilLab
             if (this == null || holder == null) return;
             var renderers = holder.GetComponentsInChildren<Renderer>(true);
             var seen = new HashSet<Material>();
+            // Shadow casters: the lower third of the model (lower hull, hangar-deck level and below: 32 of 121 meshes, 26 % of the 404k
+            // tris in uss-midway.glb) sits under the flight-deck overhang, whose shadow envelope contains theirs, so they stop casting
+            // (they still receive and draw). The island, flight deck, aircraft and sponsons keep casting.
+            float yLo = float.MaxValue, yHi = float.MinValue;
+            foreach (var r in renderers) { var b = r.bounds; yLo = Mathf.Min(yLo, b.min.y); yHi = Mathf.Max(yHi, b.max.y); }
+            float deckY = yHi - yLo > 1f ? yLo + MidwayUnderDeckFraction * (yHi - yLo) : float.MinValue; int noCast = 0;   // degenerate bounds (inactive holder): cast everything
             foreach (var r in renderers)
             {
-                r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true;
+                bool under = r.bounds.max.y <= deckY; if (under) noCast++;
+                r.shadowCastingMode = under ? ShadowCastingMode.Off : ShadowCastingMode.On; r.receiveShadows = true;
                 foreach (var m in r.sharedMaterials)   // the model's G-channel roughness reads glossy (deck ~0.37); navy haze grey and non-skid are matte: x1.8, capped at 1
                     if (m != null && seen.Add(m) && m.HasProperty("roughnessFactor")) m.SetFloat("roughnessFactor", Mathf.Min(1f, m.GetFloat("roughnessFactor") * 1.8f));
             }
             var lod = holder.AddComponent<LODGroup>(); lod.SetLODs(new[] { new LOD(0.0015f, renderers) }); lod.RecalculateBounds();
             holder.SetActive(true);
             var blocks = transform.Find(VenueProps.MidwayStandIn); if (blocks != null) Destroy(blocks.gameObject);
-            Debug.Log($"LakeShoreProps: USS Midway glb in ({renderers.Length} renderers, shader {renderers[0].sharedMaterial?.shader?.name})");
+            Debug.Log($"LakeShoreProps: USS Midway glb in ({renderers.Length} renderers, {noCast} under-deck non-casters, shader {renderers[0].sharedMaterial?.shader?.name})");
         }
 
         // San Francisco Bay: everything is 4-9 km away, so these are silhouettes. Positions are real lat / lon through GeoFrame (checked against the DEM:
@@ -242,7 +251,7 @@ namespace FoilLab
         {
             if (_harborProbe == null || RenderSettings.sun == null) return;
             Vector3 sun = RenderSettings.sun.transform.forward;
-            if (Vector3.Dot(sun, _lastSun) > 0.9994f) return;
+            if (Vector3.Dot(sun, _lastSun) > 0.99619f) return;   // cos 5 degrees (was 0.9994, ~2 degrees): the probe refreshes less often as the sun drifts
             _lastSun = sun;
             _harborProbe.RequestRenderNextUpdate();
         }

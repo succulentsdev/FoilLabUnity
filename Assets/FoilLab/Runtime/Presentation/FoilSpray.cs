@@ -38,7 +38,7 @@ namespace FoilLab
         public FoilSpray(bool small, IRandom rand, double sprayRate)
         {
             _small = small; _rand = rand; _sprayRate = sprayRate;
-            Max = small ? 900 : 2400;
+            Max = small ? 900 : 5600;
             Pos = new float[Max * 3]; Vel = new float[Max * 3]; Prm = new float[Max * 4];
             for (int i = 0; i < Max; i++) { Prm[i * 4] = -1e6f; Prm[i * 4 + 1] = 1; }
         }
@@ -107,28 +107,26 @@ namespace FoilLab
             }
         }
 
-        /// <summary>Between Begin and End: whisker spray torn off one side of a bow wave at pos. (outX, outZ) is the horizontal unit
-        /// vector away from the hull, s the bow wave's 0…1 strength, speedK speed / hull speed, u the hull's speed (m/s). Droplets
-        /// fly outward and up and keep only part of the boat's velocity, so they arc aft along the bow wave; the apparent wind
-        /// (AirK) then carries the mist. Not in the web build (its trace never calls it).</summary>
-        public void BowWhisker(int key, V3 pos, double outX, double outZ, double s, double speedK, double u)
+        // Distribute births over the frame and across the rising and spilling shoulder.
+        public void BowWhisker(int key, V3 front, V3 peak, V3 rear, V3 outward, double strength, double speed)
         {
-            if (!_emit) return;
-            double rate = _rateMax * 0.45 * s * Clamp(speedK, 0, 1.6);
+            if (!_emit || strength <= 0 || speed <= 0) return;
+            double pulse = 0.85 + 0.22 * Math.Sin(_t * 18 + key) + 0.16 * Math.Sin(_t * 31 + key * 7);
+            double rate = _rateMax * (_small ? 9 : 24) * pulse * strength * Clamp(speed / 2.2, 0, 1.3);
             int n = Count(key, rate, _dt, _cap / 2);
-            double kick = Clamp(0.4 + 0.6 * speedK, 0.4, 1.6);
             for (int k = 0; k < n; k++)
             {
-                bool mist = _rand.Next() < 0.3;
-                double lat = (0.5 + 0.12 * u) * kick * (0.5 + 0.5 * _rand.Next());
-                double up = (0.7 + 0.16 * u) * kick * (0.45 + 0.55 * _rand.Next());
-                double keep = 0.45 + 0.35 * _rand.Next();
-                double px = pos.x + (_rand.Next() - 0.5) * 0.08, pz = pos.z + (_rand.Next() - 0.5) * 0.08;
-                double vx = outX * lat + _vel.x * keep + (_rand.Next() - 0.5) * 0.3;
-                double vz = outZ * lat + _vel.z * keep + (_rand.Next() - 0.5) * 0.3;
-                double life = mist ? 0.7 + 0.8 * _rand.Next() : 0.35 + 0.5 * _rand.Next();
-                double size = mist ? 0.015 + 0.03 * _rand.Next() : 0.004 + 0.008 * _rand.Next();
-                Emit(px, Math.Max(pos.y, -0.02) + 0.02, pz, vx, up, vz, _t, life, size, mist ? 0.55 : 0.95);
+                double age = _dt * (k + _rand.Next()) / n;
+                double f = _rand.Next() + _rand.Next() - 1;
+                var root = peak + ((f < 0 ? front : rear) - peak) * Math.Abs(f) - _vel * age;
+                double r = _rand.Next();
+                double size = 0.0028 + 0.0076 * r * r;
+                double up = speed * (0.30 + 0.84 * _rand.Next()) * (1 - 0.32 * Math.Abs(f));
+                double lateral = speed * (0.36 + 1.16 * _rand.Next());
+                var v = _vel * (0.69 + 0.32 * _rand.Next()) + outward * lateral;
+                double life = Clamp(0.18 * up + 0.045, 0.08, 0.65);
+                // Negative brightness tags water beads for the HDRP spray shader.
+                Emit(root.x, root.y + 0.015, root.z, v.x, up, v.z, _t - age, life, size, -0.34 - _rand.Next() * 0.84);
             }
         }
 

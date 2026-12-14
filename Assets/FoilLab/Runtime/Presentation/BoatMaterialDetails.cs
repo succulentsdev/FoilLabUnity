@@ -89,7 +89,7 @@ namespace FoilLab
             m.SetTexture(_DetailMap, e.detail);
             // authentic hand-laid gelcoat: no fine grain. One broad tile (1.8 / m, ~0.55 m): a slope of 0.02 bends reflected horizon lines a little (mould waviness),
             // and the scan's roughness (+-0.018 about its mean) x1.5 gives +-0.05-0.08 of dried water spots and wax streaks. Cavity is left almost alone.
-            m.SetVector(_Detail, new Vector4(0.008f, 1.8f, 0.8f, 0f));
+            m.SetVector(_Detail, new Vector4(0.04f, 1.8f, 0.8f, 0f));
         }
 
         // ---- scanned PBR maps (Editor/BoatLitPbrPacker.cs) ----------------------------------------------------------------------------
@@ -206,12 +206,12 @@ namespace FoilLab
             {
                 case Kind.Gelcoat:   // moulded white fibreglass: liquid-glossy under a full clear coat, faint roughness breakup (water spots, buffing streaks), normals near flat; albedo capped ~0.82
                     m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
-                    m.SetVector(_Detail, new Vector4(0.008f, 4f, 0.16f, 0f));
-                    m.SetFloat(_Roughness, 0.10f); m.SetFloat(_Metalness, 0f);
-                    m.SetVector(_Coat, new Vector4(1f, 0.93f, 0.66f, 1f));   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
+                    m.SetVector(_Detail, new Vector4(0.04f, 4f, 0.16f, 0f));   // mould waviness slope 0.04
+                    m.SetFloat(_Roughness, 0.32f); m.SetFloat(_Metalness, 0f);   // softer resin base (smoothness 0.68) under the crisp glaze
+                    m.SetVector(_Coat, new Vector4(1f, 0.91f, 0.66f, 1f));   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
                     if (m.name.IndexOf("gelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(_BaseColor))
                         m.SetColor(_BaseColor, new Color(0.63f, 0.645f, 0.62f, 1f));   // marine gelcoat off-white, linear 0.63 = sRGB ~#D0D2CE (was 0.84 = #ECECE9, which clipped the midday tonemapper and flattened the curves)
-                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.03f, 1.8f, 0f, 0f));   // faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
+                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.045f, 1.8f, 0f, 0f));   // faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
                     if (m.name.IndexOf("f27_whitegelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // Corsair F27: a cooler, cleaner white (sRGB ~#D5D8D9) so sail shade doesn't turn it clay-grey, a touch more sky in the gloss and fill, +-0.04 roughness breakup
                         m.SetColor(_BaseColor, new Color(0.67f, 0.69f, 0.70f, 1f));

@@ -1,10 +1,5 @@
-// BowSheet.shader — the thin curling sheet of water a displacement bow throws (BowSheetView builds the mesh): glossy wet
-// water with Fresnel sky reflection and a tight sun highlight, backlit translucency where the sun shines through the thin
-// sheet, and aerated foam streaming aft (scrolled along the sheet at the hull's speed), densest at the breaking lip and the
-// churned root. Soft-faded at the stem, the trailing end, the waterline root and the lip, so it melts into the displaced
-// water with no polygon edge. Premultiplied alpha, no depth write, drawn after the water and before the fine spray.
-// Lighting follows WaterRealistic: FoilLabHDRP.hlsl's main light / SH / sky (pre-exposed in physical mode), the water's own
-// tone map in the legacy look (uTM, uAtmExposure, _Brightness copied from the water material each frame).
+// Rounded breaker built by BowSheetView, drawn between the water and the
+// airborne spray. HDRP lights and environment are pre-exposed in physical mode.
 Shader "FoilLab/BowSheet"
 {
     Properties
@@ -44,8 +39,8 @@ Shader "FoilLab/BowSheet"
                 float4 positionCS : SV_POSITION;
                 float3 posWS : TEXCOORD0;
                 float3 nWS : TEXCOORD1;
-                float4 uv0 : TEXCOORD2;   // u along the sheet, v root → lip, metres along, metres up the arc
-                float4 uv1 : TEXCOORD3;   // amplitude 0…1, arc length (m), hull speed (m/s), seed
+                float4 uv0 : TEXCOORD2;   // u along the sheet, v root → lip, metres along, signed face coordinate
+                float4 uv1 : TEXCOORD3;   // amplitude 0…1, base radius (m), hull speed (m/s), seed
                 float fog : TEXCOORD4;
             };
 
@@ -86,48 +81,49 @@ Shader "FoilLab/BowSheet"
                 return GlossyEnvironmentReflection(R, rough, 1.0);
             }
 
-            float4 Frag(V2F i, bool front : SV_IsFrontFace) : SV_Target
+            float4 Frag(V2F i) : SV_Target
             {
-                float u = i.uv0.x, v = i.uv0.y, amp = i.uv1.x, arc = max(i.uv1.y, 1e-3), spd = i.uv1.z, seed = i.uv1.w;
-                if (amp <= 0.0) discard;
+                float u = i.uv0.x, v = i.uv0.y, amp = i.uv1.x, seed = i.uv1.w;
                 float3 V = normalize(_WorldSpaceCameraPos - i.posWS);
-                float3 N = normalize(i.nWS);
-                if (dot(N, V) < 0.0) N = -N;   // a thin sheet: shade the face toward the eye
+                // The two sides have opposite winding on port and starboard.
+                // Reject the far wall to avoid counting the same thickness twice.
+                float3 outward = normalize(i.nWS);
+                clip(dot(outward,V));
+                float2 q = float2(i.uv0.z * 11 - uTime * min(17.0, 2.6 * i.uv1.z), v * 4 - 2 * uTime) + seed;
+                float folds = fbm(q + 1.3 * vnoise(q * 0.57));
+                float cell = fbm(q * float2(3.1, 2.8) + folds * 3.0);
+                float grain = vnoise(q * 8 + cell * 2);
+                float film = 0.54 * folds + 0.34 * cell + 0.12 * grain - (0.15 + 0.44 * v*v + 0.10 * v * (1-grain));
+                float aa = clamp(fwidth(film), 0.012, 0.13);
+                float rim = 1 - smoothstep(0.01, 0.047 + aa, abs(film));
+                float coverage = smoothstep(-aa,aa,film);
+                float edge = smoothstep(0,0.03,u) * (1-smoothstep(0.72,1,u)) * smoothstep(0.0,0.2,v);
 
-                // aerated streaks streaming aft along the sheet (u) at a share of the hull's speed, broken up across it (v)
-                float2 sp = float2(i.uv0.z * 3.2 - uTime * (0.6 + 0.45 * spd), i.uv0.w * 9.0 / max(arc, 0.1) * 0.35 + seed * 17.0);
-                float streak = fbm(float2(sp.x * 1.1, sp.y * 3.5));
-                float lipBreak = fbm(float2(i.uv0.z * 6.0 - uTime * (0.9 + 0.5 * spd), seed * 31.0 + uTime * 0.7));
-                float lip = smoothstep(0.45, 0.95, v + 0.35 * (lipBreak - 0.5));
-                float root = 1.0 - smoothstep(0.0, 0.28, v);
-                float foam = saturate(lip * 1.15 + root * 0.7 + smoothstep(0.55, 0.85, streak) * 0.55 * (0.4 + 0.6 * v)) * _FoamAmount;
-                foam *= 0.55 + 0.45 * saturate(amp);
-
+                float3 N = normalize(outward + float3(cell-0.5, folds-0.5, 0.5-grain) * 0.45);
                 Light ml = GetMainLight(TransformWorldToShadowCoord(i.posWS));
                 float3 L = ml.direction, sun = ml.color * ml.shadowAttenuation;
-                float3 amb = SampleSH(N);
-                float NdotL = saturate(dot(N, L)), NdotV = saturate(dot(N, V));
-                float F = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
-                float3 H = normalize(L + V);
-                float rough = 0.10;
-                float a2 = rough * rough * rough * rough, nh = saturate(dot(N, H));
-                float D = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-                float3 spec = sun * D * F * 0.25 * NdotL;
-                float3 refl = SkyAt(reflect(-V, N), rough) * F;
-                // thin-sheet translucency: sun seen through the water, plus light wrapped round it
-                float back = pow(saturate(dot(V, -L)), 6.0) * 1.8 + 0.35 * saturate(dot(-N, L));
-                float3 tint = _ShallowColor.rgb;
-                float3 body = tint * (amb * 0.55 + sun * (0.18 * (NdotL * 0.5 + 0.5) + 0.55 * back));
-                float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sun * (0.55 * NdotL + 0.25 * back + 0.1));
-
-                float3 col = lerp(body * (1.0 - F) + refl + spec, foamLit, foam);
-
-                // soft edges everywhere: stem, trailing end, waterline root, lip (dissolved by the breaking noise)
-                float edge = smoothstep(0.0, 0.10, u) * (1.0 - smoothstep(0.72, 1.0, u));
-                float rootFade = smoothstep(0.0, 0.22, v);
-                float lipFade = 1.0 - smoothstep(0.78, 1.0, v + 0.25 * (lipBreak - 0.5));
-                float alpha = saturate((_Opacity * (0.35 + 0.65 * F) + foam * 0.85)) * edge * rootFade * lipFade * saturate(amp);
-
+                float facing = saturate(dot(N,V));
+                float fresnel = 0.02 + 0.98 * pow(1-facing,5);
+                float3 R = reflect(-V,N);
+                float shine = pow(saturate(dot(R,L)), 92) * 4.5;
+                // Approximate the light path through the rolled edge. The belly
+                // below the curl sees less sky than the sunlit outer ridge.
+                float thickness = 2 * i.uv1.y * abs(i.uv0.w) * (1-0.42*v) / max(0.32,facing);
+                float transmission = exp(-8 * thickness);
+                float sky = saturate(0.5 + 0.5 * N.y);
+                float3 amb = SampleSH(float3(0,1,0)) * lerp(0.32,1,sky);
+                float back = pow(saturate(dot(-V,L)),4) * transmission;
+                float3 light = amb + sun * (0.075 + 0.54*saturate(dot(N,L)) + 0.22*back);
+                float crown = smoothstep(0.48,0.95,v + 0.39*(cell-0.5));
+                float froth = saturate(rim + crown * (0.17 + 0.57*grain) + 0.28*smoothstep(0.50,0.72,cell)) * _FoamAmount;
+                froth = saturate(froth + (1 - smoothstep(0.30, 0.46, v)) * (0.7 + 0.3 * grain));   // lower ~40%: dense opaque whitewater   // dense white root, matches the wake foam it emerges from
+                float3 tint = lerp(_ShallowColor.rgb * float3(0.52,0.69,0.83), _FoamColor.rgb,
+                                   0.055 + 0.40 * transmission * transmission);
+                float3 glass = lerp(light * tint, SkyAt(R,0.13), fresnel);
+                float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
+                float body = 1 - smoothstep(0.30, 0.46, v);
+                float alpha = edge * saturate(amp) * lerp(coverage, 1, body) * _Opacity
+                            * saturate(0.2 + 0.65*(1-transmission) + 0.5*body + 0.44*fresnel + 0.62*froth + shine);
                 float3 outC = ToneMap(col);
                 outC = MixFog(outC, i.fog);
                 outC = FL_HdrpFog(outC, i.posWS);

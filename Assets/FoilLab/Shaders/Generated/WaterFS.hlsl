@@ -624,6 +624,7 @@ uniform float uPlanarStr;
 
 #ifdef USE_PLANAR
 
+static float gPlCalm = 1.0;   // wake foam calms the planar-reflection distortion (no shattered hull mirror)
 float4 planarRefl(float3 Nd, float dist) {
   float4 pc = mul(uPlanarMat, float4(vWorld.x, 0.0, vWorld.z, 1.0));
   float2 uv = pc.xy / max(pc.w, 1e-4);
@@ -631,6 +632,7 @@ float4 planarRefl(float3 Nd, float dist) {
   
   float dk = smoothstep(0.0, uLkRefl.z, dist);
   float k = uPlanarStr * lerp(1.0, uLkRefl.w, dk);
+  k *= gPlCalm;
   uv += float2(nv.x, nv.y * 2.2) * k * PL_DISTK;   
   float2 e = min(uv, 1.0 - uv);
   float edge = smoothstep(0.0, 0.03, min(e.x, e.y));
@@ -813,21 +815,26 @@ void water_fs_main() {
     float2 wuv = wakeUV(vWorld.xz);
     float2 cuv = clamp(wuv, 0.0, 1.0);
     float tx = uWakeTexel;
-    wk = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv, 0.0);
-    float hE = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(tx, 0.0), 0.0).r;
-    float hW = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(tx, 0.0), 0.0).r;
-    float hN = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(0.0, tx), 0.0).r;
-    float hS = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(0.0, tx), 0.0).r;
+    wk = 0.4 * SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv, 0.0)
+       + 0.15 * (SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(tx, 0.0) * 0.75, 0.0) + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(tx, 0.0) * 0.75, 0.0)
+              + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(0.0, tx) * 0.75, 0.0) + SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(0.0, tx) * 0.75, 0.0));
+    float hE = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(2.0 * tx, 0.0), 0.0).r;
+    float hW = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(2.0 * tx, 0.0), 0.0).r;
+    float hN = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(0.0, 2.0 * tx), 0.0).r;
+    float hS = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(0.0, 2.0 * tx), 0.0).r;
     wm = wakeMask(wuv);
     float texM = tx * uWakeSize;
     
     float wf = 1.0 - smoothstep(1.5 * texM, 6.0 * texM, foot);
-    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm;
+    wg = float2(hE - hW, hN - hS) / (4.0 * texM) * wm;   // 2-texel stencil: no texel-scale facets
+    wg *= min(1.0, 0.6 / max(length(wg), 1e-4));            // cap wake slope
     microVar += (1.0 - wf) * 0.5 * dot(wg, wg);
     wg *= wf;
     wk *= wm;
+    gPlCalm = 1.0 - 0.8 * wm * smoothstep(0.0, 0.5, wk.b + wk.a);
   }
   #endif
+  FL_BowShade(vWorld.xz, foot, wg, wk);
   Nm = normalize(Nm + float3(-wg.x, 0.0, -wg.y));
   
   float laneK = 1.0, laneT = 0.5;
@@ -1289,6 +1296,7 @@ void water_fs_main() {
                  GZ_SLATEK * pow(1.0 - NdV, 3.0) * smoothstep(60.0, 500.0, dist));   
 
       col = lerp(col, lerp(WO_DEEP_N, WO_DEEP, uDay) * woLit(), 0.250 * (1.0 - Fv) * smoothstep(80.0, 600.0, dist) * smoothstep(WO_D0, 12.0, dE));
+      refl *= 1.0 - 0.85 * smoothstep(0.05, 0.7, wk.b + 0.5 * wk.a);   // aerated water mirrors less: foam never reads muddy
       col = lerp(col, refl, Fv * lerp(uReflNear, uReflMax, smoothstep(150.0, 1500.0, dist)));
       
       col = lerp(col, W_SILVER, 0.350 * W_SILK * pow(1.0 - clamp(dot(Nm, V), 0.0, 1.0), W_SILP) * smoothstep(W_SIL0, W_SIL1, dist) * step(0.5, uAtmOn));
@@ -1383,10 +1391,15 @@ void water_fs_main() {
       float2 bq = float2(dot(vWorld.xz, float2(-uBoatFwd.y, uBoatFwd.x)), dot(vWorld.xz, uBoatFwd));   
       float turb = vnoise(bq * FL_TURB - float2(0.0, uTime * 0.8)) * 0.55 + vnoise(bq * FL_TURB * 2.2 + float2(uTime * 0.5, 3.1)) * 0.45;
       web *= lerp(0.2, 1.15, smoothstep(0.28 + 0.25 * (1.0 - fr), 0.78 + 0.12 * (1.0 - fr), turb + 0.08 * wrp.x));
-      web = max(web, 0.350 * smoothstep(0.7, 1.3, amt) * (0.5 + 0.5 * turb));   
+      web = max(web, 0.350 * smoothstep(0.7, 1.3, amt) * (0.5 + 0.5 * turb));
       web = lerp(web, 0.25 * fr, smoothstep(0.06, 0.25, foot));
-      float cov = lerp(web, 1.0, 0.000 * smoothstep(0.85, 1.4, amt));   
-      foam = max(foam, min(cov * smoothstep(0.0, 0.08, amt) * lerp(0.5, 1.0, fr), 0.750));   
+      // soft multi-scale bubble breakup (3 world scales, domain-warped): dissolves the mask edge into lace
+      float2 bw = wrp * 1.6;
+      float bub = vnoise(vWorld.xz * 7.0 + bw + uTime * 0.2) * 0.5 + vnoise(vWorld.xz * 17.0 - bw * 1.3 - uTime * 0.3) * 0.3 + vnoise(vWorld.xz * 41.0 + bw * 2.0 + uTime * 0.5) * 0.2;
+      float dens = smoothstep(0.02, 0.9, amt);                       // wide ramp: core -> lace -> clear
+      float lacy = smoothstep(0.0, 1.0, dens * 1.35 - (1.0 - bub) * (1.0 - dens) * 0.9);
+      float cov = max(web * dens, lacy * 0.8);
+      foam = max(foam, min(cov * lerp(0.45, 1.0, fr), 0.750));
       air = clamp(0.45 * wk.a + 0.2 * wk.b, 0.0, 0.7);
     }
     

@@ -386,6 +386,444 @@ MonoBehaviour:
     Prefab: {fileID: 3332103362757559043, guid: c91032b7f6df5ba408ee3c5349706183, type: 3}
     Credit: '"Realistic HD Windmill palm (1/25)" by PlantCatalog (https://sketchfab.com/PlantCatalog),
       CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-hd-windmill-palm-125-09da128554ae4be08055e193ad5bd581'
+  - Id: douglas_fir_tall
+    Kind: 0
+    Venues:
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 9b54e75206951824dad8b951b8808818, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 1b4a954cd03b5c84ab22779b7d31a9a1, type: 2}
+      - {fileID: 2100000, guid: fc05ad87bb2832c4bb68613d7fc4e55d, type: 2}
+      MaxDistance: 220
+      CastShadows: 1
+      Triangles: 4660
+    Height: 40.977516
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 01000000
+    Prefab: {fileID: 5060413720151108461, guid: 4578a8162adaa1b4fa6745edaf6c19f1, type: 3}
+    Credit: '"Tree 3d model Fir Douglas Pine" by Qruad (https://sketchfab.com/epic.gamez1204),
+      SKETCHFAB Standard (https://sketchfab.com/licenses), https://sketchfab.com/3d-models/tree-3d-model-fir-douglas-pine-53681a36adea4d298b88c82c39cf5aa3'
+  - Id: shrub_bush
+    Kind: 7
+    Venues:
+    - sandiego
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 7ff425c9ea42f1b4d9e1e9e0990fadf4, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 7d49a1e12ca27354880c55b27e369f8f, type: 2}
+      MaxDistance: 250
+      CastShadows: 1
+      Triangles: 2552
+    Height: 1.2052312
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 00000000
+    Prefab: {fileID: 1147642859644446637, guid: 4e018cf4ba4afb24092c74ed51bbac99, type: 3}
+    Credit: '"Bush" by 7thFlare (https://sketchfab.com/7thFlare), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/),
+      https://sketchfab.com/3d-models/bush-6f1920d84d5445f9857da7ba8238fd38'
+  - Id: saguaro_cactus
+    Kind: 8
+    Venues: []
+    Lods:
+    - Mesh: {fileID: 4300000, guid: cac06ad203b73074ca5151ead6821e01, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: e3143901fb23b2645b8b63afd72bd911, type: 2}
+      MaxDistance: 400
+      CastShadows: 1
+      Triangles: 21915
+    Height: 1
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 2043894276620133362, guid: 3a788377a83e6cd46a58abc993e88715, type: 3}
+    Credit: '"Realistic Saguaro Cactus 1 3d model free" by iGauravRajput (https://sketchfab.com/iGauravRajput),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-saguaro-cactus-1-3d-model-free-8808e3bb642748e999f214d7002aec0e'
+  - Id: grass_clump
+    Kind: 9
+    Venues:
+    - sandiego
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 6594b990011ea7c4d8262bbfe792eed1, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 062c92e8ae5ff9c409dc619725e6be31, type: 2}
+      MaxDistance: 120
+      CastShadows: 1
+      Triangles: 6552
+    Height: 0.15104154
+    Length: 0.4249655
+    Beam: 0.42509478
+    Draft: 0
+    Embed: 0.025826238
+    TintSubmeshes: 
+    Prefab: {fileID: 3435915686492617562, guid: 9ed2d47815f34c14d90b7e73713993b7, type: 3}
+    Credit: '"Realistics grass 06" by Digital screen official (https://sketchfab.com/ck212575),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistics-grass-06-b5956b7d4d1f4ff6ae1dd1320dab0d12'
+  - Id: beach_rock_patch
+    Kind: 11
+    Venues:
+    - sandiego
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: c73a1091e6532f340baed508c54ab3c4, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: ef1d79db3381cf44b9784603ee33fb8e, type: 2}
+      MaxDistance: 200
+      CastShadows: 1
+      Triangles: 4789
+    Height: 0.10814001
+    Length: 1.8199624
+    Beam: 2.6941237
+    Draft: 0
+    Embed: 0.014908198
+    TintSubmeshes: 
+    Prefab: {fileID: 8991661182639044923, guid: 83288507d34254441a5abb6fafad4e94, type: 3}
+    Credit: 
+  - Id: channel_buoy
+    Kind: 10
+    Venues:
+    - sandiego
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: bb7e838c5f4620e4186db191566b3bae, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: dfbed6228f4c59f40b934b2eec373562, type: 2}
+      MaxDistance: 900
+      CastShadows: 1
+      Triangles: 12240
+    Height: 1.3554931
+    Length: 0.4858871
+    Beam: 0.54429793
+    Draft: 0
+    Embed: 0.4130274
+    TintSubmeshes: 
+    Prefab: {fileID: 2954236844369441541, guid: d81b9693ac26e824c97c25aa1a984faf, type: 3}
+    Credit: '"Ocean Buoy" by Console Art Cybernetic (https://sketchfab.com/cacybernetic),
+      SKETCHFAB Standard (https://sketchfab.com/licenses), https://sketchfab.com/3d-models/ocean-buoy-16266a7ea59e42b5be9f1bccc251cf55'
+  - Id: rope_coil
+    Kind: 11
+    Venues:
+    - sandiego
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 35dbdac2d31f4f348828ec649281333c, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: bf28405029e71d049a42150f4710693b, type: 2}
+      MaxDistance: 80
+      CastShadows: 1
+      Triangles: 7139
+    Height: 0.08906925
+    Length: 0.26814717
+    Beam: 0.420996
+    Draft: 0
+    Embed: 0.010623414
+    TintSubmeshes: 
+    Prefab: {fileID: 8364959255263558691, guid: e33d5960834409b479b7d7eb35ad8782, type: 3}
+    Credit: 
+  - Id: wall_kit
+    Kind: 11
+    Venues: []
+    Lods:
+    - Mesh: {fileID: 4300000, guid: fd02811121722054ab2bff4a4b24a3de, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 6f12479b29f46fb41b9d3a88ad883230, type: 2}
+      MaxDistance: 300
+      CastShadows: 1
+      Triangles: 7150
+    Height: 3.0042078
+    Length: 0.5937594
+    Beam: 3.5001698
+    Draft: 0
+    Embed: 0.0041680336
+    TintSubmeshes: 
+    Prefab: {fileID: 2387147895860852870, guid: 6eefea1860dcf78429424c7b1cd04ace, type: 3}
+    Credit: 
+  - Id: j80_sailboat
+    Kind: 5
+    Venues:
+    - sandiego
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: f3cb313a14a4cd545a25fb96db2f43ef, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 53db3f26d75e4994d9294333f1bbaf54, type: 2}
+      - {fileID: 2100000, guid: ca9d83e471ac9224aaa12e0fb7f58d84, type: 2}
+      - {fileID: 2100000, guid: 1c52843be4dda694d9211b12ca5de11c, type: 2}
+      - {fileID: 2100000, guid: 607c9919be3d4e04d96a4bb9f739c69c, type: 2}
+      MaxDistance: 900
+      CastShadows: 1
+      Triangles: 66926
+    Height: 11.030276
+    Length: 8.683763
+    Beam: 4.120494
+    Draft: 1.5330818
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 3346463703216270411, guid: d88b5816baef4c44f811ede84d6c7fec, type: 3}
+    Credit: '"J-80 Sailboat" by BoatUS Foundation (https://sketchfab.com/boatusfoundation),
+      CC-BY-NC-ND-4.0 (http://creativecommons.org/licenses/by-nc-nd/4.0/), https://sketchfab.com/3d-models/j-80-sailboat-681513987f464be48add6cb69580f9c5'
+  - Id: dinghy_wooden
+    Kind: 5
+    Venues:
+    - sandiego
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 3fb14ab6da15d9840b674b792892f6c4, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 8509c13e7b93b7441b63852b7e261cba, type: 2}
+      - {fileID: 2100000, guid: 976774e0b11b68e44babb8112ed4487e, type: 2}
+      - {fileID: 2100000, guid: 62cf89fbb47977140bff0332d7665c62, type: 2}
+      - {fileID: 2100000, guid: b8d01b3822f0774429e182fdd5306a0e, type: 2}
+      - {fileID: 2100000, guid: b9accb43136331a4ba24627910cf70ec, type: 2}
+      - {fileID: 2100000, guid: d6f27ebc5d6c69f4aa7f7fd73e9e2e7a, type: 2}
+      - {fileID: 2100000, guid: 0191302fca163ac4e8a9f20dbf0ef50f, type: 2}
+      - {fileID: 2100000, guid: f63ec4eb529f91342836a79e53825aac, type: 2}
+      MaxDistance: 700
+      CastShadows: 1
+      Triangles: 117739
+    Height: 8.341967
+    Length: 7.103797
+    Beam: 1.8046558
+    Draft: 0.24142194
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 8297318181539314368, guid: 333c95c4fbdb4324db925e8a9c477c9e, type: 3}
+    Credit: '"Yacht" by MesXwi (https://sketchfab.com/MesXwi), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/),
+      https://sketchfab.com/3d-models/yacht-ae42c1609c25412cbfe40baf9728d987'
+  - Id: motor_yacht_small
+    Kind: 5
+    Venues:
+    - sandiego
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 3465aec1579965745b1c8d0a5c0ed9ea, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 262d56f95edd0794faa7925711ff70f9, type: 2}
+      - {fileID: 2100000, guid: 651ea611823cfa846b8c454d91c80062, type: 2}
+      - {fileID: 2100000, guid: 9b5c07e7ec0f43b49828c08f735a1205, type: 2}
+      - {fileID: 2100000, guid: dcbf77fc39a40ab419f0c24a226d88a3, type: 2}
+      - {fileID: 2100000, guid: 1f2254007b8e90440bb22cf338ac3228, type: 2}
+      - {fileID: 2100000, guid: c8eb224b8125dbc44be13ecbe96a3dc8, type: 2}
+      - {fileID: 2100000, guid: 081d9c1cc95e98c4c94463f2645af355, type: 2}
+      - {fileID: 2100000, guid: 58ca644c8b761974887fc1477a23b11e, type: 2}
+      - {fileID: 2100000, guid: dffd8b5c19519ab48b9f6d1a6b5c487f, type: 2}
+      MaxDistance: 900
+      CastShadows: 1
+      Triangles: 84691
+    Height: 5.9368615
+    Length: 15
+    Beam: 4.386235
+    Draft: 1.3061094
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 6163446922232128120, guid: 7a02c06ffe470c246a9ae55cbd13a76d, type: 3}
+    Credit: '"Animated Yacht" by assetfactory (https://sketchfab.com/assetfactory),
+      SKETCHFAB Standard (https://sketchfab.com/licenses), https://sketchfab.com/3d-models/animated-yacht-9c8d4abcf4224fc1811e5a88530deaf8'
+  - Id: destroyer_modern
+    Kind: 6
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 329d7a13f6f388d4cb4f69cc89071db6, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 4d0281875e0d0db4a8d254b426d91752, type: 2}
+      - {fileID: 2100000, guid: 45722b0116a61154995325b00c4f5d23, type: 2}
+      - {fileID: 2100000, guid: 78c3090662452c34a8d6da1d194f731a, type: 2}
+      - {fileID: 2100000, guid: 3c76bcb4219247c4185594318a7bfee7, type: 2}
+      - {fileID: 2100000, guid: 57f70aa9e1b9cfc4ba7c7c09e99cb3e3, type: 2}
+      - {fileID: 2100000, guid: 3249df54915b09d4aa7fbf2e6ee630b6, type: 2}
+      - {fileID: 2100000, guid: a4cf3f183e3991348a52e90b94d0413b, type: 2}
+      - {fileID: 2100000, guid: cf6acafc60f0c5a4fa11d2bc33cbf41a, type: 2}
+      - {fileID: 2100000, guid: 5e0f9f2a7ba8f9a41809798f15cb1f19, type: 2}
+      - {fileID: 2100000, guid: e4d4e75b684082340b58be6bed2a0ea4, type: 2}
+      - {fileID: 2100000, guid: d154b390f8ed86247b2c5f6627facbbf, type: 2}
+      MaxDistance: 6000
+      CastShadows: 1
+      Triangles: 79870
+    Height: 51.29051
+    Length: 154
+    Beam: 21.696678
+    Draft: 6.16407
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 6945709639483746148, guid: b9d1895470baf1345a6cbe00be4eaf71, type: 3}
+    Credit: '"USS Jack H. Lucas DDG-125" by SB-129 (https://sketchfab.com/hrd4588),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/uss-jack-h-lucas-ddg-125-1c9229b49915454c8ff22605f8cc7b66'
+  - Id: ferry_cruise
+    Kind: 6
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 803867b61d62c1948b136ce5d39bdadd, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: ece0a745dacdd2c4680589462fe4ad8e, type: 2}
+      - {fileID: 2100000, guid: c79ee998957ba584c86c28c76bd678e1, type: 2}
+      - {fileID: 2100000, guid: 3f58e6c3c6c9a9a4db19744de9fe28eb, type: 2}
+      - {fileID: 2100000, guid: 993f41e4e24107a499411ada23d82f44, type: 2}
+      - {fileID: 2100000, guid: ed5c578ad66ef4c499e2760b77f61f1b, type: 2}
+      - {fileID: 2100000, guid: 9716560a86e346b4e9682d6a5c1ae2ac, type: 2}
+      - {fileID: 2100000, guid: 6b10e05c1b2c2b043b92e6432e8c4d70, type: 2}
+      - {fileID: 2100000, guid: e581aa4593cf02d4590c27ce57d127ce, type: 2}
+      - {fileID: 2100000, guid: ec7965f903513b344b37658040013a4c, type: 2}
+      - {fileID: 2100000, guid: 223573abacbf0424496c33ec77421a77, type: 2}
+      - {fileID: 2100000, guid: ccbb76b3a8b57fc42934d0038792a59d, type: 2}
+      - {fileID: 2100000, guid: 8ef231dc868db6845874e48794d742a6, type: 2}
+      - {fileID: 2100000, guid: 9e38295e793c3404e877b0f07f976542, type: 2}
+      - {fileID: 2100000, guid: e5bfc85aaf0d4564aa304940c900ade0, type: 2}
+      - {fileID: 2100000, guid: ee8547459b868a9458cef8848be68514, type: 2}
+      - {fileID: 2100000, guid: c06236aafc5572a498de1567fa205d7e, type: 2}
+      - {fileID: 2100000, guid: 32d8ea7804b25a644843d43acd5f1e0e, type: 2}
+      - {fileID: 2100000, guid: a62837c6ea0f61b42a3ac5d8ee43a440, type: 2}
+      - {fileID: 2100000, guid: f6868285528c77348aae661167384ccf, type: 2}
+      - {fileID: 2100000, guid: 9362054c2269f114ea951d4f04440fb1, type: 2}
+      - {fileID: 2100000, guid: ab81b2861de90f44a8b81da21d3e791e, type: 2}
+      - {fileID: 2100000, guid: 6d743db8ed2a24348b06d08c0af5ac66, type: 2}
+      - {fileID: 2100000, guid: 9ad0077173f9eb74aa54a548a93c328f, type: 2}
+      - {fileID: 2100000, guid: dd995bdca2f29a54c8519d9d917484e6, type: 2}
+      - {fileID: 2100000, guid: 1a546e80d7e9eca4687f77b5676fa1e1, type: 2}
+      - {fileID: 2100000, guid: 2cf09a9a69027894083876750600c57b, type: 2}
+      - {fileID: 2100000, guid: 7abbe63b43687ed45b25916992726856, type: 2}
+      - {fileID: 2100000, guid: d655a29f287408249a5af7a1815eb87e, type: 2}
+      - {fileID: 2100000, guid: c188349b275202240893ce1d0a65f4ae, type: 2}
+      - {fileID: 2100000, guid: 667620c38a6eb9d4d8d1bc71446f5fea, type: 2}
+      - {fileID: 2100000, guid: fab3f666902b50843a2af536676e08ef, type: 2}
+      MaxDistance: 6000
+      CastShadows: 1
+      Triangles: 39646
+    Height: 51.674824
+    Length: 217.99998
+    Beam: 41.8246
+    Draft: 4.3923607
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 291796131351223434, guid: 18d581a0c1b5cdf40896552eb5a9afdc, type: 3}
+    Credit: '"Viking Line M/S Viking Glory (2022)" by FHA_studios (https://sketchfab.com/FHA_ships),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/viking-line-ms-viking-glory-2022-d5afec9203a34f8f8220a80876c2826d'
+  - Id: whale_blue
+    Kind: 12
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 2ab772bec57fd6846b6fe2e0da31a3d3, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: e47bb9aa81c7a2342afa35271d3f64e4, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 2424
+    Height: 5.4774423
+    Length: 24
+    Beam: 11.013317
+    Draft: 0
+    Embed: 0.43882644
+    TintSubmeshes: 
+    Prefab: {fileID: 7429887869085320067, guid: 03a6d32972a9b6d4daccfddd5b38165d, type: 3}
+    Credit: '"Blue Whale - Textured" by Bohdan Lvov (https://sketchfab.com/ostapblendercg),
+      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/blue-whale-textured-d24d19021c724c3a9134eebcb76b0e0f'
+  - Id: whale_killer
+    Kind: 12
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: f77fff79fcd54a14c851fa6793e5f738, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 693ece8383ccd8e4dbb4fb7608a65c0e, type: 2}
+      MaxDistance: 1500
+      CastShadows: 1
+      Triangles: 3072
+    Height: 2.7893825
+    Length: 7
+    Beam: 3.6754167
+    Draft: 0
+    Embed: 0.6232895
+    TintSubmeshes: 
+    Prefab: {fileID: 4680913394125711315, guid: e65edcabce892dd4f963be16316903a8, type: 3}
+    Credit: '"Killer Whale" by Abner Wu (https://sketchfab.com/dashdu), CC-BY-4.0
+      (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/killer-whale-63b680d7e58f463a9868ed7bf163094a'
+  - Id: turtle_green
+    Kind: 12
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 2743c0c76dad3234b960ef94c6b36480, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 3b664a9808283454d8bab6a7278a7f84, type: 2}
+      - {fileID: 2100000, guid: 239c8f0ee09032c48b750f6a58392c45, type: 2}
+      - {fileID: 2100000, guid: 24fb08cb51519884ba813ae5e2f850bf, type: 2}
+      MaxDistance: 300
+      CastShadows: 1
+      Triangles: 7592
+    Height: 0.27860123
+    Length: 1.1000001
+    Beam: 0.77326703
+    Draft: 0
+    Embed: 0.019966202
+    TintSubmeshes: 
+    Prefab: {fileID: 2241133266777295218, guid: 2ea95627df0fa7248aab51c77162cbd5, type: 3}
+    Credit: '"Model 46A - Subadult Green Sea Turtle" by DigitalLife3D (https://sketchfab.com/DigitalLife3D),
+      CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/), https://sketchfab.com/3d-models/model-46a-subadult-green-sea-turtle-79d10dc4aa45412ca40f7cf6f099230c'
+  - Id: turtle_loggerhead
+    Kind: 12
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: a22ea27b10e263c40bd3cec248e2aafb, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: e0433cdf92fc2ba4da919c10455de7c2, type: 2}
+      - {fileID: 2100000, guid: b6f2febd6b3eff5408a7aa51dbe1c843, type: 2}
+      MaxDistance: 300
+      CastShadows: 1
+      Triangles: 12496
+    Height: 3.045945
+    Length: 1
+    Beam: 2.575346
+    Draft: 0
+    Embed: 2.2100012
+    TintSubmeshes: 
+    Prefab: {fileID: 7216488699364916332, guid: 1f7e065532c05a34592f7ee009d57e04, type: 3}
+    Credit: '"Model 47A - Loggerhead Sea Turtle" by DigitalLife3D (https://sketchfab.com/DigitalLife3D),
+      CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/), https://sketchfab.com/3d-models/model-47a-loggerhead-sea-turtle-c438e81e796d41d9a6ae4cc147ef8d4f'
+  - Id: dolphin_bottlenose
+    Kind: 12
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: ae4f49c71368cc949b4a2bbe54d67bdb, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 894f9cb84a45ba54f93d92235fb903d6, type: 2}
+      - {fileID: 2100000, guid: 6b40f26c7932d9a46ab20efaf80ad878, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 40208
+    Height: 0.67901576
+    Length: 2.8000002
+    Beam: 0.8467213
+    Draft: 0
+    Embed: 0.2121796
+    TintSubmeshes: 
+    Prefab: {fileID: 4793798640573070460, guid: 8501a8856fbf10544b4b5f8c3ebc6cba, type: 3}
+    Credit: '"Model 61A - Bottlenose Dolphin" by DigitalLife3D (https://sketchfab.com/DigitalLife3D),
+      CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/), https://sketchfab.com/3d-models/model-61a-bottlenose-dolphin-2ec20f15b08c4c2fb16e4df5d837b893'
   - Id: sailboat_cruiser
     Kind: 5
     Venues:
@@ -510,35 +948,41 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 86c6ca7f4351b454d909308d483b76ce, type: 2}
+    - Mesh: {fileID: 4300000, guid: c9f4503deb729da4cbb69043522f0f71, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 12969
+    - Mesh: {fileID: 4300000, guid: 70d0b69613bd8c649ae48476089f7b63, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 6633
-    - Mesh: {fileID: 4300000, guid: b63bcbf5adf2931469b449054fed6bde, type: 2}
+    - Mesh: {fileID: 4300000, guid: 5e96c83fa3104414dbecae6c5cfd7014, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 3268
-    - Mesh: {fileID: 4300000, guid: bf2d47e402c35a445824e5dfb0c660e1, type: 2}
+    - Mesh: {fileID: 4300000, guid: 67fb99c2fb7665a4a8cb5451b6af239d, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 46ebda2cb141a6f4a9b47321667862b4, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 9.308645
+    Height: 9.293007
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 4741741917389195085, guid: cb44ba2451b06d5419a19b8dc527b5ac, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 6733787549193682381, guid: ff43f78cab5ea464aaab8eed4ca62fd4, type: 3}
+    Credit: 
   - Id: young_fir_2
     Kind: 0
     Venues:
@@ -547,35 +991,41 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: b3691a5428451f04bbe7ad8cfbcbd6fa, type: 2}
+    - Mesh: {fileID: 4300000, guid: 6099ac4b66d14014480261b923b99558, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 9872
+    - Mesh: {fileID: 4300000, guid: d3471640e22d46945b23e459db593594, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 5228
-    - Mesh: {fileID: 4300000, guid: 5d474652c014e4e439651295cb67261c, type: 2}
+    - Mesh: {fileID: 4300000, guid: 1a72313eece3e92429e4131c18ec54dd, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 2506
-    - Mesh: {fileID: 4300000, guid: e3222ee25249813478b6a7591e19db4c, type: 2}
+    - Mesh: {fileID: 4300000, guid: ea4b89b1f85937a468323c7d2af0b63a, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 14fd22c2ef1b0b94faa7b777d8541aee, type: 2}
+      - {fileID: 2100000, guid: c546c5257f3a7db4b87fdfd9a749d7f4, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 9.243526
+    Height: 9.229427
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 483099417175011773, guid: 07f057763ef06be4393bdacce5ad41b7, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 3901475923700118174, guid: 47f6af49b8dbefc449168e7229ab8657, type: 3}
+    Credit: 
   - Id: young_fir_3
     Kind: 0
     Venues:
@@ -584,35 +1034,41 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 5fc64dcb597b9574da26a791a0964043, type: 2}
+    - Mesh: {fileID: 4300000, guid: 62ac59f9c68654b49b25f16bea569111, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 11786
+    - Mesh: {fileID: 4300000, guid: 929185b09da910042939be63f959a60b, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 6019
-    - Mesh: {fileID: 4300000, guid: 3e1877aefa9ddd4419e99f2b4f8d3794, type: 2}
+    - Mesh: {fileID: 4300000, guid: 275b509f3476cdb48b00a60fa691058b, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 3014
-    - Mesh: {fileID: 4300000, guid: f523d4a1f77c57f479cc3c5be6c7518b, type: 2}
+    - Mesh: {fileID: 4300000, guid: b3e6df35ee8b4cc4fa4360484282bb32, type: 2}
       Materials:
-      - {fileID: 2100000, guid: b8303d2c223aafd41a92546321217289, type: 2}
+      - {fileID: 2100000, guid: 9cf12b63c2f2d694a80d10fc28696668, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 8.095579
+    Height: 8.02597
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 2084932352026845571, guid: 201ab45f59e60aa40b19330d6d5d4c94, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 2808078620275382856, guid: a71243d28c544c541bd88631d79bee82, type: 3}
+    Credit: 
   - Id: young_fir_4
     Kind: 0
     Venues:
@@ -621,35 +1077,41 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 8a572c9ba61c81e40b4b6db22444672b, type: 2}
+    - Mesh: {fileID: 4300000, guid: 517e4c4d4d6312345b891e987531ee34, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 7844
+    - Mesh: {fileID: 4300000, guid: e656da61caf9a3d4b8e1ec8f73c009dd, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 3856
-    - Mesh: {fileID: 4300000, guid: bc49c28d2972281409db99f1bed725d5, type: 2}
+    - Mesh: {fileID: 4300000, guid: e5c0736685801ad4da154d9e9bc031cf, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 1961
-    - Mesh: {fileID: 4300000, guid: 2304cb4147330de4e85c20d0de418dfd, type: 2}
+    - Mesh: {fileID: 4300000, guid: 74411b58429b1974887e4e90e32a257a, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 466e6c6ee093c4a46baf01072d419573, type: 2}
+      - {fileID: 2100000, guid: 65e9661ef114d4448959832b980b85bb, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.432596
+    Height: 4.4187565
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 7257315212427319837, guid: 7865a2cc52b9463408c91969966c2be3, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 5123031339190056674, guid: 086f65ebf74d02447b6370cbb75dec60, type: 3}
+    Credit: 
   - Id: young_fir_5
     Kind: 0
     Venues:
@@ -658,35 +1120,41 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 3ca656e514ea7484598809324f70fd54, type: 2}
+    - Mesh: {fileID: 4300000, guid: f1ee9ee26d15a804eb9946ec3cfdab00, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 6813
+    - Mesh: {fileID: 4300000, guid: 5553deee8f7081e4eafc404c87de796e, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 3598
-    - Mesh: {fileID: 4300000, guid: 2f5b310bc2d934243aaa815520211c7b, type: 2}
+    - Mesh: {fileID: 4300000, guid: 4a7917530a9453e4db8913e51e9eceda, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 2278
-    - Mesh: {fileID: 4300000, guid: 8bc4a10edc1af714ebd1b134968ea4fb, type: 2}
+    - Mesh: {fileID: 4300000, guid: 44958925cbddd7a4bad8adafdf56f764, type: 2}
       Materials:
-      - {fileID: 2100000, guid: d01afff2a1b9149409a49a60e6f3f925, type: 2}
+      - {fileID: 2100000, guid: 8d943609e1b7fd14a964de1175657c02, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.1582704
+    Height: 4.158271
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 2692775310144590684, guid: ae599c05abc2c3643bef20632ddbdbfc, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 2671427456267395114, guid: a889ae642d9be604e9de149560fffd48, type: 3}
+    Credit: 
   - Id: young_fir_6
     Kind: 0
     Venues:
@@ -695,35 +1163,170 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 36797f11fb2f3ae47897f90aeedb4278, type: 2}
+    - Mesh: {fileID: 4300000, guid: f8197afbf7f79e9449c3f90c8fe8d064, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 11581
+    - Mesh: {fileID: 4300000, guid: dd47bb445a737f749a006c0b8ec43152, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 5266
-    - Mesh: {fileID: 4300000, guid: c7f75461412bc36479717263a7ab2119, type: 2}
+    - Mesh: {fileID: 4300000, guid: 9bb5ac57c279a8b41bf02a0690ec9abd, type: 2}
       Materials:
-      - {fileID: 2100000, guid: bfbcddb3dd14df2468fc7901bda8b2ce, type: 2}
-      - {fileID: 2100000, guid: 47d057a4341435a47b2c4c84b5b92c3c, type: 2}
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 2476
-    - Mesh: {fileID: 4300000, guid: 0edc9d91e243bbd469aa995256a164ef, type: 2}
+    - Mesh: {fileID: 4300000, guid: 6e1e9322a1cf3e444929118de21e2bcd, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 8a131afb92af8904ea72415f586248b5, type: 2}
+      - {fileID: 2100000, guid: 91a58ac158c3f804e9172a7c2c6ba6a0, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 6.6057262
+    Height: 6.591677
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 1193920709737579866, guid: ce1281c0f8df8d045b1b0598389bc947, type: 3}
-    Credit: '"Realistic fir trees pack (LODS, gameready)" by LOLIPOP (https://sketchfab.com/lolipop_1707),
-      CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7'
+    Prefab: {fileID: 518878961691129481, guid: df5d97aa2a58b7640bad6cc503956b7f, type: 3}
+    Credit: 
+  - Id: young_fir_7
+    Kind: 0
+    Venues:
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: d8ea70d9abecad545887f4869d453dc0, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 599
+    - Mesh: {fileID: 4300000, guid: a8eef27f9a1b02649b47378325e3596f, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 70
+      CastShadows: 1
+      Triangles: 437
+    - Mesh: {fileID: 4300000, guid: 64458c27d4005474f99c1c3186c5833e, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 250
+      CastShadows: 1
+      Triangles: 318
+    - Mesh: {fileID: 4300000, guid: e8d9a7815972a3d44adef6c0f02f0805, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 257268c6b67ef104ea50b3379272ca7a, type: 2}
+      MaxDistance: 1500
+      CastShadows: 0
+      Triangles: 20
+    Height: 1.5314906
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 01000000
+    Prefab: {fileID: 6517711583803239369, guid: 2df235f87aeebc94aa9cd7120f6444e9, type: 3}
+    Credit: 
+  - Id: young_fir_8
+    Kind: 0
+    Venues:
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: c0b7629e4e9660642b8c713566c9cd18, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 583
+    - Mesh: {fileID: 4300000, guid: bce3a9e4a4cc1c64d9bb4c8c78c58d02, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 70
+      CastShadows: 1
+      Triangles: 418
+    - Mesh: {fileID: 4300000, guid: 406e169943646a441a2031d74af96b4f, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 250
+      CastShadows: 1
+      Triangles: 296
+    - Mesh: {fileID: 4300000, guid: aeb06b4598667dc4d92f4a45dd6ed4f0, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: f5b99e98062f4fa4d9b20f1643addd95, type: 2}
+      MaxDistance: 1500
+      CastShadows: 0
+      Triangles: 20
+    Height: 1.3382058
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 01000000
+    Prefab: {fileID: 1697304491182358135, guid: 34c30d4b037c0dd44a3b0c395b062414, type: 3}
+    Credit: 
+  - Id: young_fir_9
+    Kind: 0
+    Venues:
+    - cda
+    - tahoe
+    - hoodriver
+    - r2ak
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 18b8d7efc8d78b149a7f6034457a127f, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 30
+      CastShadows: 1
+      Triangles: 501
+    - Mesh: {fileID: 4300000, guid: 258a1e5d58870b34fa83ab33a4cda8c3, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 70
+      CastShadows: 1
+      Triangles: 390
+    - Mesh: {fileID: 4300000, guid: 8d4b7fadbb83e8849b22dfa5d722da63, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      MaxDistance: 250
+      CastShadows: 1
+      Triangles: 296
+    - Mesh: {fileID: 4300000, guid: b16c82ca220aa3940a0ec85fef01e86e, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: b2489fcafeadf334db29b2aa659dc265, type: 2}
+      MaxDistance: 1500
+      CastShadows: 0
+      Triangles: 20
+    Height: 1.5244169
+    Length: 0
+    Beam: 0
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 01000000
+    Prefab: {fileID: 212126004421088713, guid: 0abd6ec4e40ceab4288f7e931ae907a6, type: 3}
+    Credit: 
   Surfaces:
   - Id: dock_planks
     Material: {fileID: 2100000, guid: 767b572b49bd5e34b8a6b9b97db37372, type: 2}

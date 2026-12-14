@@ -12,7 +12,9 @@ using UnityEngine;
 
 namespace FoilLab
 {
-    public enum VenuePropKind { Conifer, Palm, Snag, Log, Rock, MooredBoat, Ship }
+    // new kinds are appended: the serialized library stores the integer
+    public enum VenuePropKind { Conifer, Palm, Snag, Log, Rock, MooredBoat, Ship,
+        Bush /* unit height */, Cactus /* unit height */, Grass /* metres, bottom y 0 */, Buoy /* metres, waterline y 0 */, Debris /* metres, bottom y 0: rope coils, wall kit, beach rock patches */, Wildlife /* metres, nose along +z */ }
 
     public sealed class VenuePropLibrary : ScriptableObject
     {

@@ -31,6 +31,32 @@ namespace FoilLab
                 var anchor = g.ToWeb(32.71798, -117.17507); var north = g.Dir(0); var bow = g.Dir(270);
                 Berth(inst, q, keep, lanes, cruise, "B Street Cruise Terminal", anchor, north, bow, 6f, 60f, 4f, rng);
             }
+            // Viking-class ferry: the south face of the same pier (the slip toward Broadway Pier, OSM way 275609725), bow east
+            var ferry = inst.Find("ferry_cruise");
+            if (ferry != null)
+                Berth(inst, q, keep, lanes, ferry, "B Street Pier south slip", g.ToWeb(32.71688, -117.17507), g.Dir(180), g.Dir(90), 6f, 40f, 4f, rng);
+            // second warship: the other (south-east) face of Pier 4's slip
+            var destroyer = inst.Find("destroyer_modern");
+            if (destroyer != null)
+            {
+                var root4 = g.ToWeb(32.6813, -117.12617); var tip4 = g.ToWeb(32.67917, -117.12971); var p5 = g.ToWeb(32.68214, -117.12907);
+                var ax = (tip4 - root4).normalized; var sd = new Vector2(-ax.y, ax.x); if (Vector2.Dot(p5 - root4, sd) > 0) sd = -sd;   // away from Pier 3
+                Berth(inst, q, keep, lanes, destroyer, "Naval Base San Diego Pier 4 (south)", Vector2.Lerp(root4, tip4, 0.55f), sd, ax, 4f, 40f, 3f, rng);
+            }
+            // marine life: a bottlenose pod and a green turtle on open water well off the shore and the lanes
+            var dolphin = inst.Find("dolphin_bottlenose"); var turtle = inst.Find("turtle_green");
+            foreach (var (lat, lon) in new[] { (32.6965, -117.1590), (32.6890, -117.1470), (32.7030, -117.2010) })
+            {
+                var anchor = g.ToWeb(lat, lon); int n = 0;
+                for (int tries = 0; tries < 60 && n < (dolphin != null ? 3 : 0); tries++)
+                {
+                    var p = anchor + new Vector2((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 700f;
+                    if (!q.IsWater(p.x, p.y) || q.DistanceToShore(p.x, p.y) < 70 || !LaneFree(lanes, p) || (keep != null && VenueHeroes.Inside(keep, p))) continue;
+                    float yaw = (float)rng.NextDouble() * 6.283f;
+                    inst.Add(dolphin, new Vector3(p.x, -dolphin.Embed * 0.9f, p.y), yaw, S * 1.5f); n++;
+                    if (n == 1 && turtle != null) { inst.Add(turtle, new Vector3(p.x + 12f, -turtle.Embed * 0.5f, p.y + 8f), yaw + 1f, S * 1.6f); }
+                }
+            }
             // frigate: Pier 4's north-west face (towards Pier 3), bow seaward
             var frigate = inst.Find("frigate");
             if (frigate != null)

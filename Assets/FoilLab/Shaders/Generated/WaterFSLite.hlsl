@@ -740,6 +740,7 @@ void water_fs_main() {
     wk *= wm;
   }
   #endif
+  FL_BowShade(vWorld.xz, foot, wg, wk);
   Nm = normalize(Nm + float3(-wg.x, 0.0, -wg.y));
   float3 Nd = normalize(Nm + float3(-slope.x, 0.0, -slope.y));
 

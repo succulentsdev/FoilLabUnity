@@ -115,10 +115,13 @@ namespace FoilLab
 
         // On-screen switcher (Game view), since editor shortcuts can swallow hotkeys.
 #if UNITY_EDITOR || DEVELOPMENT_BUILD   // debug switcher: no IMGUI cost in release builds (F8 still cycles)
+        GUIContent[] _labelContent;
+
         void OnGUI()
         {
             var r = new Rect(Screen.width * 0.5f - 200f, Screen.height - 34f, 400f, 28f);
-            var next = (Style)GUI.Toolbar(r, (int)style, Labels);
+            _labelContent ??= System.Array.ConvertAll(Labels, l => new GUIContent(l));   // the string[] overload builds a GUIContent[] on every OnGUI event
+            var next = (Style)GUI.Toolbar(r, (int)style, _labelContent);
             if (next != style) { style = next; UserStyleOverride = true; }
         }
 #endif

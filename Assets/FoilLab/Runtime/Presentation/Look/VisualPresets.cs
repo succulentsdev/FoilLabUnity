@@ -46,9 +46,9 @@ namespace FoilLab
 
         public static readonly Look[] Looks =
         {
-            new Look { Name = "Clear Midday", Weather = WeatherKind.Clear, SunElevationDeg = 58, ExposureComp = 0.4f,
+            new Look { Name = "Clear Midday", Weather = WeatherKind.FairCumulus, Coverage = 0.12, SunElevationDeg = 58, ExposureComp = 0.4f,
                 Contrast = 12, Saturation = 8, Temperature = -3, Vignette = 0.15f,
-                Blurb = "High sun, deep blue sky, crisp far shore, bright sparkle on the water." },
+                Blurb = "High sun, deep blue sky with a few small volumetric cumulus, crisp far shore, bright sparkle on the water." },
             new Look { Name = "Cumulus Afternoon", Weather = WeatherKind.FairCumulus, SunElevationDeg = 36, ExposureComp = 0.5f,
                 Contrast = 14, Saturation = 6, Temperature = 2, Vignette = 0.18f,
                 Blurb = "Fair-weather cumulus, cloud shadows sliding over the water and hills, afternoon sun." },
@@ -64,10 +64,10 @@ namespace FoilLab
             new Look { Name = "Sunset Afterglow", Weather = WeatherKind.FairCumulus, Coverage = 0.3, SunElevationDeg = 1, ExposureComp = 0.1f,
                 Contrast = 10, Saturation = 16, Temperature = 14, Tint = 3, Vignette = 0.3f,
                 Blurb = "Sun on the horizon, cloud undersides glowing orange, warm dim light on the boats." },
-            new Look { Name = "High Summer Noon", Weather = WeatherKind.Clear, SunElevationDeg = 70, ExposureComp = 0.2f,
+            new Look { Name = "High Summer Noon", Weather = WeatherKind.FairCumulus, Coverage = 0.1, SunElevationDeg = 70, ExposureComp = 0.2f,
                 Contrast = 16, Saturation = 10, Temperature = 0, Vignette = 0.12f,
                 Blurb = "Midsummer sun almost overhead, hard bright light, short shadows, glare on the water." },
-            new Look { Name = "Hazy Summer Afternoon", Weather = WeatherKind.Clear, SunElevationDeg = 42, ExposureComp = 0.4f,
+            new Look { Name = "Hazy Summer Afternoon", Weather = WeatherKind.FairCumulus, Coverage = 0.14, SunElevationDeg = 42, ExposureComp = 0.4f,
                 Contrast = 6, Saturation = -6, Temperature = 6, Vignette = 0.15f, HazeM = 2500,
                 Blurb = "Warm, milky air: the far hills fade into haze, soft shadows, a pale sky near the horizon." },
             new Look { Name = "Building Cumulus", Weather = WeatherKind.FairCumulus, Coverage = 0.55, Density = 0.9, SunElevationDeg = 48, ExposureComp = 0.5f,

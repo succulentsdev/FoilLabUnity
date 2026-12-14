@@ -10,7 +10,7 @@ namespace FoilLab.Sim
     public sealed partial class FoilSim
     {
         public const int MaxHullEmitters = 3;
-        const int EmitterStations = 6;
+        const int EmitterStations = 11;
         const double AmaLengthK = 0.9, WetDepth = 0.003;
 
         /// <summary>Fills o.Hulls / o.HullCount from this step's pose (call after the integration, with the contacts' pose).</summary>
@@ -57,11 +57,31 @@ namespace FoilLab.Sim
             double halfBeam = ama ? 0.045 * len
                 : (R != null && R.HalfBeam.HasValue ? R.HalfBeam.Value : hull.SpringPointsZ == null ? 0.06 * hull.Length : 0.45 * hull.BeamOverall);
             double slender = len / Math.Max(0.05, 2 * halfBeam);
-            double speed = 0;
+            double speed = 0, entryDepth = 0;
+            V3 entryVelocity = default;
             if (isWet)
             {
                 var v = RelVel(ToLevel(new V3(0.5 * (bowX + sternX), KeelY(0) + yOff, zc)));
                 speed = Hypot(v.x, v.z);
+                double x = bowX - 0.12 * (bowX - sternX);
+                var entry = ToLevel(new V3(x, KeelY(x / lenK) + yOff, zc));
+                entryDepth = Math.Max(0, Surf(entry) - entry.y - WetDepth);
+                entryVelocity = RelVel(entry);
+            }
+            // Evaluate the waterplane at the sampled section, even when planing
+            // has moved first contact well aft of the stem. Use the same section
+            // law as HalfBreadth, with the emitter's own beam and rocker for amas.
+            double entryBeam = 0;
+            if (entryDepth > 0)
+            {
+                double x = bowX - 0.12 * (bowX - sternX);
+                double u = Clamp(x / half, -1, 1);
+                double taper = Math.Pow(Math.Abs(u), ama ? 2 : R?.BreadthPow ?? 2);
+                double plan = 1 - taper * (u > 0 ? 1 : 1 - (R?.TransomK ?? 0.5));
+                double depth = Math.Max(0.1 * hull.Depth, hull.Depth * (1 + 0.25 * u * u) - KeelY(x / lenK));
+                double chine = Math.Max(0.001, depth * (R?.ChineK ?? 1));
+                double q = Math.Pow(Math.Min(1, entryDepth / chine), Math.Max(0, R?.SectionQ ?? 0.5));
+                entryBeam = halfBeam * plan * q * (1 + (R?.Flare ?? 0) * Math.Max(0, entryDepth - chine) / depth);
             }
             o.Hulls[o.HullCount++] = new HullEmitter
             {
@@ -70,6 +90,8 @@ namespace FoilLab.Sim
                 CentreZ = zc, Length = len,
                 Immersion = isWet ? maxD : 0, Speed = speed, HullSpeed = 0.4 * Math.Sqrt(G * len),
                 HalfBeam = halfBeam, Sharpness = Clamp((slender - 3) / 9, 0, 1),
+                BowSurge = entryVelocity.x, BowSway = entryVelocity.z, EntryDepth = entryDepth,
+                EntryHalfBeam = entryBeam,
                 Wet = isWet, Ama = ama,
             };
         }

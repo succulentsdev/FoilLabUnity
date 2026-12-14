@@ -12,7 +12,7 @@ namespace FoilLab
         [SerializeField] SimRunner runner;
         [SerializeField] bool aces = true;
         [SerializeField] bool reflectionProbe = true;
-        [SerializeField] int probeResolution = 128;
+        [SerializeField] int probeResolution = 256;
         [SerializeField, Min(0.1f)] float probeRefreshSeconds = 0.5f;
 
         Volume _volume; ReflectionProbe _probe; float _t;
@@ -35,7 +35,7 @@ namespace FoilLab
                 _probe.transform.SetParent(transform, false);
                 _probe.mode = ReflectionProbeMode.Realtime; _probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
                 _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-                _probe.resolution = probeResolution; _probe.size = new Vector3(400, 120, 400); _probe.boxProjection = false;
+                _probe.resolution = probeResolution; _probe.size = new Vector3(400, 400, 400); _probe.boxProjection = false;
             }
         }
 

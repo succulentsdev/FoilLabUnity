@@ -25,12 +25,12 @@ namespace FoilLab
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
 
-        public FoamSprayView(Transform parent, bool small, Shader trailShader, Shader sprayShader, int seed)
+        public FoamSprayView(Transform parent, bool small, Shader trailShader, Shader sprayShader, int seed, bool? smallSpray = null)
         {
             // wake.js draws Math.random for trail seeds and droplets; any uniform source is the same distribution
             var rng = new Mulberry32((uint)seed);
             Trails = new FoamTrails(small, rng, EnvLookData.FoamKelvin, EnvLookData.FoamHullWMax, EnvLookData.FoamStrutWMax);
-            Spray = new FoilSpray(small, rng, EnvLookData.SprayRate);
+            Spray = new FoilSpray(smallSpray ?? small, rng, EnvLookData.SprayRate);
             TrailMaterial = new Material(trailShader) { name = "FoilLab Foam Trails (runtime)" };
             SprayMaterial = new Material(sprayShader) { name = "FoilLab Fine Spray (runtime)" };
 
