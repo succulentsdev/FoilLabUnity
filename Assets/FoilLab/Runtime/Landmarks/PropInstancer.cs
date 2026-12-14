@@ -34,7 +34,22 @@ namespace FoilLab
             public Group G; public VenuePropLibrary.Prop Prop; public int Bucket; public Palette Pal;
             public readonly List<Matrix4x4> List = new List<Matrix4x4>(); public Matrix4x4[] Arr; public Bounds B; public bool Has;
             public MaterialPropertyBlock[][] Mpb;   // [lod][submesh], tinted submeshes only
+            public Cell Far; public float FarFrom, FarTo;   // a light stand-in prop's cell drawn in this one's place from FarFrom to FarTo m (StandIns)
         }
+
+        // Heavy single-LOD imports with no far level of their own: past `from` m from the camera the same instances draw as a light
+        // library prop of the same kind, scaled to the same length (all moored boats share the origin: centred, waterline y 0, bow +z).
+        // A 9.5-22 m motor yacht is 85k tris and a J/80 67k; the dense San Diego basins hold hundreds of them within the 900 m draw range.
+        static readonly (string heavy, string light, float from)[] StandIns =
+        {
+            ("motor_yacht_small", "motor_yacht_40m", 110f),   // 84.7k -> 8.5k tris, same flybridge-yacht proportions
+            ("j80_sailboat", "sailboat_cruiser", 110f),       // 66.9k -> 2.9k tris, a sloop under a sail cover
+        };
+        // Small props (palms, shrubs, moored boats, buoys, debris, wildlife) cast sun shadows only within this many m of the camera: past it
+        // their shadow is a few texels of the far cascades but still redraws every instance into them. Trees, rocks and ships keep theirs.
+        const float SmallShadowReach = 300f;
+        static bool IsSmall(VenuePropKind k) => k == VenuePropKind.Palm || k == VenuePropKind.Bush || k == VenuePropKind.Grass || k == VenuePropKind.Debris
+            || k == VenuePropKind.Buoy || k == VenuePropKind.MooredBoat || k == VenuePropKind.Wildlife;
 
         readonly Dictionary<string, Group> _groups = new Dictionary<string, Group>();
         readonly Dictionary<(string, string, int), Cell> _cells = new Dictionary<(string, string, int), Cell>();
@@ -108,6 +123,21 @@ namespace FoilLab
             var mb = prop.Lods[0].Mesh.bounds; var wb = new Bounds(m.MultiplyPoint3x4(mb.center), Vector3.one * (2f * mb.extents.magnitude * scale));
             if (c.Has) c.B.Encapsulate(wb); else { c.B = wb; c.Has = true; }
             if (g.Has) g.Bounds.Encapsulate(wb); else { g.Bounds = wb; g.Has = true; }
+            AddStandIn(c, m, scale, bucket, pal);
+        }
+
+        void AddStandIn(Cell c, Matrix4x4 m, float scale, int bucket, Palette pal)
+        {
+            var prop = c.Prop; VenuePropLibrary.Prop light = null; float from = 0f;
+            foreach (var (heavy, l, f) in StandIns) if (heavy == prop.Id) { light = Find(l); from = f; break; }
+            if (light == null || light.Lods == null || light.Lods.Length == 0 || light.Lods[0].Mesh == null || prop.Length <= 0f || light.Length <= 0f) return;
+            c.Far ??= new Cell { G = c.G, Prop = light, Bucket = bucket, Pal = pal };   // not in g.Cells / _all: drawn only through c
+            c.FarFrom = from; c.FarTo = 0f; foreach (var l in prop.Lods) if (l.Mesh != null) c.FarTo = Mathf.Max(c.FarTo, l.MaxDistance);   // the heavy prop's own draw range
+            float k = prop.Length / light.Length;
+            var lm = m * Matrix4x4.Scale(Vector3.one * k);
+            var f2 = c.Far; f2.List.Add(lm); f2.Arr = null;
+            var mb = light.Lods[0].Mesh.bounds; var wb = new Bounds(lm.MultiplyPoint3x4(mb.center), Vector3.one * (2f * mb.extents.magnitude * scale * k));
+            if (f2.Has) f2.B.Encapsulate(wb); else { f2.B = wb; f2.Has = true; }
         }
 
         /// <summary>Instances registered per prop id (for logs and tests).</summary>
@@ -180,10 +210,13 @@ namespace FoilLab
         void DrawCell(Cell c, Vector3 cp)
         {
             if (c.List.Count == 0) return;
-            float d = Dist(c.B, cp); var lods = c.Prop.Lods; int li = -1;
+            float d = Dist(c.B, cp);
+            if (c.Far != null && d > c.FarFrom) { if (d > c.FarTo) return; d = Dist(c.Far.B, cp); c = c.Far; }   // the light stand-in, same instances, same range
+            var lods = c.Prop.Lods; int li = -1;
             for (int i = 0; i < lods.Length; i++) if (lods[i].Mesh != null && d <= lods[i].MaxDistance) { li = i; break; }
             if (li < 0) return;
             var lod = lods[li]; c.Arr ??= c.List.ToArray();
+            bool cast = lod.CastShadows && (d <= SmallShadowReach || !IsSmall(c.Prop.Kind));
             int subs = lod.Mesh.subMeshCount;
             for (int s = 0; s < subs; s++)
             {
@@ -191,7 +224,7 @@ namespace FoilLab
                 if (mat == null) continue;
                 if (c.Prop.Id == "j80_sailboat" && IsSailMaterial(mat)) continue;   // moored: the sails are down (their own submesh / material)
                 if (!mat.enableInstancing) mat.enableInstancing = true;
-                var rp = new RenderParams(mat) { worldBounds = c.B, shadowCastingMode = lod.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer, matProps = Block(c, li, s) };
+                var rp = new RenderParams(mat) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer, matProps = Block(c, li, s) };
                 for (int start = 0; start < c.Arr.Length; start += 1023)
                 {
                     int n = Mathf.Min(1023, c.Arr.Length - start);

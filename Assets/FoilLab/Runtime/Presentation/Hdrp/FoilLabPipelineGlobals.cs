@@ -282,7 +282,7 @@ namespace FoilLab
         void LateUpdate() => FoilLabPipelineGlobals.Tick();
     }
 
-    /// <summary>Frame-settings overrides for FoilLab's capture cameras (planar mirror, environment cube): no post, shadows, volumetrics or screen-space effects.</summary>
+    /// <summary>Frame-settings overrides for FoilLab's capture cameras (planar mirror, environment cube): no post, shadows, volumetrics, volumetric clouds or screen-space effects.</summary>
     public static class HdrpCameraSetup
     {
         public static void StripForCapture(HDAdditionalCameraData hd)
@@ -295,6 +295,10 @@ namespace FoilLab
                 FrameSettingsField.Postprocess, FrameSettingsField.ShadowMaps, FrameSettingsField.Volumetrics,
                 FrameSettingsField.SSAO, FrameSettingsField.SSR, FrameSettingsField.ContactShadows, FrameSettingsField.MotionVectors,
                 FrameSettingsField.CustomPass, FrameSettingsField.AtmosphericScattering, FrameSettingsField.Refraction,
+                // the sky volume the mirror borrows (BeginCapture) carries the volumetric clouds, so the planar mirror ray-marched
+                // the whole cloud deck a second time every frame. The mirror clears to alpha 0 and the water uses it only where it
+                // hit geometry (alpha coverage); the sky and clouds in the water come from HDRP's sky reflection
+                FrameSettingsField.VolumetricClouds,
             })
             {
                 mask.mask[(uint)f] = true;

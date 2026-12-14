@@ -15,6 +15,7 @@ namespace FoilLab
         static readonly Color[] Col = { new Color(.17f, .17f, .17f), new Color(.14f, .14f, .145f), new Color(.12f, .12f, .125f), new Color(.10f, .10f, .105f), new Color(.24f, .22f, .20f) };
         public static int Roads, TreesPlaced;
         const int MaxStreetTrees = 9000;
+        const int MaxStreetPalmTris = 6000;
 
         sealed class Buf { public readonly List<Vector3> V = new List<Vector3>(); public readonly List<Color> C = new List<Color>(); public readonly List<int> I = new List<int>(); }
 
@@ -26,7 +27,9 @@ namespace FoilLab
             int nr = (int)r.ReadUInt32(), np = (int)r.ReadUInt32();
             var chunks = new Dictionary<(int, int), Buf>(); var inst = PropInstancer.Ready; var rng = new System.Random(9137);
             var palms = new List<VenuePropLibrary.Prop>(); VenuePropLibrary.Prop shrub = null;
-            if (inst != null) { foreach (var p in inst.Library.ForVenue(id, VenuePropKind.Palm)) if (p.Lods[0].Triangles <= 60000) palms.Add(p); shrub = inst.Find("shrub_bush"); }
+            // street and park trees: only the light palms (fan 1.8k, alt 3.4k tris). Up to ~9,000 of them, all one LOD out to 600 m: the
+            // short (27k) and windmill (34k) palms made the city's trees cost ~6x as much. The waterfront promenade keeps every species.
+            if (inst != null) { foreach (var p in inst.Library.ForVenue(id, VenuePropKind.Palm)) if (p.Lods[0].Triangles <= MaxStreetPalmTris) palms.Add(p); shrub = inst.Find("shrub_bush"); }
             Roads = 0; TreesPlaced = 0;
             for (int i = 0; i < nr; i++)
             {
