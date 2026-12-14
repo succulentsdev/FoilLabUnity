@@ -143,6 +143,20 @@ def read_obj(obj):
     return lat0, lon0, f(V, 3), f(VT, 2), f(VN, 3), faces, mtl
 
 
+def quad_mates(f):
+    """Index arrays (a, b) of disjoint triangle pairs that are the two halves of one quad: consecutive faces that share two
+    positions and the normal (OSM2World emits (1,2,3)(3,4,1))."""
+    if len(f) < 2: return np.zeros(0, int), np.zeros(0, int)
+    p, n = f[:, :, 0], f[:, 0, 2]
+    shared = (p[:-1, :, None] == p[1:, None, :]).sum((1, 2))
+    ok = np.nonzero((shared == 2) & (n[:-1] == n[1:]))[0]
+    a, last = [], -2
+    for i in ok:
+        if i >= last + 2: a.append(i); last = i
+    a = np.array(a, int)
+    return a, a + 1
+
+
 def tex_name(path, o2w):
     p = Path(path)
     try: rel = p.relative_to(Path(o2w) / "textures")
@@ -191,6 +205,7 @@ def bake(vid, obj, osm, o2w):
 
     # per material: triangles on a building, above the ground
     tris = []   # (mtl, faces (n,3,3), building id per tri)
+    fixed = [0, 0]   # triangles kept only because their quad mate passed, triangles kept by the plain centroid test
     for name, fl in faces.items():
         if SKIP.match(name) or SKIP_TEX.search(mtl.get(name, {}).get("tex", "")): continue
         f = np.array(fl)
@@ -198,10 +213,23 @@ def bake(vid, obj, osm, o2w):
         bid = near[np.clip(((cz - z0) / CELL).astype(int), 0, nz - 1), np.clip(((cx - x0) / CELL).astype(int), 0, nx - 1)]
         keep = (bid >= 0) & (V[f[:, :, 0], 1].max(1) > 0.25)
         keep[keep] &= ~dead[bid[keep]]
+        # OSM2World writes every quad as two triangles; the centroid test above can pass one and fail its mate, leaving a lone
+        # wedge. Both triangles of a quad take one decision (kept if either passes) and one building id (the passing one's).
+        a, b = quad_mates(f)
+        if len(a):
+            pre = keep.copy()
+            ka, kb = keep[a], keep[b]
+            hit = bid >= 0; hit[hit] = dead[bid[hit]]   # tris on an excluded hero building: the pair goes with it
+            both = (ka | kb) & ~(hit[a] | hit[b])
+            bid[b] = np.where(ka, bid[a], bid[b]); bid[a] = np.where(ka, bid[a], bid[b])
+            keep[a] = both; keep[b] = both
+            fixed[0] += int((keep & ~pre).sum()); fixed[1] += int((pre & keep).sum())
         if keep.any(): tris.append((name, f[keep][:, ::-1] if flip else f[keep], bid[keep]))
     built = np.zeros(len(polys), bool); top = np.zeros(len(polys))
     for _, f, b in tris:
         built[b] = True; np.maximum.at(top, b, (WY[f[:, :, 0]].max(1) - ground(WX[f[:, 0, 0]], WZ[f[:, 0, 0]])) / S)
+
+    print(f"quad mates: {fixed[0]} triangles rescued from lone-wedge orphans, {fixed[1]} kept as before")
 
     # building colour for the default materials: the box skyline's rule (height classes, venue low-rise palette)
     rng = np.random.default_rng(20251210); hsh = rng.integers(0, 1 << 30, len(polys))
