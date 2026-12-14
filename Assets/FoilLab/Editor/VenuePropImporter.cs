@@ -73,8 +73,9 @@ namespace FoilLab
             var s = new List<Spec>
             {
                 // conifers (unit height): Pacific Northwest and mountain venues
-                new Spec { Id = "douglas_fir", Src = "Trees/douglasfir.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = One(220) },
-                new Spec { Id = "spruce_fir", Src = "Trees/Sprucepine.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = One(220) },
+                // the three conifers are the volumetric upgrades from Tools/VenueBake/upgrade_conifers.py (originals stay in ArtSource, untouched): envelope normals, COLOR_0.a canopy AO, drooped cards, LOD0-2
+                new Spec { Id = "douglas_fir", Src = "Trees/douglasfir_up.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = new[] { new LodSpec { Node = "douglas_fir_LOD0", MaxDistance = 45 }, new LodSpec { Node = "douglas_fir_LOD1", MaxDistance = 110 }, new LodSpec { Node = "douglas_fir_LOD2", MaxDistance = 220 } } },
+                new Spec { Id = "spruce_fir", Src = "Trees/Sprucepine_up.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = new[] { new LodSpec { Node = "spruce_fir_LOD0", MaxDistance = 45 }, new LodSpec { Node = "spruce_fir_LOD1", MaxDistance = 110 }, new LodSpec { Node = "spruce_fir_LOD2", MaxDistance = 220 } } },
                 new Spec { Id = "ponderosa_pine", Src = "Trees/coniferous_forest_assets_pack.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = Node("PineTree_1", 220) },
                 new Spec { Id = "conifer_sapling", Src = "Trees/coniferous_forest_assets_pack.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw, Lods = Node("Coniferous Sapling_4", 120) },
                 new Spec { Id = "dead_fir", Src = "Trees/coniferous_forest_assets_pack.glb", Folder = "Trees", Kind = VenuePropKind.Snag, Venues = Pnw, Lods = Node("Coniferous Dead Tree_6", 400) },
@@ -168,7 +169,7 @@ namespace FoilLab
                 string n = k == 1 ? "Christmas tree" : "Christmas tree_" + k;
                 s.Add(new Spec
                 {
-                    Id = "young_fir_" + k, Src = "Trees/firtreespack_withLOD0.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw,
+                    Id = "young_fir_" + k, Src = "Trees/firtreespack_up.glb", Folder = "Trees", Kind = VenuePropKind.Conifer, Venues = Pnw,
                     Lods = new[] { new LodSpec { Node = n + "_LOD0", MaxDistance = 30 }, new LodSpec { Node = n + "_LOD1", MaxDistance = 70 }, new LodSpec { Node = n + "_LOD2", MaxDistance = 250 },
                                    new LodSpec { Node = n + "_LOD3", MaxDistance = 1500, Shadows = false } }
                 });
@@ -225,6 +226,23 @@ namespace FoilLab
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log($"VenuePropImporter: {props.Count} props, {surfaces.Count} surfaces, {ctx.Materials.Count} materials, {ctx.Textures.Count} textures in {(DateTime.Now - t0).TotalSeconds:F0} s");
+        }
+
+        /// <summary>Re-imports just these prop ids (e.g. the three conifers) into the existing library, leaving every other prop and asset alone.</summary>
+        public static void ImportOnly(params string[] ids)
+        {
+            var set = new HashSet<string>(ids); var ctx = new Ctx();
+            var lib = AssetDatabase.LoadAssetAtPath<VenuePropLibrary>(LibraryPath);
+            if (lib == null) throw new Exception("no VenuePropLibrary yet: run the full import first");
+            var props = lib.Props.ToList();
+            foreach (var spec in Specs().Where(sp => set.Contains(sp.Id)))
+            {
+                var p = ImportProp(ctx, spec); int i = props.FindIndex(x => x.Id == spec.Id);
+                if (i >= 0) props[i] = p; else props.Add(p);
+            }
+            lib.Props = props.ToArray(); EditorUtility.SetDirty(lib);
+            AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            Debug.Log($"VenuePropImporter.ImportOnly: {string.Join(", ", ids)} ({ctx.Materials.Count} materials)");
         }
 
         // ---- import context ------------------------------------------------------------------------------------------------------------
@@ -453,7 +471,7 @@ namespace FoilLab
                         if (map.TryGetValue(v, out var o)) return o;
                         o = part.P.Count; map[v] = o; part.P.Add(wp[v]); part.N.Add(wn[v]);
                         if (pal) part.K.Add(ck);
-                        if (vcol != null && !pal) part.C.Add(new Color(vcol[v * ccomps], vcol[v * ccomps + 1], vcol[v * ccomps + 2], 1f));
+                        if (vcol != null && !pal) part.C.Add(new Color(vcol[v * ccomps], vcol[v * ccomps + 1], vcol[v * ccomps + 2], ccomps >= 4 ? vcol[v * ccomps + 3] : 1f));   // alpha = baked canopy AO
                         part.U.Add(pal ? Vector2.zero : uv != null ? new Vector2(uv[v * 2], 1f - uv[v * 2 + 1]) : Vector2.zero);
                         if (first) { box = new Bounds(wp[v], Vector3.zero); first = false; } else box.Encapsulate(wp[v]);
                         return o;
@@ -717,10 +735,10 @@ namespace FoilLab
             return Boat(s.Kind) ? (0.65f, 0.80f) : (0.15f, 0.25f);
         }
 
-        static Material Lit(Ctx ctx, string path, Action<Material> setup)
+        static Material Lit(Ctx ctx, string path, Action<Material> setup, string shader = "HDRP/Lit")
         {
-            var lit = Shader.Find("HDRP/Lit");
-            if (lit == null) throw new Exception("HDRP/Lit not found");
+            var lit = Shader.Find(shader);
+            if (lit == null) throw new Exception(shader + " not found");
             var m = new Material(lit);
             m.SetColor("_EmissiveColor", Color.black); m.SetColor("_EmissiveColorLDR", Color.black);
             m.SetFloat("_Metallic", 0f); m.SetFloat("_AORemapMin", 0f); m.SetFloat("_AORemapMax", 1f);
@@ -787,7 +805,8 @@ namespace FoilLab
                 else m.SetFloat("_Smoothness", Mathf.Lerp(sMin, sMax, Mathf.Clamp01(1f - src.Roughness)));
                 if (clip) Clip(m, Mathf.Clamp(src.Cutoff, 0.35f, 0.6f));
                 if (clip && spec.Kind == VenuePropKind.Conifer) m.SetFloat("_DoubleSidedNormalMode", 2f);   // None: the crown's smooth outward normals must not flip/mirror on the back face
-            });
+                if (spec.Kind == VenuePropKind.Conifer) ConiferMaterials.Tune(m, clip, src.Name);   // translucent foliage + diffusion profile / rough furrowed bark, on the vertex-AO shader
+            }, spec.Kind == VenuePropKind.Conifer ? "FoilLab/ConiferFoliage" : "HDRP/Lit");
         }
 
         /// <summary>8 x 8 texel cells, one per untextured material: colour (sRGB) and an HDRP mask (smoothness in the kind's range).</summary>

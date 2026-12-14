@@ -302,7 +302,7 @@ namespace FoilLab
         void CdaLibraryTrees(Batch bt, string name, Matrix4x4[] M)
         {
             var type = name.Substring("terrain.trees.".Length); int dot = type.IndexOf('.'); if (dot > 0) type = type.Substring(0, dot);
-            var lists = new Dictionary<(string, int), List<Matrix4x4>>();
+            var lists = new Dictionary<(string, int), List<Matrix4x4>>(); var shrub = PropInstancer.Ready?.Find("shrub_bush");
             for (int i = 0; i < M.Length; i++)
             {
                 float h = M[i].GetColumn(1).magnitude; var pos = M[i].GetColumn(3);
@@ -313,6 +313,14 @@ namespace FoilLab
                 int bucket = (int)((hs >> 8) % PropInstancer.Buckets);
                 if (!lists.TryGetValue((id, bucket), out var l)) lists[(id, bucket)] = l = new List<Matrix4x4>();
                 l.Add(M[i]);
+                // understory: a shrub clump beside every third full-size trunk (same instanced library, so no extra material), so the trunks stand in brush, not bare ground
+                if (shrub != null && h >= 6f && hs % 3u == 0u)
+                {
+                    float ang = (hs % 628u) * 0.01f, d = 1.4f + (hs % 37u) * 0.09f, sc = shrub.Height * (float)TerrainQueries.S * (0.8f + (hs % 17u) * 0.05f);
+                    var sm = Matrix4x4.TRS(new Vector3(pos.x + Mathf.Cos(ang) * d, pos.y - 0.1f, pos.z + Mathf.Sin(ang) * d), Quaternion.Euler(0f, ang * 57.3f, 0f), Vector3.one * sc);
+                    if (!lists.TryGetValue(("shrub_bush", bucket), out var sl)) lists[("shrub_bush", bucket)] = sl = new List<Matrix4x4>();
+                    sl.Add(sm);
+                }
             }
             bt.libParts = new List<(string, int, Matrix4x4[])>();
             foreach (var kv in lists) bt.libParts.Add((kv.Key.Item1, kv.Key.Item2, kv.Value.ToArray()));
@@ -323,9 +331,11 @@ namespace FoilLab
             var pi = PropInstancer.Ready; if (pi == null || pi.Find("douglas_fir") == null) { b.libParts = null; return; }
             string key = "bake trees " + index;
             foreach (var (id, bucket, m) in b.libParts) pi.AddMatrices(pi.Find(id), m, bucket, PropInstancer.Palette.Foliage, key);
-            pi.SetSwitch(key, TreeLod1, near => b.libNear = near);   // firtreespack's own LODs (billboard to 1500 m) draw the whole forest, not only the nearest tiles
+            pi.SetSwitch(key, LibRange, near => b.libNear = near);   // firtreespack's own LODs (billboard to 1500 m) draw the whole forest, not only the nearest tiles
         }
         const float TreeLod0 = 220f, TreeLod1 = 1500f;
+        /// <summary>How far (m) the library trees stand in for the bake forest; FOILLAB_TREE_LIB_RANGE overrides it (A/B perf captures: 215 = the old near-only reach).</summary>
+        static readonly float LibRange = float.TryParse(System.Environment.GetEnvironmentVariable("FOILLAB_TREE_LIB_RANGE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lr) ? lr : TreeLod1;
         /// <summary>Tree instances drawn last frame per level (ConiferKit LOD 0 / LOD 1 / the bake's cone), for ShotTool's perf line.</summary>
         public static int TreesLod0, TreesLod1, TreesFar, TreesLib;
         /// <summary>Extra points the tree LODs are picked from besides the main camera (ShotTool's look views, rendered right after a jump).</summary>

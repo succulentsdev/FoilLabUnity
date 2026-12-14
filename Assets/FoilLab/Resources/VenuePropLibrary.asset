@@ -21,20 +21,34 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: ef9fe038b070a284b872ed100679b98b, type: 2}
+    - Mesh: {fileID: 4300000, guid: a4b91e3baa80c93479f866b989512405, type: 2}
       Materials:
-      - {fileID: 2100000, guid: eabd744d54634a7499800399d78bae68, type: 2}
-      - {fileID: 2100000, guid: 22ed151917c1b02499cd1b8a6663f2f1, type: 2}
-      MaxDistance: 220
+      - {fileID: 2100000, guid: 91bc0f84557527f49af459cfd8f17c8a, type: 2}
+      - {fileID: 2100000, guid: e59889b2e43376a41aba409a4537fabb, type: 2}
+      MaxDistance: 45
       CastShadows: 1
       Triangles: 7016
-    Height: 33.296772
+    - Mesh: {fileID: 4300000, guid: be36c8352838fe8418f0ac831ff4f7e4, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 91bc0f84557527f49af459cfd8f17c8a, type: 2}
+      - {fileID: 2100000, guid: e59889b2e43376a41aba409a4537fabb, type: 2}
+      MaxDistance: 110
+      CastShadows: 1
+      Triangles: 3921
+    - Mesh: {fileID: 4300000, guid: 904f1553ba8cad148b2e0eab44b05992, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 91bc0f84557527f49af459cfd8f17c8a, type: 2}
+      - {fileID: 2100000, guid: e59889b2e43376a41aba409a4537fabb, type: 2}
+      MaxDistance: 220
+      CastShadows: 1
+      Triangles: 2229
+    Height: 33.317905
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 4822416115984882610, guid: 67d0aac9f03e8cd48842f38a58aa5188, type: 3}
+    Prefab: {fileID: 1895014667292984038, guid: 4689db25242e3ff46b4e418348de036e, type: 3}
     Credit: 
   - Id: spruce_fir
     Kind: 0
@@ -44,20 +58,34 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 502628c02dfca26429f8fc68aa75be91, type: 2}
+    - Mesh: {fileID: 4300000, guid: 714ef77ec82c9eb4b8dba55ee1328214, type: 2}
       Materials:
-      - {fileID: 2100000, guid: f1d632accf97cab40856d80281269a4b, type: 2}
-      - {fileID: 2100000, guid: 3cbff32800bfb1642971db739bc21a7a, type: 2}
+      - {fileID: 2100000, guid: 15f8cccf3eb773b478c5a86688f92666, type: 2}
+      - {fileID: 2100000, guid: 5efdd034645a20b4685ece1f40ec785a, type: 2}
+      MaxDistance: 45
+      CastShadows: 1
+      Triangles: 6172
+    - Mesh: {fileID: 4300000, guid: 635719a933bf9f949bfab75e26da43ad, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 15f8cccf3eb773b478c5a86688f92666, type: 2}
+      - {fileID: 2100000, guid: 5efdd034645a20b4685ece1f40ec785a, type: 2}
+      MaxDistance: 110
+      CastShadows: 1
+      Triangles: 3426
+    - Mesh: {fileID: 4300000, guid: 448d523e5c53ae5468887ba0d24fd3a0, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 15f8cccf3eb773b478c5a86688f92666, type: 2}
+      - {fileID: 2100000, guid: 5efdd034645a20b4685ece1f40ec785a, type: 2}
       MaxDistance: 220
       CastShadows: 1
-      Triangles: 2032
+      Triangles: 1916
     Height: 31.77739
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 7970284323118722985, guid: 1851c9975a0612744b7233565e5b2d6b, type: 3}
+    Prefab: {fileID: 3433543799848172133, guid: 3d08037401823304aa8481b05bf143ca, type: 3}
     Credit: 
   - Id: ponderosa_pine
     Kind: 0
@@ -1076,30 +1104,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: c9f4503deb729da4cbb69043522f0f71, type: 2}
+    - Mesh: {fileID: 4300000, guid: 7df1a652909a34447a626d1d2fc6bc21, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 15549
-    - Mesh: {fileID: 4300000, guid: 70d0b69613bd8c649ae48476089f7b63, type: 2}
+    - Mesh: {fileID: 4300000, guid: fd16f3ee582f9aa42a355f8f3167414b, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 8726
-    - Mesh: {fileID: 4300000, guid: 5e96c83fa3104414dbecae6c5cfd7014, type: 2}
+    - Mesh: {fileID: 4300000, guid: 6c4174b98dbca2d4db49e40228281f63, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 4714
-    - Mesh: {fileID: 4300000, guid: 67fb99c2fb7665a4a8cb5451b6af239d, type: 2}
+    - Mesh: {fileID: 4300000, guid: e4cc28d94d7a3af47a1e1a59543c4549, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
+      - {fileID: 2100000, guid: 19037ecd5187a394f9a180eb7f1d3f27, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1109,7 +1137,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 6733787549193682381, guid: ff43f78cab5ea464aaab8eed4ca62fd4, type: 3}
+    Prefab: {fileID: 8123313656913436339, guid: d9f161def0e783c4489910c27ad0bdee, type: 3}
     Credit: 
   - Id: young_fir_2
     Kind: 0
@@ -1119,40 +1147,40 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 6099ac4b66d14014480261b923b99558, type: 2}
+    - Mesh: {fileID: 4300000, guid: c06ec039c8a1f99468d833609f71b90d, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 12048
-    - Mesh: {fileID: 4300000, guid: d3471640e22d46945b23e459db593594, type: 2}
+    - Mesh: {fileID: 4300000, guid: 96f5748c08f3e414d9b0c16366bbdbfe, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 6918
-    - Mesh: {fileID: 4300000, guid: 1a72313eece3e92429e4131c18ec54dd, type: 2}
+    - Mesh: {fileID: 4300000, guid: 666f2a839c75e5d40932fa97bc2d958a, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 3532
-    - Mesh: {fileID: 4300000, guid: ea4b89b1f85937a468323c7d2af0b63a, type: 2}
+    - Mesh: {fileID: 4300000, guid: a8058d83d670e1a44829a4370f965464, type: 2}
       Materials:
-      - {fileID: 2100000, guid: c546c5257f3a7db4b87fdfd9a749d7f4, type: 2}
+      - {fileID: 2100000, guid: 7aff621e553138947940c1bdf983e49a, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 9.211142
+    Height: 9.211141
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 3901475923700118174, guid: 47f6af49b8dbefc449168e7229ab8657, type: 3}
+    Prefab: {fileID: 8227780156611114832, guid: ff0442e07953a4d4e8997973c42ce8cf, type: 3}
     Credit: 
   - Id: young_fir_3
     Kind: 0
@@ -1162,30 +1190,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 62ac59f9c68654b49b25f16bea569111, type: 2}
+    - Mesh: {fileID: 4300000, guid: 362b0492532803f42a328059160b6555, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 14176
-    - Mesh: {fileID: 4300000, guid: 929185b09da910042939be63f959a60b, type: 2}
+    - Mesh: {fileID: 4300000, guid: 16846606bbaecbf4ba1b378fd81e6dc2, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 7752
-    - Mesh: {fileID: 4300000, guid: 275b509f3476cdb48b00a60fa691058b, type: 2}
+    - Mesh: {fileID: 4300000, guid: a8f264973a7658b49befeb14ee7607c8, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 4197
-    - Mesh: {fileID: 4300000, guid: b3e6df35ee8b4cc4fa4360484282bb32, type: 2}
+    - Mesh: {fileID: 4300000, guid: 2b1bbfa64fb5ce94c80196e98a2a00d7, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 9cf12b63c2f2d694a80d10fc28696668, type: 2}
+      - {fileID: 2100000, guid: f3183d56c4506f848948a0705946183e, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1195,7 +1223,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 2808078620275382856, guid: a71243d28c544c541bd88631d79bee82, type: 3}
+    Prefab: {fileID: 754869459167888548, guid: 97e66220d6d853e4cbc4f39ff6ed3d69, type: 3}
     Credit: 
   - Id: young_fir_4
     Kind: 0
@@ -1205,40 +1233,40 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 517e4c4d4d6312345b891e987531ee34, type: 2}
+    - Mesh: {fileID: 4300000, guid: ff69460a961f70e4983b92b541953d3e, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 9654
-    - Mesh: {fileID: 4300000, guid: e656da61caf9a3d4b8e1ec8f73c009dd, type: 2}
+    - Mesh: {fileID: 4300000, guid: 40f714346dea8dd418115ceb87c54749, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 5052
-    - Mesh: {fileID: 4300000, guid: e5c0736685801ad4da154d9e9bc031cf, type: 2}
+    - Mesh: {fileID: 4300000, guid: a9230b5e72d25d84697b8e29eb9b0f3a, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 2904
-    - Mesh: {fileID: 4300000, guid: 74411b58429b1974887e4e90e32a257a, type: 2}
+    - Mesh: {fileID: 4300000, guid: 91579bc553111c54986c2699e8da8266, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 65e9661ef114d4448959832b980b85bb, type: 2}
+      - {fileID: 2100000, guid: 3b0f929061ba0a84385dafc70f26aa8c, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.555374
+    Height: 4.5553727
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 5123031339190056674, guid: 086f65ebf74d02447b6370cbb75dec60, type: 3}
+    Prefab: {fileID: 5865080234707149934, guid: ee818d86ad2b4044384a88a83bb6e1dc, type: 3}
     Credit: 
   - Id: young_fir_5
     Kind: 0
@@ -1248,40 +1276,40 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: f1ee9ee26d15a804eb9946ec3cfdab00, type: 2}
+    - Mesh: {fileID: 4300000, guid: 3e4db9ef7d576a24eafd9f78fa460933, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 8322
-    - Mesh: {fileID: 4300000, guid: 5553deee8f7081e4eafc404c87de796e, type: 2}
+    - Mesh: {fileID: 4300000, guid: 7f17c32065331584aac245b1e1a183d0, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 4948
-    - Mesh: {fileID: 4300000, guid: 4a7917530a9453e4db8913e51e9eceda, type: 2}
+    - Mesh: {fileID: 4300000, guid: 659f72fc847fec946963992488661dfd, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 3541
-    - Mesh: {fileID: 4300000, guid: 44958925cbddd7a4bad8adafdf56f764, type: 2}
+    - Mesh: {fileID: 4300000, guid: f00b56df1251787498d0f5cabc4bbfa8, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 8d943609e1b7fd14a964de1175657c02, type: 2}
+      - {fileID: 2100000, guid: c598685118812f841bbc8ea82f0534af, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
-    Height: 4.5121384
+    Height: 4.512138
     Length: 0
     Beam: 0
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 2671427456267395114, guid: a889ae642d9be604e9de149560fffd48, type: 3}
+    Prefab: {fileID: 4506693828281811677, guid: 774f4731bf04a9f4a9914d9650e06864, type: 3}
     Credit: 
   - Id: young_fir_6
     Kind: 0
@@ -1291,30 +1319,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: f8197afbf7f79e9449c3f90c8fe8d064, type: 2}
+    - Mesh: {fileID: 4300000, guid: a3cf7b1aa1ce17a49b65e4e620399ec9, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 14094
-    - Mesh: {fileID: 4300000, guid: dd47bb445a737f749a006c0b8ec43152, type: 2}
+    - Mesh: {fileID: 4300000, guid: d24bee27ba0a3b141a3ab99a0176363c, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 6872
-    - Mesh: {fileID: 4300000, guid: 9bb5ac57c279a8b41bf02a0690ec9abd, type: 2}
+    - Mesh: {fileID: 4300000, guid: de13e50bb6784474aa8094c925488a28, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 3636
-    - Mesh: {fileID: 4300000, guid: 6e1e9322a1cf3e444929118de21e2bcd, type: 2}
+    - Mesh: {fileID: 4300000, guid: 74ed358b8ed6c254c82510f8c327ce6c, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 91a58ac158c3f804e9172a7c2c6ba6a0, type: 2}
+      - {fileID: 2100000, guid: d1bb34a749085a24f8966dbaa04b8916, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1324,7 +1352,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 518878961691129481, guid: df5d97aa2a58b7640bad6cc503956b7f, type: 3}
+    Prefab: {fileID: 6841182713591658198, guid: c44f7f718ea4309419118a2ca0190add, type: 3}
     Credit: 
   - Id: young_fir_7
     Kind: 0
@@ -1334,30 +1362,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: d8ea70d9abecad545887f4869d453dc0, type: 2}
+    - Mesh: {fileID: 4300000, guid: ca882c70b15e97e4180ad761af699530, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 867
-    - Mesh: {fileID: 4300000, guid: a8eef27f9a1b02649b47378325e3596f, type: 2}
+    - Mesh: {fileID: 4300000, guid: 6acf2bac87309cc439b42338956cdadf, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 600
-    - Mesh: {fileID: 4300000, guid: 64458c27d4005474f99c1c3186c5833e, type: 2}
+    - Mesh: {fileID: 4300000, guid: 45323e6f01820e546b0fa556a96df433, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 469
-    - Mesh: {fileID: 4300000, guid: e8d9a7815972a3d44adef6c0f02f0805, type: 2}
+    - Mesh: {fileID: 4300000, guid: ba0a2516c29560340b47b530c6982b22, type: 2}
       Materials:
-      - {fileID: 2100000, guid: 257268c6b67ef104ea50b3379272ca7a, type: 2}
+      - {fileID: 2100000, guid: 166a0ba43159920438512d32cf51fdfd, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1367,7 +1395,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 6517711583803239369, guid: 2df235f87aeebc94aa9cd7120f6444e9, type: 3}
+    Prefab: {fileID: 7011562020666643103, guid: 4b262e146d63a764d98f5b191e425abf, type: 3}
     Credit: 
   - Id: young_fir_8
     Kind: 0
@@ -1377,30 +1405,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: c0b7629e4e9660642b8c713566c9cd18, type: 2}
+    - Mesh: {fileID: 4300000, guid: daf13f8da1f1651418da4fe714dddaad, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 839
-    - Mesh: {fileID: 4300000, guid: bce3a9e4a4cc1c64d9bb4c8c78c58d02, type: 2}
+    - Mesh: {fileID: 4300000, guid: 0e61db2ec50b27c4685d8ee35aea375a, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 606
-    - Mesh: {fileID: 4300000, guid: 406e169943646a441a2031d74af96b4f, type: 2}
+    - Mesh: {fileID: 4300000, guid: c1026ada3cacaa34d9f0f74807511b42, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 444
-    - Mesh: {fileID: 4300000, guid: aeb06b4598667dc4d92f4a45dd6ed4f0, type: 2}
+    - Mesh: {fileID: 4300000, guid: eb7be141b131a124ba8429762e703b56, type: 2}
       Materials:
-      - {fileID: 2100000, guid: f5b99e98062f4fa4d9b20f1643addd95, type: 2}
+      - {fileID: 2100000, guid: 2528a6f1e4f16154eae717fba271d9b9, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1410,7 +1438,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 1697304491182358135, guid: 34c30d4b037c0dd44a3b0c395b062414, type: 3}
+    Prefab: {fileID: 2750610924412229461, guid: 3dc470b4cb7fbb744bac66f77f306d60, type: 3}
     Credit: 
   - Id: young_fir_9
     Kind: 0
@@ -1420,30 +1448,30 @@ MonoBehaviour:
     - hoodriver
     - r2ak
     Lods:
-    - Mesh: {fileID: 4300000, guid: 18b8d7efc8d78b149a7f6034457a127f, type: 2}
+    - Mesh: {fileID: 4300000, guid: fdf17af541e5ae140b1e9a5888adf666, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 30
       CastShadows: 1
       Triangles: 751
-    - Mesh: {fileID: 4300000, guid: 258a1e5d58870b34fa83ab33a4cda8c3, type: 2}
+    - Mesh: {fileID: 4300000, guid: 13e04070e0776e54ebe2325bdcc9c932, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 70
       CastShadows: 1
       Triangles: 626
-    - Mesh: {fileID: 4300000, guid: 8d4b7fadbb83e8849b22dfa5d722da63, type: 2}
+    - Mesh: {fileID: 4300000, guid: f4992289482b9fa429dca19b37035341, type: 2}
       Materials:
-      - {fileID: 2100000, guid: a6c82a0907cb42640bb30ec6207e5ea4, type: 2}
-      - {fileID: 2100000, guid: 1c7c3ee7d87f2be4b923e442f0d1b28d, type: 2}
+      - {fileID: 2100000, guid: 97f4bf120ce5a0b47a7488e073740852, type: 2}
+      - {fileID: 2100000, guid: 717b2a15943f7864296922be8c92eb38, type: 2}
       MaxDistance: 250
       CastShadows: 1
       Triangles: 461
-    - Mesh: {fileID: 4300000, guid: b16c82ca220aa3940a0ec85fef01e86e, type: 2}
+    - Mesh: {fileID: 4300000, guid: 968d8e9aba2e2254392676881b4f964d, type: 2}
       Materials:
-      - {fileID: 2100000, guid: b2489fcafeadf334db29b2aa659dc265, type: 2}
+      - {fileID: 2100000, guid: efa1fc50938f96d4d8f167e2c254fcf5, type: 2}
       MaxDistance: 1500
       CastShadows: 0
       Triangles: 20
@@ -1453,7 +1481,7 @@ MonoBehaviour:
     Draft: 0
     Embed: 0
     TintSubmeshes: 01000000
-    Prefab: {fileID: 212126004421088713, guid: 0abd6ec4e40ceab4288f7e931ae907a6, type: 3}
+    Prefab: {fileID: 5291968279950187829, guid: 103c0716e4df20347b4e8e1568c24339, type: 3}
     Credit: 
   - Id: house_mid_v1
     Kind: 13

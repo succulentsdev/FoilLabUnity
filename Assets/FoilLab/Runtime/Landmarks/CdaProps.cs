@@ -652,7 +652,7 @@ namespace FoilLab
             {
                 string grp = TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk));
                 inst.Add(lib, new Vector3(p.x, y - 0.15f, p.y), yaw, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp);
-                var shrub = rng.NextDouble() < 0.3 ? inst.Find("shrub_bush") : null;   // understory shrub beside the trunk
+                var shrub = rng.NextDouble() < 0.55 ? inst.Find("shrub_bush") : null;   // understory shrub beside the trunk
                 if (shrub != null)
                 {
                     float a = (float)rng.NextDouble() * 6.283f, d = 1.5f + 3f * (float)rng.NextDouble();
