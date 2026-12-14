@@ -52,22 +52,31 @@ Shader "Hidden/FoilLab/WakeMask"
             float4 Frag(V2F i) : SV_Target
             {
                 float d = abs(i.aA.x);   // 0 on the trail's centre line, 1 on its outer edges (the diverging Kelvin lines)
+                float hw = max(i.aA.z, 0.05);   // half width, m (WakeMaskView keeps it opening at the Kelvin angle)
                 float age = i.aB.x, life = max(i.aB.y, 0.1), k = saturate(i.aB.z);
                 bool strut = i.aB.w > 0.5;
                 float t = saturate(age / life);
-                // cross-track, a sailboat's hollow V: the foam rides the two diverging arms (peak around d 0.55 to 0.78) with
-                // only a faint 0.1 to 0.25 down the middle, no white carpet on the centre line. Everything is zero before
-                // d = 1, so the ribbon's own straight edge never carries foam; the water shader's noise makes it ragged.
-                float arms = exp(-((d - 0.665) * (d - 0.665)) / (0.16 * 0.16));
-                float centre = lerp(0.24, 0.12, smoothstep(0.0, 0.5, t)) * (1.0 - smoothstep(0.30, 0.55, d));
-                float across = max(arms, centre) * (1.0 - smoothstep(0.82, 0.99, d));
+                // cross-track, a sailboat's hollow V: the foam rides the two diverging arms just inside the Kelvin lines,
+                // with only a faint 0.1 to 0.25 down the middle, no white carpet on the centre line. The arms keep a width
+                // in metres (about 0.8 m at 5.5 m, 1.7 m at 30 m) as the V opens, and the middle stays a narrow hull track,
+                // so the V's of several hulls cross as thin arms. Everything is zero before d = 1, so the ribbon's own
+                // straight edge never carries foam; the water shader's noise makes it ragged.
+                float sd = (0.6 + 0.035 * hw) / hw;                      // arm width, in units of d
+                float dp = clamp(1.0 - 2.2 * sd, 0.5, 0.9);              // arm centre
+                float arms = exp(-((d - dp) * (d - dp)) / (sd * sd));
+                float x = d * hw;                                        // metres off the centre line
+                float centre = lerp(0.24, 0.12, smoothstep(0.0, 0.5, t)) * (1.0 - smoothstep(1.6, 3.0, x));
+                float across = max(arms, centre) * (1.0 - smoothstep(1.0 - 1.15 * sd, 0.99, d));
                 // dissolve fully before the trail's last point (the water adds noise to this edge, and WakeMaskView fades
                 // the last metres of every trail too, so a trail cut short by its point budget still ends softly)
                 float tail = 1.0 - smoothstep(0.70, 0.97, t);
                 float cov = k * across * tail;
-                // bubbles: a faint turquoise tint across the middle, stronger under the arms, and the same tail
-                float airArms = exp(-((d - 0.62) * (d - 0.62)) / (0.24 * 0.24));
-                float airAcross = (0.22 + 0.78 * airArms) * (1.0 - smoothstep(0.78, 1.0, d));
+                // bubbles: a faint turquoise along the hull's track (as wide as the young V, ~5.5 m), stronger under the
+                // arms, with the same tail
+                float wa = min(hw, 5.5);
+                float airMid = 1.0 - smoothstep(0.6 * wa, wa, x);
+                float airArms = exp(-((d - dp) * (d - dp)) / (2.56 * sd * sd));
+                float airAcross = max(0.22 * airMid, airArms) * (1.0 - smoothstep(1.0 - 1.4 * sd, 1.0, d));
                 float air = k * airAcross * tail * (strut ? 0.55 : 1.0);
                 float own = step(0.004, k);   // youth wherever this trail is, so the water can fade both layers by age
                 return float4(cov, (1.0 - t) * own, air, saturate(1.0 - age / 40.0) * own);

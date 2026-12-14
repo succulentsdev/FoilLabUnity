@@ -8,8 +8,8 @@ Audit of the old wake and why it looked wrong: `/mnt/project-files/foil-lab-unit
 
 | Piece | What it does |
 | --- | --- |
-| `Runtime/Presentation/WakeMaskView.cs` | Owns one RGBA8 render target (1024² over 300 m, 512² over 200 m on small devices) that follows the boat, snapped to whole texels. Each frame it rasterises the trails into it with one command buffer and sends it to the water. It draws its own mesh over the trails' vertex arrays with its own triangles: a trail broken by a frame hitch is bridged (only a jump over 40 m stays open), short dips in strength are filled, and the last metres of every trail fade out. Hides the old on-screen ribbon while the realistic pass is on. Allocated once: no per-frame GC. |
-| `Shaders/WakeMask.shader` (`Hidden/FoilLab/WakeMask`) | Draws the ribbons with max blending: R foam coverage in a sailboat's hollow V (peaks on the diverging arms at d 0.55 to 0.78, only 0.12 to 0.24 down the middle, zero before the edge), G youth, B bubbles (faint in the middle, stronger under the arms), A age in seconds. Both layers fade from 0.70 of the trail's life. Overlapping ribbons never stack. |
+| `Runtime/Presentation/WakeMaskView.cs` | Owns one RGBA8 render target (1024² over 300 m, 512² over 200 m on small devices) that follows the boat, snapped to whole texels. Each frame it rasterises the trails into it with one command buffer and sends it to the water. It draws its own mesh over the trails' vertex arrays with its own triangles: a trail broken by a frame hitch is bridged (only a jump over 40 m stays open), short dips in strength are filled, and the last metres of every trail fade out. It also keeps every trail opening at the Kelvin angle (half width 0.354 x distance behind the boat, up to 40 m) past FoamTrails' 5.5 m cap, so each hull's V keeps diverging and the V's of a catamaran's or trimaran's hulls cross. Hides the old on-screen ribbon while the realistic pass is on. Allocated once: no per-frame GC. |
+| `Shaders/WakeMask.shader` (`Hidden/FoilLab/WakeMask`) | Draws the ribbons with max blending: R foam coverage in a sailboat's hollow V (peaks on the two diverging arms just inside the Kelvin lines, arms about 1 to 2 m wide however far the V has opened, only 0.12 to 0.24 along a narrow hull track in the middle, zero before the edge), G youth, B bubbles (faint in the middle, stronger under the arms), A age in seconds. Both layers fade from 0.70 of the trail's life. Overlapping ribbons never stack. |
 | `Shaders/Include/FoilLabWake.hlsl` | `FL_WakeEval`: per water pixel, the two layers. Everything is in world space, drifting with the water. |
 | `Shaders/WaterRealistic.shader` | Calls `FL_WakeEval` with the mask, the GPU wake field's foam and bubbles near the boat, and the Kelvin aeration wedge, then lights both layers with the scene's sky and sun. |
 
@@ -49,7 +49,7 @@ Stern chase camera, close:
 High top-down camera:
 6. A hollow V: clearish dark water down the middle with faint turquoise and a few wisps, lacy foam on the two diverging arms. No solid white block behind the transom. Thin filaments far aft, and both the foam and the turquoise gone before the trail ends, with no straight cutoff.
 7. The turquoise trail is wider than the foam and fades out softly, with no square or circular cutoff.
-8. A catamaran shows two hull wakes merging; when it foils, they shrink to the strut wakes.
+8. Each hull's V keeps opening behind the boat; on a catamaran or trimaran the inner arms of neighbouring hulls cross and carry on. When the boat foils, the hull V's fade and only the strut wakes remain.
 
 Then:
 9. San Diego: check the F11 counter with the wake on screen against the same view with realistic water off.

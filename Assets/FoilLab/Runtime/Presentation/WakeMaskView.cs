@@ -10,7 +10,9 @@
 //    across the gap, so no dark slash crosses the wake; a real jump (a reset elsewhere, > 40 m) stays broken;
 //  - a short dip in strength (a hull lifting off one wave) is filled from both sides, for the same reason;
 //  - the last metres of every trail fade out, so a trail whose oldest points were dropped (its point budget) still
-//    ends softly instead of on a straight line.
+//    ends softly instead of on a straight line;
+//  - each trail keeps opening at the Kelvin angle (half width 0.354 x distance from the boat, up to 40 m) instead of
+//    stopping at FoamTrails' 5.5 m cap, so a hull's V keeps diverging and the V's of a cat's or tri's hulls cross.
 // FoamTrails itself is untouched (its output stays identical to the web build's, as the parity tests check).
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -36,13 +38,15 @@ namespace FoilLab
         readonly CommandBuffer _cmd = new CommandBuffer { name = "FoilLab Wake Mask" };
         readonly FoamTrails _trails;
         readonly Mesh _mesh;
-        readonly float[] _b;          // the trails' B stream with the mask's strengths (z)
+        readonly float[] _p, _a, _b;  // copies of the trails' streams: widened positions, half widths (A.z), strengths (B.z)
         readonly int[] _idx;
         readonly float[] _rowA, _rowF, _rowD;
         readonly GameObject _ribbonGo;
         const int Across = FoamTrails.Across;
         const float BridgeMax = 40f;  // m: a gap up to this between two points of one trail is a hitch, not a jump
         const float DipFill = 15f;    // m: e-folding length over which a dip in strength is filled
+        const float Kelvin = 0.354f;  // tan 19.47°: half width per metre behind the boat
+        const float WidthMax = 40f;   // m: the V stops opening here (its foam has eroded long before)
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices
                                       | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
         readonly float _texel;
@@ -66,7 +70,7 @@ namespace FoilLab
                         && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB32);
             if (!Supported) return;
             int nv = _trails.NV, rows = nv / Across;
-            _b = new float[nv * 4];
+            _p = new float[nv * 3]; _a = new float[nv * 4]; _b = new float[nv * 4];
             _idx = new int[rows * (Across - 1) * 6];
             _rowA = new float[rows]; _rowF = new float[rows]; _rowD = new float[rows];
             _mesh = new Mesh { name = "FoilLab Wake Mask Trails", hideFlags = HideFlags.HideAndDontSave };
@@ -123,6 +127,8 @@ namespace FoilLab
             int n = tr.Vertices, rows = n / Across;
             if (rows < 2) return 0;
             float[] P = tr.Pos, A = tr.A, B = tr.B;
+            System.Array.Copy(P, _p, n * 3);
+            System.Array.Copy(A, _a, n * 4);
             System.Array.Copy(B, _b, n * 4);
             const int mid = Across / 2;
 
@@ -141,8 +147,8 @@ namespace FoilLab
                 start = r;
             }
 
-            _mesh.SetVertexBufferData(P, 0, 0, n * 3, 0, Quiet);
-            _mesh.SetVertexBufferData(A, 0, 0, n * 4, 1, Quiet);
+            _mesh.SetVertexBufferData(_p, 0, 0, n * 3, 0, Quiet);
+            _mesh.SetVertexBufferData(_a, 0, 0, n * 4, 1, Quiet);
             _mesh.SetVertexBufferData(_b, 0, 0, n * 4, 2, Quiet);
             _mesh.SetIndexBufferData(_idx, 0, 0, ni, Quiet);
             _mesh.SetSubMesh(0, new SubMeshDescriptor(0, ni, MeshTopology.Triangles), Quiet);
@@ -187,6 +193,21 @@ namespace FoilLab
                 float x = Mathf.Clamp01(_rowD[r] / tailLen);
                 a *= x * x * (3f - 2f * x);
                 for (int q = 0; q < Across; q++) _b[(r * Across + q) * 4 + 2] = a;
+                // the V keeps opening: scale the row about its centre to the Kelvin half width for its distance behind
+                // the boat (the newest row is at the boat); never narrower than FoamTrails made it
+                int c = r * Across + mid;
+                float hw0 = _a[c * 4 + 2];
+                float hw = Mathf.Max(hw0, Mathf.Min(0.3f + Kelvin * (len - _rowD[r]), WidthMax));
+                if (hw0 > 1e-4f && hw > hw0)
+                {
+                    float k = hw / hw0, cx = P[c * 3], cz = P[c * 3 + 2];
+                    for (int q = 0; q < Across; q++)
+                    {
+                        int v = r * Across + q;
+                        _p[v * 3] = cx + (P[v * 3] - cx) * k; _p[v * 3 + 2] = cz + (P[v * 3 + 2] - cz) * k;
+                        _a[v * 4 + 2] = hw;
+                    }
+                }
             }
             // triangles between consecutive rows, across hitches too (only a jump stays open)
             for (int r = r0 + 1; r < r1; r++)
