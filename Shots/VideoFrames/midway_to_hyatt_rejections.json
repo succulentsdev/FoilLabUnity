@@ -1,0 +1,1171 @@
+{
+  "thresholds": {
+    "min_laplacian_var": 20.0,
+    "max_clip_fraction": 0.02,
+    "clip_low": 2,
+    "clip_high": 253,
+    "max_phash_distance": 4
+  },
+  "scores": [
+    {
+      "image": "f_0001.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0001.jpg",
+      "laplacian_var": 102.27316058807075,
+      "clip_fraction": 0.0009035915798611111,
+      "phash": "d2e96192f7ad0833"
+    },
+    {
+      "image": "f_0002.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0002.jpg",
+      "laplacian_var": 105.59747623840154,
+      "clip_fraction": 0.0010074869791666667,
+      "phash": "d2e9619af6ad0c32"
+    },
+    {
+      "image": "f_0003.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0003.jpg",
+      "laplacian_var": 109.69970535623492,
+      "clip_fraction": 0.0010877821180555556,
+      "phash": "d2e9619af6ad0c32"
+    },
+    {
+      "image": "f_0004.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0004.jpg",
+      "laplacian_var": 100.73057853169445,
+      "clip_fraction": 0.001196560329861111,
+      "phash": "d2e9629af6ad0c32"
+    },
+    {
+      "image": "f_0005.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0005.jpg",
+      "laplacian_var": 101.56621703083557,
+      "clip_fraction": 0.0012974717881944445,
+      "phash": "d2e9629af6a50e32"
+    },
+    {
+      "image": "f_0006.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0006.jpg",
+      "laplacian_var": 106.29318149898454,
+      "clip_fraction": 0.0013783094618055555,
+      "phash": "d2e9628bf6a50e32"
+    },
+    {
+      "image": "f_0007.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0007.jpg",
+      "laplacian_var": 104.88705074262646,
+      "clip_fraction": 0.001427951388888889,
+      "phash": "d3e9628bb6a50e32"
+    },
+    {
+      "image": "f_0008.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0008.jpg",
+      "laplacian_var": 107.31721991366172,
+      "clip_fraction": 0.0015540907118055556,
+      "phash": "d3ec728bb6a50e30"
+    },
+    {
+      "image": "f_0009.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0009.jpg",
+      "laplacian_var": 108.41951019988055,
+      "clip_fraction": 0.0016425238715277778,
+      "phash": "d3e4728bb6a50e38"
+    },
+    {
+      "image": "f_0010.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0010.jpg",
+      "laplacian_var": 103.5364842837434,
+      "clip_fraction": 0.0016908094618055555,
+      "phash": "dbe4708bb6a50e38"
+    },
+    {
+      "image": "f_0011.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0011.jpg",
+      "laplacian_var": 107.02722536249301,
+      "clip_fraction": 0.0017792426215277777,
+      "phash": "dbe4708bb6a50e38"
+    },
+    {
+      "image": "f_0012.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0012.jpg",
+      "laplacian_var": 103.55522993058888,
+      "clip_fraction": 0.00183349609375,
+      "phash": "dbe4708bb6a40f38"
+    },
+    {
+      "image": "f_0013.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0013.jpg",
+      "laplacian_var": 102.6923845217553,
+      "clip_fraction": 0.001886935763888889,
+      "phash": "d9e4708bb7a40f38"
+    },
+    {
+      "image": "f_0014.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0014.jpg",
+      "laplacian_var": 102.4700176690552,
+      "clip_fraction": 0.0019037543402777779,
+      "phash": "d9e6708bb7840f38"
+    },
+    {
+      "image": "f_0015.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0015.jpg",
+      "laplacian_var": 104.76327958344022,
+      "clip_fraction": 0.00197998046875,
+      "phash": "d9e6708bb7842738"
+    },
+    {
+      "image": "f_0016.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0016.jpg",
+      "laplacian_var": 106.0662837666758,
+      "clip_fraction": 0.0020591905381944445,
+      "phash": "d9e67883b7842738"
+    },
+    {
+      "image": "f_0017.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0017.jpg",
+      "laplacian_var": 111.17464500740154,
+      "clip_fraction": 0.0020795355902777776,
+      "phash": "d9e67883b7846538"
+    },
+    {
+      "image": "f_0018.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0018.jpg",
+      "laplacian_var": 110.87529671597186,
+      "clip_fraction": 0.0021185980902777776,
+      "phash": "d9e278c3b7846538"
+    },
+    {
+      "image": "f_0019.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0019.jpg",
+      "laplacian_var": 109.19172495223255,
+      "clip_fraction": 0.0022767469618055554,
+      "phash": "dde37883b384613a"
+    },
+    {
+      "image": "f_0020.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0020.jpg",
+      "laplacian_var": 108.27660963591597,
+      "clip_fraction": 0.0023204210069444446,
+      "phash": "dde36a81b386613a"
+    },
+    {
+      "image": "f_0021.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0021.jpg",
+      "laplacian_var": 106.51419283740276,
+      "clip_fraction": 0.0024593098958333335,
+      "phash": "dde36a81b386613a"
+    },
+    {
+      "image": "f_0022.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0022.jpg",
+      "laplacian_var": 106.432796930041,
+      "clip_fraction": 0.0024964735243055555,
+      "phash": "dcf36a81b386613a"
+    },
+    {
+      "image": "f_0023.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0023.jpg",
+      "laplacian_var": 107.13679079190845,
+      "clip_fraction": 0.002590603298611111,
+      "phash": "dcf36a81b386603e"
+    },
+    {
+      "image": "f_0024.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0024.jpg",
+      "laplacian_var": 108.95701338295635,
+      "clip_fraction": 0.002597113715277778,
+      "phash": "dcf36a80b38660be"
+    },
+    {
+      "image": "f_0025.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0025.jpg",
+      "laplacian_var": 105.82471011812066,
+      "clip_fraction": 0.0026589626736111113,
+      "phash": "ccf36a88338760be"
+    },
+    {
+      "image": "f_0026.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0026.jpg",
+      "laplacian_var": 108.94072646674263,
+      "clip_fraction": 0.002632107204861111,
+      "phash": "ccf16ac83387649e"
+    },
+    {
+      "image": "f_0027.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0027.jpg",
+      "laplacian_var": 108.17789290637484,
+      "clip_fraction": 0.002716742621527778,
+      "phash": "ccf16b883387609f"
+    },
+    {
+      "image": "f_0028.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0028.jpg",
+      "laplacian_var": 109.26194186391707,
+      "clip_fraction": 0.002690700954861111,
+      "phash": "c6f16b883387649b"
+    },
+    {
+      "image": "f_0029.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0029.jpg",
+      "laplacian_var": 105.55523726258515,
+      "clip_fraction": 0.0027351888020833333,
+      "phash": "c6f16b883187749b"
+    },
+    {
+      "image": "f_0030.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0030.jpg",
+      "laplacian_var": 107.23724798167459,
+      "clip_fraction": 0.002695583767361111,
+      "phash": "c6f06b8831877c9b"
+    },
+    {
+      "image": "f_0031.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0031.jpg",
+      "laplacian_var": 109.80701601173747,
+      "clip_fraction": 0.0027625868055555555,
+      "phash": "c7f8638831877c8b"
+    },
+    {
+      "image": "f_0032.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0032.jpg",
+      "laplacian_var": 113.57942411596653,
+      "clip_fraction": 0.0027020941840277778,
+      "phash": "c7f863c830877c8b"
+    },
+    {
+      "image": "f_0033.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0033.jpg",
+      "laplacian_var": 108.57857211820215,
+      "clip_fraction": 0.002719184027777778,
+      "phash": "c7f863ca30877c89"
+    },
+    {
+      "image": "f_0034.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0034.jpg",
+      "laplacian_var": 113.32454643492171,
+      "clip_fraction": 0.00272705078125,
+      "phash": "c7f863ca30877e88"
+    },
+    {
+      "image": "f_0035.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0035.jpg",
+      "laplacian_var": 113.01143510777106,
+      "clip_fraction": 0.0026703559027777776,
+      "phash": "c3f861ce38877e88"
+    },
+    {
+      "image": "f_0036.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0036.jpg",
+      "laplacian_var": 113.32700185264271,
+      "clip_fraction": 0.00268310546875,
+      "phash": "c2fa61ce38877e88"
+    },
+    {
+      "image": "f_0037.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0037.jpg",
+      "laplacian_var": 113.27412519665302,
+      "clip_fraction": 0.002619086371527778,
+      "phash": "c2fb61c638c73e88"
+    },
+    {
+      "image": "f_0038.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0038.jpg",
+      "laplacian_var": 111.99468383551479,
+      "clip_fraction": 0.0026380750868055555,
+      "phash": "c2ff61c338c13f88"
+    },
+    {
+      "image": "f_0039.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0039.jpg",
+      "laplacian_var": 120.21434920236706,
+      "clip_fraction": 0.002528754340277778,
+      "phash": "c2fb61c338d13f88"
+    },
+    {
+      "image": "f_0040.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0040.jpg",
+      "laplacian_var": 117.49386065260904,
+      "clip_fraction": 0.0025927734375,
+      "phash": "c2fb61c31ad13f88"
+    },
+    {
+      "image": "f_0041.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0041.jpg",
+      "laplacian_var": 112.27806590875282,
+      "clip_fraction": 0.0025062391493055557,
+      "phash": "c2fb61c31ad13f88"
+    },
+    {
+      "image": "f_0042.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0042.jpg",
+      "laplacian_var": 131.0559913414568,
+      "clip_fraction": 0.002284342447916667,
+      "phash": "c2fb60c31ed13f88"
+    },
+    {
+      "image": "f_0043.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0043.jpg",
+      "laplacian_var": 120.35709834897503,
+      "clip_fraction": 0.002211371527777778,
+      "phash": "c2fb70c11ed03f8c"
+    },
+    {
+      "image": "f_0044.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0044.jpg",
+      "laplacian_var": 113.95042626310078,
+      "clip_fraction": 0.002231987847222222,
+      "phash": "c2fb70c11ed03f8c"
+    },
+    {
+      "image": "f_0045.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0045.jpg",
+      "laplacian_var": 114.52697186446666,
+      "clip_fraction": 0.00223876953125,
+      "phash": "c2fb70c11ef0378c"
+    },
+    {
+      "image": "f_0046.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0046.jpg",
+      "laplacian_var": 122.14618486384222,
+      "clip_fraction": 0.0022412109375,
+      "phash": "c2fb70c11ef0378c"
+    },
+    {
+      "image": "f_0047.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0047.jpg",
+      "laplacian_var": 116.13868319720021,
+      "clip_fraction": 0.0021644422743055556,
+      "phash": "c2fa70c11ef037ac"
+    },
+    {
+      "image": "f_0048.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0048.jpg",
+      "laplacian_var": 124.08978621281805,
+      "clip_fraction": 0.0021519639756944443,
+      "phash": "c2fa70c117f037ac"
+    },
+    {
+      "image": "f_0049.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0049.jpg",
+      "laplacian_var": 123.98802100054645,
+      "clip_fraction": 0.0021641710069444445,
+      "phash": "e3ea74c105f233ac"
+    },
+    {
+      "image": "f_0050.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0050.jpg",
+      "laplacian_var": 125.07297242768892,
+      "clip_fraction": 0.0020865885416666667,
+      "phash": "e3ea74c105f223ae"
+    },
+    {
+      "image": "f_0051.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0051.jpg",
+      "laplacian_var": 121.38762840011569,
+      "clip_fraction": 0.0020494249131944443,
+      "phash": "ebea74c105f201af"
+    },
+    {
+      "image": "f_0052.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0052.jpg",
+      "laplacian_var": 125.15569714181319,
+      "clip_fraction": 0.0019577365451388887,
+      "phash": "e3ea74c505f201af"
+    },
+    {
+      "image": "f_0053.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0053.jpg",
+      "laplacian_var": 124.49174218785735,
+      "clip_fraction": 0.0018885633680555557,
+      "phash": "e3ea74c504f221af"
+    },
+    {
+      "image": "f_0054.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0054.jpg",
+      "laplacian_var": 120.28034413483714,
+      "clip_fraction": 0.0018522135416666667,
+      "phash": "e3ea74c584f220af"
+    },
+    {
+      "image": "f_0055.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0055.jpg",
+      "laplacian_var": 121.96639163428924,
+      "clip_fraction": 0.0018532986111111111,
+      "phash": "e3eb74c584f2208f"
+    },
+    {
+      "image": "f_0056.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0056.jpg",
+      "laplacian_var": 124.30968947378177,
+      "clip_fraction": 0.0018009440104166667,
+      "phash": "e1eb74c584f2308f"
+    },
+    {
+      "image": "f_0057.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0057.jpg",
+      "laplacian_var": 125.48448918913886,
+      "clip_fraction": 0.001745876736111111,
+      "phash": "e1eb74c586f2308d"
+    },
+    {
+      "image": "f_0058.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0058.jpg",
+      "laplacian_var": 124.24842701177732,
+      "clip_fraction": 0.0017374674479166666,
+      "phash": "c1eb7cc586f2308d"
+    },
+    {
+      "image": "f_0059.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0059.jpg",
+      "laplacian_var": 124.91188596975908,
+      "clip_fraction": 0.001726345486111111,
+      "phash": "c1eb7cc586fa3085"
+    },
+    {
+      "image": "f_0060.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0060.jpg",
+      "laplacian_var": 115.82898941948459,
+      "clip_fraction": 0.0016769748263888889,
+      "phash": "c1eb7ec486fa3085"
+    },
+    {
+      "image": "f_0061.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0061.jpg",
+      "laplacian_var": 122.90212358380907,
+      "clip_fraction": 0.0016739908854166666,
+      "phash": "d1eb76c486fa3085"
+    },
+    {
+      "image": "f_0062.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0062.jpg",
+      "laplacian_var": 117.26675617325081,
+      "clip_fraction": 0.00166748046875,
+      "phash": "d1eb76c486fa3085"
+    },
+    {
+      "image": "f_0063.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0063.jpg",
+      "laplacian_var": 115.74823070957568,
+      "clip_fraction": 0.0016729058159722222,
+      "phash": "d1ea7ec486fa3085"
+    },
+    {
+      "image": "f_0064.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0064.jpg",
+      "laplacian_var": 125.45112254825503,
+      "clip_fraction": 0.0016292317708333332,
+      "phash": "d1ea76c482fa3a85"
+    },
+    {
+      "image": "f_0065.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0065.jpg",
+      "laplacian_var": 127.89230049359108,
+      "clip_fraction": 0.0015974934895833333,
+      "phash": "d1ea76c483f83a85"
+    },
+    {
+      "image": "f_0066.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0066.jpg",
+      "laplacian_var": 121.83357261283085,
+      "clip_fraction": 0.0015378146701388888,
+      "phash": "d1eb56c483f83a85"
+    },
+    {
+      "image": "f_0067.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0067.jpg",
+      "laplacian_var": 127.79465220412543,
+      "clip_fraction": 0.0012459309895833334,
+      "phash": "d1e95ec481fa3a85"
+    },
+    {
+      "image": "f_0068.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0068.jpg",
+      "laplacian_var": 130.33158346054879,
+      "clip_fraction": 0.0012885199652777778,
+      "phash": "d1e95ee481f83a85"
+    },
+    {
+      "image": "f_0069.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0069.jpg",
+      "laplacian_var": 125.95477386376402,
+      "clip_fraction": 0.0012437608506944444,
+      "phash": "d1e946e681f83a95"
+    },
+    {
+      "image": "f_0070.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0070.jpg",
+      "laplacian_var": 120.55155904236352,
+      "clip_fraction": 0.0012871636284722222,
+      "phash": "d1e94ee681f83a94"
+    },
+    {
+      "image": "f_0071.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0071.jpg",
+      "laplacian_var": 129.58507520553522,
+      "clip_fraction": 0.001279296875,
+      "phash": "d1e94ae681fa3a94"
+    },
+    {
+      "image": "f_0072.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0072.jpg",
+      "laplacian_var": 124.79619866371104,
+      "clip_fraction": 0.0013262261284722222,
+      "phash": "d1e94ae681fa3a94"
+    },
+    {
+      "image": "f_0073.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0073.jpg",
+      "laplacian_var": 120.76669042259218,
+      "clip_fraction": 0.0013606770833333333,
+      "phash": "d1e94ae681fa3a94"
+    },
+    {
+      "image": "f_0074.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0074.jpg",
+      "laplacian_var": 124.74790723803578,
+      "clip_fraction": 0.0013311089409722221,
+      "phash": "d1e94ae680fa3996"
+    },
+    {
+      "image": "f_0075.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0075.jpg",
+      "laplacian_var": 124.36959146648557,
+      "clip_fraction": 0.0013924153645833333,
+      "phash": "d1e94ae690ba3996"
+    },
+    {
+      "image": "f_0076.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0076.jpg",
+      "laplacian_var": 122.73417843474232,
+      "clip_fraction": 0.0014192708333333334,
+      "phash": "d1e14ae694ba3996"
+    },
+    {
+      "image": "f_0077.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0077.jpg",
+      "laplacian_var": 122.78594194576223,
+      "clip_fraction": 0.0014637586805555556,
+      "phash": "d1e14ae694aa3d96"
+    },
+    {
+      "image": "f_0078.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0078.jpg",
+      "laplacian_var": 123.05751955227969,
+      "clip_fraction": 0.0014219835069444445,
+      "phash": "d1e16ae694a83d96"
+    },
+    {
+      "image": "f_0079.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0079.jpg",
+      "laplacian_var": 124.0524593735217,
+      "clip_fraction": 0.0014236111111111112,
+      "phash": "d9e16ae694a83d92"
+    },
+    {
+      "image": "f_0080.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0080.jpg",
+      "laplacian_var": 126.61337495413412,
+      "clip_fraction": 0.0014048936631944444,
+      "phash": "d9e16ae794283d92"
+    },
+    {
+      "image": "f_0081.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0081.jpg",
+      "laplacian_var": 124.6898586349775,
+      "clip_fraction": 0.0013818359375,
+      "phash": "d9e16ae794a83c92"
+    },
+    {
+      "image": "f_0082.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0082.jpg",
+      "laplacian_var": 122.31171098270858,
+      "clip_fraction": 0.0014472113715277778,
+      "phash": "d9e16ae790a93c92"
+    },
+    {
+      "image": "f_0083.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0083.jpg",
+      "laplacian_var": 122.21065219632727,
+      "clip_fraction": 0.0014293077256944445,
+      "phash": "d9e06be790a93c92"
+    },
+    {
+      "image": "f_0084.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0084.jpg",
+      "laplacian_var": 123.56733924365645,
+      "clip_fraction": 0.0013232421875,
+      "phash": "f9e06bc792293c92"
+    },
+    {
+      "image": "f_0085.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0085.jpg",
+      "laplacian_var": 123.08745194619937,
+      "clip_fraction": 0.0013462999131944443,
+      "phash": "f9e06bc792293c92"
+    },
+    {
+      "image": "f_0086.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0086.jpg",
+      "laplacian_var": 123.93501991618413,
+      "clip_fraction": 0.0012787543402777777,
+      "phash": "f9e06bc592293c93"
+    },
+    {
+      "image": "f_0087.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0087.jpg",
+      "laplacian_var": 115.32723957169434,
+      "clip_fraction": 0.0013273111979166666,
+      "phash": "f9e26bc192293e92"
+    },
+    {
+      "image": "f_0088.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0088.jpg",
+      "laplacian_var": 117.43565162690209,
+      "clip_fraction": 0.0013338216145833332,
+      "phash": "d9e26bc1922d3e92"
+    },
+    {
+      "image": "f_0089.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0089.jpg",
+      "laplacian_var": 116.07456493999473,
+      "clip_fraction": 0.0013395182291666666,
+      "phash": "d9e26bc1922d3e83"
+    },
+    {
+      "image": "f_0090.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0090.jpg",
+      "laplacian_var": 116.12615661487158,
+      "clip_fraction": 0.0013566080729166667,
+      "phash": "d9e26bd1922d3ac2"
+    },
+    {
+      "image": "f_0091.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0091.jpg",
+      "laplacian_var": 116.64469644182496,
+      "clip_fraction": 0.0013642035590277779,
+      "phash": "f9e263d3922d3ac0"
+    },
+    {
+      "image": "f_0092.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0092.jpg",
+      "laplacian_var": 118.08553219864443,
+      "clip_fraction": 0.001223415798611111,
+      "phash": "ddf263d3922c3ac0"
+    },
+    {
+      "image": "f_0093.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0093.jpg",
+      "laplacian_var": 113.50740973386056,
+      "clip_fraction": 0.0012535264756944444,
+      "phash": "dcfa63d3922c3ac0"
+    },
+    {
+      "image": "f_0094.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0094.jpg",
+      "laplacian_var": 110.51216693136345,
+      "clip_fraction": 0.0012630208333333332,
+      "phash": "dcfa61f3922c3ac0"
+    },
+    {
+      "image": "f_0095.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0095.jpg",
+      "laplacian_var": 108.77643235493962,
+      "clip_fraction": 0.00133544921875,
+      "phash": "dcfb61d2922c3ac4"
+    },
+    {
+      "image": "f_0096.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0096.jpg",
+      "laplacian_var": 106.78890734340668,
+      "clip_fraction": 0.0012928602430555556,
+      "phash": "d4fb61f38a243ac4"
+    },
+    {
+      "image": "f_0097.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0097.jpg",
+      "laplacian_var": 103.96721648598027,
+      "clip_fraction": 0.0013435872395833332,
+      "phash": "d4fb61f38a243ac4"
+    },
+    {
+      "image": "f_0098.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0098.jpg",
+      "laplacian_var": 107.55286205363966,
+      "clip_fraction": 0.0013764105902777778,
+      "phash": "d4fb61f38a243ac4"
+    },
+    {
+      "image": "f_0099.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0099.jpg",
+      "laplacian_var": 104.99184614433436,
+      "clip_fraction": 0.00142333984375,
+      "phash": "d4f963f38a243ac4"
+    },
+    {
+      "image": "f_0100.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0100.jpg",
+      "laplacian_var": 102.97153021208425,
+      "clip_fraction": 0.001428493923611111,
+      "phash": "d4f963f38a243ac4"
+    },
+    {
+      "image": "f_0101.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0101.jpg",
+      "laplacian_var": 105.46615586845037,
+      "clip_fraction": 0.00146240234375,
+      "phash": "d4f963f3883438c6"
+    },
+    {
+      "image": "f_0102.jpg",
+      "path": "Shots\\VideoFrames\\midway_to_hyatt\\f_0102.jpg",
+      "laplacian_var": 109.05881734019283,
+      "clip_fraction": 0.0015028211805555556,
+      "phash": "d4f963f3883638c2"
+    }
+  ],
+  "rejected": [
+    {
+      "image": "f_0002.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0001.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0003.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0001.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0005.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0004.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0006.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0004.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0008.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0007.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0010.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0009.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0011.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0009.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0012.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0009.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0014.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0013.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0015.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0013.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0017.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0016.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0018.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0016.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0020.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0019.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0021.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0019.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0023.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0022.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0024.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0022.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0026.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0025.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0027.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0025.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0029.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0028.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0030.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0028.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0032.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0031.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0033.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0031.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0035.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0034.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0037.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0036.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0039.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0038.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0040.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0038.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0041.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0038.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0043.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0042.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0044.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0042.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0046.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0045.jpg:hamming=0"
+      ]
+    },
+    {
+      "image": "f_0047.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0045.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0048.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0045.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0050.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0049.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0052.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0051.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0053.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0051.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0055.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0054.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0056.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0054.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0058.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0057.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0059.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0057.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0061.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0060.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0062.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0060.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0063.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0060.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0065.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0064.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0066.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0064.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0068.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0067.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0070.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0069.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0071.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0069.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0072.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0069.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0073.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0069.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0075.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0074.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0076.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0074.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0078.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0077.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0079.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0077.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0081.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0080.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0082.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0080.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0084.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0083.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0085.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0083.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0087.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0086.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0089.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0088.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0090.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0088.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0092.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0091.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0094.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0093.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0095.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0093.jpg:hamming=4"
+      ]
+    },
+    {
+      "image": "f_0097.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0096.jpg:hamming=0"
+      ]
+    },
+    {
+      "image": "f_0098.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0096.jpg:hamming=0"
+      ]
+    },
+    {
+      "image": "f_0099.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0096.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0100.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0096.jpg:hamming=2"
+      ]
+    },
+    {
+      "image": "f_0102.jpg",
+      "reasons": [
+        "near_duplicate:of=f_0101.jpg:hamming=2"
+      ]
+    }
+  ],
+  "kept": [
+    "f_0001.jpg",
+    "f_0004.jpg",
+    "f_0007.jpg",
+    "f_0009.jpg",
+    "f_0013.jpg",
+    "f_0016.jpg",
+    "f_0019.jpg",
+    "f_0022.jpg",
+    "f_0025.jpg",
+    "f_0028.jpg",
+    "f_0031.jpg",
+    "f_0034.jpg",
+    "f_0036.jpg",
+    "f_0038.jpg",
+    "f_0042.jpg",
+    "f_0045.jpg",
+    "f_0049.jpg",
+    "f_0051.jpg",
+    "f_0054.jpg",
+    "f_0057.jpg",
+    "f_0060.jpg",
+    "f_0064.jpg",
+    "f_0067.jpg",
+    "f_0069.jpg",
+    "f_0074.jpg",
+    "f_0077.jpg",
+    "f_0080.jpg",
+    "f_0083.jpg",
+    "f_0086.jpg",
+    "f_0088.jpg",
+    "f_0091.jpg",
+    "f_0093.jpg",
+    "f_0096.jpg",
+    "f_0101.jpg"
+  ]
+}

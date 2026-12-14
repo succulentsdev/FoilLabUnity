@@ -1,0 +1,573 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 43724)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant" at "2026-12-14T10:05:14.0227274Z"
+Built from '6000.3/staging' branch; Version is '6000.3.30f1 (2fdaaa454674) revision 3136170'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'en' Physical Memory: 16300 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-12-14T10:05:14Z
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\SailbornePhotoTest-1214a
+-executeMethod
+FoilLab.EditorTools.ShotTool.Begin
+-logFile
+C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Shots\PhotoPilot01\physical\cda/unity.log
+Successfully changed project path to: D:\SailbornePhotoTest-1214a
+D:/SailbornePhotoTest-1214a
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [39176]  Target information:
+
+Player connection [39176]  * "[IP] 25.10.42.173 [Port] 55505 [Flags] 2 [Guid] 1337792588 [EditorId] 1337792588 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [39176]  * "[IP] 192.168.1.20 [Port] 55505 [Flags] 2 [Guid] 1337792588 [EditorId] 1337792588 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [39176] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [39176] Host joined alternative multi-casting on [225.0.0.222:34997]...
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 29088, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.3.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              16989b5951754a66ab94611bd5450c40
+  Correlation Id:          da72c74d24e25841ae189facd72fc9ba
+  External correlation Id: 7258354336114136775
+  Machine Id:              6FDFKvdppVzZ6WDZFfy4HHcpe9o=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-Grant" (connect: 0.00s, validation: 0.00s, handshake: 0.22s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant-notifications" at "2026-12-14T10:05:14.2427904Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+Input System module state changed to: Initialized.
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 1376042154747-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.24s
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Package Manager] Connected to IPC stream "Upm-6524" after 0.3 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 2.08 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/SailbornePhotoTest-1214a/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 3080 (ID=0x2216)
+    Vendor:          NVIDIA
+    VRAM:            10053 MB
+    App VRAM Budget: 9285 MB
+    Driver:          32.0.16.1088
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56524
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.006440 seconds.
+- Loaded All Assemblies, in  0.751 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  0.660 seconds
+Domain Reload Profiling: 1404ms
+	BeginReloadAssembly (311ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (22ms)
+	RebuildCommonClasses (55ms)
+	RebuildNativeTypeToScriptingClass (16ms)
+	initialDomainReloadingComplete (82ms)
+	LoadAllAssembliesAndSetupDomain (279ms)
+		LoadAssemblies (284ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (275ms)
+			TypeCache.Refresh (272ms)
+				TypeCache.ScanAssembly (250ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (661ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (610ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (67ms)
+			SetLoadedEditorAssemblies (5ms)
+			BeforeProcessingInitializeOnLoad (108ms)
+			ProcessInitializeOnLoadAttributes (232ms)
+			ProcessInitializeOnLoadMethodAttributes (197ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 60 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.cinemachine@3.1.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cinemachine@5342685532bb)
+    com.unity.cloud.draco@5.6.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cloud.draco@8c9b4bbac715)
+    com.unity.cloud.gltfast@6.21.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cloud.gltfast@15da4aaf9675)
+    com.unity.ide.rider@3.1.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.burst@1.8.31 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.test-framework.performance@3.7.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.test-framework.performance@abb028105431)
+    com.unity.collections@2.7.1 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.mathematics@1.3.3 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.splines@2.9.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.splines@c3dd4719f1ee)
+    com.unity.searcher@4.9.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.settings-manager@2.1.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.settings-manager@a15de55d281e)
+  Built-in packages:
+    com.unity.modules.accessibility@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.xr)
+    com.unity.render-pipelines.high-definition@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.high-definition@eb479e583536)
+    com.unity.test-framework@1.6.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ugui@ffec242061fd)
+    com.unity.ext.nunit@2.0.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.core@cdeabe1348fc)
+    com.unity.shadergraph@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.visualeffectgraph@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.visualeffectgraph@5f6f9e6a6ea4)
+    com.unity.render-pipelines.high-definition-config@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.high-definition-config@a5eed8fc07b1)
+    com.unity.modules.subsystems@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.hierarchycore)
+  Git packages:
+    com.coplaydev.unity-mcp@https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.coplaydev.unity-mcp@1ad11fdf82e5)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.02 seconds
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/SailbornePhotoTest-1214a
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 0s545ms
+[660/847    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+*** Tundra build success (0.48 seconds), 1 items updated, 847 evaluated
+AssetDatabase: script compilation time: 1.393402s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  1.468 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 14.37 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Refreshing native plugins compatible for Editor in 13.22 ms, found 1 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  5.556 seconds
+Domain Reload Profiling: 7007ms
+	BeginReloadAssembly (437ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (63ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (166ms)
+	RebuildCommonClasses (59ms)
+	RebuildNativeTypeToScriptingClass (20ms)
+	initialDomainReloadingComplete (47ms)
+	LoadAllAssembliesAndSetupDomain (887ms)
+		LoadAssemblies (668ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (376ms)
+			TypeCache.Refresh (263ms)
+				TypeCache.ScanAssembly (244ms)
+			BuildScriptInfoCaches (86ms)
+			ResolveRequiredComponents (21ms)
+	FinalizeReload (5557ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (5105ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (42ms)
+			SetLoadedEditorAssemblies (9ms)
+			BeforeProcessingInitializeOnLoad (282ms)
+			ProcessInitializeOnLoadAttributes (3491ms)
+			ProcessInitializeOnLoadMethodAttributes (1268ms)
+			AfterProcessingInitializeOnLoad (12ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (37ms)
+Asset Pipeline Refresh (id=3d2490f3dd66099428d4cead59978343): Total: 9.792 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=6758 ms
+		Asset DB Callback time: managed=41 ms, native=25 ms
+		Scripting: domain reloads=1, domain reload time=1469 ms, compile time=1397 ms, other=99 ms
+		Project Asset Count: scripts=1592, non-scripts=3783
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 29.288ms
+	ApplyChangesToAssetFolders: 1.769ms
+	Scan: 424.750ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 85.363ms
+	ProcessAssetsWithTransientArtifactChanges: 147.320ms
+	CategorizeAssets: 197.446ms
+	ImportOutOfDateAssets: 5613.303ms (4210.690ms without children)
+		CompileScripts: 1396.657ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 2.848ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.101ms
+		InitializingProgressBar: 0.001ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.963ms
+	PostProcessAllAssets: 41.801ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.002ms
+	UnloadStreamsBegin: 6.149ms
+	PersistCurrentRevisions: 0.167ms
+	UnloadStreamsEnd: 0.001ms
+	GenerateScriptTypeHashes: 3.274ms
+	Untracked: 3244.696ms
+
+Application.AssetDatabase Initial Refresh End
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.06 seconds
+Scanning for USB devices : 3.403ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Foil Lab
+Unloading 17 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 6158 unused Assets / (3.0 MB). Loaded Objects now: 7306.
+Memory consumption went from 341.4 MB to 338.4 MB.
+Total: 28.591100 ms (FindLiveObjects: 0.906500 ms CreateObjectMapping: 1.229600 ms MarkObjects: 24.165600 ms  DeleteObjects: 2.288400 ms)
+
+Opening scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+Unloading 33 Unused Serialized files (Serialized files now loaded: 0)
+Loaded scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+	Deserialize:            56.346 ms
+	Integration:            511.523 ms
+	Integration of assets:  18.003 ms
+	Thread Wait Time:       23.510 ms
+	Total Operation Time:   609.383 ms
+Unloading 2 unused Assets / (1.3 KB). Loaded Objects now: 7452.
+Memory consumption went from 358.9 MB to 358.9 MB.
+Total: 9.333600 ms (FindLiveObjects: 0.520100 ms CreateObjectMapping: 0.452500 ms MarkObjects: 8.330900 ms  DeleteObjects: 0.029200 ms)
+
+FoilLab: The Dreaming River (dreaming-river) is ready: all ten worlds are filled.
+FoilLab: filled 13 lakes and 10 maps on 3 component(s) in the open scene (save the scene).
+[Project] Loading completed in 16.636 seconds
+	Project init time: 				15.220 seconds
+		Template init time: 		0.000 seconds
+		Package Manager init time: 		0.348 seconds
+		Asset Database init time: 		1.323 seconds
+		Global illumination init time: 	0.006 seconds
+		Assemblies load time: 			1.444 seconds
+		Unity extensions init time: 	0.044 seconds
+		Asset Database refresh time: 	9.792 seconds
+	Scene opening time: 			1.163 seconds
+##utp:{"type":"ProjectInfo","version":2,"phase":"Immediate","time":1797242730625,"processId":6524,"projectLoad":16.635751,"projectInit":15.220323,"templateInit":0.0,"packageManagerInit":0.347712,"assetDatabaseInit":1.3233937,"globalIlluminationInit":0.0057221,"assembliesLoad":1.4442136,"unityExtensionsInit":0.0436617,"assetDatabaseRefresh":9.792185,"sceneOpening":1.1627711}
+##utp:{"type":"EditorInfo","version":2,"phase":"Immediate","time":1797242730625,"processId":6524,"editorVersion":"6000.3.30f1 (2fdaaa454674)","branch":"6000.3/staging","buildType":"Release","platform":"Windows"}
+Reloading assemblies for play mode.
+Reloading assemblies after forced synchronous recompile.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  1.117 seconds
+Refreshing native plugins compatible for Editor in 11.64 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  2.329 seconds
+Domain Reload Profiling: 3434ms
+	BeginReloadAssembly (667ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (81ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (342ms)
+	RebuildCommonClasses (61ms)
+	RebuildNativeTypeToScriptingClass (21ms)
+	initialDomainReloadingComplete (48ms)
+	LoadAllAssembliesAndSetupDomain (308ms)
+		LoadAssemblies (228ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (240ms)
+			TypeCache.Refresh (8ms)
+				TypeCache.ScanAssembly (0ms)
+			BuildScriptInfoCaches (204ms)
+			ResolveRequiredComponents (21ms)
+	FinalizeReload (2330ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1655ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (59ms)
+			SetLoadedEditorAssemblies (4ms)
+			BeforeProcessingInitializeOnLoad (357ms)
+			ProcessInitializeOnLoadAttributes (576ms)
+			ProcessInitializeOnLoadMethodAttributes (643ms)
+			AfterProcessingInitializeOnLoad (15ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (142ms)
+Asset Pipeline Refresh (id=9aa6d78ba9429954a94c5c5cfb863f4b): Total: 3.789 seconds - Initiated by StopAssetImportingV2(ForceSynchronousImport | ForceDomainReload)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=2591 ms
+		Asset DB Callback time: managed=51 ms, native=0 ms
+		Scripting: domain reloads=1, domain reload time=1143 ms, compile time=3 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=3783
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 3.107ms
+	ApplyChangesToAssetFolders: 0.278ms
+	Scan: 0.001ms
+	OnSourceAssetsModified: 0.002ms
+	CategorizeAssetsWithTransientArtifact: 0.003ms
+	ProcessAssetsWithTransientArtifactChanges: 4.918ms
+	CategorizeAssets: 174.751ms
+	ImportOutOfDateAssets: 2365.881ms (2354.501ms without children)
+		CompileScripts: 2.776ms
+		CollectScriptTypesHashes: 4.106ms
+		ReloadNativeAssets: 2.697ms
+		UnloadImportedAssets: 0.105ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.147ms
+		InitializingProgressBar: 0.001ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.548ms
+	PostProcessAllAssets: 51.312ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.191ms
+	UnloadStreamsBegin: 0.066ms
+	PersistCurrentRevisions: 0.236ms
+	UnloadStreamsEnd: 0.001ms
+	GenerateScriptTypeHashes: 12.229ms
+	Untracked: 1188.572ms
+
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            4.189 ms
+	Integration:            885.624 ms
+	Integration of assets:  0.003 ms
+	Thread Wait Time:       0.365 ms
+	Total Operation Time:   890.181 ms
+[FoilLab] Map profile: Alpine_CoeurdAlene (AlpineLake), waves in sync: True
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[Licensing::Client] Successfully resolved entitlement details
+Unloading 27 Unused Serialized files (Serialized files now loaded: 0)
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+Start Indexing on Editor startup
+ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection.
+Parameter name: index
+  at System.Collections.Generic.List`1[T].get_Item (System.Int32 index) [0x00009] in <d094af3c90ff46d29f9f86b62f6117c3>:0 
+  at UnityEditor.Search.SearchDatabase+<EnumerateAll>d__83.MoveNext () [0x00106] in <c385b1c07ea34628885738e768b67dda>:0 
+  at System.Linq.Enumerable.TryGetFirst[TSource] (System.Collections.Generic.IEnumerable`1[T] source, System.Boolean& found) [0x00045] in <a5080ca9d59c491ea6c7596cdf9c3b02>:0 
+  at System.Linq.Enumerable.First[TSource] (System.Collections.Generic.IEnumerable`1[T] source) [0x00000] in <a5080ca9d59c491ea6c7596cdf9c3b02>:0 
+  at UnityEditor.Search.SearchDatabase.GetDefaultSearchDatabase () [0x00006] in <c385b1c07ea34628885738e768b67dda>:0 
+  at UnityEditor.Search.SearchInit.IndexationOnStartup () [0x0000c] in <c385b1c07ea34628885738e768b67dda>:0 
+  at UnityEditor.EditorApplication.Internal_CallDelayFunctions () [0x0002c] in <8a417885a43542a18e735b8fa4754947>:0 
+
+UnloadTime: 28.026200 ms
+Refreshing native plugins compatible for Editor in 12.45 ms, found 1 plugins.
+CdaBakeFilter: 13019 bake triangles, 667 props and 70 trees cleared for the OSM waterfront; 79 placeholder boxes
+Refreshing native plugins compatible for Editor in 11.30 ms, found 1 plugins.
+Preloading 1 native plugins for Editor in 0.77 ms.
+CdaBakeFilter: 13019 bake triangles, 1994 props and 1397 trees cleared for the OSM waterfront; 0 placeholder boxes
+TerrainView: 1 meshes not drawn (rock contact-shadow decals)
+d3d12: upload buffer was too small for the requested resource! Size: 16777216. Requested: 29027560.
+d3d12: upload buffer was too small for the requested resource! Size: 29360128. Requested: 34675200.
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            1.667 ms
+	Integration:            3932.511 ms
+	Integration of assets:  0.001 ms
+	Thread Wait Time:       206.246 ms
+	Total Operation Time:   4140.425 ms
+Unloading 45 unused Assets / (1.5 KB). Loaded Objects now: 12196.
+Memory consumption went from 0.57 GB to 0.57 GB.
+Total: 18.049300 ms (FindLiveObjects: 1.940300 ms CreateObjectMapping: 0.741300 ms MarkObjects: 15.258100 ms  DeleteObjects: 0.108600 ms)
+
+CdaProps: library conifers 9000 of 9000 (douglas / spruce / ponderosa / young fir / sapling), far mesh past 215 m
+CdaProps: library shoreline 287 boulders / outcrops, 11 logs, 4 snags
+CdaProps: 4185 buildings, 124 OSM docks + 28 private docks, 248 finger slips, 204 moored boats, 9000 conifers, 6 islets in 2439 ms
+LakeShoreProps(cda): 339 prop meshes built
+[FoilLab] Look 7/13: High Summer Noon Midsummer sun almost overhead, hard bright light, short shadows, glare on the water.
+Created GICache directory at C:/Users/Grant/AppData/LocalLow/Unity/Caches/GiCache. Took: 0.039s, timestamps: [22.625 - 22.664]
+[FoilLab] Map profile: Alpine_CoeurdAlene (AlpineLake), waves in sync: True
+[perf] t=12s FoilLab fps=0.1 avg=6764.0ms worst=11885.8ms >50ms=2/2 sim=33.33ms wave=5.57ms gc=1134764KB/frame lake=cda boat=(286,-126) 5.9kt ride=-0.11 capsized=False wind=15.0kt seaRebuilds+6
+[FoilLab] Wave wake OFF: sim=True supported=True unlitPass=False (the web 64 m field runs instead)
+[FoilLab] Water state: shader FoilLab/Water, style Realistic_Tropical, passes ForwardOnly=False SRPDefaultUnlit=True, keywords [_FL_PLANAR _FL_REFR _FL_WAKE _TONEMAP_ON], meshes drawn 1/1, queue 2990, physical sky True, shallow RGBA(0.100, 0.550, 0.480, 1.000), brightness 1, uSSSIntensity 0.6, uMoonDir (-0.26, 0.79, 0.56, 0.00)
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf shot_0_10s.png: render 95.2 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look0.png: render 68.3 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look1.png: render 37.7 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look2.png: render 141.3 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+PhotoPilot cda matched 1 renderers
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo0.png: render 98.9 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo1.png: render 49.5 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 41.90, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo2.png: render 78.5 ms, batches 2549, draw calls 2549, setpass 728, tris 107.19 M, trees lod0 0 lod1 31303 far 14256
+ShotTool shot 0: frame 77 simT 3.6 speedKt 11.6 ride -0.22
+[perf] t=24s FoilLab fps=6.1 avg=162.9ms worst=7764.3ms >50ms=61/75 sim=2.78ms wave=0.02ms gc=26KB/frame lake=cda boat=(303,-125) 11.7kt ride=-0.23 capsized=False wind=15.2kt seaRebuilds+0
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf shot_1_20s.png: render 47.7 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look0.png: render 58.5 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look1.png: render 33.1 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look2.png: render 88.6 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+PhotoPilot cda matched 1 renderers
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo0.png: render 69.5 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo1.png: render 35.5 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 6.94, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo2.png: render 55.3 ms, batches 2553, draw calls 2553, setpass 728, tris 107.21 M, trees lod0 0 lod1 31303 far 14256
+ShotTool shot 1: frame 100 simT 4.7 speedKt 12.5 ride -0.22
+[perf] t=30s FoilLab fps=4.1 avg=246.9ms worst=4474.7ms >50ms=11/23 sim=2.46ms wave=0.02ms gc=25KB/frame lake=cda boat=(309,-125) 12.5kt ride=-0.21 capsized=False wind=15.1kt seaRebuilds+0
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf shot_2_30s.png: render 27.1 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look0.png: render 21.6 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look1.png: render 15.5 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look2.png: render 18.7 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+PhotoPilot cda matched 1 renderers
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo0.png: render 22.8 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo1.png: render 16.4 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun -7.08, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo2.png: render 35.8 ms, batches 2557, draw calls 2557, setpass 726, tris 107.26 M, trees lod0 0 lod1 31303 far 14256
+ShotTool shot 2: frame 123 simT 5.9 speedKt 13.6 ride -0.07
+[perf] t=35s FoilLab fps=4.5 avg=221.5ms worst=3111.0ms >50ms=15/23 sim=2.59ms wave=0.02ms gc=26KB/frame lake=cda boat=(317,-125) 13.7kt ride=-0.08 capsized=False wind=15.1kt seaRebuilds+0
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-Grant-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-Grant channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+VBCSCompilerServerWatchdog: requested VBCSCompiler shutdown
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1797242779615,"processId":6524,"allocatedMemory":16392672,"memoryLabels":[{"Default":29313},{"Permanent":15236},{"NewDelete":70179},{"Thread":4237960},{"Manager":1417580},{"VertexData":8},{"Geometry":816},{"Texture":296},{"Shader":98325},{"Material":24},{"GfxDevice":60456},{"Animation":392},{"Audio":2664},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":296},{"Input":14984},{"JobScheduler":33024},{"TextLib":280},{"Mono":32},{"MonoCode":256},{"ScriptingNativeRuntime":155060},{"BaseObject":1645792},{"Resource":1336},{"Renderer":3000},{"Transform":4685},{"File":3937},{"WebCam":616},{"Culling":32},{"Terrain":11394},{"Wind":24},{"STL":40},{"String":27233},{"DynamicArray":128206},{"HashMap":132419},{"Utility":2659766},{"Curl":2696},{"PoolAlloc":2584},{"AI":80},{"TypeTree":5341},{"ScriptManager":512},{"RuntimeInitializeOnLoadManager":64},{"SpriteAtlas":112},{"GI":7792},{"Director":8240},{"CloudService":9640},{"WebRequest":552},{"VR":48034},{"SceneManager":504},{"Video":208},{"LazyScriptCache":32},{"Camera":17},{"Secure":2377},{"SerializationCache":1576},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":608},{"CoreStats":13192},{"Identifiers":6480},{"Gui":96},{"EditorUtility":136952},{"VersionControl":4},{"Undo":947},{"AssetDatabase":4992122},{"EditorGi":328},{"UnityConnect":29232},{"Upm":1896},{"AssetCompliance":96},{"DrivenProperties":72},{"LocalIPC":211},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3498},{"Licensing":840},{"AssetReference":32},{"IPCStream":32}]}

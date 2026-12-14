@@ -1,0 +1,1218 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 35684)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.3/staging' branch; Version is '6000.3.30f1 (2fdaaa454674) revision 3136170'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'en' Physical Memory: 16300 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-12-14T09:59:37Z
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant" at "2026-12-14T09:59:37.404457Z"
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\SailbornePhotoTest-1214a
+-executeMethod
+FoilLab.EditorTools.ShotTool.Begin
+-logFile
+C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Shots\PhotoPilot01\batch\cda-42/unity.log
+Successfully changed project path to: D:\SailbornePhotoTest-1214a
+D:/SailbornePhotoTest-1214a
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [33256]  Target information:
+
+Player connection [33256]  * "[IP] 25.10.42.173 [Port] 55505 [Flags] 2 [Guid] 1487095764 [EditorId] 1487095764 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [33256]  * "[IP] 192.168.1.20 [Port] 55505 [Flags] 2 [Guid] 1487095764 [EditorId] 1487095764 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [33256] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [33256] Host joined alternative multi-casting on [225.0.0.222:34997]...
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 29088, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.3.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              542a45dd90b748a4a514652da69b6179
+  Correlation Id:          da72c74d24e25841ae189facd72fc9ba
+  External correlation Id: 5031808141340821606
+  Machine Id:              6FDFKvdppVzZ6WDZFfy4HHcpe9o=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-Grant" (connect: 0.00s, validation: 0.01s, handshake: 0.30s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant-notifications" at "2026-12-14T09:59:37.7092066Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 1376042154747-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.33s
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Package Manager] Connected to IPC stream "Upm-15628" after 0.2 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Artifact Garbage Collection - Removed 35 unused hashed content files
+Refreshing native plugins compatible for Editor in 2.67 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/SailbornePhotoTest-1214a/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 3080 (ID=0x2216)
+    Vendor:          NVIDIA
+    VRAM:            10053 MB
+    App VRAM Budget: 9285 MB
+    Driver:          32.0.16.1088
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56628
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.007764 seconds.
+- Loaded All Assemblies, in  1.391 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  0.577 seconds
+Domain Reload Profiling: 1960ms
+	BeginReloadAssembly (339ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (11ms)
+	RebuildCommonClasses (55ms)
+	RebuildNativeTypeToScriptingClass (18ms)
+	initialDomainReloadingComplete (88ms)
+	LoadAllAssembliesAndSetupDomain (883ms)
+		LoadAssemblies (324ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (873ms)
+			TypeCache.Refresh (870ms)
+				TypeCache.ScanAssembly (850ms)
+			BuildScriptInfoCaches (1ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (577ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (528ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (65ms)
+			SetLoadedEditorAssemblies (4ms)
+			BeforeProcessingInitializeOnLoad (92ms)
+			ProcessInitializeOnLoadAttributes (168ms)
+			ProcessInitializeOnLoadMethodAttributes (199ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Done resolving packages in 2.23 seconds
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 60 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.cinemachine@3.1.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cinemachine@5342685532bb)
+    com.unity.cloud.draco@5.6.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cloud.draco@8c9b4bbac715)
+    com.unity.cloud.gltfast@6.21.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.cloud.gltfast@15da4aaf9675)
+    com.unity.ide.rider@3.1.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.burst@1.8.31 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.test-framework.performance@3.7.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.test-framework.performance@abb028105431)
+    com.unity.collections@2.7.1 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.mathematics@1.3.3 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.splines@2.9.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.splines@c3dd4719f1ee)
+    com.unity.searcher@4.9.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.settings-manager@2.1.2 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.settings-manager@a15de55d281e)
+  Built-in packages:
+    com.unity.modules.accessibility@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.xr)
+    com.unity.render-pipelines.high-definition@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.high-definition@eb479e583536)
+    com.unity.test-framework@1.6.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ugui@ffec242061fd)
+    com.unity.ext.nunit@2.0.5 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.core@cdeabe1348fc)
+    com.unity.shadergraph@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.visualeffectgraph@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.visualeffectgraph@5f6f9e6a6ea4)
+    com.unity.render-pipelines.high-definition-config@17.3.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.render-pipelines.high-definition-config@a5eed8fc07b1)
+    com.unity.modules.subsystems@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.unity.modules.hierarchycore)
+  Git packages:
+    com.coplaydev.unity-mcp@https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity (location: D:\SailbornePhotoTest-1214a\Library\PackageCache\com.coplaydev.unity-mcp@1ad11fdf82e5)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.01 seconds
+Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.Directory monitor buffer overflow for 'Packages'Next Refresh will do full enumeration.[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+Found a lingering IL Post Processing runner process with PID 4504. Killing it.
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/SailbornePhotoTest-1214a
+DisplayProgressbar: Compiling Scripts
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\netcorerun\netcorerun.exe "C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\Tools\BuildPipeline\ScriptCompilationBuildProgram.exe" "Library/Bee/1900b0aE.dag.json" "Library/Bee/1900b0aE-inputdata.json" "Library\Bee\buildprogram0.traceevents"
+WorkingDir: D:/SailbornePhotoTest-1214a
+ExitCode: 4 Duration: 0s330ms
+Rebuilding DAG because FileSignature timestamp changed: Library/Bee/1900b0aE-inputdata.json
+*** Tundra requires additional run (0.23 seconds), 0 items updated, 487 evaluated
+ExitCode: 0 Duration: 2s320ms
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --dagfilejson="Library\Bee\1900b0aE.dag.json" --profile="Library/Bee/backend2.traceevents" ScriptAssemblies
+WorkingDir: D:/SailbornePhotoTest-1214a
+ExitCode: 0 Duration: 12s
+Finished compiling graph: 850 nodes, 15154 flattened edges (12620 ToBuild, 136 ToUse), maximum node priority 951
+[ 17/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEngine.TestRunner.rsp2
+[ 19/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEngine.TestRunner.UnityAdditionalFile.txt
+[143/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEngine.UI.rsp2
+[145/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEngine.UI.UnityAdditionalFile.txt
+[153/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.TestRunner.UnityAdditionalFile.txt
+[154/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.TestRunner.rsp2
+[157/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.rsp2
+[159/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.UnityAdditionalFile.txt
+[162/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.rsp2
+[163/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.rsp2
+[164/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.UnityAdditionalFile.txt
+[167/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.UnityAdditionalFile.txt
+[170/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.rsp2
+[172/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.UnityAdditionalFile.txt
+[173/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.rsp2
+[175/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.UnityAdditionalFile.txt
+[176/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.UnityAdditionalFile.txt
+[177/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.CodeGen.rsp2
+[178/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.rsp2
+[179/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.CodeGen.UnityAdditionalFile.txt
+[182/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.CodeGen.rsp2
+[184/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.CodeGen.UnityAdditionalFile.txt
+[187/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.GPUDriven.Runtime.rsp2
+[190/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.GPUDriven.Runtime.UnityAdditionalFile.txt
+[195/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Runtime.UnityAdditionalFile.txt
+[197/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Runtime.rsp2
+[198/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Config.Runtime.rsp2
+[199/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Config.Runtime.UnityAdditionalFile.txt
+[202/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.Shared.rsp2
+[204/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.Shared.UnityAdditionalFile.txt
+[212/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Runtime.rsp2
+[213/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.UnifiedRayTracing.Runtime.rsp2
+[214/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Runtime.UnityAdditionalFile.txt
+[217/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.rsp2
+[218/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.UnityAdditionalFile.txt
+[219/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.UnityAdditionalFile.txt
+[221/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.rsp2
+[222/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/4747638433968585886.rsp
+[223/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Utilities.UnityAdditionalFile.txt
+[224/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Searcher.Editor.UnityAdditionalFile.txt
+[225/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Utilities.rsp2
+[226/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.UnityAdditionalFile.txt
+[227/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Searcher.Editor.rsp2
+[230/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.rsp2
+[236/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InternalAPIEngineBridge.004.rsp2
+[237/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Editor.UnityAdditionalFile.txt
+[238/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InternalAPIEngineBridge.004.UnityAdditionalFile.txt
+[241/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Editor.rsp2
+[242/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.rsp2
+[243/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.UnityAdditionalFile.txt
+[248/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.UnityAdditionalFile.txt
+[249/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.UnifiedRayTracing.Runtime.UnityAdditionalFile.txt
+[250/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.rsp2
+[252/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Sim.UnityAdditionalFile.txt
+[253/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Editor.UnityAdditionalFile.txt
+[254/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.rsp2
+[258/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.UnityAdditionalFile.txt
+[259/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Editor.rsp2
+[261/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.Shared.UnityAdditionalFile.txt
+[269/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Settings.Editor.rsp2
+[272/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.Encode.UnityAdditionalFile.txt
+[273/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.Encode.rsp2
+[277/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Runtime.UnityAdditionalFile.txt
+[278/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Editor.UnityAdditionalFile.txt
+[279/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Export.UnityAdditionalFile.txt
+[280/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Export.rsp2
+[284/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Editor.rsp2
+[285/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.rsp2
+[286/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Settings.Editor.UnityAdditionalFile.txt
+[287/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.Editor.rsp2
+[288/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.Editor.UnityAdditionalFile.txt
+[292/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.rsp2
+[296/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.UnityAdditionalFile.txt
+[301/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.UnityAdditionalFile.txt
+[304/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.UnityAdditionalFile.txt
+[305/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Runtime.rsp2
+[306/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Newtonsoft.UnityAdditionalFile.txt
+[308/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Newtonsoft.rsp2
+[312/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Runtime.UnityAdditionalFile.txt
+[313/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.rsp2
+[314/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.UnityAdditionalFile.txt
+[333/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.TestFramework.rsp2
+[341/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.dots.UnityAdditionalFile.txt
+[342/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.Shared.rsp2
+[345/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.dots.rsp2
+[346/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Glb.UnityAdditionalFile.txt
+[348/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.Bridge.UnityAdditionalFile.txt
+[349/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.ShaderLibrary.UnityAdditionalFile.txt
+[350/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Tests.PlayMode.UnityAdditionalFile.txt
+[353/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Documentation.Examples.UnityAdditionalFile.txt
+[357/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Documentation.Examples.rsp2
+[359/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.ShaderGraph.ShaderGraphLibrary.UnityAdditionalFile.txt
+[360/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.ShaderLibrary.rsp2
+[361/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.ShaderGraph.ShaderGraphLibrary.rsp2
+[362/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.TestFramework.UnityAdditionalFile.txt
+[363/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.Documentation.Examples.rsp2
+[365/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Rendering.LightTransport.Editor.rsp2
+[366/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Tests.EditMode.UnityAdditionalFile.txt
+[367/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Editor.UnityAdditionalFile.txt
+[368/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.Documentation.Examples.UnityAdditionalFile.txt
+[371/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.Editor.rsp2
+[372/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Editor.rsp2
+[375/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Rendering.LightTransport.Editor.UnityAdditionalFile.txt
+[376/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.Editor.UnityAdditionalFile.txt
+[377/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.Editor.rsp2
+[378/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.Editor.UnityAdditionalFile.txt
+[379/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.Editor.rsp2
+[381/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.Editor.UnityAdditionalFile.txt
+[382/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.Editor.rsp2
+[384/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.DocCodeSamples.UnityAdditionalFile.txt
+[385/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.Editor.rsp2
+[386/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.Editor.UnityAdditionalFile.txt
+[388/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.Editor.rsp2
+[389/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.Analytics.UnityAdditionalFile.txt
+[390/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.Editor.UnityAdditionalFile.txt
+[391/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.Analytics.rsp2
+[393/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.Editor.UnityAdditionalFile.txt
+[394/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Draco.Editor.rsp2
+[396/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.DocCodeSamples.rsp2
+[398/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.Editor.UnityAdditionalFile.txt
+[399/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Editor.UnityAdditionalFile.txt
+[401/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.Editor.UnityAdditionalFile.txt
+[402/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.Editor.UnityAdditionalFile.txt
+[407/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Rider.Editor.rsp2
+[412/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.Rider.Editor.UnityAdditionalFile.txt
+[417/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualStudio.Editor.rsp2
+[420/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.VisualStudio.Editor.UnityAdditionalFile.txt
+[422/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/FoilLab.Editor.rsp
+[423/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10815027788098002517.rsp
+[424/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10131660672807692368.rsp
+[425/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/6926050050839106864.rsp
+[426/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2157608619508796868.rsp
+[427/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/3676569134375922281.rsp
+[428/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/9630950048426576611.rsp
+[429/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/16158745248232604817.rsp
+[430/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/14159241268754426678.rsp
+[431/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/96187098802250656.rsp
+[432/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/1418726328684876121.rsp
+[433/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/7606483801609891643.rsp
+[434/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/13686715218353603589.rsp
+[435/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/4642521679544932303.rsp
+[436/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/16244351518349964532.rsp
+[437/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/17346584914308636752.rsp
+[438/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/15875538839575725175.rsp
+[439/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2015906760990926514.rsp
+[440/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10205696838070584789.rsp
+[441/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/11294775302662683298.rsp
+[442/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/4014436084419441659.rsp
+[443/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/4033594214761798699.rsp
+[444/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/18218310762646611085.rsp
+[445/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/16800515999216397072.rsp
+[446/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/9870516708743257357.rsp
+[447/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10411718816959651794.rsp
+[448/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10397561839769426034.rsp
+[449/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/12320440560580502919.rsp
+[450/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/5546506141355401238.rsp
+[451/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/1237274906319909237.rsp
+[452/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/13909235412005675431.rsp
+[453/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/6209987337720162677.rsp
+[454/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/6154019870087291391.rsp
+[455/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/3064155424177982801.rsp
+[456/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/17923285327036797829.rsp
+[457/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/9675442845102135732.rsp
+[458/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/1177933628359149393.rsp
+[459/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/15394042617203071315.rsp
+[460/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/6841316898876630997.rsp
+[461/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/12248871281822510316.rsp
+[462/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/1488387367365330867.rsp
+[466/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/7121572917438960948.rsp
+[467/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2098168516021703545.rsp
+[468/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/17296387151066238333.rsp
+[469/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/14566447020836459352.rsp
+[470/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/5916180605834378387.rsp
+[471/847    0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.Editor.rsp2
+[473/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/99471145861977958.rsp
+[475/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/12812556936427222528.rsp
+[476/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/14502112590723880366.rsp
+[477/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/16220764142870200454.rsp
+[478/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/1434165222724478427.rsp
+[479/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2953117779104569460.rsp
+[480/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/9703144790800738880.rsp
+[481/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/6262281476893245489.rsp
+[482/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10719215101466552486.rsp
+[483/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/14814235663552238418.rsp
+[484/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/10292501669419677951.rsp
+[485/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2533851816898354177.rsp
+[488/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/8863518860715653438.rsp
+[489/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/12900333509587573630.rsp
+[490/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/2322364480068164293.rsp
+[491/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/14973960654175781993.rsp
+[492/847    0s] WriteResponseFile Library/Bee/artifacts/rsp/4824701561327399296.rsp
+[659/847    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[660/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Glb.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Glb.dll, with 142 defines and 263 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[661/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/MCPForUnity.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Runtime.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[662/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Tests.PlayMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Tests.PlayMode.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[663/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.Newtonsoft.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.Newtonsoft.dll, with 143 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[664/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.PerformanceTesting.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.dll, with 142 defines and 259 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[665/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.HighDefinition.Config.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Config.Runtime.dll, with 141 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[666/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.Core.ShaderLibrary.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.ShaderLibrary.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[667/847    2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Cinemachine.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.dll, with 150 defines and 269 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[668/847    2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.Core.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.dll, with 144 defines and 268 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[669/847    2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Splines.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.dll, with 143 defines and 266 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[670/847    3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.Documentation.Examples.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.Documentation.Examples.dll, with 144 defines and 269 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[671/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.ShaderGraph.ShaderGraphLibrary.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.ShaderGraph.ShaderGraphLibrary.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[672/847    3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.Export.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.Export.dll, with 146 defines and 270 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[673/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.dots.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.dots.dll, with 142 defines and 268 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[674/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/SailingSim.UI.Bridge.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.Bridge.dll, with 141 defines and 267 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[675/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InternalAPIEngineBridge.004.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InternalAPIEngineBridge.004.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[676/847    5s] Csc Library/Bee/artifacts/1900b0aE.dag/FoilLab.Editor.dll (+2 others)
+[677/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.Core.Runtime.Shared.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Runtime.Shared.dll, with 141 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[678/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Sim.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Sim.dll, with 141 defines and 126 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[679/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/SailingSim.UI.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.dll, with 141 defines and 266 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[680/847    6s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.dll, with 150 defines and 269 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[681/847    2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.GPUDriven.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.GPUDriven.Runtime.dll, with 141 defines and 268 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[682/847    3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Collections.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.dll, with 143 defines and 266 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[683/847    3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Burst.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.dll, with 141 defines and 261 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[684/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Mathematics.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.dll, with 141 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[685/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InputSystem.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.dll, with 152 defines and 264 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[686/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Draco.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Draco.dll, with 141 defines and 267 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[687/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InputSystem.TestFramework.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.TestFramework.dll, with 142 defines and 261 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[688/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.VisualEffectGraph.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Runtime.dll, with 146 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[689/847    3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Runtime.dll, with 143 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[690/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InputSystem.ForUI.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.dll, with 141 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[691/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/UnityEngine.UI.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/UnityEngine.UI.dll, with 147 defines and 262 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[692/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.UnifiedRayTracing.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.UnifiedRayTracing.Runtime.dll, with 142 defines and 268 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[693/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.TextMeshPro.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.dll, with 142 defines and 265 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[694/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.dll, with 141 defines and 277 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[695/847    4s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.HighDefinition.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Runtime.dll, with 147 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[696/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Searcher.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Searcher.Editor.dll, with 139 defines and 273 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[697/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Draco.Encode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Draco.Encode.dll, with 141 defines and 267 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[698/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Splines.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Splines.Editor.dll, with 139 defines and 276 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[699/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.TextMeshPro.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.TextMeshPro.Editor.dll, with 142 defines and 277 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[700/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/UnityEditor.UI.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.dll, with 142 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[701/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Settings.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Settings.Editor.dll, with 139 defines and 273 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[702/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.Core.Editor.Shared.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.Shared.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[703/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.VisualEffectGraph.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.VisualEffectGraph.Editor.dll, with 139 defines and 277 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[704/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.PerformanceTesting.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.PerformanceTesting.Editor.dll, with 140 defines and 270 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[705/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Cinemachine.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Cinemachine.Editor.dll, with 146 defines and 282 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[706/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Rendering.LightTransport.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Rendering.LightTransport.Editor.dll, with 139 defines and 273 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[707/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InputSystem.DocCodeSamples.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.DocCodeSamples.dll, with 139 defines and 270 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[708/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Mathematics.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Mathematics.Editor.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[709/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.HighDefinition.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.HighDefinition.Editor.dll, with 140 defines and 284 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[710/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.ShaderGraph.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Editor.dll, with 140 defines and 277 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[711/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Collections.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Collections.Editor.dll, with 140 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[712/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Draco.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Draco.Editor.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[713/847    1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.Burst.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.Burst.Editor.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[714/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Editor.dll, with 139 defines and 277 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[715/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/glTFast.Editor.Documentation.Examples.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/glTFast.Editor.Documentation.Examples.dll, with 139 defines and 276 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[753/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.InputSystem.ForUI.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.InputSystem.ForUI.Editor.dll, with 139 defines and 275 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[756/847    0s] CopyFiles Library/ScriptAssemblies/FoilLab.Editor.pdb
+[828/847    2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.RenderPipelines.Core.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Core.Editor.dll, with 140 defines and 279 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[830/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/SailingSim.UI.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/SailingSim.UI.Editor.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[833/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/UnityEditor.UI.Analytics.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/UnityEditor.UI.Analytics.dll, with 139 defines and 274 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[834/847    0s] CopyFiles Library/ScriptAssemblies/FoilLab.Editor.dll
+[835/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Unity.ShaderGraph.Utilities.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Unity.ShaderGraph.Utilities.dll, with 139 defines and 273 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[838/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/MCPForUnity.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/MCPForUnity.Editor.dll, with 140 defines and 271 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[844/847    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/FoilLab.Tests.EditMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/FoilLab.Tests.EditMode.dll, with 139 defines and 275 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+*** Tundra build success (12.92 seconds), 257 items updated, 847 evaluated
+AssetDatabase: script compilation time: 16.896803s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in 10.150 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 128.76 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Refreshing native plugins compatible for Editor in 7.88 ms, found 1 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  8.781 seconds
+Domain Reload Profiling: 18920ms
+	BeginReloadAssembly (426ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (26ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (173ms)
+	RebuildCommonClasses (50ms)
+	RebuildNativeTypeToScriptingClass (19ms)
+	initialDomainReloadingComplete (43ms)
+	LoadAllAssembliesAndSetupDomain (9599ms)
+		LoadAssemblies (9491ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (280ms)
+			TypeCache.Refresh (197ms)
+				TypeCache.ScanAssembly (183ms)
+			BuildScriptInfoCaches (64ms)
+			ResolveRequiredComponents (15ms)
+	FinalizeReload (8783ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (8307ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (32ms)
+			SetLoadedEditorAssemblies (5ms)
+			BeforeProcessingInitializeOnLoad (213ms)
+			ProcessInitializeOnLoadAttributes (3785ms)
+			ProcessInitializeOnLoadMethodAttributes (4228ms)
+			AfterProcessingInitializeOnLoad (22ms)
+			EditorAssembliesLoaded (22ms)
+		ExecutionOrderSort2 (2ms)
+		AwakeInstancesAfterBackupRestoration (88ms)
+Refreshing native plugins compatible for Editor in 17.63 ms, found 1 plugins.
+Preloading 1 native plugins for Editor in 3.72 ms.
+Asset Pipeline Refresh (id=8050eadba2a3cbb43aa61f77843a7dbf): Total: 43.829 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=13231 ms
+		Asset DB Callback time: managed=1040 ms, native=2405 ms
+		Scripting: domain reloads=1, domain reload time=10150 ms, compile time=16901 ms, other=99 ms
+		Project Asset Count: scripts=1592, non-scripts=3783
+		Asset File Changes: new=1, changed=2, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 2301.317ms
+	ApplyChangesToAssetFolders: 44.471ms
+	Scan: 684.274ms
+	OnSourceAssetsModified: 1.322ms
+	CategorizeAssetsWithTransientArtifact: 1266.347ms
+	ProcessAssetsWithTransientArtifactChanges: 118.745ms
+	CategorizeAssets: 710.008ms
+	ImportOutOfDateAssets: 9408.414ms (-7786.225ms without children)
+		CompileScripts: 16901.343ms
+		ReloadNativeAssets: 0.048ms
+		UnloadImportedAssets: 285.662ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.820ms
+		InitializingProgressBar: 0.001ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 5.765ms
+	PostProcessAllAssets: 1107.373ms
+	Hotreload: 43.416ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.003ms
+	UnloadStreamsBegin: 3.951ms
+	PersistCurrentRevisions: 0.163ms
+	UnloadStreamsEnd: 0.001ms
+	GenerateScriptTypeHashes: 17.082ms
+	Untracked: 28139.691ms
+
+Application.AssetDatabase Initial Refresh End
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.03 seconds
+Scanning for USB devices : 9.175ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Foil Lab
+Unloading 17 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 6158 unused Assets / (6.1 MB). Loaded Objects now: 7307.
+Memory consumption went from 359.6 MB to 353.5 MB.
+Total: 50.771800 ms (FindLiveObjects: 0.753000 ms CreateObjectMapping: 0.994800 ms MarkObjects: 43.860400 ms  DeleteObjects: 5.162400 ms)
+
+Opening scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+Unloading 33 Unused Serialized files (Serialized files now loaded: 0)
+Loaded scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+	Deserialize:            229.761 ms
+	Integration:            1370.198 ms
+	Integration of assets:  19.235 ms
+	Thread Wait Time:       2.804 ms
+	Total Operation Time:   1621.998 ms
+Unloading 2 unused Assets / (1.3 KB). Loaded Objects now: 7453.
+Memory consumption went from 365.6 MB to 365.6 MB.
+Total: 8.209400 ms (FindLiveObjects: 0.448600 ms CreateObjectMapping: 0.398500 ms MarkObjects: 7.261600 ms  DeleteObjects: 0.099800 ms)
+
+FoilLab: The Dreaming River (dreaming-river) is ready: all ten worlds are filled.
+FoilLab: filled 13 lakes and 10 maps on 3 component(s) in the open scene (save the scene).
+[Project] Loading completed in 54.852 seconds
+	Project init time: 				52.411 seconds
+		Template init time: 		0.000 seconds
+		Package Manager init time: 		0.191 seconds
+		Asset Database init time: 		1.513 seconds
+		Global illumination init time: 	0.013 seconds
+		Assemblies load time: 			2.032 seconds
+		Unity extensions init time: 	0.060 seconds
+		Asset Database refresh time: 	43.830 seconds
+	Scene opening time: 			2.014 seconds
+##utp:{"type":"ProjectInfo","version":2,"phase":"Immediate","time":1797242432157,"processId":15628,"projectLoad":54.8516148,"projectInit":52.4105942,"templateInit":0.0,"packageManagerInit":0.1912325,"assetDatabaseInit":1.5130278,"globalIlluminationInit":0.013198,"assembliesLoad":2.0323519,"unityExtensionsInit":0.0597034,"assetDatabaseRefresh":43.8296451,"sceneOpening":2.0144392}
+##utp:{"type":"EditorInfo","version":2,"phase":"Immediate","time":1797242432158,"processId":15628,"editorVersion":"6000.3.30f1 (2fdaaa454674)","branch":"6000.3/staging","buildType":"Release","platform":"Windows"}
+Reloading assemblies for play mode.
+Reloading assemblies after forced synchronous recompile.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  1.536 seconds
+Refreshing native plugins compatible for Editor in 11.96 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.954 seconds
+Domain Reload Profiling: 3484ms
+	BeginReloadAssembly (1093ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (83ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (643ms)
+	RebuildCommonClasses (46ms)
+	RebuildNativeTypeToScriptingClass (18ms)
+	initialDomainReloadingComplete (45ms)
+	LoadAllAssembliesAndSetupDomain (327ms)
+		LoadAssemblies (353ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (220ms)
+			TypeCache.Refresh (8ms)
+				TypeCache.ScanAssembly (0ms)
+			BuildScriptInfoCaches (189ms)
+			ResolveRequiredComponents (16ms)
+	FinalizeReload (1955ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1356ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (37ms)
+			SetLoadedEditorAssemblies (4ms)
+			BeforeProcessingInitializeOnLoad (254ms)
+			ProcessInitializeOnLoadAttributes (466ms)
+			ProcessInitializeOnLoadMethodAttributes (583ms)
+			AfterProcessingInitializeOnLoad (11ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (122ms)
+Asset Pipeline Refresh (id=8d183fdc833cab44a85e6e7a3db73a3e): Total: 4.236 seconds - Initiated by StopAssetImportingV2(ForceSynchronousImport | ForceDomainReload)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=2394 ms
+		Asset DB Callback time: managed=118 ms, native=1 ms
+		Scripting: domain reloads=1, domain reload time=1573 ms, compile time=149 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=3783
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.085ms
+	InvokePackagesCallback: 6.435ms
+	ApplyChangesToAssetFolders: 1.269ms
+	Scan: 0.001ms
+	OnSourceAssetsModified: 0.009ms
+	CategorizeAssetsWithTransientArtifact: 0.006ms
+	ProcessAssetsWithTransientArtifactChanges: 7.357ms
+	CategorizeAssets: 247.867ms
+	ImportOutOfDateAssets: 2017.942ms (1838.855ms without children)
+		CompileScripts: 148.504ms
+		CollectScriptTypesHashes: 6.222ms
+		ReloadNativeAssets: 18.318ms
+		UnloadImportedAssets: 0.774ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.957ms
+		InitializingProgressBar: 0.002ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 4.309ms
+	PostProcessAllAssets: 118.280ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.318ms
+	UnloadStreamsBegin: 0.075ms
+	PersistCurrentRevisions: 1.774ms
+	UnloadStreamsEnd: 0.002ms
+	GenerateScriptTypeHashes: 14.447ms
+	Untracked: 1834.894ms
+
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            30.145 ms
+	Integration:            912.112 ms
+	Integration of assets:  0.027 ms
+	Thread Wait Time:       -0.018 ms
+	Total Operation Time:   942.267 ms
+[FoilLab] Map profile: Alpine_CoeurdAlene (AlpineLake), waves in sync: True
+[perf] t=5s FoilLab fps=0.2 avg=5273.4ms worst=5273.4ms >50ms=1/1 sim=0.00ms wave=0.00ms gc=2516KB/frame lake=cda boat=(0,0) 5.8kt ride=-0.11 capsized=False wind=15.0kt seaRebuilds+6
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[Licensing::Client] Successfully resolved entitlement details
+Unloading 27 Unused Serialized files (Serialized files now loaded: 0)
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+Start Indexing on Editor startup
+ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection.
+Parameter name: index
+  at System.Collections.Generic.List`1[T].get_Item (System.Int32 index) [0x00009] in <d094af3c90ff46d29f9f86b62f6117c3>:0 
+  at UnityEditor.Search.SearchDatabase+<EnumerateAll>d__83.MoveNext () [0x00106] in <c385b1c07ea34628885738e768b67dda>:0 
+  at System.Linq.Enumerable.TryGetFirst[TSource] (System.Collections.Generic.IEnumerable`1[T] source, System.Boolean& found) [0x00045] in <a5080ca9d59c491ea6c7596cdf9c3b02>:0 
+  at System.Linq.Enumerable.First[TSource] (System.Collections.Generic.IEnumerable`1[T] source) [0x00000] in <a5080ca9d59c491ea6c7596cdf9c3b02>:0 
+  at UnityEditor.Search.SearchDatabase.GetDefaultSearchDatabase () [0x00006] in <c385b1c07ea34628885738e768b67dda>:0 
+  at UnityEditor.Search.SearchInit.IndexationOnStartup () [0x0000c] in <c385b1c07ea34628885738e768b67dda>:0 
+  at UnityEditor.EditorApplication.Internal_CallDelayFunctions () [0x0002c] in <8a417885a43542a18e735b8fa4754947>:0 
+
+UnloadTime: 34.786200 ms
+Refreshing native plugins compatible for Editor in 20.71 ms, found 1 plugins.
+CdaBakeFilter: 13019 bake triangles, 667 props and 70 trees cleared for the OSM waterfront; 79 placeholder boxes
+Refreshing native plugins compatible for Editor in 23.59 ms, found 1 plugins.
+Preloading 1 native plugins for Editor in 0.66 ms.
+CdaBakeFilter: 13019 bake triangles, 1994 props and 1397 trees cleared for the OSM waterfront; 0 placeholder boxes
+TerrainView: 1 meshes not drawn (rock contact-shadow decals)
+d3d12: upload buffer was too small for the requested resource! Size: 16777216. Requested: 29027560.
+d3d12: upload buffer was too small for the requested resource! Size: 29360128. Requested: 34675200.
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            2.595 ms
+	Integration:            10966.218 ms
+	Integration of assets:  0.002 ms
+	Thread Wait Time:       269.636 ms
+	Total Operation Time:   11238.451 ms
+Unloading 59 unused Assets / (8.7 KB). Loaded Objects now: 12183.
+Memory consumption went from 0.58 GB to 0.58 GB.
+Total: 661.870000 ms (FindLiveObjects: 125.637700 ms CreateObjectMapping: 3.813700 ms MarkObjects: 518.971500 ms  DeleteObjects: 13.441500 ms)
+
+CdaProps: library conifers 9000 of 9000 (douglas / spruce / ponderosa / young fir / sapling), far mesh past 215 m
+CdaProps: library shoreline 287 boulders / outcrops, 11 logs, 4 snags
+CdaProps: 4185 buildings, 124 OSM docks + 28 private docks, 248 finger slips, 204 moored boats, 9000 conifers, 6 islets in 3492 ms
+LakeShoreProps(cda): 339 prop meshes built
+[FoilLab] Look 7/13: High Summer Noon Midsummer sun almost overhead, hard bright light, short shadows, glare on the water.
+Created GICache directory at C:/Users/Grant/AppData/LocalLow/Unity/Caches/GiCache. Took: 0.054s, timestamps: [61.685 - 61.739]
+[FoilLab] Map profile: Alpine_CoeurdAlene (AlpineLake), waves in sync: True
+[perf] t=30s FoilLab fps=0.1 avg=16351.6ms worst=30096.0ms >50ms=2/2 sim=31.06ms wave=6.03ms gc=1135382KB/frame lake=cda boat=(286,-126) 5.9kt ride=-0.11 capsized=False wind=15.0kt seaRebuilds+0
+[FoilLab] Wave wake OFF: sim=True supported=True unlitPass=False (the web 64 m field runs instead)
+[perf] t=35s FoilLab fps=10.7 avg=93.1ms worst=1438.7ms >50ms=49/54 sim=2.68ms wave=0.02ms gc=22KB/frame lake=cda boat=(297,-126) 10.2kt ride=-0.26 capsized=False wind=15.2kt seaRebuilds+0
+[FoilLab] Water state: shader FoilLab/Water, style Realistic_Tropical, passes ForwardOnly=False SRPDefaultUnlit=True, keywords [_FL_PLANAR _FL_REFR _FL_WAKE _TONEMAP_ON], meshes drawn 1/1, queue 2990, physical sky True, shallow RGBA(0.100, 0.550, 0.480, 1.000), brightness 1, uSSSIntensity 0.6, uMoonDir (-0.26, 0.79, 0.56, 0.00)
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf shot_0_10s.png: render 172.9 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look0.png: render 95.7 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look1.png: render 49.3 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf look2.png: render 63.3 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+PhotoPilot cda matched 1 renderers
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo0.png: render 179.7 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo1.png: render 265.2 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool lighting: climate InlandLake, sun 65.77, clarity 12, SSS 1.1
+ShotTool sea: profile Alpine_CoeurdAlene, lake cda, regime Lake, swell Hs 0.0, tws 15.0 kt
+ShotTool perf photo2.png: render 115.2 ms, batches 2559, draw calls 2559, setpass 726, tris 107.25 M, trees lod0 0 lod1 31303 far 14256
+ShotTool shot 0: frame 125 simT 6.1 speedKt 13.9 ride -0.11
+[perf] t=59s FoilLab fps=2.9 avg=340.4ms worst=18554.7ms >50ms=64/69 sim=2.48ms wave=0.02ms gc=26KB/frame lake=cda boat=(318,-125) 14.0kt ride=-0.13 capsized=False wind=15.1kt seaRebuilds+0

@@ -1,0 +1,207 @@
+  HTTP 429; backing off 32s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 39s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=20 files=1256 queue=162
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=40 files=1856 queue=177
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=60 files=2723 queue=189
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=80 files=3030 queue=167
+  HTTP 429; backing off 35s
+  HTTP 429; backing off 38s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=100 files=3199 queue=162
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=120 files=3290 queue=143
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 34s
+  [SanDiego] cats=140 files=3390 queue=123
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 36s
+  [SanDiego] cats=160 files=3931 queue=145
+  HTTP 429; backing off 38s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 38s
+  HTTP 429; backing off 36s
+  [SanDiego] cats=180 files=4191 queue=137
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 31s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=200 files=5390 queue=166
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 33s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=220 files=5990 queue=165
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 38s
+  [SanDiego] cats=240 files=6454 queue=154
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 36s
+  HTTP 429; backing off 37s
+  HTTP 429; backing off 37s
+  [SanDiego] cats=260 files=6614 queue=139
+  HTTP 429; backing off 28s
+[SanDiego] discovered 11173 candidate files from 260 categories
+[SanDiego] metadata: 11004 to fetch (0 cached)
+  [SanDiego] meta 25/11004
+  HTTP 429; backing off 28s
+  [SanDiego] meta 275/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 525/11004
+  HTTP 429; backing off 29s
+  [SanDiego] meta 775/11004
+  HTTP 429; backing off 23s
+  [SanDiego] meta 1025/11004
+  HTTP 429; backing off 25s
+  [SanDiego] meta 1275/11004
+  HTTP 429; backing off 27s
+  [SanDiego] meta 1525/11004
+  HTTP 429; backing off 26s
+  [SanDiego] meta 1775/11004
+  HTTP 429; backing off 25s
+  [SanDiego] meta 2025/11004
+  HTTP 429; backing off 25s
+  [SanDiego] meta 2275/11004
+  HTTP 429; backing off 22s
+  [SanDiego] meta 2525/11004
+  HTTP 429; backing off 24s
+  [SanDiego] meta 2775/11004
+  HTTP 429; backing off 24s
+  [SanDiego] meta 3025/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 3275/11004
+  HTTP 429; backing off 27s
+  [SanDiego] meta 3525/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 3775/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 4025/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 4275/11004
+  HTTP 429; backing off 27s
+  [SanDiego] meta 4525/11004
+  HTTP 429; backing off 25s
+  [SanDiego] meta 4775/11004
+  HTTP 429; backing off 27s
+  [SanDiego] meta 5025/11004
+  HTTP 429; backing off 29s
+  [SanDiego] meta 5275/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 5525/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 5775/11004
+  HTTP 429; backing off 28s
+  [SanDiego] meta 6025/11004
+  HTTP 429; backing off 29s
+  [SanDiego] meta 6275/11004
+  HTTP 429; backing off 28s
+  [SanDiego] meta 6525/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 6775/11004
+  HTTP 429; backing off 33s
+  [SanDiego] meta 7025/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 7275/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 7525/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 7775/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 8025/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 8275/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 8525/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 8775/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 9025/11004
+  HTTP 429; backing off 26s
+  [SanDiego] meta 9275/11004
+  HTTP 429; backing off 26s
+  [SanDiego] meta 9525/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 9775/11004
+  HTTP 429; backing off 31s
+  [SanDiego] meta 10025/11004
+  HTTP 429; backing off 30s
+  [SanDiego] meta 10275/11004
+  HTTP 429; backing off 32s
+  [SanDiego] meta 10525/11004
+  HTTP 429; backing off 29s
+  [SanDiego] meta 10775/11004
+  HTTP 429; backing off 29s
+  [SanDiego] meta 11004/11004
+[SanDiego] pool after filters: 8380; refused 2624
+  [SanDiego] downloaded 25/600  total 0.04 GB
+  [SanDiego] downloaded 50/600  total 0.06 GB
+  [SanDiego] downloaded 75/600  total 0.10 GB
+  [SanDiego] downloaded 100/600  total 0.14 GB
+  [SanDiego] downloaded 125/600  total 0.20 GB
+  [SanDiego] downloaded 150/600  total 0.24 GB
+  [SanDiego] downloaded 175/600  total 0.28 GB
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
+  [SanDiego] downloaded 200/600  total 0.32 GB
+  [SanDiego] downloaded 225/600  total 0.35 GB
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
+  [SanDiego] downloaded 250/600  total 0.40 GB
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  [SanDiego] downloaded 275/600  total 0.44 GB
+  [SanDiego] downloaded 300/600  total 0.48 GB
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  [SanDiego] downloaded 325/600  total 0.53 GB
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
+  [SanDiego] downloaded 350/600  total 0.57 GB
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  [SanDiego] downloaded 375/600  total 0.62 GB
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 1s
+  HTTP 429; backing off 1s
+  [SanDiego] downloaded 400/600  total 0.67 GB
+  [SanDiego] downloaded 425/600  total 0.71 GB
+  HTTP 429; backing off 600s
+  HTTP 429; backing off 600s
