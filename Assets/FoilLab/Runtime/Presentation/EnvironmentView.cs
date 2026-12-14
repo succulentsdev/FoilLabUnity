@@ -43,6 +43,8 @@ namespace FoilLab
         /// <summary>Test / Look-Dev: the water is one 150 m x 150 m patch (same material, same live waves) with no horizon rings.</summary>
         public const float TestPatchHalfExtent = 75f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader, bowSheetShader;
+        [Tooltip("Bow wave layers 2 and 3: crest foam, spray and mist (found by name when empty).")]
+        [SerializeField] Shader bowCrestFoamShader, bowSprayShader;
         [Tooltip("FoilLab/Underwater: fog and waterline when the camera dips under the surface (found by name when empty).")]
         [SerializeField] Shader underwaterShader;
         UnderwaterPass _under;
@@ -72,6 +74,7 @@ namespace FoilLab
         WakeFieldView _wake;
         FoamSprayView _fx;
         BowSheetView _sheets;
+        BowWaveView _bow;
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
@@ -156,7 +159,13 @@ namespace FoilLab
             _driver.Spray = _fx.Spray;
             var bss = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (bss != null) _sheets = new BowSheetView(transform, bss);
-            foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
+            // the layered bow wave: crest foam sheets, droplets and mist, the hull soak
+            var bcf = bowCrestFoamShader != null ? bowCrestFoamShader : Shader.Find("FoilLab/BowCrestFoam");
+            var bsp = bowSprayShader != null ? bowSprayShader : Shader.Find("FoilLab/BowSpray");
+            if (bcf != null && bsp != null) _bow = new BowWaveView(transform, bcf, bsp, 0x5B0A7E1);
+            foreach (Transform ch in transform)
+                if (ch.name == "FoamTrails" || ch.name == "FineSpray" || ch.name == "BowCrestFoam" || ch.name == "BowSpray")
+                    ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
             if (FoilLabLaunch.TestMode)
@@ -514,7 +523,11 @@ namespace FoilLab
             }
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
-            _sheets?.Push(d, w, (float)d.Dt);
+            if (_bow != null)
+            {
+                _bow.Step(d, runner.Sim.Out, runner.Waves, viewCamera, w);
+                _sheets?.Push(_bow.Core, d, w);
+            }
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);
@@ -580,6 +593,7 @@ namespace FoilLab
             _wake?.Dispose();
             _fx?.Dispose();
             _sheets?.Dispose();
+            _bow?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();
             _under?.Dispose();
