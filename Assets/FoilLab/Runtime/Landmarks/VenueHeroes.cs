@@ -112,6 +112,11 @@ namespace FoilLab
             ["roof"] = new Color(.147f, .144f, .136f),       // tar / gravel
             ["glass"] = new Color(.06f, .08f, .10f),         // no facade library: flat tinted glass
             ["precast"] = new Color(.45f, .40f, .33f),
+            ["sand"] = new Color(.578f, .412f, .254f),       // Hyatt precast: warm cream-sand (~#C8AC8A albedo; reads ~#8E7F73 in shade under the sky fill)
+            ["window"] = new Color(.030f, .020f, .014f),     // Hyatt glazing: warm dark brown (~#3A2F29 against the reference), matte enough not to mirror the sky
+            ["terracotta"] = new Color(.515f, .162f, .080f), // Seaport Village hip and gable roofs (~#CB8463 lit)
+            ["stucco"] = new Color(.871f, .807f, .681f),     // Seaport Village white / cream stucco
+            ["wood"] = new Color(.061f, .034f, .021f),       // Seaport Village dark timber
         };
 
         // a hero's facade look: (facade set, glass tint (linear, a = blend), stone tint, sky reflection, glass mask remap).
@@ -177,7 +182,7 @@ namespace FoilLab
                             material.SetColor("_BaseColor", col.gamma);
                             bool metal = gr.Name == "metal" || gr.Name == "steel";
                             material.SetFloat("_Metallic", metal ? 0.72f : 0f);
-                            material.SetFloat("_Smoothness", gr.Name == "darkglass" ? 0.89f : metal ? 0.55f : 0.24f);
+                            material.SetFloat("_Smoothness", gr.Name == "darkglass" ? 0.89f : gr.Name == "window" ? 0.35f : metal ? 0.55f : gr.Name == "terracotta" ? 0.3f : 0.24f);
                             UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
                             solid[gr.Name] = buf = new Buf { Name = material.name, Mat = material };
                         }

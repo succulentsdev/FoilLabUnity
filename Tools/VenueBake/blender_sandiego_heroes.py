@@ -12,14 +12,15 @@
 # half y (the keep-out box the OSM skyline and detail bakes are cleared from), u8 on_water, u8 groups; per group: u16 name len + name, u32 nv,
 # nv x (3 f32 pos, 3 f32 normal), u32 ni, ni x u32 (CCW seen from outside, z up).
 # Groups (the shared material slots): glass (curtain wall: facade projection), precast (punched windows in sandstone: facade projection),
-# stone, metal, concrete, steel (naval grey), deck (flight-deck asphalt), paint (deck markings), fabric (Sails Pavilion), darkglass, roof.
+# stone, metal, concrete, steel (naval grey), deck (flight-deck asphalt), paint (deck markings), fabric (Sails Pavilion), darkglass, roof, plus sand (Hyatt
+# warm cream-sand precast), window (Hyatt warm-dark glazing), terracotta, stucco, wood (Seaport Village).
 import bpy, struct, sys, math
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "sandiego-heroes.bytes"
 FBX = argv[1] if len(argv) > 1 else None
 PNG = argv[2] if len(argv) > 2 else None
-GROUPS = ("glass", "precast", "stone", "metal", "concrete", "steel", "deck", "paint", "fabric", "darkglass", "roof")
+GROUPS = ("glass", "precast", "stone", "metal", "concrete", "steel", "deck", "paint", "fabric", "darkglass", "roof", "sand", "window", "terracotta", "stucco", "wood")
 L0, O0, R = 32.709, -117.182, 6371000.0   # venue frame origin (VenueCatalog / venues.json), for the FBX layout only
 
 heroes = []
@@ -205,53 +206,155 @@ def broadway():
 
 # ---- 3. Manchester Grand Hyatt: twin stepped sandstone slabs with dark glass spines ------------------------------------------------------------
 def hyatt_tower(name, lat, lon, axis, L, W, H):
-    """Setback tiers (stone cornice and roof terrace at each step), notched corners, proud stone pilasters that cast shadow lines on the
-    punched-window precast, spandrel bands, a two-storey plinth, the stepped gable crown, a mechanical penthouse and an antenna."""
+    """Harbor-facing elevations from the two waterfront passes. Keep OSM anchors and original exclusions."""
     h = Hero(name, lat, lon, axis, L / 2 + 8, W / 2 + 8)
-    hx, hy = L / 2, W / 2
-    body = H * 0.80
-    # tiers: (z0, z1, half length, half width). The long ends step in more than the sides, so the slab reads as terraced from the water.
-    tiers = [(SK, H * 0.40, hx, hy), (H * 0.40, H * 0.62, hx - 3.0, hy - 1.2), (H * 0.62, body, hx - 6.0, hy - 2.4)]
-    # plinth and dark-glass lobby: a stone base course ringing the tower two storeys high
-    h.prism("stone", chamfer(hx + 2.2, hy + 2.2, 4.2), SK, 9.0, top_g="roof")
-    h.prism("darkglass", chamfer(hx + 1.0, hy + 1.0, 3.6), 1.2, 7.4, top=False)
-    for i, (z0, z1, tx, ty) in enumerate(tiers):
-        c = 3.4
-        z0 = 9.0 if i == 0 else z0
-        h.prism("precast", chamfer(tx, ty, c), z0, z1, top=False)
-        h.prism("stone", chamfer(tx + 0.7, ty + 0.7, c + 0.3), z1 - 0.2, z1 + 1.0, top_g="roof")             # cornice and roof terrace at the step
-        # spandrel bands every ~7 floors, a touch proud so each reads as a horizontal shadow line
-        z = z0 + 24.5
-        while z < z1 - 3.0:
-            h.prism("stone", chamfer(tx + 0.35, ty + 0.35, c + 0.15), z, z + 0.9, top=False)
-            z += 24.5
-        # pilasters: stone piers 0.9 m wide standing 0.55 m proud, every ~6 m on the long faces and ~7 m on the ends
-        nx = max(2, int((2 * (tx - c - 1.5)) / 6.0)); ny = max(1, int((2 * (ty - c - 1.5)) / 7.0))
-        for k in range(nx + 1):
-            x = -(tx - c - 1.5) + k * (2 * (tx - c - 1.5)) / nx
-            for sy in (-1, 1): h.box("stone", x - 0.45, x + 0.45, sy * ty if sy > 0 else -ty - 0.55, sy * ty + 0.55 if sy > 0 else -ty, z0 + 0.5, z1 - 0.3, top=False)
-        for k in range(ny + 1):
-            y = -(ty - c - 1.5) + k * (2 * (ty - c - 1.5)) / ny
-            for sx in (-1, 1): h.box("stone", tx if sx > 0 else -tx - 0.55, tx + 0.55 if sx > 0 else -tx, y - 0.45, y + 0.45, z0 + 0.5, z1 - 0.3, top=False)
-    hx, hy = tiers[-1][2], tiers[-1][3]
-    # the dark-glass spine up the middle of each long face (inset into the top two tiers)
-    for sy in (-1, 1):
-        h.box("glass", -5.5, 5.5, sy * tiers[1][3] - 0.6, sy * tiers[1][3] + 0.6, 9.0, H * 0.62 + 0.5)
-        h.box("glass", -5.5, 5.5, sy * hy - 0.6, sy * hy + 0.6, H * 0.62 + 1.0, H * 0.90)
-    # stepped gable crown: five steps in from both ends, a stone cornice under each
-    z, cx = body + 1.0, hx
-    for k in range(5):
-        h.box("stone", -cx - 0.5, cx + 0.5, -hy - 0.5, hy + 0.5, z, z + 0.9)
-        cx *= 0.80; zn = z + (H * 0.12) / 5
-        h.box("precast", -cx, cx, -hy, hy, z + 0.9, zn)
-        z = zn
-    h.prism("metal", [(-cx, -hy), (cx, -hy), (cx, hy), (-cx, hy)], z, z + 1.0, top=False)
-    for sy in (-1, 1): h.poly("metal", [(-cx, sy * hy, z + 1.0), (cx, sy * hy, z + 1.0), (0, sy * hy, H)] if sy < 0 else [(cx, sy * hy, z + 1.0), (-cx, sy * hy, z + 1.0), (0, sy * hy, H)])
-    h.quad("metal", (cx, -hy, z + 1.0), (cx, hy, z + 1.0), (0, hy, H), (0, -hy, H))
-    h.quad("metal", (-cx, hy, z + 1.0), (-cx, -hy, z + 1.0), (0, -hy, H), (0, hy, H))
-    # mechanical penthouse on the ridge and a lightning mast
-    h.box("concrete", -cx * 0.45, cx * 0.45, -hy * 0.35, hy * 0.35, H, H + 3.2)
-    h.box("metal", -0.25, 0.25, -0.25, 0.25, H + 3.2, H + 16.0)
+    gable = "Seaport" in name
+    a, b = L / 2, W / 2
+    eave = H - (23 if gable else 12)
+    rooms = eave - (13 if gable else 22)
+    floors = 24 if gable else 29
+    pitch = (rooms - 12) / floors
+    # All elevations are in local wall coordinates. Positive d projects toward the viewer.
+    def block(end, side, u, v, z, top, d, proud, mat="sand"):
+        lo, hi = sorted((side*((a if end else b)+d), side*((a if end else b)+proud)))
+        h.box(mat, lo, hi, u, v, z, top) if end else h.box(mat, u, v, lo, hi, z, top)
+
+    # Glazing behind a continuous stone grid. Model the reveals, including the horizontal
+    # underside visible from a deck, instead of relying on a generic office texture.
+    def window(end, side, u, v, z, top, inset=.06, depth=.32):
+        def pt(w, d, height):
+            r = side * ((a if end else b) + d)
+            return (r,w,height) if end else (w,r,height)
+        def corners(d, pad):
+            ring = [pt(u-pad,d,z-pad),pt(v+pad,d,z-pad),pt(v+pad,d,top+pad),pt(u-pad,d,top+pad)]
+            return ring if (end and side>0) or (not end and side<0) else ring[::-1]
+        back, front = corners(inset,0), corners(depth,.09)
+        # Occasional partially closed room shades. Keep the variation fixed across views and bakes.
+        seed = (round((u+60)*31)*73856093 ^ round(z*17)*19349663 ^ side*83492791) & 0xffff
+        room = top-z < 3.4 and z < rooms
+        h.poly("steel" if room and seed%13 == 0 else "window",back)
+        if room and seed%7 == 0:
+            edge = top - (top-z) * (.23 + .32*((seed//7)%5)/4)
+            shade = [pt(u,inset+.04,edge),pt(v,inset+.04,edge),pt(v,inset+.04,top),pt(u,inset+.04,top)]
+            h.poly("concrete",shade if (end and side>0) or (not end and side<0) else shade[::-1])
+        for i in range(4):
+            j = (i+1)%4
+            h.quad("sand",front[i],front[j],back[j],back[i])
+
+    # Tower over the low-rise terrace.
+    h.prism("sand",chamfer(a,b,.65),18.7,eave)
+    # Lower return wing and a shaded rooftop terrace contained in the hotel exclusion.
+    h.prism("sand",chamfer(a+5.9,b+5.7,3),SK,18.7)
+    h.prism("concrete",chamfer(a+6,b+5.8,3),18.7,19.25,top_g="roof")
+    for side in (-1,1):
+        for end in (True,False):
+            radius = b if end else a
+            count = 4 if end else 9
+            spacing = (radius*2+4)/count
+            d = 5.9 if end else 5.7
+            for j in range(count):
+                u = -radius-2 + j*spacing
+                window(end,side,u+.72,u+spacing-.72,4,9,d+.04,d+.45)
+                window(end,side,u+.72,u+spacing-.72,11,16.8,d+.04,d+.45)
+            block(end,side,-radius-2.4,radius+2.4,9.45,10.25,d,d+.62)
+        # Eight paired bays on the pitched tower and seven on the angled one.
+        bays = 8 if gable else 7
+        edge = a-1.6 if gable else a-4.3
+        span = 2*edge/bays
+        for k in range(bays+1):
+            u = -edge+k*span
+            w = .62 if k in (0,bays) else .42
+            block(False,side,u-w,u+w,19.25,eave-.6 if gable else rooms+.6,0,.88)
+            if k==bays: continue
+            for split in (0,1):
+                mid = u+span*(.25+.5*split)
+                half = span*.25-.51
+                for level in range(2,floors):
+                    z = 12+level*pitch
+                    window(False,side,mid-half,mid+half,z+.48,z+pitch-.59)
+        if gable:
+            # Deep top loggia and the small square openings below the cool metal roof.
+            for k in range(bays):
+                u = -edge+k*span
+                window(False,side,u+.72,u+span-.72,rooms+.65,eave-6,.09,.7)
+                for j in (0,1):
+                    mid = u+span*(.25+.5*j)
+                    window(False,side,mid-1.32,mid+1.32,eave-4.75,eave-1.25)
+            block(False,side,-a,a,eave-5.9,eave-5.1,0,1.1)
+            # Narrow ends have pairs of punched windows on either side of a recessed central strip.
+            for u in (-b+1, -2, 2, b-1):
+                block(True,side,u-.46,u+.46,19.25,eave-.55,0,.68)
+            for u in (-8.55,-4.6,0,4.6,8.55):
+                for level in range(2,floors):
+                    z = 12+level*pitch
+                    window(True,side,u-1.34,u+1.34,z+.5,z+pitch-.58)
+                window(True,side,u-1.35,u+1.35,rooms+.5,eave-6)
+                window(True,side,u-1.32,u+1.32,eave-4.65,eave-1.15)
+            block(True,side,-b,b,eave-5.9,eave-5.1,0,1)
+        else:
+            # Narrow blank service walls are conspicuous in the close waterline footage.
+            block(True,side,-4.6,4.6,19.25,eave,0,1.1)
+            block(True,side,-4,4,eave-12,eave-1,1.12,1.2,"window")
+            for sign in (-1,1):
+                u=sign*5.32
+                block(True,side,u-.6,u+.6,19.25,eave-.2,.02,.12,"metal" if sign==side else "sand")
+                for level in range(2,floors):
+                    z=12+pitch*level
+                    block(True,side,6.1*sign-2.2,6.1*sign+2.2,z,z+.24,.03,.33,"sand")
+                    block(True,side,u-.63,u+.63,z,z+.48,.1,.46)
+                u=sign*10.15
+                window(True,side,u-2.3,u+2.3,rooms-4,rooms+.45)
+            for sign in (-1,1):
+                u=sign*(b-1.1)
+                block(True,side,u-.36,u+.36,19.25,rooms+.5,.01,.58)
+            # Raking buttresses and shadowed penthouse slots under the shallow folded crown.
+            for k in range(bays):
+                u=-edge+k*span
+                window(False,side,u+.72,u+span-.72,rooms+1.3,eave-1,.08,.36)
+            for k in range(bays+1):
+                u=-edge+span*k
+                low, high=side*(b+2.8),side*(b+.68)
+                ring=[(u-.52,side*(b-.2)),(u+.52,side*(b-.2)),(u+.52,low),(u-.52,low)]
+                lower=[(xx,yy,rooms) for xx,yy in ccw(ring)]
+                upper=[(xx,high if yy==low else yy,eave) for xx,yy,_ in lower]
+                for i in range(4):
+                    j=(i+1)%4
+                    h.quad("sand",lower[i],lower[j],upper[j],upper[i])
+                h.poly("sand",upper)
+            block(False,side,-a+.65,a-.65,rooms-.12,rooms+.84,0,2.88)
+    h.prism("sand",chamfer(a+.83,b+.83,1.1),eave-.8,eave+.3,bottom=True)
+    # Seaport's tall pale standing-seam gable versus Harbor's shallower roof and high central parapet.
+    c = a-.5
+    ridge = .35 if gable else 5.
+    high = H-1.0
+    for side in (-1,1):
+        def slope(u):
+            return [(u,side*b,eave+.3),(u,side*ridge,high)]
+        face = [slope(-c)[0],slope(c)[0],slope(c)[1],slope(-c)[1]]
+        h.poly("paint" if gable else "sand",face if side<0 else face[::-1])
+        for j in range(10):
+            u = -c+.35+(2*c-.7)*j/9
+            w = .115 if gable else .27
+            lo,hi=slope(u-w); ro,ri=slope(u+w)
+            raised=[(x,y+side*.16,z+.22) for x,y,z in (lo,ro,ri,hi)]
+            h.poly("sand",raised if side<0 else raised[::-1])
+        end=[(side*c,-b,eave+.3),(side*c,b,eave+.3),(side*c,ridge,high),(side*c,-ridge,high)]
+        h.poly("paint" if gable else "sand",end if side>0 else end[::-1])
+    h.box("paint",-c,c,-ridge,ridge,high-.08,H)
+    # A continuous shadow reveal and coping beneath the metal roof.
+    for side in (-1,1):
+        for end in (False,True):
+            reach = (b if end else a)-.7
+            block(end,side,-reach,reach,eave-1.04,eave-.8,.01,.47,"roof")
+            block(end,side,-reach,reach,eave-.55,eave+.1,.83,1.2,"paint")
+        if gable:
+            for j in range(6):
+                u=-b+2.0+j*(2*b-4)/5
+                block(True,side,u-.85,u+.85,eave-1.87,eave-1.04,.35,.51,"steel")
+    if gable:
+        for u in (-c+1,c-1):
+            h.box("steel",u-.19,u+.19,-.19,.19,H,H+2.45)
+
 
 # ---- 4. Marriott Marquis: twin crescent towers in mirrored glass, stepped down at the ends ---------------------------------------------------
 def marriott_tower(name, lat, lon, heading, L, W, H):
@@ -362,6 +465,88 @@ def symphony():
     h.pyramid("metal", rect(ax, ay), z, H)
     h.box("stone", -hx - 6, hx + 6, -hy - 6, hy + 6, SK, 8.0)                                 # podium (the symphony hall's lobby)
 
+# ---- 9. Seaport Village: the low waterfront shops at the foot of the Hyatt -------------------------------------------------------------------
+# Heading 125 (along the shore, toward the marina), +y landward. Reference: sandiegodowntownclosewaterfront / downtownviewsandiegocloser frames:
+# white stucco arcade with terracotta hip roof, white campanile, two-storey building with a dark timber upper floor, a Dutch gable house,
+# small shops, and the big dark-timber hall with a grey shingle roof at the marina end. Dimensions are estimated from those frames.
+def hip(h, x0, x1, y0, y1, z0, z1, over=0.6, g="terracotta"):
+    x0, x1, y0, y1 = x0 - over, x1 + over, y0 - over, y1 + over
+    A, B, C, D = (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    if x1 - x0 >= y1 - y0:
+        hw = (y1 - y0) / 2; R1, R2 = (x0 + hw, cy, z1), (x1 - hw, cy, z1)
+        faces = [[A, B, R2, R1], [B, C, R2], [C, D, R1, R2], [D, A, R1]]
+    else:
+        hw = (x1 - x0) / 2; R1, R2 = (cx, y0 + hw, z1), (cx, y1 - hw, z1)
+        faces = [[A, B, R1], [B, C, R2, R1], [C, D, R2], [D, A, R1, R2]]
+    for f in faces: h.poly(g, f)
+
+def gable(h, x0, x1, y0, y1, z0, z1, along="x", wall="stucco", g="terracotta", over=0.55):
+    """Gable roof; ridge along x or y. The two gable ends are filled with `wall`. Eaves overhang by `over`, the gable ends by a third of it."""
+    ax = along == "x"
+    u0, u1, v0, v1 = (x0, x1, y0, y1) if ax else (y0, y1, x0, x1)
+    u0, u1, v0, v1 = u0 - over / 3, u1 + over / 3, v0 - over, v1 + over
+    cv = (v0 + v1) / 2
+    P = (lambda u, v, z: (u, v, z)) if ax else (lambda u, v, z: (v, u, z))
+    def poly(m, pts): h.poly(m, pts if ax else pts[::-1])
+    A, B, C, D = P(u0, v0, z0), P(u1, v0, z0), P(u1, v1, z0), P(u0, v1, z0)
+    R0, R1 = P(u0, cv, z1), P(u1, cv, z1)
+    poly(g, [A, B, R1, R0]); poly(g, [C, D, R0, R1]); poly(wall, [B, C, R1]); poly(wall, [D, A, R0])
+
+def shopfront(h, x0, x1, y, z0, z1, n, margin=0.5, gap=0.7, face=-1, mat="window"):
+    """n dark window / arch openings along a wall at y (face -1 = seaward, +1 = landward), a hair proud of it."""
+    w = ((x1 - x0) - 2 * margin - gap * (n - 1)) / n
+    yy = y + face * 0.05
+    for i in range(n):
+        a = x0 + margin + i * (w + gap); b = a + w
+        q = [(a, yy, z0), (b, yy, z0), (b, yy, z1), (a, yy, z1)]
+        h.poly(mat, q if face < 0 else q[::-1])
+
+def side_windows(h, y0, y1, x, z0, z1, n, face, margin=1.2, gap=0.9):
+    w = ((y1 - y0) - 2 * margin - gap * (n - 1)) / n
+    xx = x + face * 0.05
+    for i in range(n):
+        a = y0 + margin + i * (w + gap); b = a + w
+        q = [(xx, a, z0), (xx, b, z0), (xx, b, z1), (xx, a, z1)]
+        h.poly("window", q if face > 0 else q[::-1])
+
+def seaport_village():
+    h = Hero("Seaport Village", 32.708657, -117.170075, 125.0, 110.0, 26.0)
+    SKs = -2.0
+    # A: the long arcaded restaurant at the west end, one storey, white with a terracotta hip roof and a dark arcade of openings
+    h.box("stucco", -108, -72, -9, 3, SKs, 4.6); hip(h, -108, -72, -9, 3, 4.6, 7.6)
+    shopfront(h, -108, -72, -9, 0.4, 3.3, 9, 0.8, 1.2); h.box("stucco", -108.4, -71.6, -9.5, -9.0, 3.5, 3.9)   # arcade lintel
+    side_windows(h, -9, 3, -72, 0.8, 3.0, 2, 1)
+    for i in range(10): h.box("stucco", -108.4 + i * 4.0, -107.8 + i * 4.0, -9.7, -9.0, 0.0, 3.9, top=False)    # arcade piers
+    for i in range(8): h.box("wood", -59.0 + i * 5.3, -58.7 + i * 5.3, -9.6, -9.4, 4.6, 5.6)                       # balcony posts
+    h.box("stucco", -45, -43.6, -3, -1.6, 8.0, 13.6); h.box("stucco", -6, -4.8, -1, 0.2, 9.0, 13.2); h.box("stucco", 14, 15.2, -3, -1.8, 5.0, 8.0)   # chimneys
+    # B: the white campanile, dark belfry openings on four faces, terracotta pyramid cap
+    h.box("stucco", -69, -62, -6, 1, SKs, 13.5); hip(h, -69, -62, -6, 1, 13.5, 18.2, 0.7)
+    for face in (-1, 1): shopfront(h, -69, -62, -6 if face < 0 else 1, 9.4, 12.2, 2, 1.2, 1.2, face)
+    for face in (-1, 1): side_windows(h, -6, 1, -69 if face < 0 else -62, 9.4, 12.2, 2, face, 1.2, 1.2)
+    h.box("stucco", -69.4, -61.6, -6.4, 1.4, 13.0, 13.5)
+    # C: two-storey main hall: white ground floor, dark-timber upper storey with a balcony rail, terracotta hip roof
+    h.box("stucco", -58, -22, -8, 4, SKs, 4.3); h.box("wood", -58.2, -21.8, -8.2, 4.2, 4.3, 8.0)
+    h.box("wood", -59.2, -20.8, -9.6, -8.2, 4.3, 4.6); h.box("wood", -59.2, -20.8, -9.6, -9.4, 4.6, 5.6, top=False)   # balcony slab and rail
+    hip(h, -58, -22, -8, 4, 8.0, 12.4, 0.8)
+    shopfront(h, -58, -22, -8, 0.4, 3.4, 6, 1.5, 1.4); shopfront(h, -58.2, -21.8, -8.2, 5.2, 7.2, 7, 1.2, 1.3, -1, "window")
+    side_windows(h, -8, 4, -22, 0.8, 3.2, 2, 1); side_windows(h, -8, 4, -58, 0.8, 3.2, 2, -1)
+    # D: the Dutch-style gable house, front gable to the bay
+    h.box("stucco", -14, 2, -7, 5, SKs, 5.4); gable(h, -14, 2, -7, 5, 5.4, 11.6, "y", "stucco", "terracotta", 0.6)
+    shopfront(h, -14, 2, -7, 0.5, 3.3, 3, 1.4, 1.5); shopfront(h, -14, 2, -7, 6.2, 8.2, 2, 3.0, 2.8)
+    side_windows(h, -7, 5, 2, 1.0, 3.4, 3, 1, 1.0, 1.2)
+    # E: small shop and a few low stucco annexes behind (terracotta hip roofs)
+    h.box("stucco", 8, 22, -6, 2, SKs, 3.8); hip(h, 8, 22, -6, 2, 3.8, 6.4, 0.6); shopfront(h, 8, 22, -6, 0.5, 2.9, 3, 1.0, 1.4)
+    for (xa, xb, ya, yb, zh) in ((-98, -82, 6, 16, 3.9), (-30, -12, 9, 18, 4.2), (4, 22, 8, 17, 3.8)):
+        h.box("stucco", xa, xb, ya, yb, SKs, zh); hip(h, xa, xb, ya, yb, zh, zh + 2.7, 0.55)
+        shopfront(h, xa, xb, ya, 0.6, 2.8, 3, 1.0, 1.4)
+    # F: the big dark-timber hall, steep grey-brown shingle roof, front gable to the bay; a low wing to the east
+    h.box("wood", 28, 58, -9, 5, SKs, 5.4); gable(h, 28, 58, -9, 5, 5.4, 12.4, "y", "wood", "roof", 0.8)
+    shopfront(h, 28, 58, -9, 0.6, 3.6, 6, 1.4, 1.2); shopfront(h, 28, 58, -9, 6.4, 8.8, 3, 7.0, 5.0)
+    h.box("wood", 58, 70, -6, 3, SKs, 3.8); gable(h, 58, 70, -6, 3, 3.8, 6.6, "x", "wood", "roof", 0.6); shopfront(h, 58, 70, -6, 0.6, 2.8, 2, 1.2, 1.5)
+    # G: a second small dark-timber building at the marina end
+    h.box("wood", 76, 92, -5, 3, SKs, 3.8); gable(h, 76, 92, -5, 3, 3.8, 7.0, "x", "wood", "roof", 0.6); shopfront(h, 76, 92, -5, 0.6, 2.8, 3, 1.2, 1.4)
+
 midway()
 broadway()
 hyatt_tower("Manchester Grand Hyatt Harbor Tower", 32.709632, -117.167941, 33.0, 69.0, 29.0, 152.0)
@@ -374,6 +559,7 @@ convention()
 harbor_club("Harbor Club West", 32.709055, -117.162932, 34.0, 33.0, 21.0, 130.0)
 harbor_club("Harbor Club East", 32.708742, -117.162373, 33.0, 29.0, 25.0, 130.0)
 symphony()
+seaport_village()
 
 # ---- write -------------------------------------------------------------------------------------------------------------------------------
 stats = {}
@@ -398,7 +584,8 @@ print("FLHS", OUT, stats, "total tris", sum(stats.values()))
 if FBX or PNG:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     cols = {"glass": (0.09, 0.14, 0.19), "precast": (0.56, 0.52, 0.46), "stone": (0.62, 0.58, 0.52), "metal": (0.06, 0.065, 0.07), "concrete": (0.55, 0.54, 0.51),
-            "steel": (0.29, 0.31, 0.345), "deck": (0.18, 0.196, 0.22), "paint": (0.72, 0.72, 0.69), "fabric": (0.92, 0.92, 0.90), "darkglass": (0.03, 0.04, 0.05), "roof": (0.36, 0.35, 0.34)}
+            "steel": (0.29, 0.31, 0.345), "deck": (0.18, 0.196, 0.22), "paint": (0.72, 0.72, 0.69), "fabric": (0.92, 0.92, 0.90), "darkglass": (0.03, 0.04, 0.05), "roof": (0.36, 0.35, 0.34),
+            "sand": (0.578, 0.412, 0.254), "window": (0.03, 0.02, 0.014), "terracotta": (0.515, 0.162, 0.08), "stucco": (0.871, 0.807, 0.681), "wood": (0.061, 0.034, 0.021)}
     mats = {}
     for g in GROUPS:
         m = bpy.data.materials.new("FL_" + g); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]
