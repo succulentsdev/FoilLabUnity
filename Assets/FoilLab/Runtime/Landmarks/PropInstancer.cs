@@ -137,7 +137,8 @@ namespace FoilLab
             foreach (var (heavy, l, f) in StandIns) if (heavy == prop.Id) { light = Find(l); from = f; break; }
             if (light == null || light.Lods == null || light.Lods.Length == 0 || light.Lods[0].Mesh == null) return;
             bool tree = prop.Kind == VenuePropKind.Conifer;   // trees are matched by height (their unit-height matrices carry it), boats by length
-            float num = tree ? prop.Height : prop.Length, den = tree ? light.Height : light.Length;
+            // tree meshes are unit height and their matrices carry the height, so a stand-in tree is the same matrix; boats are authored in metres, so scale by length
+            float num = tree ? 1f : prop.Length, den = tree ? 1f : light.Length;
             if (num <= 0f || den <= 0f) return;
             c.Far ??= new Cell { G = c.G, Prop = light, Bucket = bucket, Pal = pal };   // not in g.Cells / _all: drawn only through c
             c.FarFrom = from; c.FarTo = 0f; foreach (var l in prop.Lods) if (l.Mesh != null) c.FarTo = Mathf.Max(c.FarTo, l.MaxDistance);   // the heavy prop's own draw range
