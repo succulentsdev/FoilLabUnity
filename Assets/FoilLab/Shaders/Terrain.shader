@@ -132,6 +132,19 @@ Shader "FoilLab/Terrain"
         float3 s2 = float3(dot(M3._m00_m10_m20, M3._m00_m10_m20), dot(M3._m01_m11_m21, M3._m01_m11_m21), dot(M3._m02_m12_m22, M3._m02_m12_m22));
         nrmWS = normalize(mul(M3, IN.normalOS / max(s2, 1e-12)));   // inverse transpose of R·S
     }
+
+    // Clip-space position for every pass that draws to the camera (the lit pass and its DepthForwardOnly prepass), after the
+    // curvature drop. HDRP draws the ForwardOnly pass against the prepass's depth with ZTest LEqual, so both passes must produce
+    // the same depth bit for bit: the lit pass did P·(V·p) and the prepass VP·p, which round differently. Wherever the lit pass
+    // came out a hair farther it failed the depth test and left the cleared black, flickering with the camera on whole walls and
+    // along shared edges, in the main view and the planar water reflection alike. drawn = the dropped world position, viewDepth = -view z.
+    float4 FL_TerrainClip(float3 posWS, out float3 drawn, out float viewDepth)
+    {
+        drawn = posWS; drawn.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
+        float3 vpos = TransformWorldToView(drawn);
+        viewDepth = -vpos.z;
+        return TransformWViewToHClip(vpos);
+    }
     ENDHLSL
 
     SubShader
@@ -268,11 +281,9 @@ Shader "FoilLab/Terrain"
                 #endif
                 o.posWS = posWS; o.nrmWS = nrmWS;
                 o.uv = IN.uv0;
-                float drop = FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
-                float3 drawn = posWS; drawn.y -= drop;
-                float3 vpos = TransformWorldToView(drawn);
-                o.ter = float4(FL_ToWeb(drawn), -vpos.z);
-                o.positionCS = TransformWViewToHClip(vpos);
+                float3 drawn; float viewDepth;
+                o.positionCS = FL_TerrainClip(posWS, drawn, viewDepth);   // the same depth as the DepthForwardOnly prepass
+                o.ter = float4(FL_ToWeb(drawn), viewDepth);
                 return o;
             }
 
@@ -600,8 +611,8 @@ Shader "FoilLab/Terrain"
             {
                 float3 posWS, nrmWS;
                 FL_TerrainWorld(IN, posWS, nrmWS);
-                posWS.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
-                DepthV2F o; o.positionCS = TransformWorldToHClip(posWS); o.uv = IN.uv0; o.normalWS = nrmWS; return o;
+                float3 drawn; float viewDepth;
+                DepthV2F o; o.positionCS = FL_TerrainClip(posWS, drawn, viewDepth); o.uv = IN.uv0; o.normalWS = nrmWS; return o;   // as the lit pass
             }
             void FragNull(DepthV2F i, bool front : SV_IsFrontFace, out float4 normalBuffer : SV_Target0)
             {
