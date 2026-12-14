@@ -39,7 +39,7 @@ namespace FoilLab
             {
                 uint h = CityFacades.Hash((float)t0.Lat * 1000f, (float)t0.Lon * 1000f, 0);
                 int f = CityFacades.Pick(t0.Height, h);   // brick stays low-rise only
-                var t = t0; if (f >= 0) t.Colour = CityFacades.Tint(h);
+                var t = t0; if (f >= 0) t.Colour = CityFacades.Tint(h, f);
                 if (!kits.TryGetValue(f, out var k)) kits[f] = k = new MeshKit();
                 Add(k, q, g, new[] { t });
             }

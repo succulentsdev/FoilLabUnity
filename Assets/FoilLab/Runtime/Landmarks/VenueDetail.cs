@@ -96,7 +96,7 @@ namespace FoilLab
                 {
                     seen[r] = true; uint h = CityFacades.Hash(minX[r], minZ[r], 0);
                     fac[r] = CityFacades.Pick(Mathf.Max(maxY[r] - Mathf.Max(minY[r], 0f), 0f) / S, h);
-                    tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u);
+                    tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u, fac[r]);
                 }
                 if (!groups.TryGetValue(fac[r], out var l)) groups[fac[r]] = l = new List<int>();
                 l.Add(t);

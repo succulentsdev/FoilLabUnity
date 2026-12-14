@@ -15,6 +15,7 @@ namespace FoilLab
             public Texture2D mask;     // HDRP mask: R metallic, G AO, B detail mask, A smoothness
             public float realMetres;   // real-world metres one texture tile covers (square)
             public Color glassTint;    // linear rgb; a = how far it replaces the texture colour on glass panes
+            public float tintRange;    // per-building wall tint: +-this fraction warm/cool (0 = the 0.10 default)
             public Color stoneTint;    // linear rgb; a = how far it replaces the texture colour on stone / mullions / brick
         }
         public Entry[] entries = new Entry[0];

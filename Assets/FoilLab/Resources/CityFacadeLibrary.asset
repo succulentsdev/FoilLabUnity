@@ -19,6 +19,7 @@ MonoBehaviour:
     mask: {fileID: 2800000, guid: f2b5ad13528543643871df0f9379b92c, type: 3}
     realMetres: 26
     glassTint: {r: 0.010960094, g: 0.027320892, b: 0.029556833, a: 1}
+    tintRange: 0
     stoneTint: {r: 0.26225072, g: 0.23455065, b: 0.1980693, a: 0.8}
   - name: officebuildingfacadeforcity
     albedo: {fileID: 2800000, guid: 451e1921997bff045ad847623e813cb9, type: 3}
@@ -26,6 +27,7 @@ MonoBehaviour:
     mask: {fileID: 2800000, guid: 6592fec45f0f8af46a01813977843c2a, type: 3}
     realMetres: 20
     glassTint: {r: 0.015996292, g: 0.02121901, b: 0.029556833, a: 1}
+    tintRange: 0
     stoneTint: {r: 0.32314324, g: 0.2917707, b: 0.2422812, a: 0.9}
   - name: officebuildingfacadeforcity2
     albedo: {fileID: 2800000, guid: 81f0fe52ee8ec9a43b1871e4235046e1, type: 3}
@@ -33,6 +35,7 @@ MonoBehaviour:
     mask: {fileID: 2800000, guid: 3d7e05b27918f9e4c8f838cc0089f843, type: 3}
     realMetres: 22
     glassTint: {r: 0.010329823, g: 0.019382361, b: 0.033104762, a: 1}
+    tintRange: 0
     stoneTint: {r: 0.26225072, g: 0.23455065, b: 0.1980693, a: 0.8}
   - name: OfficeBuildingFacadeForCityGood
     albedo: {fileID: 2800000, guid: 5bbb3bc267c4c6f47a4052a01ebf5dc4, type: 3}
@@ -40,6 +43,7 @@ MonoBehaviour:
     mask: {fileID: 2800000, guid: bf9c4838312a8be4ea463998f1e1a751, type: 3}
     realMetres: 26
     glassTint: {r: 0.010329823, g: 0.019382361, b: 0.033104762, a: 1}
+    tintRange: 0
     stoneTint: {r: 0.3813261, g: 0.34191445, b: 0.2874409, a: 0.9}
   - name: redbrickbuildingforcity
     albedo: {fileID: 2800000, guid: 99167844d3916e545b8551082d144ad1, type: 3}
@@ -47,4 +51,37 @@ MonoBehaviour:
     mask: {fileID: 2800000, guid: 9544aba1cf8cb99449fdfe7d8af0719d, type: 3}
     realMetres: 16
     glassTint: {r: 0.015996292, g: 0.02121901, b: 0.029556833, a: 0.6}
+    tintRange: 0
     stoneTint: {r: 0.26225072, g: 0.23455065, b: 0.1980693, a: 0}
+  - name: wall_concrete
+    albedo: {fileID: 2800000, guid: 34a65d5ec38c0eb41a584b0950dc4a1b, type: 3}
+    normal: {fileID: 2800000, guid: c8aa66a6afac19548943fb3393a3bb1a, type: 3}
+    mask: {fileID: 2800000, guid: d00e63917f3492c4b94f9279d9a98b0b, type: 3}
+    realMetres: 3
+    glassTint: {r: 0.02, g: 0.03, b: 0.04, a: 0}
+    tintRange: 0.08
+    stoneTint: {r: 1, g: 1, b: 1, a: 0}
+  - name: wall_stucco
+    albedo: {fileID: 2800000, guid: fb10d2cbd46698a4f9214bf0c8bfc1a9, type: 3}
+    normal: {fileID: 2800000, guid: 3a95a0a2d1ea3684fb7f941d42f23012, type: 3}
+    mask: {fileID: 2800000, guid: aa0b49b0e55f2ad44ae86d7c24f9ead4, type: 3}
+    realMetres: 3
+    glassTint: {r: 0.02, g: 0.03, b: 0.04, a: 0}
+    tintRange: 0.16
+    stoneTint: {r: 1, g: 1, b: 1, a: 0}
+  - name: wall_brick_red
+    albedo: {fileID: 2800000, guid: 20f3ddd41ba6b874e839c0745744381a, type: 3}
+    normal: {fileID: 2800000, guid: 577fb8141626a7748a3a0849e341657f, type: 3}
+    mask: {fileID: 2800000, guid: db6a95380fde03f45aec2afc5be98d85, type: 3}
+    realMetres: 1.5
+    glassTint: {r: 0.02, g: 0.03, b: 0.04, a: 0}
+    tintRange: 0.06
+    stoneTint: {r: 1, g: 1, b: 1, a: 0}
+  - name: wall_brick_yellow
+    albedo: {fileID: 2800000, guid: 48a3de50d53f3e944a88d5c2507062ad, type: 3}
+    normal: {fileID: 2800000, guid: d30246cc8d2fde44f982dfeaf3281fc3, type: 3}
+    mask: {fileID: 2800000, guid: d0df88b2776e93a4db52491409f3d250, type: 3}
+    realMetres: 2
+    glassTint: {r: 0.02, g: 0.03, b: 0.04, a: 0}
+    tintRange: 0.06
+    stoneTint: {r: 1, g: 1, b: 1, a: 0}

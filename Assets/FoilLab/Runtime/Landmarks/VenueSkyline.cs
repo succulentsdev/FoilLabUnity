@@ -97,7 +97,7 @@ namespace FoilLab
                 var key = (Mathf.FloorToInt(cen.x / Chunk), Mathf.FloorToInt(cen.y / Chunk), fac);
                 if (!chunks.TryGetValue(key, out var buf)) chunks[key] = buf = new Buf();
                 var col = Pick(venue, b, bi); var roof = col * 0.72f; roof.a = 1; var foot = col * 0.55f; foot.a = 1;
-                if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh); }
+                if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac); }
                 // silhouette: towers step back near the top, every roof edge gets a dark cornice cap and the roof a mechanical penthouse
                 // (cap and penthouse on the matte vertex-colour chunk, so they never take the facade's windows); low-rise stays a plain box
                 bool tower = b.Height >= 25f && water == 0 && b.MinHeight <= 0;

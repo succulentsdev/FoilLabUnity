@@ -11,9 +11,11 @@ namespace FoilLab
     {
         public const string Brick = "redbrickbuildingforcity", Concrete = "officebuildingfacadeforcity", BlueGlass = "officebuildingfacadeforcity2", Office = "OfficeBuildingFacadeForCityGood",
             Glass1 = "Facade001_2K-JPG", Glass5 = "Facade005_2K-JPG", Dark = "Facade023A_2K-JPG";
+        // flat seamless wall sets (Editor/WallPbrPacker.cs): plain stucco / concrete low-rise, and two brick walls (registered, not picked yet)
+        public const string WallStucco = "wall_stucco", WallConcrete = "wall_concrete", WallBrickRed = "wall_brick_red", WallBrickYellow = "wall_brick_yellow";
         static readonly string[] Tall = { BlueGlass, Dark, Office, Glass1, Glass5, BlueGlass, Dark };
         static readonly string[] Mid = { Office, Concrete, BlueGlass, Dark, Office, Concrete };   // no brick above LowRiseMetres
-        static readonly string[] Low = { Brick, Brick, Concrete };
+        static readonly string[] Low = { Brick, Brick, Concrete, WallStucco, WallConcrete, WallStucco };   // a set missing from the library is skipped by Pick
         public const float LowRiseMetres = 28f;
 
         static CityFacadeLibrary _lib; static bool _tried;
@@ -32,9 +34,18 @@ namespace FoilLab
         public static uint Hash(float x, float z, int i) => (uint)(i * 2654435761u) ^ (uint)(Mathf.RoundToInt(x) * 73856093) ^ (uint)(Mathf.RoundToInt(z) * 19349663);
 
         /// <summary>Wall tint (linear, about 1): +-10 % warm/cool and +-8 % brightness from the hash.</summary>
-        public static Color Tint(uint h)
+        public static Color Tint(uint h) => TintRange(h, 0.10f);
+
+        /// <summary>As Tint(h), with the range of library entry idx (stucco varies more than brick); idx -1 = the default range.</summary>
+        public static Color Tint(uint h, int idx)
         {
-            float a = ((h & 255) / 255f - 0.5f) * 0.2f, b = (((h >> 8) & 255) / 255f - 0.5f) * 0.16f;
+            var lib = Library; float r = lib != null && idx >= 0 && idx < lib.entries.Length && lib.entries[idx].tintRange > 0f ? lib.entries[idx].tintRange : 0.10f;
+            return TintRange(h, r);
+        }
+
+        static Color TintRange(uint h, float range)
+        {
+            float a = ((h & 255) / 255f - 0.5f) * 2f * range, b = (((h >> 8) & 255) / 255f - 0.5f) * 1.6f * range;
             return new Color(1f + a + b, 1f + b, 1f - a + b, 1f);
         }
 

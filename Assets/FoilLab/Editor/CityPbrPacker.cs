@@ -73,12 +73,13 @@ namespace FoilLab.EditorTools
             Directory.CreateDirectory("Assets/FoilLab/Resources");
             var lib = AssetDatabase.LoadAssetAtPath<CityFacadeLibrary>(LibPath);
             if (lib == null) { lib = ScriptableObject.CreateInstance<CityFacadeLibrary>(); AssetDatabase.CreateAsset(lib, LibPath); }
+            foreach (var old in lib.entries) if (old.name != null && old.name.StartsWith(WallPbrPacker.Prefix)) entries.Add(old);   // wall sets belong to Foil Lab / Pack Wall PBR Library
             lib.entries = entries.ToArray();
             EditorUtility.SetDirty(lib); AssetDatabase.SaveAssets();
             Debug.Log("CityPbrPacker: packed " + entries.Count + " facade sets into " + OutRoot);
         }
 
-        static string FindArtSource()
+        internal static string FindArtSource()
         {
             for (var d = new DirectoryInfo(Application.dataPath); d != null; d = d.Parent)
             {
@@ -101,7 +102,7 @@ namespace FoilLab.EditorTools
             return null;
         }
 
-        static Color[] Fetch(string path, int size)
+        internal static Color[] Fetch(string path, int size)
         {
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
             if (!t.LoadImage(File.ReadAllBytes(path), false)) throw new IOException("cannot decode " + path);
@@ -164,9 +165,9 @@ namespace FoilLab.EditorTools
             return Mathf.SmoothStep(0f, 1f, t);
         }
 
-        static byte B(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(v) * 255f);
+        internal static byte B(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(v) * 255f);
 
-        static string Write(string path, Color32[] px, int size)
+        internal static string Write(string path, Color32[] px, int size)
         {
             var t = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
             t.SetPixels32(px); t.Apply();
@@ -175,7 +176,7 @@ namespace FoilLab.EditorTools
             return path;
         }
 
-        static void Configure(string path, bool srgb, bool normal)
+        internal static void Configure(string path, bool srgb, bool normal)
         {
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
