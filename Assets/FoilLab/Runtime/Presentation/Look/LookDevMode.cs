@@ -88,7 +88,7 @@ namespace FoilLab
         void ResetBoat()
         {
             if (_runner == null || _runner.Sim == null) return;
-            _runner.Sim.Reset(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
+            _runner.ResetInPlace(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
         }
 
         /// <summary>The boat class changed (pause-menu swap): keep the view, time and sea, put the new boat at the origin, refit the zoom

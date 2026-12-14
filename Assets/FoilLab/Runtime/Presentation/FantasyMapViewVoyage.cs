@@ -89,7 +89,7 @@ namespace FoilLab
             {
                 _voyInit = true;   // app.js: starboard tack, bow downstream (+x), TWA 90
                 var p = FantasyVoyage.StartPose();
-                runner.Sim.Reset(new ResetOptions { Controls = new ControlPatch { Twa = 90 }, U0 = 3, Px = p.x, Pz = p.z, TackSide = 1 });
+                runner.ResetInPlace(new ResetOptions { Controls = new ControlPatch { Twa = 90 }, U0 = 3, Px = p.x, Pz = p.z, TackSide = 1 });
             }
             _vt += Time.deltaTime;
             int k = FantasyVoyage.ReachOf(_rx);

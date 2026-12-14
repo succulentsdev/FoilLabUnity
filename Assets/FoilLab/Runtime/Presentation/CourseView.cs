@@ -36,7 +36,7 @@ namespace FoilLab
             public void Reset(ResetOptions o)
             {
                 if (o.Controls != null) o.Controls.ApplyTo(_r.Settings.controls);
-                _r.Sim.Reset(o);
+                _r.ResetInPlace(o);
             }
         }
 

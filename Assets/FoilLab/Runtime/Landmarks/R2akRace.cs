@@ -160,7 +160,7 @@ namespace FoilLab
             if (_runner != null && _runner.Sim != null)
             {
                 _c.StartPose(out double px, out double pz);
-                _runner.Sim.Reset(new ResetOptions { Controls = ControlPatch.From(_runner.Sim.Ctl), U0 = 0.8, Px = px, Pz = pz, TackSide = 1 });
+                _runner.ResetInPlace(new ResetOptions { Controls = ControlPatch.From(_runner.Sim.Ctl), U0 = 0.8, Px = px, Pz = pz, TackSide = 1 });
                 _runner.Stepped += OnStep;
             }
         }

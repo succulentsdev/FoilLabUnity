@@ -49,7 +49,7 @@ namespace FoilLab
             if (_capsizedFor < RightAfterSeconds) return;
             _capsizedFor = 0;
             var c = _runner.Settings.controls;
-            _runner.Sim.Reset(new ResetOptions
+            _runner.ResetInPlace(new ResetOptions
             {
                 Controls = new ControlPatch { Twa = 90, MainSheet = c.MainSheet, JibSheet = c.JibSheet },
                 U0 = 2, Px = o.Px, Pz = o.Pz, TackSide = o.CrewSide >= 0 ? 1 : -1,

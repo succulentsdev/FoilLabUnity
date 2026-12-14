@@ -196,5 +196,20 @@ namespace FoilLab
 
         [ContextMenu("Reset boat")]
         public void ResetBoat() => Build(Sim != null ? Sim.Boat.Id : null);
+
+        /// <summary>Reset the boat mid-run (righting after a capsize, a course restart, a new start pose) without rewinding the sim
+        /// clock. The sea and any AI boats run on this clock: FoilSim.Reset sets it back to 0, and the spectral ocean then has no
+        /// worker grids for the earlier times, so every wave grid was synthesized on the main thread inside SimStep until the clock
+        /// caught up with where it had been (the slow spell after a capsize in San Diego). Same pattern as RaceSetup.PlacePlayer.</summary>
+        public void ResetInPlace(ResetOptions o) => ResetKeepClock(Sim, o);
+
+        /// <summary>FoilSim.Reset, keeping St.T.</summary>
+        public static void ResetKeepClock(FoilSim sim, ResetOptions o)
+        {
+            if (sim == null) return;
+            double t = sim.St.T;
+            sim.Reset(o);
+            sim.St.T = t;
+        }
     }
 }
