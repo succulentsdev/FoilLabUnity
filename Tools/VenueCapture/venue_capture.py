@@ -12,6 +12,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+import ledger as rights_ledger
+
 
 VERSION = "0.1.0"
 WIDTH, HEIGHT = 960, 540
@@ -184,11 +186,14 @@ def fixture(output: Path):
     (output / "control/fixture_scene.json").write_text(json.dumps(scene_doc, indent=2) + "\n", encoding="utf-8")
     surfaces = [f"{o['id']}:{face}" for o in scene for face in ("south", "north", "bottom", "roof", "west", "east")]
     (output / "proxy/surface_ids.json").write_text(json.dumps({"synthetic": True, "surface_ids": surfaces}, indent=2) + "\n", encoding="utf-8")
-    with (output / "raw/sources.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["source_id", "creator", "provider", "source_file", "sha256", "captured_at", "location", "rights_for_training", "rights_for_game", "attribution", "review_status"])
-        w.writeheader()
-        for c in cameras:
-            w.writerow({"source_id":c["camera_id"], "creator":"Sailborne tooling fixture", "provider":"generated locally", "source_file":c["image"], "sha256":sha256(output / c["image"]), "captured_at":"not applicable", "location":"synthetic ENU scene", "rights_for_training":"owned synthetic; unrestricted internal tooling test", "rights_for_game":"not a shipping asset", "attribution":"label all outputs synthetic", "review_status":"synthetic fixture"})
+    rights_ledger.write_ledger(output / "raw/sources.csv", [{
+        "source_id": c["camera_id"], "role": "reconstruction_input", "creator": "Sailborne tooling fixture",
+        "provider": "generated locally", "stable_id_or_url": c["camera_id"], "filename": c["image"],
+        "sha256": sha256(output / c["image"]), "captured_at": "not applicable", "location": "synthetic ENU scene",
+        "optical_data": "synthetic pinhole camera", "conditions": "synthetic render",
+        "training_rights": "cleared", "distribution_rights": "cleared",
+        "attribution": "label all outputs synthetic", "derivative_obligations": "none",
+        "review_status": "cleared", "notes": "Owned synthetic tooling fixture; not a shipping asset."} for c in cameras])
     manifest = {"schema":1, "venue":"synthetic", "sector":"asymmetric_waterfront_fixture", "state":"synthetic_fixture",
                 "distance_basis":"geographic_horizontal_m", "range_m":[0,200],
                 "frame":{"local":"ENU_m", "origin_wgs84":None, "vertical_datum":None, "reconstruction_to_enu":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]], "venue_scale_applied":False},
@@ -217,6 +222,8 @@ def validate(manifest_path: Path):
         raise ValueError("frame.local must be ENU_m; unknown units fail closed")
     if doc["frame"].get("venue_scale_applied") is not False:
         raise ValueError("source geometry must be in ENU metres with venue scale unapplied")
+    check_range(doc["range_m"])
+    check_transform(doc["frame"].get("reconstruction_to_enu"))
     ids = doc["surface_ids"]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate stable surface_ids")
@@ -224,6 +231,14 @@ def validate(manifest_path: Path):
         raise ValueError("surface_ids cannot be empty")
     if doc["rights_status"] not in ("pending", "cleared", "owned_synthetic", "restricted"):
         raise ValueError("unknown rights_status")
+    check_ownership(doc.get("ownership"), ids)
+    release = {k: v for k, v in doc["outputs"].items() if v}
+    for name, rel in release.items():
+        rel = Path(rel) if isinstance(rel, str) else None
+        if rel is None or rel.is_absolute() or ".." in rel.parts or not (manifest_path.parent / rel).is_file():
+            raise ValueError(f"missing or invalid output file for '{name}'")
+    if release and doc["rights_status"] not in ("cleared", "owned_synthetic"):
+        raise ValueError(f"release outputs present but rights_status is {doc['rights_status']}")
     for key in ("source_ledger", "camera_split"):
         rel = Path(doc[key])
         if rel.is_absolute() or ".." in rel.parts:
@@ -232,18 +247,27 @@ def validate(manifest_path: Path):
             raise ValueError(f"missing {key} file: {rel.as_posix()}")
     if doc["source_ledger"].lower().endswith(".csv"):
         with (manifest_path.parent / doc["source_ledger"]).open(newline="", encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-        if not rows or not {"source_id", "rights_for_training", "rights_for_game", "review_status"}.issubset(rows[0]):
+            rd = csv.DictReader(f)
+            have = {rights_ledger.ALIASES.get(c, c) for c in (rd.fieldnames or [])}
+            rows = [rights_ledger.normalize_row(r) for r in rd]
+        if not rows or not {"source_id", "training_rights", "distribution_rights", "review_status"}.issubset(have):
             raise ValueError("source ledger lacks required provenance/rights columns or entries")
+        if release:
+            for r in rows:
+                if not r["training_rights"] or not r["distribution_rights"]:
+                    raise ValueError("release outputs present but a ledger entry lacks rights information")
+                blockers = rights_ledger.release_blockers(r)
+                if blockers:
+                    raise ValueError(f"release outputs present but ledger entry {r['source_id']!r} is not cleared for release: {'; '.join(blockers)}")
         if doc["rights_status"] == "cleared" and any(not r["review_status"] or "pending" in r["review_status"].lower() for r in rows):
             raise ValueError("cannot mark rights cleared while a ledger entry is pending")
         source_ids = [r["source_id"] for r in rows]
         if len(source_ids) != len(set(source_ids)):
             raise ValueError("duplicate source IDs in ledger")
         for row in rows:
-            if not row.get("source_file"):
+            if not row.get("filename"):
                 continue
-            rel = Path(row["source_file"])
+            rel = Path(row["filename"])
             if rel.is_absolute() or ".." in rel.parts:
                 raise ValueError(f"source path escapes sector directory: {rel}")
             source_path = manifest_path.parent / rel
@@ -256,6 +280,8 @@ def validate(manifest_path: Path):
                 if sha256(source_path) != expected_hash:
                     raise ValueError(f"source checksum mismatch: {rel.as_posix()}")
     split = json.loads((manifest_path.parent / doc["camera_split"]).read_text(encoding="utf-8"))
+    if "units" in split and split["units"] != "metres":
+        raise ValueError(f"unknown scene units: {split['units']!r}")
     if "cameras" in split:
         seen, train, holdout = set(), set(), set()
         for c in split["cameras"]:
@@ -273,8 +299,66 @@ def validate(manifest_path: Path):
             for key in ("image", "excluded_mask"):
                 if key in c and not (manifest_path.parent / c[key]).is_file():
                     raise ValueError(f"missing camera {key}: {c[key]}")
+            check_masks(manifest_path.parent, c)
     print(f"Manifest valid: {manifest_path}")
     print(f"Sector {doc['venue']}/{doc['sector']}; state={doc['state']}; rights={doc['rights_status']}; surfaces={len(ids)}")
+
+
+def check_range(r):
+    if (not isinstance(r, list) or len(r) != 2 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in r)
+            or r[0] < 0 or r[0] > r[1]):
+        raise ValueError("range_m must be [min, max] finite metres with 0 <= min <= max")
+
+
+def check_transform(m):
+    if m is None:
+        return
+    ok = (isinstance(m, list) and len(m) == 4 and all(isinstance(r, list) and len(r) == 4 for r in m)
+          and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for r in m for x in r))
+    if not ok:
+        raise ValueError("reconstruction_to_enu must be a finite 4x4 matrix")
+    if [float(x) for x in m[3]] != [0.0, 0.0, 0.0, 1.0]:
+        raise ValueError("reconstruction_to_enu bottom row must be [0,0,0,1]")
+    a = [r[:3] for r in m[:3]]
+    det = (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+           + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    norms = [math.sqrt(sum(x * x for x in r)) for r in a]
+    if min(norms) < 1e-9 or abs(det) < 1e-9 * max(norms) ** 3:
+        raise ValueError("reconstruction_to_enu is a singular transform")
+
+
+def check_ownership(own, ids):
+    if own is None:
+        return
+    if not isinstance(own, dict):
+        raise ValueError("ownership must map owner -> surface ID list")
+    known, claimed = set(ids), {}
+    for owner, sids in own.items():
+        for sid in sids:
+            if sid not in known:
+                raise ValueError(f"owner '{owner}' claims unknown surface {sid}")
+            if sid in claimed and claimed[sid] != owner:
+                raise ValueError(f"surface {sid} has overlapping owners '{claimed[sid]}' and '{owner}'")
+            claimed[sid] = owner
+
+
+def check_masks(root: Path, cam):
+    k = cam.get("intrinsics_px")
+    want = (k["width"], k["height"]) if k else None
+    for key in ("image", "excluded_mask"):
+        if key not in cam:
+            continue
+        try:
+            with Image.open(root / cam[key]) as im:
+                size = im.size
+                if key == "excluded_mask":
+                    vals = {v for _, v in im.convert("L").getcolors(256)}
+        except OSError as e:
+            raise ValueError(f"unreadable camera {key} for {cam.get('camera_id')}: {e}")
+        if want and size != want:
+            raise ValueError(f"camera {key} size {size} disagrees with intrinsics {want} for {cam.get('camera_id')} (mask/image dimension)")
+        if key == "excluded_mask" and not vals <= {0, 255}:
+            raise ValueError(f"mask for {cam.get('camera_id')} is not binary (0/255)")
 
 
 def ray_box_hit(origin, direction, obj):

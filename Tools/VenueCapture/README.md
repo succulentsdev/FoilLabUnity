@@ -25,3 +25,21 @@ The fixture includes synthetic training and held-out images, camera intrinsics a
 ## Current scope
 
 This is the first tooling slice, not M1 acceptance. It does not yet perform COLMAP ingest/solve, real-world control-point registration, trained-splat evaluation, confidence-weighted UV baking, Unity integration, reflection parity, or fallback swapping in a live venue. Those stages stay blocked on real imagery, reconstruction decisions, and their own acceptance evidence.
+
+## Bake B: direct projection (synthetic)
+
+`bake_projection.py` is a CPU direct-projection bake onto the fixture proxy (master plan 7.2, bake B). Requires numpy and Pillow. Everything it writes is labelled synthetic (file prefix `synthetic_`, `SYNTHETIC_README.txt`, a `label` PNG text chunk, `"synthetic": true` in JSON) and is a pipeline test, not real capture data.
+
+Repeatable command:
+
+```powershell
+python Tools/VenueCapture/venue_capture.py fixture --output "$env:TEMP/Sailborne-VenueFixture"
+python Tools/VenueCapture/bake_projection.py --fixture "$env:TEMP/Sailborne-VenueFixture" --output "$env:TEMP/Sailborne-VenueBake"
+python -m unittest discover -s Tools/VenueCapture/tests -p "test_bake_projection.py" -v   # about 70 s
+```
+
+Each non-water proxy face is a per-surface-ID atlas tile (64x64 texels, 4 texel edge-replicated gutters). Each texel is projected into the calibrated **train** cameras only; held-out cameras are never loaded. A per-camera depth and surface-ID buffer is rasterized over the whole proxy (including water and intervening buildings). An observation is rejected, first failing test wins, if it is behind the camera, outside the crop, masked, back-facing, grazing (incidence beyond about 75 degrees), on an eroded silhouette or face border, or hidden (depth tolerance grows with distance and grazing). Survivors are blended in linear colour, weighted by incidence and source pixels per texel, after median-based outlier rejection (3 or more observations). Texels with no usable evidence take the flat existing-material colour (the fixture's per-face shaded building colour). Per-camera gain/white-balance solving and seam blending are not implemented.
+
+Outputs in the output directory: `synthetic_color.png`, `synthetic_confidence.png`, `synthetic_provenance_primary_camera.png` (16-bit, camera index + 1, 0 = none), `synthetic_provenance_observation_count.png`, `synthetic_diag_flags.png` (bits: 1 covered, 2 fallback, 4 outlier rejected, 8 gutter), `synthetic_diag_reject_<reason>.png` (cameras rejecting each texel, per reason), `synthetic_atlas_layout.json` and `synthetic_bake_report.json` (config, camera IDs, per-camera reject counts, coverage per surface, input hash).
+
+Tests (`tests/test_bake_projection.py`) render a uniquely textured ground-truth scene with an independent analytic ray caster and check: the pattern round trip, that the recessed wall receives no colour from the occluding block, that no accepted observation is blocked by any proxy box, rejection by each reason, determinism, and that held-out images cannot change the output.
