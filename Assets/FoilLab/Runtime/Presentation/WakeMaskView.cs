@@ -1,9 +1,17 @@
-// WakeMaskView.cs — the world-space wake mask: every frame the foam trail ribbons (FoamTrails.cs, uploaded by
-// FoamSprayView) are drawn top-down by WakeMask.shader into one RGBA8 target that follows the boat, and the water
+// WakeMaskView.cs — the world-space wake mask: every frame the foam trail ribbons (FoamTrails.cs) are drawn top-down by
+// WakeMask.shader into one RGBA8 target that follows the boat, and the water
 // (WaterRealistic, Include/FoilLabWake.hlsl) turns it into the two wake layers: a turquoise bubble trail under crisp
 // world-space foam lace that erodes with age. The ribbon is no longer drawn on screen while the realistic water pass is
 // on, so its quads, its 5-vertex width and its ribbon-local pattern never show; the web pass (FoilLab/Water's own) still
 // gets the old visible ribbon. EnvironmentView owns it. Everything is allocated once: no per-frame GC.
+//
+// The mask draws its own mesh over the trails' vertex arrays (no copy of positions), with its own triangles and strengths:
+//  - a trail broken by a frame hitch (FoamTrails starts a new run when a feed comes more than 0.5 s late) is bridged
+//    across the gap, so no dark slash crosses the wake; a real jump (a reset elsewhere, > 40 m) stays broken;
+//  - a short dip in strength (a hull lifting off one wave) is filled from both sides, for the same reason;
+//  - the last metres of every trail fade out, so a trail whose oldest points were dropped (its point budget) still
+//    ends softly instead of on a straight line.
+// FoamTrails itself is untouched (its output stays identical to the web build's, as the parity tests check).
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -26,8 +34,17 @@ namespace FoilLab
         readonly RenderTexture _rt;
         readonly Material _mat;
         readonly CommandBuffer _cmd = new CommandBuffer { name = "FoilLab Wake Mask" };
-        readonly Mesh _ribbon;
+        readonly FoamTrails _trails;
+        readonly Mesh _mesh;
+        readonly float[] _b;          // the trails' B stream with the mask's strengths (z)
+        readonly int[] _idx;
+        readonly float[] _rowA, _rowF, _rowD;
         readonly GameObject _ribbonGo;
+        const int Across = FoamTrails.Across;
+        const float BridgeMax = 40f;  // m: a gap up to this between two points of one trail is a hitch, not a jump
+        const float DipFill = 15f;    // m: e-folding length over which a dip in strength is filled
+        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices
+                                      | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
         readonly float _texel;
         Vector4 _xf;
         bool _ribbonHidden;
@@ -43,11 +60,24 @@ namespace FoilLab
             N = small ? 512 : 1024;
             Size = small ? 200f : 300f;
             _texel = Size / N;
-            _ribbon = fx != null ? fx.TrailMesh : null;
+            _trails = fx != null ? fx.Trails : null;
             _ribbonGo = fx != null ? fx.TrailObject : null;
-            Supported = maskShader != null && maskShader.isSupported && _ribbon != null
+            Supported = maskShader != null && maskShader.isSupported && _trails != null
                         && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB32);
             if (!Supported) return;
+            int nv = _trails.NV, rows = nv / Across;
+            _b = new float[nv * 4];
+            _idx = new int[rows * (Across - 1) * 6];
+            _rowA = new float[rows]; _rowF = new float[rows]; _rowD = new float[rows];
+            _mesh = new Mesh { name = "FoilLab Wake Mask Trails", hideFlags = HideFlags.HideAndDontSave };
+            _mesh.MarkDynamic();
+            _mesh.SetVertexBufferParams(nv,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3, 0),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4, 1),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4, 2));
+            _mesh.SetIndexBufferParams(_idx.Length, IndexFormat.UInt32);
+            _mesh.subMeshCount = 1;
+            _mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
             _mat = new Material(maskShader) { name = "FoilLab Wake Mask (runtime)", hideFlags = HideFlags.HideAndDontSave };
             _rt = new RenderTexture(N, N, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
             {
@@ -76,7 +106,7 @@ namespace FoilLab
             _cmd.ClearRenderTarget(false, true, Color.clear);
             _cmd.SetGlobalVector(IdXf, _xf);
             _cmd.SetGlobalVector(IdDrift, new Vector4((float)d.FoamDriftX, (float)d.FoamDriftZ, 0, 0));
-            if (_ribbon.vertexCount > 0) _cmd.DrawMesh(_ribbon, Matrix4x4.identity, _mat, 0, 0);
+            if (UploadTrails() > 0) _cmd.DrawMesh(_mesh, Matrix4x4.identity, _mat, 0, 0);
             Graphics.ExecuteCommandBuffer(_cmd);
 
             water.SetTexture(IdMask, _rt);
@@ -86,11 +116,100 @@ namespace FoilLab
             water.SetVector(IdAirShallow, new Vector4(AirShallow.linear.r, AirShallow.linear.g, AirShallow.linear.b, 0));
         }
 
+        /// <summary>Fill the mask's mesh from this frame's trails (FoamTrails.Build already ran). Returns the index count.</summary>
+        int UploadTrails()
+        {
+            var tr = _trails;
+            int n = tr.Vertices, rows = n / Across;
+            if (rows < 2) return 0;
+            float[] P = tr.Pos, A = tr.A, B = tr.B;
+            System.Array.Copy(B, _b, n * 4);
+            const int mid = Across / 2;
+
+            // runs: consecutive rows of one trail (same seed, age falling toward the boat). Per row: distance along the run
+            int start = 0, ni = 0;
+            for (int r = 1; r <= rows; r++)
+            {
+                bool end = r == rows;
+                if (!end)
+                {
+                    int c = r * Across + mid, p = c - Across;
+                    end = A[c * 4 + 3] != A[p * 4 + 3] || B[c * 4] > B[p * 4] + 1e-3f;
+                }
+                if (!end) continue;
+                ni = Run(start, r, ni, P, B);
+                start = r;
+            }
+
+            _mesh.SetVertexBufferData(P, 0, 0, n * 3, 0, Quiet);
+            _mesh.SetVertexBufferData(A, 0, 0, n * 4, 1, Quiet);
+            _mesh.SetVertexBufferData(_b, 0, 0, n * 4, 2, Quiet);
+            _mesh.SetIndexBufferData(_idx, 0, 0, ni, Quiet);
+            _mesh.SetSubMesh(0, new SubMeshDescriptor(0, ni, MeshTopology.Triangles), Quiet);
+            return ni;
+        }
+
+        // one trail, rows [r0, r1): strengths (dip fill, tail fade) into _b, triangles into _idx from ni
+        int Run(int r0, int r1, int ni, float[] P, float[] B)
+        {
+            const int mid = Across / 2;
+            if (r1 - r0 < 2) { for (int q = 0; q < Across; q++) _b[(r0 * Across + q) * 4 + 2] = 0f; return ni; }
+            // distance along the trail (bridged gaps count; a jump restarts nothing here, it is only left unjoined)
+            _rowD[r0] = 0f;
+            for (int r = r0; r < r1; r++)
+            {
+                int c = r * Across + mid;
+                _rowA[r] = B[c * 4 + 2];
+                if (r > r0)
+                {
+                    int p = c - Across;
+                    float dx = P[c * 3] - P[p * 3], dz = P[c * 3 + 2] - P[p * 3 + 2];
+                    float d = Mathf.Sqrt(dx * dx + dz * dz);
+                    _rowD[r] = _rowD[r - 1] + Mathf.Min(d, BridgeMax);
+                }
+            }
+            // fill dips: a row keeps the smaller of the strongest strengths reaching it from either side (a closing), so
+            // a gap between two strong stretches fills while a real start or end of the foam stays where it is
+            float f = 0f;
+            for (int r = r0; r < r1; r++)
+            {
+                if (r > r0) f *= Mathf.Exp(-(_rowD[r] - _rowD[r - 1]) / DipFill);
+                f = Mathf.Max(f, _rowA[r]); _rowF[r] = f;
+            }
+            f = 0f;
+            float len = _rowD[r1 - 1], tailLen = Mathf.Clamp(0.15f * len, 4f, 20f);
+            for (int r = r1 - 1; r >= r0; r--)
+            {
+                if (r < r1 - 1) f *= Mathf.Exp(-(_rowD[r + 1] - _rowD[r]) / DipFill);
+                f = Mathf.Max(f, _rowA[r]);
+                float a = Mathf.Max(_rowA[r], Mathf.Min(_rowF[r], f));
+                // the trail's last metres (its oldest end) fade to nothing
+                float x = Mathf.Clamp01(_rowD[r] / tailLen);
+                a *= x * x * (3f - 2f * x);
+                for (int q = 0; q < Across; q++) _b[(r * Across + q) * 4 + 2] = a;
+            }
+            // triangles between consecutive rows, across hitches too (only a jump stays open)
+            for (int r = r0 + 1; r < r1; r++)
+            {
+                int c = r * Across + mid, p = c - Across;
+                float dx = P[c * 3] - P[p * 3], dz = P[c * 3 + 2] - P[p * 3 + 2];
+                if (dx * dx + dz * dz > BridgeMax * BridgeMax) continue;
+                int b0 = (r - 1) * Across, b1 = r * Across;
+                for (int q = 0; q < Across - 1; q++)
+                {
+                    _idx[ni++] = b0 + q; _idx[ni++] = b1 + q; _idx[ni++] = b0 + q + 1;
+                    _idx[ni++] = b0 + q + 1; _idx[ni++] = b1 + q; _idx[ni++] = b1 + q + 1;
+                }
+            }
+            return ni;
+        }
+
         public void Dispose()
         {
             if (_ribbonGo != null && _ribbonHidden) _ribbonGo.SetActive(true);
             if (_rt != null) { _rt.Release(); Object.Destroy(_rt); }
             if (_mat != null) Object.Destroy(_mat);
+            if (_mesh != null) Object.Destroy(_mesh);
             _cmd.Release();
         }
     }

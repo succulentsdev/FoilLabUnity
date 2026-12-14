@@ -3,8 +3,8 @@
 // pattern: the lace is drawn by the water shader in world space, so no ribbon edge, quad or ribbon-local coordinate can
 // show. All channels blend with Max, so overlapping trails (two hulls, boards, rudders), folds in a turn and ribbon
 // ends merge instead of stacking.
-//   R  foam coverage   strength x cross-track profile (centre, then the Kelvin arms), 0 well inside the ribbon edge
-//   G  youth           1 - age / life where the trail has foam (the water erodes the lace by it)
+//   R  foam coverage   strength x cross-track profile (a hollow V: the Kelvin arms, faint in the middle), 0 before the edge
+//   G  youth           1 - age / life wherever the trail is (the water erodes the lace and fades both layers by it)
 //   B  bubbles         the wider, longer-lived subsurface trail
 //   A  youth (s)       1 - age / 40 s, for the slow outward spreading of the lace
 // Vertex data is web-frame world space; clip space comes straight from the mask window (uWakeMaskXf), so no camera or
@@ -51,25 +51,25 @@ Shader "Hidden/FoilLab/WakeMask"
 
             float4 Frag(V2F i) : SV_Target
             {
-                float u = abs(i.aA.x);
+                float d = abs(i.aA.x);   // 0 on the trail's centre line, 1 on its outer edges (the diverging Kelvin lines)
                 float age = i.aB.x, life = max(i.aB.y, 0.1), k = saturate(i.aB.z);
                 bool strut = i.aB.w > 0.5;
                 float t = saturate(age / life);
-                // cross-track: a full churn down the centre that splits into the two Kelvin arms as it ages. Everything is
-                // zero by |u| = 0.94, so the ribbon's own straight edge (|u| = 1) never carries foam; the water shader's noise
-                // makes the boundary ragged.
-                float centre = 1.0 - smoothstep(0.30, 0.86, u);
-                float armW = 0.13 + 0.07 * t;
-                float arms = exp(-((u - 0.60) * (u - 0.60)) / (armW * armW));
-                float split = smoothstep(0.6, 3.5, age) * (strut ? 0.6 : 1.0);
-                float across = lerp(centre, max(arms, 0.45 * centre), split) * (1.0 - smoothstep(0.80, 0.94, u));
-                // dissolve fully before the trail's last point
-                float tail = 1.0 - smoothstep(0.80, 0.97, t);
+                // cross-track, a sailboat's hollow V: the foam rides the two diverging arms (peak around d 0.55 to 0.78) with
+                // only a faint 0.1 to 0.25 down the middle, no white carpet on the centre line. Everything is zero before
+                // d = 1, so the ribbon's own straight edge never carries foam; the water shader's noise makes it ragged.
+                float arms = exp(-((d - 0.665) * (d - 0.665)) / (0.16 * 0.16));
+                float centre = lerp(0.24, 0.12, smoothstep(0.0, 0.5, t)) * (1.0 - smoothstep(0.30, 0.55, d));
+                float across = max(arms, centre) * (1.0 - smoothstep(0.82, 0.99, d));
+                // dissolve fully before the trail's last point (the water adds noise to this edge, and WakeMaskView fades
+                // the last metres of every trail too, so a trail cut short by its point budget still ends softly)
+                float tail = 1.0 - smoothstep(0.70, 0.97, t);
                 float cov = k * across * tail;
-                // bubbles: wider than the foam, softer, and they outlast it
-                float airAcross = 1.0 - smoothstep(0.45, 0.97, u);
-                float air = k * airAcross * (1.0 - smoothstep(0.55, 1.0, t)) * (strut ? 0.55 : 1.0);
-                float own = saturate(across * 4.0) * step(0.004, k);   // youth only where this trail has foam
+                // bubbles: a faint turquoise tint across the middle, stronger under the arms, and the same tail
+                float airArms = exp(-((d - 0.62) * (d - 0.62)) / (0.24 * 0.24));
+                float airAcross = (0.22 + 0.78 * airArms) * (1.0 - smoothstep(0.78, 1.0, d));
+                float air = k * airAcross * tail * (strut ? 0.55 : 1.0);
+                float own = step(0.004, k);   // youth wherever this trail is, so the water can fade both layers by age
                 return float4(cov, (1.0 - t) * own, air, saturate(1.0 - age / 40.0) * own);
             }
             ENDHLSL

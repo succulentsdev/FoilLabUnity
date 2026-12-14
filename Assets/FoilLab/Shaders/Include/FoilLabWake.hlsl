@@ -8,8 +8,9 @@
 //            with them at dusk instead of glowing.
 //   Layer B  surface foam lace: Worley cell walls (F2 - F1 edge distance) at two scales over a gentle domain warp,
 //            sampled in WORLD space anchored to the water (it drifts with the water, never with a ribbon or a quad).
-//            Erosion by age thins the walls: dense churn at the transom, crisp webbing gathered in clumps mid-wake,
-//            sparse broken filaments far aft, gone before the trail ends. Dark water shows through every cell.
+//            The mask puts it on the two diverging arms of a sailboat's hollow V. Erosion by age thins the walls: light,
+//            broken foam at the transom (no prop wash), crisp webbing in clumps mid-wake, sparse filaments far aft, gone
+//            along a ragged line before the trail ends. Dark water shows through every cell.
 //
 // Nothing here is a ribbon-local coordinate, so a turn can't bend the pattern and no quad or segment edge exists to show.
 // Because it is evaluated in the water's own fragment, the foam rides the live FFT / Gerstner surface exactly.
@@ -87,7 +88,8 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
 {
     FLWakeLayers o = (FLWakeLayers)0;
     float4 m = uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
-    float fieldC = saturate(fieldFoam * 1.3 + 0.5 * kelvinAir);
+    // the GPU field's churn right behind the hull is held down: a sailboat slices the water, it has no prop wash
+    float fieldC = saturate(fieldFoam * 0.7 + 0.3 * kelvinAir);
     float c = max(m.r, fieldC);
     float airC = max(m.b, saturate(0.45 * fieldAir + 0.2 * fieldFoam + 0.38 * kelvinAir));
     [branch] if (c + airC < 0.003 || dist > 1200.0) return o;
@@ -99,8 +101,9 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float2 q = pw - uWakeMaskDrift * t;
 
     // youth: the mask's where the trail dominates, the field's own freshness near the boat
-    float fieldYouth = saturate(0.35 + 0.65 * fieldFoam);
-    float wM = saturate(m.r / max(m.r + fieldC, 1e-4));
+    float fieldYouth = saturate(0.6 + 0.4 * fieldFoam);
+    float mp = max(m.r, m.b);   // the mask is here (foam or bubbles): its age rules
+    float wM = saturate(mp / max(mp + fieldC, 1e-4));
     float youth = lerp(fieldYouth, m.g, wM);
     float ageN = 1.0 - youth;
 
@@ -120,6 +123,11 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     // noise-eroded cross-track edge: the boundary of the coverage becomes ragged at two scales; zero stays zero
     float nm = FLW_VNoise(q * 0.45 + 17.3), nh = FLW_VNoise(q * 1.7 - 5.1);
     float cE = c * smoothstep(0.0, 1.0, saturate((c - 0.08 + (nm - 0.5) * 0.32 + (nh - 0.5) * 0.16) / 0.3));
+    // both layers dissolve before the trail ends, along a ragged line (the mask fades from 0.70 too; this frays it)
+    float nt = FLW_VNoise(q * 0.31 - 13.7) * 0.7 + nh * 0.3;
+    float tailK = 1.0 - smoothstep(0.58 + 0.16 * nt, 0.78 + 0.16 * nt, ageN);
+    // just behind the transom (first fifth of the trail) the foam is narrow, light and broken: no white cone
+    float stern = lerp(0.45, 1.0, smoothstep(0.0, 0.2, ageN));
 
     // ---- Layer B: lace -------------------------------------------------------------------------------------------
     float2 wq = q * 0.33;
@@ -134,17 +142,17 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float pq = 0.09 / scale;
     float pn = FLW_VNoise(q * pq + warp * 0.4) * 0.7 + FLW_VNoise(q * (pq * 2.7) + 5.5) * 0.3;
     float patch = smoothstep(0.30, 0.72, pn);
-    float cP = cE * lerp(1.0, 1.25 * patch, smoothstep(0.04, 0.35, ageN));
+    float cP = cE * lerp(1.0, 0.35 + 0.9 * patch, smoothstep(0.04, 0.35, ageN));
 
     // erosion: density falls with age; the filaments thin with it until only a sparse web is left, then nothing
     float ero = pow(smoothstep(0.02, 0.8, ageN), 0.7) * look.z;
-    float density = saturate(cP * saturate(1.0 - ero));
+    float density = saturate(cP * saturate(1.0 - ero) * stern * tailK);
     // filament thickness (cell units; ~0.5 fills the cell solid). Noise along the web tapers it to zero in places,
     // so the net breaks into open lace instead of a closed mesh.
     float brk = FLW_VNoise(lp * 0.7 + 11.0) * 0.6 + FLW_VNoise(lp * 2.1 - 4.0) * 0.4;
-    float thickA = 0.5 * pow(density, 1.3) * clamp(brk * 1.6 - 0.3, 0.0, 1.2);
-    // the fine churn exists only just behind the transom
-    float thickB = 0.5 * pow(density, 1.5) * (1.0 - smoothstep(0.0, 0.3, ageN));
+    float thickA = 0.5 * pow(density, 1.3) * clamp(brk * 1.6 - 0.3, 0.0, 1.2) * lerp(0.7, 1.0, smoothstep(0.0, 0.2, ageN));
+    // the fine bubbles exist only just behind the transom, and stay broken there
+    float thickB = 0.3 * pow(density, 1.5) * clamp(brk * 1.6 - 0.4, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.3, ageN));
 
     // crisp, but never sharper than a pixel can show
     float fp = footprint;
@@ -159,7 +167,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
 
     // ---- Layer A: aerated subsurface trail -----------------------------------------------------------------------
     float nl = FLW_VNoise(q * 0.22 + 2.9) * 0.65 + nm * 0.35;
-    o.air = airC * smoothstep(0.04, 0.45, airC + (nl - 0.5) * 0.36);
+    o.air = airC * smoothstep(0.04, 0.45, airC + (nl - 0.5) * 0.36) * tailK;
     bool airSet = uWakeAirDeep.w > 0.0;
     float3 deep = airSet ? uWakeAirDeep.rgb : float3(0.0044, 0.1022, 0.1384);       // #0E5A68
     float3 shallow = airSet ? uWakeAirShallow.rgb : float3(0.0232, 0.2747, 0.3372);  // #2A8F9D
