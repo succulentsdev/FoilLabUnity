@@ -44,8 +44,10 @@ namespace FoilLab
         // A 9.5-22 m motor yacht is 85k tris and a J/80 67k; the dense San Diego basins hold hundreds of them within the 900 m draw range.
         static readonly (string heavy, string light, float from)[] StandIns =
         {
-            ("motor_yacht_small", "motor_yacht_40m", 110f),   // 84.7k -> 8.5k tris, same flybridge-yacht proportions
-            ("j80_sailboat", "sailboat_cruiser", 110f),       // 66.9k -> 2.9k tris, a sloop under a sail cover
+            ("motor_yacht_small", "motor_yacht_40m", 60f),    // 84.7k -> 8.5k tris, same flybridge-yacht proportions (was 110 m; perf audit)
+            ("j80_sailboat", "sailboat_cruiser", 80f),        // 66.9k -> 2.9k tris, a sloop under a sail cover (was 110 m; perf audit)
+            ("douglas_fir", "young_fir_1", 200f),             // single-LOD trees (220 m): past 200 m the same instances draw as firtreespack's LOD chain out to its billboard
+            ("spruce_fir", "young_fir_2", 200f),
         };
         // Small props (palms, shrubs, moored boats, buoys, debris, wildlife) cast sun shadows only within this many m of the camera: past it
         // their shadow is a few texels of the far cascades but still redraws every instance into them. Trees, rocks and ships keep theirs.
@@ -103,6 +105,7 @@ namespace FoilLab
                 var wb = new Bounds(m.MultiplyPoint3x4(mb.center), Vector3.one * (2f * mb.extents.magnitude * sc));
                 if (c.Has) c.B.Encapsulate(wb); else { c.B = wb; c.Has = true; }
                 if (g.Has) g.Bounds.Encapsulate(wb); else { g.Bounds = wb; g.Has = true; }
+                AddStandIn(c, m, sc, bucket, pal);
             }
             c.Arr = null;
         }
@@ -132,10 +135,14 @@ namespace FoilLab
         {
             var prop = c.Prop; VenuePropLibrary.Prop light = null; float from = 0f;
             foreach (var (heavy, l, f) in StandIns) if (heavy == prop.Id) { light = Find(l); from = f; break; }
-            if (light == null || light.Lods == null || light.Lods.Length == 0 || light.Lods[0].Mesh == null || prop.Length <= 0f || light.Length <= 0f) return;
+            if (light == null || light.Lods == null || light.Lods.Length == 0 || light.Lods[0].Mesh == null) return;
+            bool tree = prop.Kind == VenuePropKind.Conifer;   // trees are matched by height (their unit-height matrices carry it), boats by length
+            float num = tree ? prop.Height : prop.Length, den = tree ? light.Height : light.Length;
+            if (num <= 0f || den <= 0f) return;
             c.Far ??= new Cell { G = c.G, Prop = light, Bucket = bucket, Pal = pal };   // not in g.Cells / _all: drawn only through c
             c.FarFrom = from; c.FarTo = 0f; foreach (var l in prop.Lods) if (l.Mesh != null) c.FarTo = Mathf.Max(c.FarTo, l.MaxDistance);   // the heavy prop's own draw range
-            float k = prop.Length / light.Length;
+            if (tree) foreach (var l in light.Lods) if (l.Mesh != null) c.FarTo = Mathf.Max(c.FarTo, l.MaxDistance);   // ...or the stand-in's, out to its billboard
+            float k = num / den;
             var lm = m * Matrix4x4.Scale(Vector3.one * k);
             var f2 = c.Far; f2.List.Add(lm); f2.Arr = null;
             var mb = light.Lods[0].Mesh.bounds; var wb = new Bounds(lm.MultiplyPoint3x4(mb.center), Vector3.one * (2f * mb.extents.magnitude * scale * k));

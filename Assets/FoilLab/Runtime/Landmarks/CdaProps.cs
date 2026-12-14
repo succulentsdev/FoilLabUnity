@@ -624,7 +624,7 @@ namespace FoilLab
             if (inst != null) Debug.Log($"CdaProps: library conifers {TreeLib} of {TreeCount} (douglas / spruce / ponderosa / young fir / sapling), far mesh past {TreeNear:F0} m");
         }
 
-        const float TreeChunk = 80f, TreeNear = 215f;
+        const float TreeChunk = 80f, TreeNear = 1500f;
         public static int TreeLib;
         static string TreeGroup(int cx, int cz) => "cda trees " + cx + "," + cz;
 
@@ -639,7 +639,8 @@ namespace FoilLab
             if (inst != null)
             {   // library species and size: understory (young firs, saplings) now and then, otherwise ponderosa / Douglas / grand fir at 0.8-1.25x
                 double r = rng.NextDouble();
-                string id = r < 0.22 ? "young_fir_" + (1 + rng.Next(9)) : r < 0.27 ? "conifer_sapling" : pine ? "ponderosa_pine" : rng.NextDouble() < 0.5 ? (rng.NextDouble() < 0.5 ? "douglas_fir" : "douglas_fir_tall") : "spruce_fir";
+                // firtreespack young firs ~3/4 of the time; douglasfir and Sprucepine only now and then for variance
+                string id = r < 0.74 ? "young_fir_" + (1 + rng.Next(9)) : r < 0.87 ? "douglas_fir" : "spruce_fir";
                 lib = inst.Find(id);
                 if (lib != null) h = lib.Height * S * (0.8f + 0.45f * (float)rng.NextDouble());
             }

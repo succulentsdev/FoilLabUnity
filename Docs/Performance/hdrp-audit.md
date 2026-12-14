@@ -118,3 +118,45 @@ Likely mechanism (static reading, not confirmed): `VenueSkyline.cs:16,76,97` key
 - Development-build baseline.
 - Water-only and mirror-only GPU cost (Frame Debugger or GPU capture, needs a paused game).
 - The two failing test values (EditMode run with Play Mode stopped).
+
+---
+
+## 6. Follow-up measurements (live A/B in Editor Play Mode, 240-260 frames per phase, noise about +-1 ms)
+
+Constraint from the owner: **do not change how the water looks.** Two edits made earlier in this pass (mirror 0.75 -> 0.5 resolution, Auto water tier Ultra -> High) both alter the water, so they were **reverted**. `git status` shows no code changes from this audit (the audio edits in the tree are not part of it).
+
+| Venue | Phase | Frame p50 | CPU main p50 | GPU p50 |
+|---|---|---|---|---|
+| **Coeur d'Alene** | baseline | 6.3 ms (158 fps) | 4.9 | 4.8 |
+| CdA | all 9 `OnGUI` scripts disabled | 5.8 | 4.4 | 3.9 |
+| **San Diego** | baseline (3 runs) | 14.8 / 15.0 / 15.4 | 13.6-14.0 | 14.7-15.5 |
+| SD | mirror camera OFF (measure only) | 14.2 | 12.6 | **9.9 (-4.9)** |
+| SD | `PropInstancer` OFF (measure only) | **10.8 (-4.0)** | **9.5 (-4.1)** | 10.9 (-3.9) |
+| SD | 1,594 "Lake shore props" renderers OFF (measure only) | 13.4 | 11.6 (-2.0) | 12.1 (-2.7) |
+| SD | water renderer OFF (measure only) | 15.0 | 13.8 | 12.3 (-2.4) |
+| SD | shore-prop + terrain.mid shadow casting OFF | 16.0 | 14.7 | 14.5 (no gain) |
+| SD | SSAO volume off | 16.4 | 15.1 | 15.6 (no gain) |
+| SD | shadow distance 2200 -> 1000 | 14.9 | 13.6 | 13.6 (about -0.5, within noise) |
+| SD | instancer skips off-view non-casting cells (prop draws 400 -> 88) | 16.0 | 14.7 | 15.6 (**no gain, reverted**) |
+
+What this changes in the ranking:
+- **San Diego is 2.4x slower than Coeur d'Alene** (15 vs 6.3 ms). The extra cost is spread across props (about 4 ms), the planar mirror (about 4.9 ms GPU), shore-prop chunks (about 2 ms) and water (about 2.4 ms GPU).
+- **The mirror camera is the largest single GPU item (4.9 ms)** but it is the water's reflection, so it is off limits unless the owner approves.
+- **Shadows and SSAO are not the problem** (no measurable gain), so audit items 3 and the shadow part of quick win 5 are downgraded.
+- **OnGUI and the debug HUDs** are only about 0.5 ms; the `OnGUI` time seen earlier is mostly editor chrome.
+- **Draw-call count in the instancer is not the cost.** Cutting its calls by 78% changed nothing, so the cost is the geometry the props send through the main view, 4 cascades and the mirror (about 3.6 M tris per view).
+
+### Next candidates that do not touch the water (not applied, need a decision)
+1. Cut props' triangle load: lower LOD distances / far LODs for palms, yachts (`motor_yacht_small` 84k tris at lod0) and `j80_sailboat` (67k), and shorten the shadow reach for non-small props. Measurable ceiling is the 4 ms from "PropInstancer OFF".
+2. Merge the 1,594 shore-prop renderers per chunk and material (ceiling about 2 ms CPU, 2.7 ms GPU).
+3. Water-adjacent, only with approval: keep the mirror's resolution and look, but draw less into it (for example no instanced props beyond a set distance). Ceiling about 4.9 ms GPU.
+
+Test-harness note: San Diego takes several minutes to stream in the editor and the Play Mode session resets to Coeur d'Alene after every recompile, which made A/B runs slow.
+
+### 6b. Prop triangle trim (applied, owner-approved)
+
+`PropInstancer.StandIns` (`Runtime/Landmarks/PropInstancer.cs:47-48`): the swap from the heavy moored boats to their light stand-ins now happens at **60 m** for `motor_yacht_small` (84.7k -> 8.5k tris) and **80 m** for `j80_sailboat` (66.9k -> 2.9k tris), was 110 m for both. Inside those distances both boats are unchanged, so they stay fully recognisable up close.
+
+Measured effect at the San Diego spawn view: **none**. A census of every prop cell with the stand-in rule applied gave 2.06 M triangles with the new distances and 2.05 M with the old 110 m, because no heavy boat sits between 60 and 110 m of the spawn camera. The change only helps when sailing past moored boats in that band. Total frame triangles stayed about 12.5 M (p50 12.7 M vs 12.3 M before; frame time varied 14.8-20.6 ms between sessions, so it cannot resolve a change this small).
+
+Also learned: prop triangles are not what makes "PropInstancer OFF" worth 4 ms. At spawn the whole prop set is only about 2 M triangles (sailboat_cruiser 348 instances = 0.99 M, motor_yacht_40m 58 = 0.49 M, palms and buoys the rest), so the cost is more likely the many small cells, alpha-tested palm and shrub foliage, and their shadow casting inside 300 m. That needs a proper GPU capture to confirm.

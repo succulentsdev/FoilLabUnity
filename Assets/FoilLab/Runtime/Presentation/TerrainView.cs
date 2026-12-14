@@ -302,14 +302,14 @@ namespace FoilLab
         void CdaLibraryTrees(Batch bt, string name, Matrix4x4[] M)
         {
             var type = name.Substring("terrain.trees.".Length); int dot = type.IndexOf('.'); if (dot > 0) type = type.Substring(0, dot);
-            int k = type.Length > 0 && char.IsDigit(type[type.Length - 1]) ? type[type.Length - 1] - '0' : 0;
-            string main = type.StartsWith("ponderosa") ? "ponderosa_pine" : (k % 2 == 0 ? "douglas_fir" : "spruce_fir");
             var lists = new Dictionary<(string, int), List<Matrix4x4>>();
             for (int i = 0; i < M.Length; i++)
             {
                 float h = M[i].GetColumn(1).magnitude; var pos = M[i].GetColumn(3);
                 uint hs = (uint)(Mathf.FloorToInt(pos.x * 7.3f) * 73856093 ^ Mathf.FloorToInt(pos.z * 7.3f) * 19349663);
-                string id = h < 3.5f ? "conifer_sapling" : h < 11f ? "young_fir_" + (1 + (int)(hs % 9)) : main;
+                // only firtreespack (young_fir_1-9, ~3/4 of trees), with douglas_fir and spruce_fir now and then for variance; 7-9 are the small ones
+                uint r = (hs >> 4) % 100u;
+                string id = r < 74 ? (h < 11f ? "young_fir_" + (7 + (int)(hs % 3)) : "young_fir_" + (1 + (int)(hs % 6))) : r < 87 ? "douglas_fir" : "spruce_fir";
                 int bucket = (int)((hs >> 8) % PropInstancer.Buckets);
                 if (!lists.TryGetValue((id, bucket), out var l)) lists[(id, bucket)] = l = new List<Matrix4x4>();
                 l.Add(M[i]);
@@ -323,7 +323,7 @@ namespace FoilLab
             var pi = PropInstancer.Ready; if (pi == null || pi.Find("douglas_fir") == null) { b.libParts = null; return; }
             string key = "bake trees " + index;
             foreach (var (id, bucket, m) in b.libParts) pi.AddMatrices(pi.Find(id), m, bucket, PropInstancer.Palette.Foliage, key);
-            pi.SetSwitch(key, TreeLod0 * 0.97f, near => b.libNear = near);
+            pi.SetSwitch(key, TreeLod1, near => b.libNear = near);   // firtreespack's own LODs (billboard to 1500 m) draw the whole forest, not only the nearest tiles
         }
         const float TreeLod0 = 220f, TreeLod1 = 1500f;
         /// <summary>Tree instances drawn last frame per level (ConiferKit LOD 0 / LOD 1 / the bake's cone), for ShotTool's perf line.</summary>

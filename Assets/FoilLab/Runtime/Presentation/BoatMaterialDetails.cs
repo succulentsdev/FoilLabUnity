@@ -64,11 +64,13 @@ namespace FoilLab
             foreach (var r in renderers)
                 if (UnderCrew(r.transform, root)) foreach (var m in r.sharedMaterials) if (m != null) crew.Add(m);
             var kinds = new Dictionary<Material, Kind>();
+            var partNames = new Dictionary<Material, string>();
             foreach (var r in renderers)
                 foreach (var m in r.sharedMaterials)
                 {
                     if (m == null || crew.Contains(m) || !m.HasProperty(_Detail)) continue;   // BoatLit only
                     var k = Classify(r.gameObject.name, m);
+                    if (!partNames.ContainsKey(m)) partNames[m] = r.gameObject.name;
                     if (!kinds.TryGetValue(m, out var prev) || prev == Kind.None) kinds[m] = k;
                 }
             foreach (var kv in kinds) if (kv.Value != Kind.None) Set(kv.Key, kv.Value);
@@ -77,7 +79,7 @@ namespace FoilLab
                 foreach (var kv in kinds)
                 {
                     if (Environment.GetEnvironmentVariable("FOILLAB_PBR_LOG") == "1") Debug.Log("PBRLOG " + root.name + " | " + kv.Key.name + " | " + kv.Value);
-                    if (!ApplyPbr(kv.Key, lib) && kv.Value == Kind.Gelcoat) ApplyGelcoatScan(kv.Key, lib);
+                    if (!ApplyPbr(kv.Key, lib, partNames.TryGetValue(kv.Key, out var pn) ? pn : null) && kv.Value == Kind.Gelcoat) ApplyGelcoatScan(kv.Key, lib);
                 }
         }
 
@@ -112,6 +114,10 @@ namespace FoilLab
             new PbrRule("mast_anodized_black", "mattemetal", new Color(0.075f, 0.08f, 0.09f, 1f), 0.42f, 0.5f, 5f, 1.5f, 0.85f, 0.2f),   // Hobie 16: black-anodised alloy
             new PbrRule("f27_brushedmetal", "mattemetal", new Color(0.74f, 0.76f, 0.78f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.9f, 0.2f),       // Corsair F27: natural mill-finish alloy mast, boom, diamonds
             new PbrRule("anodized_spar", "mattemetal", new Color(0.70f, 0.72f, 0.75f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.88f, 0.2f),         // Laser / ILCA: silver anodised alloy
+            // catamaran trampolines (Hobie 14 "tramp" mesh, GLB "Trampoline_Mesh" / "Trampoline_Net" / F27_TrampolineMesh): the scanned woven fabric, scan colour kept
+            new PbrRule("trampoline_mesh", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
+            new PbrRule("trampoline_net", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
+            new PbrRule(" tramp", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
             new PbrRule("lifeline", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("shroud", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("stanchion", "polishedaluminum", Keep, 0.8f, 0.15f, 14f, 2f, 0.95f, 0.2f),
@@ -119,10 +125,10 @@ namespace FoilLab
 
         /// <summary>If the material is one the scanned library covers, swap its procedural detail for the packed map (smoothness, tint and
         /// normal strength per rule). Returns whether a rule applied.</summary>
-        public static bool ApplyPbr(Material m, BoatPbrLibrary lib)
+        public static bool ApplyPbr(Material m, BoatPbrLibrary lib, string partName = null)
         {
             if (m == null || lib == null || !m.HasProperty(_Detail)) return false;
-            string n = (m.name ?? "").ToLowerInvariant();
+            string n = ((m.name ?? "") + " " + (partName ?? "")).ToLowerInvariant();
             foreach (var r in PbrRules)
             {
                 if (n.IndexOf(r.Key, StringComparison.Ordinal) < 0 || !lib.TryGet(r.Map, out var e)) continue;
@@ -131,6 +137,11 @@ namespace FoilLab
                 m.SetFloat(_Roughness, 1f - r.Smooth);
                 if (r.Metal >= 0f) m.SetFloat(_Metalness, r.Metal);
                 if (r.Tint.r >= 0f) m.SetColor(_BaseColor, r.Tint);
+                if (r.Albedo && e.albedo != null)
+                {   // the scan's own colour, tiled over the mesh UVs at the same density as the detail (a 5-25 cm weave)
+                    m.SetTexture("_BaseMap", e.albedo);
+                    m.SetTextureScale("_BaseMap", new Vector2(r.Tiles, r.Tiles));
+                }
                 m.SetVector(_Coat, r.Coat ? new Vector4(1f, 0.95f, 1f, 0.5f) : new Vector4(0f, 0.95f, 1f, 0f));
                 return true;
             }

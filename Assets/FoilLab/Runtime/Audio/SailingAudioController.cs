@@ -207,8 +207,8 @@ namespace FoilLab.SailingAudio
             float cruiseKt = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.catCruiseFadeOutStartKt, p.catCruiseFadeOutEndKt, kt));
             float riseKt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, Mathf.Max(0.4f, p.catCruiseFullKt), kt));
             float catOn = d.SmallCat && !d.Capsized ? riseKt * cruiseKt * Mathf.Lerp(1f, p.airborneHullKeep, Mathf.Clamp01(d.Airborne)) : 0f;
-            float catPitch = Mathf.Lerp(p.catCruisePitch.x, p.catCruisePitch.y, Mathf.InverseLerp(1f, p.catCruiseFadeOutStartKt, kt));
-            float catSpeed = Mathf.Lerp(.55f, 1f, Mathf.InverseLerp(1f, 4f, kt));   // a little louder as it speeds up
+            float catPitch = Mathf.Lerp(p.catCruisePitch.x, p.catCruisePitch.y, Mathf.InverseLerp(1f, p.catCruiseTopKt, kt));
+            float catSpeed = Mathf.Lerp(.5f, 1.15f, Mathf.InverseLerp(1f, p.catCruiseTopKt, kt));   // a little louder as it speeds up
             _catCruise.Tick(0f, catOn * camGain * catSpeed, catPitch, camCut, master, dt);
 
             // ── Foil flight: chase recording vs POV recording, crossfaded by camera; only while the hulls are clear ──
@@ -238,7 +238,7 @@ namespace FoilLab.SailingAudio
 
             // Pulley: a seamless rope/ratchet loop that follows the haul. Restart it from the top each time it has faded out.
             if (live && !_primed) { Prime(d); _primed = true; }
-            if (live) DetectSailSnap(d, p, now, aws01, luff01);
+            if (live) DetectSailSnap(d, p, now, aws01, luff01, speed01);
             bool pulling = live && !d.Capsized && ((d.SheetingIn && d.SmallCat) || now < _sheetUntil);
             if (pulling && !_hauling && _pull.Src.volume < 0.01f && _pull.Src.clip != null) _pull.Src.timeSamples = 0;
             _hauling = pulling;
@@ -312,7 +312,7 @@ namespace FoilLab.SailingAudio
         // ───────── Tack / jibe: wind side flips → wait for the sail to refill → billow (tack) / snap (jibe) ─────────
         static int BoomSide(float angle) => Mathf.Abs(angle) < 3f ? 0 : angle > 0 ? 1 : -1;
 
-        void DetectSailSnap(in BoatAudioData d, SailingAudioProfile p, float now, float aws01, float luff01)
+        void DetectSailSnap(in BoatAudioData d, SailingAudioProfile p, float now, float aws01, float luff01, float speed01)
         {
             int side = BoomSide(d.BoomAngle);
             bool cross = side != 0 && _side != 0 && side != _side;
@@ -338,8 +338,10 @@ namespace FoilLab.SailingAudio
             if (elapsed > p.snapWindowSeconds) { _flipPending = false; return; }
             if (elapsed < .18f || (!d.GybeSlam && (luff01 > p.snapRefillLuff || d.SwingRate > .3f))) return;
             _flipPending = false;
+            // Fill strength follows the wind and how fast the boat is going; louder (and a touch higher) when both are up.
+            float fill = Mathf.Clamp01(p.fillWindWeight * aws01 + (1f - p.fillWindWeight) * speed01);
             Fire(_flipJibe || aws01 >= p.snapStrongWind01 ? p.sailSnap : p.sailBillow,
-                boat.TransformPoint(p.sailOffset), aws01, sailsGroup);
+                boat.TransformPoint(p.sailOffset), fill, sailsGroup, .92f + .16f * fill, p.sailFillGain);
         }
 
         // A lone gull call from a random bearing every 35-75 s (first one after 8-25 s). Skipped in rain / strong wind / capsize.
@@ -415,10 +417,10 @@ namespace FoilLab.SailingAudio
         }
 
         // Scales between the set's volume range by intensity (0..1), randomises pitch (× pitchMul), plays via the pool.
-        void Fire(OneShotSet set, Vector3 pos, float intensity, AudioMixerGroup group, float pitchMul = 1f)
+        void Fire(OneShotSet set, Vector3 pos, float intensity, AudioMixerGroup group, float pitchMul = 1f, float gain = 1f)
         {
             if (set == null || !set.HasClips) return;
-            float v = Mathf.Lerp(set.volume.x, set.volume.y, Mathf.Clamp01(intensity));
+            float v = Mathf.Min(1f, Mathf.Lerp(set.volume.x, set.volume.y, Mathf.Clamp01(intensity)) * gain);
             float pt = Random.Range(set.pitch.x, set.pitch.y) * pitchMul;
             pool.Play(set.Pick(), pos, v, pt, group, set.spatialBlend, set.minDistance, set.maxDistance);
         }

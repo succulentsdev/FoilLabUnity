@@ -48,7 +48,7 @@ namespace FoilLab.SailingAudio
         public bool SmallCat;
         /// <summary>True while the player is hauling the sheets in by hand (drives the one-shot pulley sound).</summary>
         public bool SheetingIn;
-        /// <summary>True on foil-flying cats (Hobie 14 Turbo, Nacra 17): enables the foiling loops while Airborne.</summary>
+        /// <summary>True on foil-flying cats (Hobie 14 Turbo, Nacra 17, Persico 69F): enables the foiling loops while Airborne.</summary>
         public bool FoilCraft;
         /// <summary>True while the helm (first-person) camera is active: plays the close POV foil loop instead of the 15-20 ft chase recording.</summary>
         public bool PovCamera;

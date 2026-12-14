@@ -162,6 +162,10 @@ namespace FoilLab.SailingAudio
         [Tooltip("On a tack, also play the snap above this aws01.")]
         [Range(0f, 1f)] public float snapStrongWind01 = 0.6f;
         public Vector3 sailOffset = new Vector3(0f, 3f, 0f);
+        [Tooltip("How the sail-fill sound scales: weight of apparent wind vs boat speed (0 = all boat speed, 1 = all wind).")]
+        [Range(0f, 1f)] public float fillWindWeight = 0.6f;
+        [Tooltip("Extra gain on the sail-fill sound (billow / snap) on top of the clip volume range.")]
+        public float sailFillGain = 1.5f;
 
         // ───────────────────────── Foiling ─────────────────────────
         [Header("Foil flight loops (Hobie 14 Turbo, Nacra 17) — input: speed01, gated by Airborne")]
@@ -182,11 +186,13 @@ namespace FoilLab.SailingAudio
         [Range(0f, 1f)] public float impactCameraFloor = 0.5f;
 
         [Header("Small catamaran cruise loop (hulls in the water, ~1-4 kt)")]
-        public LoopLayer smallCatCruise = new LoopLayer { name = "Small cat cruise", maxVolume = 0.45f, volume = AnimationCurve.Constant(0f, 1f, 1f), volumeSmooth = 0.6f, pitchSmooth = 0.6f };
+        public LoopLayer smallCatCruise = new LoopLayer { name = "Small cat cruise", maxVolume = 0f, volume = AnimationCurve.Constant(0f, 1f, 1f), volumeSmooth = 0.6f, pitchSmooth = 0.6f };
         [Tooltip("Knots: fades in 0.3 → Full Kt, full until Fade Out Start, gone by Fade Out End (plays ~1-5 kt).")]
-        public float catCruiseFullKt = 1.5f, catCruiseFadeOutStartKt = 4f, catCruiseFadeOutEndKt = 5f;
+        public float catCruiseFullKt = 1.5f, catCruiseFadeOutStartKt = 12f, catCruiseFadeOutEndKt = 14f;
+        [Tooltip("Speed (kt) at which the cruise loop reaches full volume and top pitch; it rises from 1 kt up to here.")]
+        public float catCruiseTopKt = 10f;
         [Tooltip("Pitch multiplier from 1 kt to the fade-out start (the clip was recorded around 2-3 kt).")]
-        public Vector2 catCruisePitch = new Vector2(0.9f, 1.15f);
+        public Vector2 catCruisePitch = new Vector2(0.9f, 1.5f);
         [Tooltip("Catamaran water slap: full to this speed (kt), gone Fade kt later (0-3 kt). Other boats use Water Slap Max Kt.")]
         public float catSlapMaxKt = 2.5f, catSlapFadeKt = 0.5f;
         [Tooltip("Water slap keeps at least this fraction of its volume from far cameras (1 = no distance scaling).")]
@@ -219,7 +225,7 @@ namespace FoilLab.SailingAudio
         public OneShotSet winchRatchet = new OneShotSet();
         public OneShotSet sheetEase = new OneShotSet();
         [Tooltip("Rope/ratchet loop that plays seamlessly while the player hauls the mainsheet in (small cats). Fades in/out with the haul.")]
-        public LoopLayer sheetPulleyLoop = new LoopLayer { name = "Sheet pulley", maxVolume = 0.8f, volume = AnimationCurve.Linear(0f, 0f, 1f, 1f), volumeSmooth = 0.02f, pitchSmooth = 0.1f };
+        public LoopLayer sheetPulleyLoop = new LoopLayer { name = "Sheet pulley", maxVolume = 0f, volume = AnimationCurve.Linear(0f, 0f, 1f, 1f), volumeSmooth = 0.02f, pitchSmooth = 0.1f };
         public OneShotSet sheetTighten = new OneShotSet();
         public OneShotSet tillerMove = new OneShotSet();
         public float controlDeadzone = 0.05f;
