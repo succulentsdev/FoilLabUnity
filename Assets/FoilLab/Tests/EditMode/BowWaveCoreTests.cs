@@ -179,9 +179,15 @@ namespace FoilLab.Tests
             var hulls = new BowHull[BowWaveCore.MaxHulls];
             hulls[0] = Hull(4.4); hulls[1] = Hull(4.0, x: 0, immersion: 0.1);
             core.Step(Dt, t + Dt, hulls, 2, false);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 300; i++) core.Step(Dt, t + (i + 2) * Dt, hulls, 2, false);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            // Measured around each call, so the test's own loop (which the
+            // runtime may recompile mid-run) never counts against Step.
+            long bytes = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                core.Step(Dt, t + (i + 2) * Dt, hulls, 2, false);
+                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
             Assert.That(bytes, Is.EqualTo(0));
         }
     }
