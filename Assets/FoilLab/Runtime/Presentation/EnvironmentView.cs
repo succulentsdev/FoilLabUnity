@@ -73,6 +73,7 @@ namespace FoilLab
         WaterUniformDriver _driver;
         WakeFieldView _wake;
         FoamSprayView _fx;
+        WakeMaskView _wakeMask;
         BowSheetView _sheets;
         BowWaveView _bow;
         ShoreField _shore;
@@ -157,6 +158,8 @@ namespace FoilLab
                 fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
+            // the trails as a world-space wake mask: WaterRealistic draws lace foam and the bubble trail from it
+            _wakeMask = new WakeMaskView(smallDevice, Shader.Find("Hidden/FoilLab/WakeMask"), _fx);
             var bss = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (bss != null) _sheets = new BowSheetView(transform, bss);
             // the layered bow wave: crest foam sheets, droplets and mist, the hull soak
@@ -523,6 +526,7 @@ namespace FoilLab
             }
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
+            _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"));   // realistic pass on: the water draws the wake
             if (_bow != null)
             {
                 _bow.Step(d, runner.Sim.Out, runner.Waves, viewCamera, w);
@@ -591,6 +595,7 @@ namespace FoilLab
         {
             FoilLab.Godrays.Stop();
             _wake?.Dispose();
+            _wakeMask?.Dispose();
             _fx?.Dispose();
             _sheets?.Dispose();
             _bow?.Dispose();

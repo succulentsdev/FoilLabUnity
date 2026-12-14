@@ -15,6 +15,10 @@ namespace FoilLab
 
         readonly Mesh _trailMesh, _sprayMesh;
         readonly GameObject _trailGo, _sprayGo;
+        /// <summary>The foam trail ribbon mesh (filled by Push) and its on-screen object: WakeMaskView draws the mesh into
+        /// the water's wake mask and hides the object while the realistic water pass draws the wake.</summary>
+        public Mesh TrailMesh => _trailMesh;
+        public GameObject TrailObject => _trailGo;
         readonly Renderer _sprayR;
         readonly Vector3[] _tPos; readonly Vector4[] _tA, _tB;
         readonly Vector3[] _sPos, _sVel; readonly Vector4[] _sPrm;

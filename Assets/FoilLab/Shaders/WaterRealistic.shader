@@ -104,6 +104,7 @@ Shader "FoilLab/WaterRealistic"
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
             #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
             #include "Include/FoilLabFft.hlsl"        // uFft, the spectral ocean's grids (FftOceanUpload), FL_FftDisp / FL_FftShade
+            #include "Include/FoilLabWake.hlsl"       // the trailing wake's two layers: world-space lace foam over a turquoise bubble trail
             uniform float2 uWindDir;
             uniform float uWindSpeed;    // knots
             uniform float uCrest;
@@ -645,17 +646,17 @@ Shader "FoilLab/WaterRealistic"
                     shoreFoam = surf * smoothstep(0.35, 0.85, fn * 0.6 + crestUp * 0.7) * _ShoreFoam * _FoamAmount;
                     shoreFoam *= (1.0 - smoothstep(250.0, 900.0, dist)) * (1.0 - _FlShoreFoamCut);
                 }
-                // wake foam from the GPU field (bow wave, stern wake, the churn behind piercing foils): it already scales with speed
-                // and with how much hull is in the water, and thins out once the boat flies
-                float amt = saturate(wk.b);
-                float wakeFoam = saturate(amt * 1.4) * lerp(smoothstep(0.30, 0.70, fn + 0.45 * amt), 1.0, smoothstep(0.6, 1.2, wk.b)) * _WakeFoam;
-                float wakeAir = saturate(0.45 * wk.a + 0.2 * wk.b) * _WakeFoam;
-                // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
+                // the wake (Include/FoilLabWake.hlsl): the trail mask (WakeMaskView) and the GPU field's foam and bubbles near the
+                // boat become one surface: crisp world-space lace that erodes with age (layer B) over an aerated turquoise
+                // trail (layer A). Both already scale with speed and with how much hull is in the water, and thin out in flight.
+                float aeration = 0;
                 #if defined(_FL_WAKE)
-                float aeration = FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
-                wakeAir = saturate(wakeAir + 0.38*aeration*_WakeFoam);
-                wakeFoam = saturate(wakeFoam + 0.48*aeration*smoothstep(0.25,0.75,fn)*_WakeFoam);
+                aeration = FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
                 #endif
+                FLWakeLayers wl = FL_WakeEval(float2(posWS.x, -posWS.z), wk.b, wk.a, aeration, uTime, dist, footprint);
+                float wakeFoam = wl.foam * saturate(_WakeFoam);
+                float wakeAir = wl.air * saturate(_WakeFoam);
+                // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
                 float contact = 0;
                 [unroll] for (int ci = 0; ci < 10; ci++)
                 {
@@ -689,10 +690,19 @@ Shader "FoilLab/WaterRealistic"
                 col *= 1.0 - 0.07 * gust;   // a gust patch reads darker: its ripples mirror less of the bright sky
                 col += Disp(ToneMap(glint + 1e-5)) * step(0.0001, spec);
                 float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12 * floorLight);
-                // aerated water behind the boat: bubbles lift the water toward a pale turquoise under the foam
-                float3 airLit = lerp(_ShallowColor.rgb, _FoamColor.rgb, 0.45) * (amb + sunCol * lightIn * 0.35 + 0.08 * floorLight);
-                col = lerp(col, ToneMap(airLit), wakeAir * (1.0 - foam) * 0.8 * (1.0 - smoothstep(200.0, 800.0, dist)));
-                col = lerp(col, ToneMap(foamLit), foam * 0.92);
+                // wake foam is matte aerated bubbles (roughness ~0.9): a broad, faint sun lobe instead of the water's sharp glint,
+                // tinted by the sun (warm at sunset), slightly brighter while fresh
+                float wakeShare = saturate(wakeFoam / max(foam, 1e-4));
+                float roughSun = FL_WaterF(dot(V, H)) * FL_WaterLobe(nh, NdotV, NdotL, 0.656) * smoothstep(-0.01, 0.06, L.y);
+                foamLit *= lerp(1.0, 0.9 + 0.1 * wl.youth, wakeShare);
+                foamLit += sunCol * roughSun * 0.5 * wakeShare;
+                // aerated water behind the boat: bubbles shift the water toward turquoise under the lace (layer A), lit by the
+                // same sky and sun as the water, so it dims and warms with them and never glows at dusk
+                float3 airLit = wl.airAlb * (amb + sunCol * lightIn * 0.35 + 0.08 * floorLight);
+                float airK = uWakeAirDeep.w > 0.0 ? uWakeAirDeep.w : 0.75;
+                col = lerp(col, ToneMap(airLit), wakeAir * (1.0 - foam) * airK * (1.0 - smoothstep(200.0, 800.0, dist)));
+                // wake lace is opaque where it is (holes show the water); other foam keeps its soft 0.92
+                col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, 1.0, wakeShare));
 
                 if (uCamUnder > 0.5)    // below the surface: attenuate toward the deep tint (cheap, no mirror)
                     col = lerp(col, ToneMap(_DeepColor.rgb * (amb + 0.1 * floorLight)), 1.0 - exp(-dist * 0.1));
