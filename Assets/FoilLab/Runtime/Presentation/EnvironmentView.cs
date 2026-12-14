@@ -574,7 +574,7 @@ namespace FoilLab
                 int j = 3 * count++;
                 _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
                 _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
-                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, 0, 0);
+                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, (float)hull.Slam, 0);
             }
             w.SetFloat("_FLBowCount", count);
             if (count > 0) w.SetVectorArray("_FLBowData", _bowData);

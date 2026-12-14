@@ -29,6 +29,9 @@ float4 FL_Bow(float2 pointXZ)
         float radius = sqrt(across*across + 0.01*width*width);
         float side = across / radius;
         float2 heights = _FLBowData[3*h+2].xy;
+        // A crest slam at the stem (0..1, BowCoupling) opens the breaking lip for a moment;
+        // at steady speed it stays a thin, part-covered lip, never a white blanket.
+        float lace = lerp(0.7, 1.0, saturate(_FLBowData[3*h+2].z));
         float peak = lerp(heights.x, heights.y, 0.5 + 0.5*side);
         float dp = 0.005*(heights.y-heights.x)*width*width/(radius*radius*radius);
         float rise = width + 0.16*runM;
@@ -50,7 +53,7 @@ float4 FL_Bow(float2 pointXZ)
         float crossSlope = env*(peak*dq*side+dp*profile);
         float breaking = smoothstep(0.12, 0.52, peak/width);
         result += float4(peak*env*profile, rightDir*crossSlope-pose.zw*alongSlope,
-                         1.1*breaking*env*g*g);
+                         1.1*breaking*env*g*g*lace);
     }
     return result;
 }

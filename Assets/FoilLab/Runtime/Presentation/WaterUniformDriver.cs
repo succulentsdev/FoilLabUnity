@@ -484,6 +484,9 @@ namespace FoilLab
             public double Immersion, Speed, HullSpeed, HalfBeam, Sharpness, Length, Strength;
             /// <summary>0..1: the stem pierces the air-water interface (0 airborne or buried under the sea); Submerge: m of sea above the bow deck.</summary>
             public double Pierce, Submerge;
+            /// <summary>0..1: a crest slam at the stem, decaying over ~0.3 s (BowCoupling); Fade: 0..1 how far the bow wave is
+            /// engaged (eases in as the entry wets, out as the hull lifts clear).</summary>
+            public double Slam, Fade;
             public bool Wet, Ama;
             public BowEntry Entry;
             // A launch point on the curved pressure ridge, including the local sea.
@@ -498,7 +501,7 @@ namespace FoilLab
 
             // Vertical launch velocity from the pressure head. Saturate at high
             // speed so the attached spray does not grow into a wall.
-            public double ThrowSpeed(int side) => Math.Min(0.48 * Speed, Math.Sqrt(2 * 9.81 * Entry.Height(side)) * 1.52);
+            public double ThrowSpeed(int side) => Math.Min(0.48 * Speed * (1 + 0.5 * Slam), Math.Sqrt(2 * 9.81 * Entry.Height(side)) * 1.52);
             public double Breaking(int side) => Entry.Width > 0 ? Smooth(0.06, 0.46, Entry.Height(side) / Entry.Width) : 0;
         }
 
@@ -536,6 +539,8 @@ namespace FoilLab
             }
         }
         public readonly HullFx[] Hulls = new HullFx[FoilSim.MaxHullEmitters];
+        /// <summary>Waterline coupling of each hull's bow wave: eased lift-out and crest slams.</summary>
+        public readonly BowCoupling Coupling = new BowCoupling(FoilSim.MaxHullEmitters);
         public int HullFxCount;
 
         /// <summary>The wake field's wave speed this frame (m/s) matched to the boat so its V opens at Kelvin's 19.5° (c = U sin
@@ -617,11 +622,21 @@ namespace FoilLab
                 var entry = BowEntry.From(s, Hyp(b.x - a.x, b.z - a.z), BowWaveGain);
                 double fr = s.HullSpeed > 0 ? SimMath.Clamp(s.Speed / s.HullSpeed, 0, 1) : 0;
                 double strength = s.Wet ? SimMath.Clamp(s.Immersion * 6, 0, 1) * fr * Smooth(0.3, 1.2, s.Speed) : 0;
+                // Ease the bow wave in and out with the waterline contact and spike it when the stem slams into a crest. A hull
+                // that has just lifted clear keeps its last wet shape, fading, at its last stem station on today's sea.
+                bool liveEntry = s.Wet && entry.Run > 0;
+                var blDraw = bl;
+                Coupling.Step(i, s, o.T, dtR, o.SlamIntensity, ref entry, ref strength, ref blDraw, ref pierce);
+                if (!liveEntry && Coupling.Fade(i) > 0)
+                {
+                    b = Rotate(blDraw, roll, heading, pitch) + boatPos;
+                    if (waves != null) b = new V3(b.x, waves.HeightAt(b.x, b.z, t), b.z);
+                }
                 Hulls[i] = new HullFx
                 {
                     Entry = entry, Bow = b, Stern = a, Fwd = fwd, Right = right, Immersion = s.Immersion, Speed = s.Speed, HullSpeed = s.HullSpeed,
                     HalfBeam = s.HalfBeam, Sharpness = s.Sharpness, Length = s.Length, Strength = strength, Wet = s.Wet, Ama = s.Ama,
-                    Pierce = pierce, Submerge = sub,
+                    Pierce = pierce, Submerge = sub, Slam = Coupling.Slam(i), Fade = Coupling.Fade(i),
                 };
             }
             HullFxCount = n;
