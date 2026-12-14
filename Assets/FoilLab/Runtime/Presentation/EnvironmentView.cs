@@ -72,6 +72,11 @@ namespace FoilLab
         WakeFieldView _wake;
         FoamSprayView _fx;
         WakeMaskView _wakeMask;
+        /// <summary>Stamp each hull's bow mound and trough from the bow wave's waterline coupling (BowMound) instead of the wave
+        /// wake's own hull dipoles.</summary>
+        public bool bowMound = true;
+        readonly BowMound _bowMound = new BowMound(FoilLab.Sim.FoilSim.MaxHullEmitters);
+        readonly WakeImpulse[] _moundBuf = new WakeImpulse[2 * FoilLab.Sim.FoilSim.MaxHullEmitters];
         WakeWaveSimulator _waveSim;   // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
@@ -526,7 +531,15 @@ namespace FoilLab
             var d = _driver;
             if (waveOn)
             {
-                if (d.Reset || !_waveWasOn) _waveSim.Clear();
+                if (d.Reset || !_waveWasOn) { _waveSim.Clear(); _bowMound.Reset(); }
+                // each hull's bow mound and amidships trough come from the bow wave's waterline coupling (eased lift-out,
+                // crest slams) in place of the simulator's own hull dipoles
+                _waveSim.builtInHullDipoles = !bowMound;
+                if (bowMound)
+                {
+                    int nm = _bowMound.Build(d.Hulls, d.HullFxCount, _waveSim.hullGain, _waveSim.hullPulse, _moundBuf);
+                    for (int i = 0; i < nm; i++) _waveSim.AddImpulse(_moundBuf[i]);
+                }
                 _waveSim.Step(d);
                 _water.SetFloat(WakeFieldViewIds.uWakeOn, 0);
             }

@@ -657,9 +657,19 @@ namespace FoilLab
         /// <summary>Whisker spray off each wet bow: droplets torn off the bow wave's lip on both sides, flung outward and up and left
         /// behind (they keep only part of the hull's speed), then carried by the apparent wind. Scales with the hull's bow-wave
         /// strength, so a flown or foiling hull throws none.</summary>
+        readonly bool[] _slamFired = new bool[FoilSim.MaxHullEmitters];
         void BowSpray(int h, HullFx e)
         {
-            if (e.Entry.Run <= 0 || e.Strength < 0.02) return;
+            if (e.Entry.Run <= 0) return;
+            // a crest slam throws one short burst of fine droplets off the stem's waterline (re-armed once the slam settles)
+            if (e.Slam > 0.5 && !_slamFired[h] && e.Pierce > 0.2)
+            {
+                _slamFired[h] = true;
+                double up = Math.Max(e.ThrowSpeed(-1), e.ThrowSpeed(1));
+                Spray.Burst(e.Bow, (int)(28 * e.Slam * BowSprayGain), 1.1 * up, 0.7 * up, 0.85);
+            }
+            else if (e.Slam < 0.2) _slamFired[h] = false;
+            if (e.Strength < 0.02) return;
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 double strength = e.Breaking(sd) * e.Strength * BowSprayGain * e.Pierce;
