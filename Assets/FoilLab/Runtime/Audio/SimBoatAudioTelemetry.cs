@@ -104,7 +104,13 @@ namespace FoilLab.SailingAudio
             d.Capsized = o.Capsized;
             d.SheetingIn = ManualHelm.PlayerSheetingIn;
             d.SmallCat = runner.Sim.Boat != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+            string id = runner.Sim.Boat != null ? runner.Sim.Boat.Id : null;
+            d.FoilCraft = id == "hobie" || id == "nacra17";
+            if (_cam == null) _cam = FindFirstObjectByType<CameraRig>();
+            d.PovCamera = _cam != null && _cam.Current == CameraRig.Preset.Fpv;
             return true;
         }
+
+        CameraRig _cam;
     }
 }

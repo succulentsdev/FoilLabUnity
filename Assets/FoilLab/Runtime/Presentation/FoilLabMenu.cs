@@ -26,6 +26,10 @@ namespace FoilLab
         /// <summary>Test / Look-Dev sandbox (InGame too): a bare water patch, the boat and the sky, no terrain, landmarks, buoys, course or venue streaming.</summary>
         public static bool TestMode;
         public static string Game = "lake", Boat = "hobie", Lake = "cda", Gfx, Map, Look = "default";   // Look: "default" | "stylized" (quality.js readStyle)
+        // Each Play / app start begins at the title screen. Without this the flags below outlive the session (Enter Play Mode
+        // without a domain reload, or a script reload) and the game boots straight into sailing. Scene reloads inside a session keep them.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetForNewSession() { InGame = false; TestMode = false; Game = "lake"; Boat = "hobie"; Lake = "cda"; Gfx = null; Map = null; Look = "default"; }
         // Map: a fantasy map id (index.js FANTASY_IDS, or "dreaming-river") or null;  Gfx: "ultra" | "high" | "mobile" | null (scene default)
     }
 

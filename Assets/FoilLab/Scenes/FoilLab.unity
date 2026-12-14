@@ -1374,7 +1374,6 @@ MonoBehaviour:
   refraction: 1
   planarReflection: 1
   noReflectLayer: 4
-  bowMound: 1
 --- !u!4 &1752018771
 Transform:
   m_ObjectHideFlags: 0

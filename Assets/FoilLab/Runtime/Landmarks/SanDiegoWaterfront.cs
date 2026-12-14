@@ -161,6 +161,7 @@ namespace FoilLab
             }
 
             BeachRocks(q, g, keep, occ);
+            BreakwaterCoast(q, g, keep, occ, edge);
             int c = 0, tris = 0;
             foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
             int pt = 0, pc = 0;
@@ -186,6 +187,48 @@ namespace FoilLab
                 RockPatches++;
             }
             Debug.Log($"SanDiegoWaterfront: {RockPatches} beach rock patches");
+        }
+
+        public static int Breakwaters { get; private set; }
+
+        /// <summary>The library's breakwater_coast (sand sloping into a rock revetment) as shore-parallel segments wherever San Diego has a real sandy
+        /// shore: land behind it, open water in front, a straight enough edge. Piers, spits narrower than ~60 m, the seawall corridor and built-up
+        /// ground are skipped, so the beach-to-rock transition only appears where one could exist.</summary>
+        static void BreakwaterCoast(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep, Occupancy occ, List<(Vector2 p, Vector2 bay, bool ok)> seawall)
+        {
+            Breakwaters = 0; var inst = PropInstancer.Ready; var prop = inst?.Find("breakwater_coast"); if (prop == null) return;
+            const float Sc = 0.45f, Gap = 34f, RockOffset = 4.7f;   // prop: ~92 m long, rock band 4.7 m seaward of its centre (metres at scale 1)
+            var c = g.ToWeb(32.7110, -117.1700); var taken = new Dictionary<(int, int), List<Vector2>>();
+            bool Near(Vector2 p) { int cx = Mathf.FloorToInt(p.x / Gap), cz = Mathf.FloorToInt(p.y / Gap); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (taken.TryGetValue((cx + i, cz + j), out var l)) foreach (var t in l) if ((t - p).sqrMagnitude < Gap * Gap) return true; return false; }
+            bool Water(Vector2 p) => q.IsWater(p.x, p.y);
+            for (float z = c.y - 10000; z < c.y + 10000 && Breakwaters < 600; z += 24)
+                for (float x = c.x - 10000; x < c.x + 10000 && Breakwaters < 600; x += 24)
+                {
+                    if (q.IsWater(x, z)) continue; double d = q.DistanceToShore(x, z); if (d > -1.0 || d < -9.0) continue;
+                    var p = new Vector2(x, z);
+                    if (q.BeachAt(x, z) < 0.15) continue;
+                    var n = new Vector2((float)(q.DistanceToShore(x + 6, z) - q.DistanceToShore(x - 6, z)), (float)(q.DistanceToShore(x, z + 6) - q.DistanceToShore(x, z - 6)));
+                    if (n.sqrMagnitude < 1e-4f) continue; n.Normalize();      // toward the water
+                    var t = new Vector2(-n.y, n.x); var e = p - n * (float)d;   // e = the waterline
+                    if (Water(e - n * 3f) || !Water(e + n * 8f)) continue;
+                    if (Water(e - n * 30f) || Water(e - n * 60f)) continue;   // a pier or a narrow spit: land must continue 60 m behind the shore
+                    bool straight = true;
+                    foreach (float s in new[] { -34f, -17f, 17f, 34f })
+                    {
+                        var side = e + t * s;
+                        if (Water(side - n * 4f) || !Water(side + n * 10f) || Mathf.Abs((float)q.DistanceToShore(side.x, side.y)) > 14f) { straight = false; break; }
+                    }
+                    if (!straight || Near(e)) continue;
+                    var ctr = e - n * (RockOffset * Sc);
+                    if (occ.Hit(e - n * 8f, 6f) || (keep != null && (VenueHeroes.Inside(keep, ctr) || VenueHeroes.Inside(keep, e)))) continue;
+                    bool onWall = false; foreach (var w in seawall) if (w.ok && (w.p - e).sqrMagnitude < 40f * 40f) { onWall = true; break; }
+                    if (onWall) continue;
+                    float y = Mathf.Max((float)q.HeightAt(ctr.x, ctr.y), 0f) - prop.Embed * Sc - 0.55f * Sc;
+                    inst.Add(prop, new Vector3(ctr.x, y, ctr.y), Mathf.Atan2(-n.y, -n.x), Sc);   // the rock side (local -z) faces the water
+                    var key = (Mathf.FloorToInt(e.x / Gap), Mathf.FloorToInt(e.y / Gap)); if (!taken.TryGetValue(key, out var l)) taken[key] = l = new List<Vector2>(); l.Add(e);
+                    Breakwaters++;
+                }
+            Debug.Log($"SanDiegoWaterfront: {Breakwaters} breakwater_coast segments");
         }
 
         /// <summary>The DEM's water edge near p along the bay direction: march toward the bay from land, or back from the water.</summary>

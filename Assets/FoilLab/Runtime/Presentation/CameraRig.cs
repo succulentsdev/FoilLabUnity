@@ -89,6 +89,7 @@ namespace FoilLab
         float _defaultNearClip = -1f;
         bool _init;
         double _transitionT = 1e9, _glideOmega = 6 / DefaultGlide, _glideTime = DefaultGlide * 1.35, _prevMinY;
+        double _scrollZoom;   // log FOV multiplier from the scroll wheel (non-orbit views)
         double _hS, _hV, _sideS = 1, _sideV, _windS = 1, _windV, _fovS = 54, _fovV;
         double _az, _el, _lr, _vaz, _vel, _vlr;              // OffsetSpring
         Vector3 _tgtX, _tgtV;                                // Spring3 (rel target)
@@ -862,6 +863,11 @@ namespace FoilLab
 
             if (!manageFov) return;
             double target = FovTarget(active, prof, o.SpeedKt);
+            if (active != Preset.Orbit && active != Preset.Intro && !_intro)
+            {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in
+                if (!OverUI) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));
+                target = Clamp(target * Math.Exp(_scrollZoom), 12, 100);
+            }
             double fovOmega = active == Preset.Fpv ? 6.0 : 3.5;
             if (!_init) { _fovS = target; _fovV = 0; }
             else CritStep(ref _fovS, ref _fovV, target, fovOmega, dt);

@@ -67,6 +67,8 @@ namespace FoilLab.SailingAudio
         }
 
         IBoatAudioTelemetry _tel;
+        Voice _catCruise; float _impactCam = 1f, _camDist = 1f, _camDistV, _gullT = -1f;
+        Voice _foilFar, _foilPov; float _povMix, _povMixV;
         Voice _pull, _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
         readonly float[] _next = new float[(int)Shot.Count];
 
@@ -107,7 +109,10 @@ namespace FoilLab.SailingAudio
             _shore = new Voice(p.shoreline, transform, ambienceGroup);
             _rainL = new Voice(p.rainLight, transform, ambienceGroup);
             _rainH = new Voice(p.rainHeavy, transform, ambienceGroup);
-            _voices = new[] { _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff, _pull, _shore, _rainL, _rainH };
+            _foilFar = new Voice(p.foilDistant, transform, hullGroup);
+            _foilPov = new Voice(p.foilPov, transform, hullGroup);
+            _catCruise = new Voice(p.smallCatCruise, transform, hullGroup);
+            _voices = new[] { _catCruise, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff, _pull, _shore, _rainL, _rainH, _foilFar, _foilPov };
             if (p.synthesizeMissing)
             {
                 if (p.waveImpacts) _bow = Own(SailingNoiseClips.Transient(SailingNoiseClips.Strike.Bow));
@@ -169,6 +174,15 @@ namespace FoilLab.SailingAudio
             float kt = Mathf.Abs(d.ForwardSpeed) / 0.514444f;
             float calm = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.quietBelowKt, p.quietBelowKt + Mathf.Max(0.1f, p.quietFadeKt), kt));   // 0 under quietBelowKt
 
+            // ── Camera distance: POV is close, chase/orbit far. Softens hull-borne sounds with distance. ──
+            if (listener == null && Camera.main != null) listener = Camera.main.transform;
+            float rawDist = listener != null ? Vector3.Distance(listener.position, boat.position) : 1f;
+            _camDist = Mathf.SmoothDamp(_camDist, rawDist, ref _camDistV, 0.4f, Mathf.Infinity, dt);
+            float camGain = Mathf.Clamp01(p.cameraDistanceGain.Evaluate(_camDist));
+            float camCut = Mathf.Clamp01(p.cameraDistanceLowpass.Evaluate(_camDist));
+            // Bow slaps / splashes: only softened by distance, never below the floor.
+            _impactCam = Mathf.Lerp(p.impactCameraFloor, 1f, camGain);
+
             // ── Hull: crossfading loops, pitch/LPF by heel, quieter when airborne ──
             float wet = Mathf.Lerp(1f, p.airborneHullKeep, Mathf.Clamp01(Mathf.Max(d.Airborne, d.HullLift)));
             // Helm-to-hull distance: gain falls and highs roll off the further the helm sits from the wetted hull.
@@ -179,12 +193,29 @@ namespace FoilLab.SailingAudio
             wet *= Mathf.Clamp(dGain, .55f, 1.1f);
             float hPitch = p.heelPitch.Evaluate(heel01), hCut = Mathf.Clamp01(p.heelLowpass.Evaluate(heel01)) * dCut;
             // Water lapping: full 0..waterSlapMaxKt, fading out over waterFadeKt after that.
-            float slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.waterSlapMaxKt, p.waterSlapMaxKt + Mathf.Max(0.1f, p.waterFadeKt), kt));
-            _idle.Tick(0f, wet * slapMul, hPitch, hCut, master, dt);
+            // Catamarans: slap only 0-3 kt, and it falls away with camera distance (quiet from high above the boat).
+            float slapMax = d.SmallCat ? p.catSlapMaxKt : p.waterSlapMaxKt, slapFade = d.SmallCat ? p.catSlapFadeKt : p.waterFadeKt;
+            float slapMul = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(slapMax, slapMax + Mathf.Max(0.1f, slapFade), kt));
+            float slapCam = Mathf.Lerp(p.slapCameraFloor, 1f, camGain);
+            _idle.Tick(0f, wet * slapMul * slapCam, hPitch, hCut * Mathf.Lerp(.6f, 1f, camCut), master, dt);
             hPitch *= (.79f + .46f * speed01) * (.92f + .08f * immersion);
             hCut *= .53f + .29f * speed01 + .09f * immersion;
             _cruise.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
             _plane.Tick(speed01, wet * calm, hPitch, hCut, master, dt);
+
+            // ── Small-cat cruise (displacement, ~1-4 kt): in the water only, mostly audible from the helm ──
+            float cruiseKt = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.catCruiseFadeOutStartKt, p.catCruiseFadeOutEndKt, kt));
+            float riseKt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, Mathf.Max(0.4f, p.catCruiseFullKt), kt));
+            float catOn = d.SmallCat && !d.Capsized ? riseKt * cruiseKt * Mathf.Lerp(1f, p.airborneHullKeep, Mathf.Clamp01(d.Airborne)) : 0f;
+            float catPitch = Mathf.Lerp(p.catCruisePitch.x, p.catCruisePitch.y, Mathf.InverseLerp(1f, p.catCruiseFadeOutStartKt, kt));
+            float catSpeed = Mathf.Lerp(.55f, 1f, Mathf.InverseLerp(1f, 4f, kt));   // a little louder as it speeds up
+            _catCruise.Tick(0f, catOn * camGain * catSpeed, catPitch, camCut, master, dt);
+
+            // ── Foil flight: chase recording vs POV recording, crossfaded by camera; only while the hulls are clear ──
+            float foilOn = d.FoilCraft && !d.Capsized ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.9f, d.Airborne)) : 0f;
+            _povMix = Mathf.SmoothDamp(_povMix, d.PovCamera ? 1f : 0f, ref _povMixV, Mathf.Max(0.05f, p.foilCameraFade), Mathf.Infinity, dt);
+            _foilFar.Tick(speed01, foilOn * (1f - _povMix), 1f, 1f, master, dt);
+            _foilPov.Tick(speed01, foilOn * _povMix, 1f, 1f, master, dt);
 
             // ── Ocean bed ──
             _ocean.Tick(sea01, calm, 1f, 1f, master, dt);
@@ -218,10 +249,18 @@ namespace FoilLab.SailingAudio
 
             if (p.waveImpacts) DetectImpact(d, p, now, wet, Mathf.Min(1f, dGain));
 
+            UpdateSeagulls(d, p, dt, aws01);
             UpdateCreaks(d, p, now, dt, speed01, heel01);
             UpdateControls(d, p, now, dt, speed01);
             if (p.waveImpacts && calm > 0.05f) UpdateCrests(d, p, dt, sea01);
             _prevRudder = d.RudderInput; _prevTrim = d.SheetTrimRate;
+        }
+
+        /// <summary>Call when a spinnaker / gennaker is hoisted (smaller boats, under ~50 ft). The sim has no spinnaker yet.</summary>
+        public void PlaySpinnakerUnfurl()
+        {
+            if (profile == null || pool == null) return;
+            Fire(profile.spinnakerUnfurl, boat.TransformPoint(profile.sailOffset), 1f, sailsGroup);
         }
 
         void Prime(in BoatAudioData d)
@@ -266,8 +305,8 @@ namespace FoilLab.SailingAudio
             float force = entry ? d.Slam : Mathf.InverseLerp(p.impactDeltaVMin, p.impactDeltaVMax, rise);
             var set = force >= p.bowSplashForce && p.bowSplash.HasClips ? p.bowSplash : p.hullSlap;
             if (!set.HasClips)
-                pool.Play(_bow, boat.TransformPoint(p.bowOffset), (.15f + .54f * force) * wet, Random.Range(.88f, 1.1f), sfxGroup, .52f);
-            else Fire(set, boat.TransformPoint(p.bowOffset), p.impactVolume.Evaluate(force) * distGain, sfxGroup);
+                pool.Play(_bow, boat.TransformPoint(p.bowOffset), (.15f + .54f * force) * wet * _impactCam, Random.Range(.88f, 1.1f), sfxGroup, .52f);
+            else Fire(set, boat.TransformPoint(p.bowOffset), p.impactVolume.Evaluate(force) * distGain * _impactCam, sfxGroup);
         }
 
         // ───────── Tack / jibe: wind side flips → wait for the sail to refill → billow (tack) / snap (jibe) ─────────
@@ -301,6 +340,20 @@ namespace FoilLab.SailingAudio
             _flipPending = false;
             Fire(_flipJibe || aws01 >= p.snapStrongWind01 ? p.sailSnap : p.sailBillow,
                 boat.TransformPoint(p.sailOffset), aws01, sailsGroup);
+        }
+
+        // A lone gull call from a random bearing every 35-75 s (first one after 8-25 s). Skipped in rain / strong wind / capsize.
+        void UpdateSeagulls(in BoatAudioData d, SailingAudioProfile p, float dt, float aws01)
+        {
+            if (!p.seagull.HasClips) return;
+            if (_gullT < 0f) _gullT = Random.Range(8f, 25f);
+            _gullT -= dt;
+            if (_gullT > 0f) return;
+            _gullT = Random.Range(p.seagullInterval.x, p.seagullInterval.y);
+            if (d.Capsized || d.Rain > p.seagullMaxRain || aws01 > p.seagullMaxWind01) return;
+            Vector3 dir = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+            Vector3 at = boat.position + dir * Random.Range(p.seagullRadius.x, p.seagullRadius.y) + Vector3.up * Random.Range(p.seagullHeight.x, p.seagullHeight.y);
+            Fire(p.seagull, at, Random.value, ambienceGroup);
         }
 
         void UpdateCreaks(in BoatAudioData d, SailingAudioProfile p, float now, float dt, float speed01, float heel01)

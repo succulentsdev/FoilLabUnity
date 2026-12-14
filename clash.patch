@@ -1,0 +1,466 @@
+diff --git a/Assets/FoilLab/Runtime/Presentation/BowSheetView.cs b/Assets/FoilLab/Runtime/Presentation/BowSheetView.cs
+index fca9f84..ee043be 100644
+--- a/Assets/FoilLab/Runtime/Presentation/BowSheetView.cs
++++ b/Assets/FoilLab/Runtime/Presentation/BowSheetView.cs
+@@ -1,9 +1,5 @@
+-// BowSheetView.cs — the curling bow sheet a displacement hull throws: a heightfield cannot fold past vertical, so each wet
+-// hull / ama gets two low-poly wings (port and starboard) of water peeling off the stem, drawn by BowSheet.shader. The
+-// shape comes from WaterUniformDriver.Hulls every frame: rooted on the live waterline at the bow entry, its height, outward
+-// flare and aft sweep grow with speed² and the hull's immersion, and the whole sheet eases to nothing at rest or as the hull
+-// leaves the water. One dynamic mesh in absolute Unity world space (the object sits at the origin), arrays allocated once.
+-// EnvironmentView owns it; Dispose destroys the mesh, material and object.
++// A rolling breaker above the pressure ridge. A cross section runs from
++// the submerged inner face over a rounded lip and back down the outer face.
+ using UnityEngine;
+ using UnityEngine.Rendering;
+ using FoilLab.Sim;
+@@ -12,10 +8,10 @@ namespace FoilLab
+ {
+     public sealed class BowSheetView : System.IDisposable
+     {
+-        const int NU = 14, NV = 8, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
++        const int NU = 61, NV = 25, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
+         const double G = 9.81;
+         public readonly Material Material;
+-        /// <summary>Scales the sheet height (1 = tuned); 0 hides it.</summary>
++        /// <summary>Scales the breaker opacity (1 = tuned); 0 hides it.</summary>
+         public float Gain = 1f;
+ 
+         readonly Mesh _mesh;
+@@ -23,11 +19,10 @@ namespace FoilLab
+         readonly MeshRenderer _r;
+         readonly Vector3[] _pos = new Vector3[Wings * PerWing], _nrm = new Vector3[Wings * PerWing];
+         readonly Vector4[] _uv0 = new Vector4[Wings * PerWing], _uv1 = new Vector4[Wings * PerWing];
+-        readonly double[] _amp = new double[FoilSim.MaxHullEmitters], _h = new double[FoilSim.MaxHullEmitters];
+         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
+         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+ 
+-        public BowSheetView(Transform parent, Shader shader)
++        public BowSheetView(Transform parent, Shader shader, int layer)
+         {
+             Material = new Material(shader) { name = "FoilLab Bow Sheet (runtime)", hideFlags = HideFlags.HideAndDontSave };
+             var idx = new int[Wings * (NU - 1) * (NV - 1) * 6];
+@@ -44,7 +39,7 @@ namespace FoilLab
+             _mesh.SetVertices(_pos); _mesh.SetNormals(_nrm); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1);
+             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
+             _mesh.bounds = Huge;
+-            _go = new GameObject("BowSheets");
++            _go = new GameObject("BowSheets") { layer = layer };
+             _go.transform.SetParent(parent, false);
+             _go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+             _go.AddComponent<MeshFilter>().sharedMesh = _mesh;
+@@ -56,29 +51,22 @@ namespace FoilLab
+             _r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+         }
+ 
+-        static double Smooth(double a, double b, double x) { double t = System.Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+-
+-        /// <summary>After WaterUniformDriver.Update. water: the water material, whose colours and tone mapping the sheet shares.</summary>
+-        public void Push(WaterUniformDriver d, Material water, float dt)
++        public void Push(WaterUniformDriver d, Material water, WaveModel waves)
+         {
+             bool any = false;
+-            for (int h = 0; h < FoilSim.MaxHullEmitters; h++)
++            for (int w = 0; w < Wings; w++)
+             {
+-                bool live = h < d.HullFxCount && !d.CamUnder;
+-                var e = live ? d.Hulls[h] : default;
+-                // sheet height: the stagnation head U²/2g, scaled down to the thin sheet that actually peels off the stem, by how deep
+-                // the bow is in for its size, and less for a fine piercing bow; capped by the hull's own size
+-                double immK = live && e.Wet ? System.Math.Clamp(e.Immersion / (0.04 * e.Length + 0.05), 0, 1.5) : 0;
+-                double head = live ? e.Speed * e.Speed / (2 * G) : 0;
+-                double fr = live && e.HullSpeed > 0 ? Smooth(0.25, 0.9, e.Speed / e.HullSpeed) : 0;
+-                double target = 0.4 * head * immK * fr * (1 - 0.4 * (live ? e.Sharpness : 0)) * System.Math.Sqrt(System.Math.Max(live ? e.Length : 1, 1) / 4.3) * Gain;
+-                if (live) target = System.Math.Min(target, 0.1 * e.Length);   // arc length: the sheet stands ~0.4 of it
+-                double k = 1 - System.Math.Exp(-dt / (target > _h[h] ? 0.18 : 0.35));   // rise quickly, settle more slowly
+-                _h[h] += (target - _h[h]) * k;
+-                _amp[h] += ((target > 0.01 ? 1 : 0) - _amp[h]) * k;
+-                bool draw = live && _h[h] > 0.008 && _amp[h] > 0.02;
+-                for (int s = 0; s < 2; s++) BuildWing(h * 2 + s, draw ? e : default, s == 0 ? -1 : 1, draw ? _h[h] : 0, draw ? _amp[h] : 0);
+-                any |= draw;
++                var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
++                int side = (w & 1) == 0 ? -1 : 1;
++                double strength = hull.Breaking(side) * hull.Strength * Gain * hull.Pierce;
++                bool live = strength > 0.015 && hull.ThrowSpeed(side) > 0.25;
++                if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
++                else if (_uv1[w * PerWing].x > 0)
++                {
++                    System.Array.Clear(_pos, w * PerWing, PerWing);
++                    System.Array.Clear(_uv1, w * PerWing, PerWing);
++                }
++                any |= live;
+             }
+             _r.enabled = any;
+             if (!any) return;
+@@ -88,7 +76,7 @@ namespace FoilLab
+             _mesh.SetUVs(1, _uv1, 0, _uv1.Length, Quiet);
+             _mesh.bounds = Huge;
+             var m = Material;
+-            m.SetFloat(BowSheetIds.uTime, (float)d.Time);
++            m.SetFloat(BowSheetIds.uTime, (float)d.SeaTime);
+             if (water != null)
+             {
+                 m.SetColor(BowSheetIds._ShallowColor, water.GetColor(BowSheetIds._ShallowColor));
+@@ -99,45 +87,66 @@ namespace FoilLab
+             }
+         }
+ 
+-        // One wing: u runs aft from the stem along the hull side (0 … 1), v up the sheet from the waterline root to the lip. The
+-        // section is an arc leaving the hull ~20° off vertical and curling outward past vertical toward the lip, swept aft as it
+-        // rises (the water is left behind), its height a hump along u that returns to the surface where the sheet rejoins the
+-        // bow wave. Web-frame maths, written out as Unity world positions.
+-        void BuildWing(int w, WaterUniformDriver.HullFx e, int side, double H, double amp)
++        // Follow the pressure-driven arc on both sides of its centreline.
++        // The envelope narrows the base towards each end of the breaker.
++        // At the tip the two offsets join with a common tangent.
++        static Vector2 Section(double angle, double up, double across, double radius)
++        {
++            double t = System.Math.Sin(angle);
++            double halfWidth = radius * System.Math.Cos(angle) * (1 - 0.42 * t);
++            double duration = 1.58 * up / G;
++            double age = t * duration;
++            double x = across * age * (0.52 + 0.48 * t);
++            double y = age * (up - 0.5 * G * age);
++            double dx = across * (0.52 + 0.96 * t), dy = up - G * age;
++            double offset = halfWidth / System.Math.Max(1e-5, System.Math.Sqrt(dx * dx + dy * dy));
++            return new Vector2((float)(x - dy * offset), (float)(y + dx * offset));
++        }
++
++        void BuildWing(int w, WaterUniformDriver.HullFx e, int side, double strength, WaveModel waves, double time)
+         {
+             int b0 = w * PerWing;
+-            if (H <= 0)
+-            {
+-                for (int i = 0; i < PerWing; i++) { _pos[b0 + i] = Vector3.zero; _uv1[b0 + i] = Vector4.zero; }
+-                return;
+-            }
+-            double len = System.Math.Max(0.35, System.Math.Min(0.22 * e.Length, 0.5 + 3.2 * H));   // sheet length along the hull
+-            double entryLen = System.Math.Max(0.25, 0.3 * e.Length);                               // stem to full beam
+-            double flare = (0.55 + 0.5 * e.Sharpness) * H, sweep = 0.9 * H;
+-            double curl = 1.25 + 0.35 * (1 - e.Sharpness);                                         // radians turned root → lip
+-            V3 f = e.Fwd, r = e.Right * side;
+-            double speedK = e.HullSpeed > 0 ? e.Speed / e.HullSpeed : 0;
++            double speed = e.ThrowSpeed(side);
++            double length = 0.32 * e.Entry.Run;
++            double seed = w * 2.37;
++            var outward = e.Right * side;
++            // Eleven sea queries per side, interpolated across the finer film grid.
++            const int step = 6;
++            var from = e.Lip(side, 0.0, waves, time);   // root starts exactly at the stem-waterline contact
++            var to = from;
+             for (int i = 0; i < NU; i++)
+             {
++                if (i % step == 0 && i + step < NU)
++                {
++                    from = to;
++                    to = e.Lip(side, 0.32 * (i + step) / (NU - 1), waves, time);
++                }
+                 double u = (double)i / (NU - 1);
+-                double along = u * len;
+-                double hb = e.HalfBeam * System.Math.Min(1, System.Math.Sqrt(along / entryLen)) + 0.01;
+-                var root = e.Bow - f * along + r * hb;
+-                double hu = H * System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.62));          // hump: peaks ~a third aft
+-                double a0 = 0.35, kap = curl / System.Math.Max(hu, 1e-3);
++                double x = u * length;
++                var root = i == NU - 1 ? to : from + (to - from) * ((double)(i % step) / step);
++                double phase = x - time * System.Math.Min(1.9, e.Speed * 0.24);
++                double fold = 0.10 * System.Math.Sin(9 * phase + seed)
++                            + 0.058 * System.Math.Sin(19 * phase + seed * 3 + time * 3)
++                            + 0.028 * System.Math.Sin(41 * phase - seed);
++                double envelope = System.Math.Pow(System.Math.Max(0, System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.4))), 0.72);
++                double up = speed * (0.815 + fold) * envelope;
++                double across = speed * (0.43 - 0.21 * fold);
++                double radius = System.Math.Min(0.4 * e.Entry.Width, 0.2 * up * up / G);   // fuller, rounder shoulder
+                 for (int j = 0; j < NV; j++)
+                 {
+-                    double v = (double)j / (NV - 1);
+-                    double sArc = v * hu, a = a0 + kap * sArc;
+-                    // closed-form integral of (sin a, cos a) ds along the arc: outward, up
+-                    double outv = hu > 1e-4 ? (System.Math.Cos(a0) - System.Math.Cos(a)) / kap : 0;
+-                    double upv = hu > 1e-4 ? (System.Math.Sin(a) - System.Math.Sin(a0)) / kap : 0;
+-                    outv += flare * v * v * System.Math.Sin(System.Math.PI * System.Math.Min(1, u * 1.3));
+-                    var p = root + r * outv + new V3(0, upv, 0) - f * (sweep * v * (0.4 + u));
++                    double angle = System.Math.PI * j / (NV - 1);
++                    double v = System.Math.Sin(angle);
++                    var cross = Section(angle, up, across, radius);
++                    double lift = cross.y - 0.05 * radius * v * v * v * (0.4 + u) - (0.026 + 0.55 * radius) * (1 - v) - 0.2 * (1 - v) * (1 - v);   // root buried ~0.2 m under the sea
++                    // Sweep trailing water aft without pinching the returning face.
++                    double aft = System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it
++                    lift += radius * v * v * (0.29 * System.Math.Sin(49 * phase + seed + 6 * v)
++                                             + 0.18 * System.Math.Sin(74 * phase - 8 * v));
++                    var p = root + outward * cross.x - e.Fwd * aft + new V3(0, lift, 0);
+                     int k = b0 + i * NV + j;
+                     _pos[k] = SimToUnity.Point(p);
+-                    _uv0[k] = new Vector4((float)u, (float)v, (float)along, (float)sArc);
+-                    _uv1[k] = new Vector4((float)amp, (float)H, (float)e.Speed, (float)(w * 0.37 + (side > 0 ? 0.5 : 0)));
++                    _uv0[k] = new Vector4((float)u, (float)v, (float)x, (float)System.Math.Cos(angle));
++                    _uv1[k] = new Vector4((float)strength, (float)radius, (float)e.Speed, (float)seed);
+                 }
+             }
+             // normals from the grid (central differences; the shader shades both faces)
+@@ -147,7 +156,7 @@ namespace FoilLab
+                     int k = b0 + i * NV + j;
+                     var du = _pos[b0 + System.Math.Min(i + 1, NU - 1) * NV + j] - _pos[b0 + System.Math.Max(i - 1, 0) * NV + j];
+                     var dv = _pos[b0 + i * NV + System.Math.Min(j + 1, NV - 1)] - _pos[b0 + i * NV + System.Math.Max(j - 1, 0)];
+-                    var n = Vector3.Cross(du, dv);
++                    var n = Vector3.Cross(du, dv) * -side;
+                     _nrm[k] = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
+                 }
+         }
+diff --git a/Assets/FoilLab/Runtime/Presentation/EnvironmentView.cs b/Assets/FoilLab/Runtime/Presentation/EnvironmentView.cs
+index e27ffbd..df50b2b 100644
+--- a/Assets/FoilLab/Runtime/Presentation/EnvironmentView.cs
++++ b/Assets/FoilLab/Runtime/Presentation/EnvironmentView.cs
+@@ -72,6 +72,7 @@ namespace FoilLab
+         WakeFieldView _wake;
+         FoamSprayView _fx;
+         BowSheetView _sheets;
++        readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
+         ShoreField _shore;
+         Texture2D _shoreTex, _shoreFarTex;
+         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
+@@ -149,13 +150,16 @@ namespace FoilLab
+             _driver.WakeW = _wake.Stepper.W;
+             if (_wake.Supported) _water.EnableKeyword("_FL_WAKE");
+             // wake.js foam trails and fine foil spray (fed by the driver, drawn here)
++            // A small docked Game view can still render high resolution HDRP
++            // cameras. Use the selected quality tier for the spray budget.
++            bool smallSpray = quality != WaterQuality.High || ResolveMeshTier(meshTier) == WaterMeshTier.SteamDeck;
+             _fx = new FoamSprayView(transform, smallDevice,
+                 foamTrailShader != null ? foamTrailShader : Shader.Find("FoilLab/FoamTrails"),
+-                fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
++                fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1, smallSpray);
+             _driver.Foam = _fx.Trails;
+             _driver.Spray = _fx.Spray;
+-            var bss = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
+-            if (bss != null) _sheets = new BowSheetView(transform, bss);
++            var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
++            if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
+             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
+             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
+             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
+@@ -264,8 +268,15 @@ namespace FoilLab
+             if (low) WaterUniformDriver.GridAxis(true, extent, out coord, out spacing);
+             else WaterUniformDriver.GridAxisDense(extent, WaterUniformDriver.GrowthFor((int)tier), out coord, out spacing);   // fine mesh under the boat (wave sync)
+             int n = coord.Length;
+-            var pos = new Vector3[n * n];
+-            var uv = new Vector2[n * n];
++            // A 25 cm grid aliases narrow pressure crests. Subdivide the central
++            // 16 m square only. Keep the original wave filtering at the seam.
++            int split = low || tier == WaterMeshTier.SteamDeck ? 1 : tier == WaterMeshTier.Medium ? 2 : 4;
++            int radius = split == 1 ? 0 : System.Math.Min(32, n / 2 - 2);
++            int lo = n / 2 - radius, hi = n / 2 + radius;
++            int cells = hi - lo, fine = cells * split, stride = fine + 1;
++            int extra = cells > 0 ? stride * stride : 0;
++            var pos = new Vector3[n * n + extra];
++            var uv = new Vector2[pos.Length];
+             for (int j = 0; j < n; j++)
+                 for (int i = 0; i < n; i++)
+                 {
+@@ -273,14 +284,49 @@ namespace FoilLab
+                     pos[k] = SimToUnity.Point(coord[i], 0, coord[j]);
+                     uv[k] = new Vector2((float)System.Math.Max(spacing[i], spacing[j]), 0);
+                 }
+-            var idx = new int[(n - 1) * (n - 1) * 6];
++            int triangles = 2 * ((n - 1) * (n - 1) - cells * cells + fine * fine) + 4 * cells * (split - 1);
++            var idx = new int[3 * triangles];
+             int q = 0;
++            void Tri(int a, int b, int c) { idx[q++] = a; idx[q++] = b; idx[q++] = c; }
++            int Fine(int x, int z) => n * n + z * stride + x;
++            // Subdivide just the edge shared with the fine patch. The other
++            // three edges retain the original endpoints, avoiding T junctions.
++            void Stitch(int outerA, int outerB, int start, int step)
++            {
++                for (int k = 0; k < split; k++) Tri(outerA, start + k * step, start + (k + 1) * step);
++                Tri(outerA, start + split * step, outerB);
++            }
++            if (cells > 0)
++            {
++                double dx = (coord[hi] - coord[lo]) / fine;
++                for (int z = 0; z <= fine; z++)
++                    for (int x = 0; x <= fine; x++)
++                    {
++                        int v = Fine(x, z);
++                        pos[v] = SimToUnity.Point(coord[lo] + dx * x, 0, coord[lo] + dx * z);
++                        uv[v] = uv[lo * n + lo];
++                        if (x == fine || z == fine) continue;
++                        Tri(v, v + stride, v + 1);
++                        Tri(v + stride, v + stride + 1, v + 1);
++                    }
++            }
+             for (int j = 0; j < n - 1; j++)
+                 for (int i = 0; i < n - 1; i++)
+                 {
+                     int a = j * n + i, b = (j + 1) * n + i, c = j * n + i + 1, d = (j + 1) * n + i + 1;
+-                    idx[q++] = a; idx[q++] = b; idx[q++] = c;   // CCW from +y in the web frame (env.js) ...
+-                    idx[q++] = b; idx[q++] = d; idx[q++] = c;
++                    if (i >= lo && i < hi)
++                    {
++                        if (j >= lo && j < hi) continue;
++                        if (j == lo - 1) { Stitch(a, c, Fine((i - lo) * split, 0), 1); continue; }
++                        if (j == hi) { Stitch(d, b, Fine((i - lo + 1) * split, fine), -1); continue; }
++                    }
++                    if (j >= lo && j < hi)
++                    {
++                        if (i == lo - 1) { Stitch(b, a, Fine(0, (j - lo + 1) * split), -stride); continue; }
++                        if (i == hi) { Stitch(c, d, Fine(fine, (j - lo) * split), stride); continue; }
++                    }
++                    Tri(a, b, c);
++                    Tri(b, d, c);
+                 }
+             SimToUnity.FlipWinding(idx);                         // ... reversed for Unity (the pass draws both faces anyway)
+             var m = new Mesh { name = low ? "FoilLab Water Grid (low)" : "FoilLab Water Grid", indexFormat = IndexFormat.UInt32 };
+@@ -514,7 +560,20 @@ namespace FoilLab
+             }
+             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
+             _fx.Push(d, _waveA, _waveB, viewCamera);
+-            _sheets?.Push(d, w, (float)d.Dt);
++            _sheets?.Push(d, w, runner.Waves);
++            int count = 0;
++            for (int i = 0; i < d.HullFxCount; i++)
++            {
++                var hull = d.Hulls[i];
++                var e = hull.Entry;
++                if (e.Run <= 0) continue;
++                int j = 3 * count++;
++                _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
++                _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
++                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, 0, 0);
++            }
++            w.SetFloat("_FLBowCount", count);
++            if (count > 0) w.SetVectorArray("_FLBowData", _bowData);
+             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
+             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
+             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);
+diff --git a/Assets/FoilLab/Shaders/BoatLit.shader b/Assets/FoilLab/Shaders/BoatLit.shader
+index d805a64..51583cc 100644
+--- a/Assets/FoilLab/Shaders/BoatLit.shader
++++ b/Assets/FoilLab/Shaders/BoatLit.shader
+@@ -192,6 +192,12 @@ Shader "FoilLab/BoatLit"
+                 }
+                 s.alpha = 1;
+                 float film = (1.0-smoothstep(0.02,max(0.12,_Wet.x*2.0),i.positionWS.y))*saturate(_Coat.x*5.0);
++                if (_Coat.x > 0.5 && _Coat.z < 0.999)
++                {   // gelcoat only: a faint darker wet / mineral line over the lowest ~0.35 m, smoother coat above the waterline
++                    float band = 1.0 - smoothstep(0.03, 0.35, i.positionWS.y);
++                    s.albedo *= 1.0 - 0.12 * band;
++                    film = max(film, 0.5 * band);
++                }
+                 s.clearCoatMask = lerp(_Coat.x,1.0,film) * (1.0-deckUp);
+                 s.clearCoatSmoothness = lerp(_Coat.y,max(_Coat.y,0.975),film); s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
+                 float3 c = UniversalFragmentPBR(d, s).rgb;
+diff --git a/Assets/FoilLab/Shaders/BowSheet.shader b/Assets/FoilLab/Shaders/BowSheet.shader
+index 5e6791d..897fdd0 100644
+--- a/Assets/FoilLab/Shaders/BowSheet.shader
++++ b/Assets/FoilLab/Shaders/BowSheet.shader
+@@ -1,10 +1,5 @@
+-// BowSheet.shader — the thin curling sheet of water a displacement bow throws (BowSheetView builds the mesh): glossy wet
+-// water with Fresnel sky reflection and a tight sun highlight, backlit translucency where the sun shines through the thin
+-// sheet, and aerated foam streaming aft (scrolled along the sheet at the hull's speed), densest at the breaking lip and the
+-// churned root. Soft-faded at the stem, the trailing end, the waterline root and the lip, so it melts into the displaced
+-// water with no polygon edge. Premultiplied alpha, no depth write, drawn after the water and before the fine spray.
+-// Lighting follows WaterRealistic: FoilLabHDRP.hlsl's main light / SH / sky (pre-exposed in physical mode), the water's own
+-// tone map in the legacy look (uTM, uAtmExposure, _Brightness copied from the water material each frame).
++// Rounded breaker built by BowSheetView, drawn between the water and the
++// airborne spray. HDRP lights and environment are pre-exposed in physical mode.
+ Shader "FoilLab/BowSheet"
+ {
+     Properties
+@@ -44,8 +39,8 @@ Shader "FoilLab/BowSheet"
+                 float4 positionCS : SV_POSITION;
+                 float3 posWS : TEXCOORD0;
+                 float3 nWS : TEXCOORD1;
+-                float4 uv0 : TEXCOORD2;   // u along the sheet, v root → lip, metres along, metres up the arc
+-                float4 uv1 : TEXCOORD3;   // amplitude 0…1, arc length (m), hull speed (m/s), seed
++                float4 uv0 : TEXCOORD2;   // u along the sheet, v root → lip, metres along, signed face coordinate
++                float4 uv1 : TEXCOORD3;   // amplitude 0…1, base radius (m), hull speed (m/s), seed
+                 float fog : TEXCOORD4;
+             };
+ 
+@@ -86,48 +81,49 @@ Shader "FoilLab/BowSheet"
+                 return GlossyEnvironmentReflection(R, rough, 1.0);
+             }
+ 
+-            float4 Frag(V2F i, bool front : SV_IsFrontFace) : SV_Target
++            float4 Frag(V2F i) : SV_Target
+             {
+-                float u = i.uv0.x, v = i.uv0.y, amp = i.uv1.x, arc = max(i.uv1.y, 1e-3), spd = i.uv1.z, seed = i.uv1.w;
+-                if (amp <= 0.0) discard;
++                float u = i.uv0.x, v = i.uv0.y, amp = i.uv1.x, seed = i.uv1.w;
+                 float3 V = normalize(_WorldSpaceCameraPos - i.posWS);
+-                float3 N = normalize(i.nWS);
+-                if (dot(N, V) < 0.0) N = -N;   // a thin sheet: shade the face toward the eye
+-
+-                // aerated streaks streaming aft along the sheet (u) at a share of the hull's speed, broken up across it (v)
+-                float2 sp = float2(i.uv0.z * 3.2 - uTime * (0.6 + 0.45 * spd), i.uv0.w * 9.0 / max(arc, 0.1) * 0.35 + seed * 17.0);
+-                float streak = fbm(float2(sp.x * 1.1, sp.y * 3.5));
+-                float lipBreak = fbm(float2(i.uv0.z * 6.0 - uTime * (0.9 + 0.5 * spd), seed * 31.0 + uTime * 0.7));
+-                float lip = smoothstep(0.45, 0.95, v + 0.35 * (lipBreak - 0.5));
+-                float root = 1.0 - smoothstep(0.0, 0.28, v);
+-                float foam = saturate(lip * 1.15 + root * 0.7 + smoothstep(0.55, 0.85, streak) * 0.55 * (0.4 + 0.6 * v)) * _FoamAmount;
+-                foam *= 0.55 + 0.45 * saturate(amp);
++                // The two sides have opposite winding on port and starboard.
++                // Reject the far wall to avoid counting the same thickness twice.
++                float3 outward = normalize(i.nWS);
++                clip(dot(outward,V));
++                float2 q = float2(i.uv0.z * 11 - uTime * min(17.0, 2.6 * i.uv1.z), v * 4 - 2 * uTime) + seed;
++                float folds = fbm(q + 1.3 * vnoise(q * 0.57));
++                float cell = fbm(q * float2(3.1, 2.8) + folds * 3.0);
++                float grain = vnoise(q * 8 + cell * 2);
++                float film = 0.54 * folds + 0.34 * cell + 0.12 * grain - (0.15 + 0.44 * v*v + 0.10 * v * (1-grain));
++                float aa = clamp(fwidth(film), 0.012, 0.13);
++                float rim = 1 - smoothstep(0.01, 0.047 + aa, abs(film));
++                float coverage = smoothstep(-aa,aa,film);
++                float edge = smoothstep(0,0.03,u) * (1-smoothstep(0.72,1,u)) * smoothstep(0.0,0.2,v);
+ 
++                float3 N = normalize(outward + float3(cell-0.5, folds-0.5, 0.5-grain) * 0.45);
+                 Light ml = GetMainLight(TransformWorldToShadowCoord(i.posWS));
+                 float3 L = ml.direction, sun = ml.color * ml.shadowAttenuation;
+-                float3 amb = SampleSH(N);
+-                float NdotL = saturate(dot(N, L)), NdotV = saturate(dot(N, V));
+-                float F = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
+-                float3 H = normalize(L + V);
+-                float rough = 0.10;
+-                float a2 = rough * rough * rough * rough, nh = saturate(dot(N, H));
+-                float D = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+-                float3 spec = sun * D * F * 0.25 * NdotL;
+-                float3 refl = SkyAt(reflect(-V, N), rough) * F;
+-                // thin-sheet translucency: sun seen through the water, plus light wrapped round it
+-                float back = pow(saturate(dot(V, -L)), 6.0) * 1.8 + 0.35 * saturate(dot(-N, L));
+-                float3 tint = _ShallowColor.rgb;
+-                float3 body = tint * (amb * 0.55 + sun * (0.18 * (NdotL * 0.5 + 0.5) + 0.55 * back));
+-                float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sun * (0.55 * NdotL + 0.25 * back + 0.1));
+-
+-                float3 col = lerp(body * (1.0 - F) + refl + spec, foamLit, foam);
+-
+-                // soft edges everywhere: stem, trailing end, waterline root, lip (dissolved by the breaking noise)
+-                float edge = smoothstep(0.0, 0.10, u) * (1.0 - smoothstep(0.72, 1.0, u));
+-                float rootFade = smoothstep(0.0, 0.22, v);
+-                float lipFade = 1.0 - smoothstep(0.78, 1.0, v + 0.25 * (lipBreak - 0.5));
+-                float alpha = saturate((_Opacity * (0.35 + 0.65 * F) + foam * 0.85)) * edge * rootFade * lipFade * saturate(amp);
+-
++                float facing = saturate(dot(N,V));
++                float fresnel = 0.02 + 0.98 * pow(1-facing,5);
++                float3 R = reflect(-V,N);
++                float shine = pow(saturate(dot(R,L)), 92) * 4.5;
++                // Approximate the light path through the rolled edge. The belly
++                // below the curl sees less sky than the sunlit outer ridge.
++                float thickness = 2 * i.uv1.y * abs(i.uv0.w) * (1-0.42*v) / max(0.32,facing);
++                float transmission = exp(-8 * thickness);
++                float sky = saturate(0.5 + 0.5 * N.y);
++                float3 amb = SampleSH(float3(0,1,0)) * lerp(0.32,1,sky);
++                float back = pow(saturate(dot(-V,L)),4) * transmission;
++                float3 light = amb + sun * (0.075 + 0.54*saturate(dot(N,L)) + 0.22*back);
++                float crown = smoothstep(0.48,0.95,v + 0.39*(cell-0.5));
++                float froth = saturate(rim + crown * (0.17 + 0.57*grain) + 0.28*smoothstep(0.50,0.72,cell)) * _FoamAmount;
++                froth = saturate(froth + (1 - smoothstep(0.30, 0.46, v)) * (0.7 + 0.3 * grain));   // lower ~40%: dense opaque whitewater   // dense white root, matches the wake foam it emerges from
++                float3 tint = lerp(_ShallowColor.rgb * float3(0.52,0.69,0.83), _FoamColor.rgb,
++                                   0.055 + 0.40 * transmission * transmission);
++                float3 glass = lerp(light * tint, SkyAt(R,0.13), fresnel);
++                float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
++                float body = 1 - smoothstep(0.30, 0.46, v);
++                float alpha = edge * saturate(amp) * lerp(coverage, 1, body) * _Opacity
++                            * saturate(0.2 + 0.65*(1-transmission) + 0.5*body + 0.44*fresnel + 0.62*froth + shine);
+                 float3 outC = ToneMap(col);
+                 outC = MixFog(outC, i.fog);
+                 outC = FL_HdrpFog(outC, i.posWS);

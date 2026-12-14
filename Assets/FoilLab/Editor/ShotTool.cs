@@ -17,14 +17,49 @@ namespace FoilLab.EditorTools
         const string Key = "FoilLabShot";
         static bool _reloaded; static double _t0; static int _next; static float[] _times; static string _dir; static int _w = 1920, _h = 1080;
 
+        [Serializable]
+        sealed class CaptureMetadata
+        {
+            public string image, venue, requestedSun, requestedTimes, skyPreset, profile, climate;
+            public string requestedSky, skyShown, exposureMode;   // requested FOILLAB_SHOT_SKY, the HDRI HdriSkyManager.Shown reports, the exposure mode actually in force
+            public int width, height, warmRenders;
+            public float fieldOfView, actualSunElevation, waterClarity, waterSss;
+            public float requestedFixedEv100 = float.NaN, presetEv100 = float.NaN;   // FOILLAB_SHOT_FIXED_EV100 (NaN = auto exposure), the shown preset's authored EV100
+            public Vector3 cameraPosition;
+            public Quaternion cameraRotation;
+            public float[] worldToCamera, projection;
+        }
+
+        static float[] MatrixValues(Matrix4x4 m)
+        {
+            var v = new float[16]; int i = 0;
+            for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) v[i++] = m[r, c];
+            return v;
+        }
+
         static ShotTool() { if (SessionState.GetBool(Key, false)) EditorApplication.update += Tick; }
 
         public static void Begin()
         {
+            // Also reset when launched from an already-open editor (the headless runner starts a fresh process).
+            _reloaded = false; _t0 = 0; _next = 0; _times = null; _dir = null; _sunLocked = false; _skyOk = false; _skyT0 = 0;
             SessionState.SetBool(Key, true);
             EditorSceneManager.OpenScene("Assets/FoilLab/Scenes/FoilLab.unity");
+            CleanupLeftovers();
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FOILLAB_SHOT_MAP")) || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FOILLAB_SHOT_LAKE"))) FoilLabFillLists.FillAll();   // the committed scene has no lake / map lists: fill them as a build does
             EditorApplication.EnterPlaymode();
+        }
+
+        static void Finish(int exitCode)
+        {
+            SessionState.SetBool(Key, false);
+            if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_KEEP_EDITOR") == "1")
+            {
+                // Let a connected editor finish the capture and return to Edit mode instead of quitting.
+                EditorApplication.delayCall += () => EditorApplication.isPlaying = false;
+                return;
+            }
+            EditorApplication.Exit(exitCode);
         }
 
         static void CaptureWithoutCasters(Camera cam, int index)
@@ -63,7 +98,69 @@ namespace FoilLab.EditorTools
             UnityEngine.Object.Destroy(host);
         }
 
-        static bool _sunLocked;
+        static bool _sunLocked, _skyOk; static double _skyT0;
+        const double SkyTimeoutSeconds = 60;
+
+        // Destroy fixed-exposure / shadow-check volumes and profiles left from an earlier run (or saved into the scene).
+        static void CleanupLeftovers()
+        {
+            if (_fixedEv != null) UnityEngine.Object.DestroyImmediate(_fixedEv);
+            if (_fixedEvProfile != null) UnityEngine.Object.DestroyImmediate(_fixedEvProfile);
+            _fixedEv = null; _fixedEvProfile = null;
+            foreach (var v in UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (v != null && (v.gameObject.name == "ShotTool fixed exposure" || v.gameObject.name == "Shadow verification"))
+                {
+                    var p = v.sharedProfile; var go = v.gameObject;
+                    UnityEngine.Object.DestroyImmediate(go);
+                    if (p != null && string.IsNullOrEmpty(AssetDatabase.GetAssetPath(p))) UnityEngine.Object.DestroyImmediate(p);
+                }
+        }
+
+        // Selects the requested HDRI and returns true once HdriSkyManager exists, is Ready and Shown matches. Fails the run on timeout.
+        static bool SkyReady(string requestedSky)
+        {
+            if (_skyOk) return true;
+            if (_skyT0 == 0) _skyT0 = EditorApplication.timeSinceStartup;
+            var m = UnityEngine.Object.FindFirstObjectByType<HdriSkyManager>();
+            string why;
+            if (m == null) why = "HdriSkyManager not in scene";
+            else
+            {
+                m.Init();
+                if (!m.Ready) why = "HdriSkyManager not Ready (library/cubemap not loaded)";
+                else
+                {
+                    int idx = -1;
+                    for (int i = 0; i < m.library.presets.Length; i++)
+                        if (string.Equals(m.library.presets[i].name, requestedSky, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                    if (idx < 0) { Debug.LogError($"ShotTool: requested HDRI preset not found in library: {requestedSky}"); Finish(1); return false; }
+                    m.SetPreset(idx, true);
+                    var shown = m.Shown;
+                    if (shown != null && string.Equals(shown.name, requestedSky, StringComparison.OrdinalIgnoreCase))
+                    { _skyOk = true; Debug.Log($"ShotTool: selected HDRI preset by name: {requestedSky}"); return true; }
+                    why = $"Shown is {(shown != null ? shown.name : "null")}";
+                }
+            }
+            if (EditorApplication.timeSinceStartup - _skyT0 > SkyTimeoutSeconds)
+            { Debug.LogError($"ShotTool: timed out after {SkyTimeoutSeconds:0}s waiting for HDRI '{requestedSky}' ({why}); aborting instead of capturing the wrong sky"); Finish(1); }
+            return false;
+        }
+
+        // FOILLAB_SHOT_FIXED_EV100=<ev>: a top-priority global volume pins HDRP exposure to Fixed at that EV100 for every capture, so A/A pairs
+        // cannot drift with the auto-exposure histogram. Unset = the player's auto exposure.
+        static UnityEngine.GameObject _fixedEv; static VolumeProfile _fixedEvProfile;
+        static float? FixedEv100 => float.TryParse(Environment.GetEnvironmentVariable("FOILLAB_SHOT_FIXED_EV100"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ev) ? ev : (float?)null;
+        static void ApplyFixedEv()
+        {
+            if (_fixedEv != null || FixedEv100 == null) return;
+            _fixedEv = new GameObject("ShotTool fixed exposure");
+            var volume = _fixedEv.AddComponent<Volume>(); volume.priority = 20000; volume.isGlobal = true;
+            _fixedEvProfile = ScriptableObject.CreateInstance<VolumeProfile>(); volume.sharedProfile = _fixedEvProfile;
+            var exposure = _fixedEvProfile.Add<Exposure>();
+            exposure.mode.Override(ExposureMode.Fixed); exposure.fixedExposure.Override(FixedEv100.Value);
+            Debug.Log($"ShotTool: fixed exposure EV100 {FixedEv100.Value:0.00}");
+        }
+
         static void Shoot(Camera cam, string file)
         {
             var weather = UnityEngine.Object.FindFirstObjectByType<WeatherDriver>()?.Weather;
@@ -89,8 +186,28 @@ namespace FoilLab.EditorTools
             var old = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(_w, _h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, _w, _h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
-            File.WriteAllBytes(Path.Combine(_dir, file), tex.EncodeToPNG());
+            var imagePath = Path.Combine(_dir, file);
+            File.WriteAllBytes(imagePath, tex.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(tex);
+            var sky = UnityEngine.Object.FindFirstObjectByType<HdriSkyManager>()?.Shown;
+            var profile = MapEnvironmentController.Instance != null ? MapEnvironmentController.Instance.Active : null;
+            var metadata = new CaptureMetadata {
+                image = file, venue = FoilLabLaunch.Lake,
+                requestedSun = Environment.GetEnvironmentVariable("FOILLAB_SHOT_SUN"),
+                requestedTimes = Environment.GetEnvironmentVariable("FOILLAB_SHOT_TIMES"),
+                width = _w, height = _h, warmRenders = warm,
+                fieldOfView = cam.fieldOfView, cameraPosition = cam.transform.position, cameraRotation = cam.transform.rotation,
+                worldToCamera = MatrixValues(cam.worldToCameraMatrix), projection = MatrixValues(cam.projectionMatrix),
+                skyPreset = sky != null ? sky.name : "unknown", requestedSky = Environment.GetEnvironmentVariable("FOILLAB_SHOT_SKY"),
+                skyShown = sky != null ? sky.name : "unknown", presetEv100 = sky != null ? sky.ev100 : float.NaN,
+                requestedFixedEv100 = FixedEv100 ?? float.NaN, exposureMode = _fixedEv != null ? "Fixed" : "Auto",
+                profile = profile != null ? profile.name : "unknown",
+                climate = weather != null ? weather.Climate.ToString() : "unknown",
+                actualSunElevation = weather != null ? (float)weather.Sun.ElevationDeg : float.NaN,
+                waterClarity = water != null ? water.GetFloat("_Clarity") : float.NaN,
+                waterSss = water != null ? water.GetFloat("_SSSIntensity") : float.NaN
+            };
+            File.WriteAllText(Path.ChangeExtension(imagePath, ".json"), JsonUtility.ToJson(metadata, true));
         }
 
         // FOILLAB_SHOT_DIAG=volfog | localfog | cloudlayer | bloom | fwclouds: switches one HDRP atmosphere layer off, to tell which one draws an artefact in the frame
@@ -196,9 +313,11 @@ namespace FoilLab.EditorTools
                 FoilLabBakedStream.LoadSceneWithVenue(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
                 _t0 = EditorApplication.timeSinceStartup; return;
             }
+            var skyWanted = Environment.GetEnvironmentVariable("FOILLAB_SHOT_SKY");
+            if (!string.IsNullOrEmpty(skyWanted) && !SkyReady(skyWanted)) return;   // wait (bounded) for the sky manager; fails the run on timeout
             if (_times == null)
             {
-                _dir = Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIR") ?? "Shots"; Directory.CreateDirectory(_dir);
+                _dir =Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIR") ?? "Shots"; Directory.CreateDirectory(_dir);
                 var t = (Environment.GetEnvironmentVariable("FOILLAB_SHOT_TIMES") ?? "8,14,20").Split(',');
                 _times = Array.ConvertAll(t, s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture));
                 var sz = (Environment.GetEnvironmentVariable("FOILLAB_SHOT_SIZE") ?? "1920x1080").Split('x'); _w = int.Parse(sz[0]); _h = int.Parse(sz[1]);
@@ -228,11 +347,16 @@ namespace FoilLab.EditorTools
                 if (!string.IsNullOrEmpty(sun) && UnityEngine.Object.FindFirstObjectByType<WeatherDriver>() is WeatherDriver wd && wd.Weather != null)
                 { VisualPresets.SetSunElevation(wd.Weather, double.Parse(sun, System.Globalization.CultureInfo.InvariantCulture), false); wd.Weather.Clock.Paused = true; }
                 _sunLocked = true;
+                ApplyFixedEv();
+                var shown = UnityEngine.Object.FindFirstObjectByType<HdriSkyManager>()?.Shown;
+                Debug.Log($"ShotTool: HdriSkyManager.Shown = {(shown != null ? shown.name : "null")}, requested {Environment.GetEnvironmentVariable("FOILLAB_SHOT_SKY") ?? "(none)"}");
+                if (!string.IsNullOrEmpty(skyWanted) && (shown == null || !string.Equals(shown.name, skyWanted, StringComparison.OrdinalIgnoreCase)))
+                { Debug.LogError($"ShotTool: sky changed away from '{skyWanted}' before the first shot (Shown {(shown != null ? shown.name : "null")}); aborting"); Finish(1); return; }
             }
-            if (_next >= _times.Length) { SessionState.SetBool(Key, false); EditorApplication.Exit(0); return; }
+            if (_next >= _times.Length) { Finish(0); return; }
             if (EditorApplication.timeSinceStartup - _t0 < _times[_next]) return;
             var cam = Camera.main;
-            if (cam == null) { Debug.LogError("ShotTool: no main camera"); SessionState.SetBool(Key, false); EditorApplication.Exit(1); return; }
+            if (cam == null) { Debug.LogError("ShotTool: no main camera"); Finish(1); return; }
             Shoot(cam, $"shot_{_next}_{_times[_next]:0}s.png");
             BowCam(cam);
             if (_next == _times.Length - 1 && Environment.GetEnvironmentVariable("FOILLAB_SHOT_ORBIT") == "1")   // look around from the boat: low, then high, every 90 degrees

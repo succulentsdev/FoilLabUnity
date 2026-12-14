@@ -1,0 +1,521 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="57" result="Passed" total="57" passed="57" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:35:05Z" duration="83.9723306">
+  <test-suite type="TestSuite" id="1000" name="Foil Lab" fullname="Foil Lab" runstate="Runnable" testcasecount="577" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:35:05Z" duration="83.972331" total="57" passed="57" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1681" name="FoilLab.Tests.EditMode.dll" fullname="C:/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp/Library/ScriptAssemblies/FoilLab.Tests.EditMode.dll" runstate="Runnable" testcasecount="577" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:35:05Z" duration="83.958867" total="57" passed="57" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="28116" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1682" name="FoilLab" fullname="FoilLab" runstate="Runnable" testcasecount="577" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:35:05Z" duration="83.952108" total="57" passed="57" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1683" name="Tests" fullname="FoilLab.Tests" runstate="Runnable" testcasecount="577" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:35:05Z" duration="83.945404" total="57" passed="57" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1622" name="GerstnerGpuParityTests" fullname="FoilLab.Tests.GerstnerGpuParityTests" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" testcasecount="22" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:44Z" duration="2.944429" total="22" passed="22" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1648" name="LegacyJonswap_CpuQueryMatchesGpuSurface" fullname="FoilLab.Tests.GerstnerGpuParityTests.LegacyJonswap_CpuQueryMatchesGpuSurface" methodname="LegacyJonswap_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="117494232" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.033770" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1633" name="SeaRegime_CpuQueryMatchesGpuSurface" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:42Z" duration="0.519062" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1623" name="SeaRegime_CpuQueryMatchesGpuSurface(Lake,0)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Lake,0)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="359024330" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.024626" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Lake 0 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.00 m
+Lake 0 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.00 m
+Lake 0 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 0.00 m
+Lake 0 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.00 m
+Lake 0 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 0.00 m
+]]></output>
+              </test-case>
+              <test-case id="1624" name="SeaRegime_CpuQueryMatchesGpuSurface(Lake,8)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Lake,8)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1867966155" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.041169" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Lake 8 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+Lake 8 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+Lake 8 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+Lake 8 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+Lake 8 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+]]></output>
+              </test-case>
+              <test-case id="1625" name="SeaRegime_CpuQueryMatchesGpuSurface(Lake,20)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Lake,20)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="826791595" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.043950" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Lake 20 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 0.53 m
+Lake 20 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 0.53 m
+Lake 20 kt, t 611.5: max |cpu-gpu| 0.001 cm; Hs 0.53 m
+Lake 20 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.53 m
+Lake 20 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 0.53 m
+]]></output>
+              </test-case>
+              <test-case id="1626" name="SeaRegime_CpuQueryMatchesGpuSurface(Lake,40)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Lake,40)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="469163443" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.045733" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Lake 40 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 1.05 m
+Lake 40 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 1.05 m
+Lake 40 kt, t 611.5: max |cpu-gpu| 0.001 cm; Hs 1.05 m
+Lake 40 kt, t 3600.125: max |cpu-gpu| 0.001 cm; Hs 1.05 m
+Lake 40 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 1.05 m
+]]></output>
+              </test-case>
+              <test-case id="1627" name="SeaRegime_CpuQueryMatchesGpuSurface(Bay,0)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Bay,0)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1042520330" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.045629" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Bay 0 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.40 m
+Bay 0 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.40 m
+Bay 0 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 0.40 m
+Bay 0 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.40 m
+Bay 0 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 0.40 m
+]]></output>
+              </test-case>
+              <test-case id="1628" name="SeaRegime_CpuQueryMatchesGpuSurface(Bay,12)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Bay,12)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="904023315" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:41Z" duration="0.064647" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Bay 12 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.56 m
+Bay 12 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.56 m
+Bay 12 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 0.56 m
+Bay 12 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.56 m
+Bay 12 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 0.56 m
+]]></output>
+              </test-case>
+              <test-case id="1629" name="SeaRegime_CpuQueryMatchesGpuSurface(Bay,30)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Bay,30)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="452281632" result="Passed" start-time="2026-12-13 07:33:41Z" end-time="2026-12-13 07:33:42Z" duration="0.068791" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Bay 30 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 1.04 m
+Bay 30 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 1.04 m
+Bay 30 kt, t 611.5: max |cpu-gpu| 0.001 cm; Hs 1.04 m
+Bay 30 kt, t 3600.125: max |cpu-gpu| 0.001 cm; Hs 1.04 m
+Bay 30 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 1.04 m
+]]></output>
+              </test-case>
+              <test-case id="1630" name="SeaRegime_CpuQueryMatchesGpuSurface(Ocean,5)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Ocean,5)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1886065841" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.055775" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Ocean 5 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 1.61 m
+Ocean 5 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 1.61 m
+Ocean 5 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 1.61 m
+Ocean 5 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 1.61 m
+Ocean 5 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 1.61 m
+]]></output>
+              </test-case>
+              <test-case id="1631" name="SeaRegime_CpuQueryMatchesGpuSurface(Ocean,20)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Ocean,20)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1597989309" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.058703" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Ocean 20 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 2.81 m
+Ocean 20 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 2.81 m
+Ocean 20 kt, t 611.5: max |cpu-gpu| 0.000 cm; Hs 2.81 m
+Ocean 20 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 2.81 m
+Ocean 20 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 2.81 m
+]]></output>
+              </test-case>
+              <test-case id="1632" name="SeaRegime_CpuQueryMatchesGpuSurface(Ocean,35)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SeaRegime_CpuQueryMatchesGpuSurface(Ocean,35)" methodname="SeaRegime_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1135769704" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.065160" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Ocean 35 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 6.70 m
+Ocean 35 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 6.70 m
+Ocean 35 kt, t 611.5: max |cpu-gpu| 0.001 cm; Hs 6.70 m
+Ocean 35 kt, t 3600.125: max |cpu-gpu| 0.001 cm; Hs 6.70 m
+Ocean 35 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 6.70 m
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1637" name="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu" fullname="FoilLab.Tests.GerstnerGpuParityTests.ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.069539" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1634" name="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Lake)" fullname="FoilLab.Tests.GerstnerGpuParityTests.ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Lake)" methodname="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="40517804" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.019888" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1635" name="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Bay)" fullname="FoilLab.Tests.GerstnerGpuParityTests.ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Bay)" methodname="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1995243608" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.020400" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1636" name="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Ocean)" fullname="FoilLab.Tests.GerstnerGpuParityTests.ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu(Ocean)" methodname="ShoreGrid_AttenuationShoalingAndDepthCap_MatchGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1378087771" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.022324" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1644" name="SpectralOcean_CpuQueryMatchesGpuSurface" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:44Z" duration="2.101699" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1638" name="SpectralOcean_CpuQueryMatchesGpuSurface(Lake,8)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Lake,8)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="694990075" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.383541" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Lake 8 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+FFT Lake 8 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+FFT Lake 8 kt, t 611.517: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+FFT Lake 8 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+FFT Lake 8 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 0.21 m
+]]></output>
+              </test-case>
+              <test-case id="1639" name="SpectralOcean_CpuQueryMatchesGpuSurface(Lake,30)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Lake,30)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1427180963" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:42Z" duration="0.334083" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Lake 30 kt, t 0: max |cpu-gpu| 0.002 cm; Hs 0.79 m
+FFT Lake 30 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 0.79 m
+FFT Lake 30 kt, t 611.517: max |cpu-gpu| 0.001 cm; Hs 0.79 m
+FFT Lake 30 kt, t 3600.125: max |cpu-gpu| 0.001 cm; Hs 0.79 m
+FFT Lake 30 kt, t 14399.5: max |cpu-gpu| 0.002 cm; Hs 0.79 m
+]]></output>
+              </test-case>
+              <test-case id="1640" name="SpectralOcean_CpuQueryMatchesGpuSurface(Bay,12)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Bay,12)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1479658284" result="Passed" start-time="2026-12-13 07:33:42Z" end-time="2026-12-13 07:33:43Z" duration="0.344229" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Bay 12 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 0.63 m
+FFT Bay 12 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 0.63 m
+FFT Bay 12 kt, t 611.517: max |cpu-gpu| 0.000 cm; Hs 0.63 m
+FFT Bay 12 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 0.63 m
+FFT Bay 12 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 0.63 m
+]]></output>
+              </test-case>
+              <test-case id="1641" name="SpectralOcean_CpuQueryMatchesGpuSurface(Bay,30)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Bay,30)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="782154321" result="Passed" start-time="2026-12-13 07:33:43Z" end-time="2026-12-13 07:33:43Z" duration="0.349540" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Bay 30 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 1.09 m
+FFT Bay 30 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 1.09 m
+FFT Bay 30 kt, t 611.517: max |cpu-gpu| 0.003 cm; Hs 1.09 m
+FFT Bay 30 kt, t 3600.125: max |cpu-gpu| 0.003 cm; Hs 1.09 m
+FFT Bay 30 kt, t 14399.5: max |cpu-gpu| 0.002 cm; Hs 1.09 m
+]]></output>
+              </test-case>
+              <test-case id="1642" name="SpectralOcean_CpuQueryMatchesGpuSurface(Ocean,10)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Ocean,10)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="86400182" result="Passed" start-time="2026-12-13 07:33:43Z" end-time="2026-12-13 07:33:44Z" duration="0.339348" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Ocean 10 kt, t 0: max |cpu-gpu| 0.000 cm; Hs 1.70 m
+FFT Ocean 10 kt, t 37.25: max |cpu-gpu| 0.000 cm; Hs 1.70 m
+FFT Ocean 10 kt, t 611.517: max |cpu-gpu| 0.000 cm; Hs 1.70 m
+FFT Ocean 10 kt, t 3600.125: max |cpu-gpu| 0.000 cm; Hs 1.70 m
+FFT Ocean 10 kt, t 14399.5: max |cpu-gpu| 0.000 cm; Hs 1.70 m
+]]></output>
+              </test-case>
+              <test-case id="1643" name="SpectralOcean_CpuQueryMatchesGpuSurface(Ocean,30)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_CpuQueryMatchesGpuSurface(Ocean,30)" methodname="SpectralOcean_CpuQueryMatchesGpuSurface" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="366107145" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.349295" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[FFT Ocean 30 kt, t 0: max |cpu-gpu| 0.001 cm; Hs 5.44 m
+FFT Ocean 30 kt, t 37.25: max |cpu-gpu| 0.001 cm; Hs 5.44 m
+FFT Ocean 30 kt, t 611.517: max |cpu-gpu| 0.002 cm; Hs 5.44 m
+FFT Ocean 30 kt, t 3600.125: max |cpu-gpu| 0.001 cm; Hs 5.44 m
+FFT Ocean 30 kt, t 14399.5: max |cpu-gpu| 0.001 cm; Hs 5.44 m
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1647" name="SpectralOcean_ShoreGrid_MatchesGpu" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_ShoreGrid_MatchesGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.207269" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1645" name="SpectralOcean_ShoreGrid_MatchesGpu(Bay)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_ShoreGrid_MatchesGpu(Bay)" methodname="SpectralOcean_ShoreGrid_MatchesGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1848659789" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.097158" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1646" name="SpectralOcean_ShoreGrid_MatchesGpu(Ocean)" fullname="FoilLab.Tests.GerstnerGpuParityTests.SpectralOcean_ShoreGrid_MatchesGpu(Ocean)" methodname="SpectralOcean_ShoreGrid_MatchesGpu" classname="FoilLab.Tests.GerstnerGpuParityTests" runstate="Runnable" seed="1283974173" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.109242" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+          <test-suite type="TestFixture" id="1649" name="SeaSpectrumTests" fullname="FoilLab.Tests.SeaSpectrumTests" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" testcasecount="13" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:47Z" duration="2.740085" total="13" passed="13" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1659" name="DenseMesh_ChordError_StaysInside2cm" fullname="FoilLab.Tests.SeaSpectrumTests.DenseMesh_ChordError_StaysInside2cm" methodname="DenseMesh_ChordError_StaysInside2cm" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="93559361" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.006776" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1652" name="Dispersion_HasTheDepthTerm" fullname="FoilLab.Tests.SeaSpectrumTests.Dispersion_HasTheDepthTerm" methodname="Dispersion_HasTheDepthTerm" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1371159626" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.006332" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1650" name="EachRegime_HasItsOwnBands" fullname="FoilLab.Tests.SeaSpectrumTests.EachRegime_HasItsOwnBands" methodname="EachRegime_HasItsOwnBands" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1992234341" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.003868" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1655" name="LeeShore_CalmsTheWindSea_NotTheSwell" fullname="FoilLab.Tests.SeaSpectrumTests.LeeShore_CalmsTheWindSea_NotTheSwell" methodname="LeeShore_CalmsTheWindSea_NotTheSwell" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="511354139" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:44Z" duration="0.017940" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1660" name="NoNaN_FromCalmTo40kt" fullname="FoilLab.Tests.SeaSpectrumTests.NoNaN_FromCalmTo40kt" methodname="NoNaN_FromCalmTo40kt" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1600144449" result="Passed" start-time="2026-12-13 07:33:44Z" end-time="2026-12-13 07:33:45Z" duration="0.994342" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1661" name="Queries_AndTheTickUpdate_AllocateNothing" fullname="FoilLab.Tests.SeaSpectrumTests.Queries_AndTheTickUpdate_AllocateNothing" methodname="Queries_AndTheTickUpdate_AllocateNothing" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1756498702" result="Passed" start-time="2026-12-13 07:33:45Z" end-time="2026-12-13 07:33:45Z" duration="0.333657" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1656" name="RiddenSurface_IsTheDrawnSurface" fullname="FoilLab.Tests.SeaSpectrumTests.RiddenSurface_IsTheDrawnSurface" methodname="RiddenSurface_IsTheDrawnSurface" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1482606245" result="Passed" start-time="2026-12-13 07:33:45Z" end-time="2026-12-13 07:33:46Z" duration="0.069960" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1657" name="SampleWave_NormalMatchesTheHeightField" fullname="FoilLab.Tests.SeaSpectrumTests.SampleWave_NormalMatchesTheHeightField" methodname="SampleWave_NormalMatchesTheHeightField" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1102412968" result="Passed" start-time="2026-12-13 07:33:46Z" end-time="2026-12-13 07:33:46Z" duration="0.008665" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1658" name="ShaderMirror_DrawsTheRiddenSurface_Within2cm_ForFourHours" fullname="FoilLab.Tests.SeaSpectrumTests.ShaderMirror_DrawsTheRiddenSurface_Within2cm_ForFourHours" methodname="ShaderMirror_DrawsTheRiddenSurface_Within2cm_ForFourHours" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1988480087" result="Passed" start-time="2026-12-13 07:33:46Z" end-time="2026-12-13 07:33:47Z" duration="1.209300" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[worst CPU / shader-mirror gap 0.002 cm at Ocean 30 kt t=2390s (44, 388)
+]]></output>
+            </test-case>
+            <test-case id="1662" name="ShelterGrid_LeeShoreIsCalm_WindwardShoreIsNot" fullname="FoilLab.Tests.SeaSpectrumTests.ShelterGrid_LeeShoreIsCalm_WindwardShoreIsNot" methodname="ShelterGrid_LeeShoreIsCalm_WindwardShoreIsNot" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1611192059" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:33:47Z" duration="0.001280" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1654" name="ShoreAttenuation_GoesToZeroAtTheWaterline" fullname="FoilLab.Tests.SeaSpectrumTests.ShoreAttenuation_GoesToZeroAtTheWaterline" methodname="ShoreAttenuation_GoesToZeroAtTheWaterline" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="1295776561" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:33:47Z" duration="0.060378" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1653" name="Steepness_IsCapped_FromCalmToAGale" fullname="FoilLab.Tests.SeaSpectrumTests.Steepness_IsCapped_FromCalmToAGale" methodname="Steepness_IsCapped_FromCalmToAGale" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="792742855" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:33:47Z" duration="0.020064" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1651" name="WindSea_FullyDevelopedHs_Is2Point3mAt20kt" fullname="FoilLab.Tests.SeaSpectrumTests.WindSea_FullyDevelopedHs_Is2Point3mAt20kt" methodname="WindSea_FullyDevelopedHs_Is2Point3mAt20kt" classname="FoilLab.Tests.SeaSpectrumTests" runstate="Runnable" seed="986359335" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:33:47Z" duration="0.003195" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1663" name="SpectralOceanTests" fullname="FoilLab.Tests.SpectralOceanTests" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" testcasecount="15" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:35:05Z" duration="78.203448" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1667" name="AsyncWorker_IsBitIdenticalToSynchronous" fullname="FoilLab.Tests.SpectralOceanTests.AsyncWorker_IsBitIdenticalToSynchronous" methodname="AsyncWorker_IsBitIdenticalToSynchronous" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="2022258721" result="Passed" start-time="2026-12-13 07:33:47Z" end-time="2026-12-13 07:33:50Z" duration="3.511687" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1673" name="DetailCascade_LeavesTheRiddenSurfaceAlone" fullname="FoilLab.Tests.SpectralOceanTests.DetailCascade_LeavesTheRiddenSurfaceAlone" methodname="DetailCascade_LeavesTheRiddenSurfaceAlone" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="549082798" result="Passed" start-time="2026-12-13 07:33:50Z" end-time="2026-12-13 07:33:59Z" duration="8.968689" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1664" name="Fft_MatchesADirectInverseDft" fullname="FoilLab.Tests.SpectralOceanTests.Fft_MatchesADirectInverseDft" methodname="Fft_MatchesADirectInverseDft" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="746123088" result="Passed" start-time="2026-12-13 07:33:59Z" end-time="2026-12-13 07:33:59Z" duration="0.000987" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1679" name="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery" fullname="FoilLab.Tests.SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-13 07:33:59Z" end-time="2026-12-13 07:34:00Z" duration="0.508002" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1676" name="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Lake,20)" fullname="FoilLab.Tests.SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Lake,20)" methodname="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="52398632" result="Passed" start-time="2026-12-13 07:33:59Z" end-time="2026-12-13 07:33:59Z" duration="0.165900" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Lake 20 kt: worst |cpu − gpu mirror| 0.000 cm
+]]></output>
+              </test-case>
+              <test-case id="1677" name="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Bay,25)" fullname="FoilLab.Tests.SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Bay,25)" methodname="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1704567572" result="Passed" start-time="2026-12-13 07:33:59Z" end-time="2026-12-13 07:34:00Z" duration="0.169135" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Bay 25 kt: worst |cpu − gpu mirror| 0.001 cm
+]]></output>
+              </test-case>
+              <test-case id="1678" name="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Ocean,30)" fullname="FoilLab.Tests.SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery(Ocean,30)" methodname="GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1506347042" result="Passed" start-time="2026-12-13 07:34:00Z" end-time="2026-12-13 07:34:00Z" duration="0.171178" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Ocean 30 kt: worst |cpu − gpu mirror| 0.002 cm
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-case id="1675" name="Half_RoundsToNearest" fullname="FoilLab.Tests.SpectralOceanTests.Half_RoundsToNearest" methodname="Half_RoundsToNearest" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1677102504" result="Passed" start-time="2026-12-13 07:34:00Z" end-time="2026-12-13 07:34:00Z" duration="0.000989" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1665" name="Hs_FollowsTheTargets_AndTheSurfaceHasIt" fullname="FoilLab.Tests.SpectralOceanTests.Hs_FollowsTheTargets_AndTheSurfaceHasIt" methodname="Hs_FollowsTheTargets_AndTheSurfaceHasIt" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1978842693" result="Passed" start-time="2026-12-13 07:34:00Z" end-time="2026-12-13 07:34:05Z" duration="5.311104" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Lake   10 kt  target Hs 0.24 m  spectrum 0.24 m  surface 0.23 m  chop 1.00
+Lake   20 kt  target Hs 0.47 m  spectrum 0.47 m  surface 0.45 m  chop 1.00
+Lake   30 kt  target Hs 0.71 m  spectrum 0.71 m  surface 0.66 m  chop 1.00
+Bay    10 kt  target Hs 0.59 m  spectrum 0.59 m  surface 0.58 m  chop 1.00
+Bay    20 kt  target Hs 0.82 m  spectrum 0.82 m  surface 0.78 m  chop 1.00
+Bay    30 kt  target Hs 1.09 m  spectrum 1.09 m  surface 1.03 m  chop 1.00
+Ocean  10 kt  target Hs 1.70 m  spectrum 1.70 m  surface 1.64 m  chop 1.00
+Ocean  20 kt  target Hs 2.81 m  spectrum 2.81 m  surface 2.72 m  chop 1.00
+Ocean  30 kt  target Hs 4.61 m  spectrum 4.61 m  surface 4.53 m  chop 1.00
+]]></output>
+            </test-case>
+            <test-case id="1672" name="OrbitalVelocity_DecaysWithDepth" fullname="FoilLab.Tests.SpectralOceanTests.OrbitalVelocity_DecaysWithDepth" methodname="OrbitalVelocity_DecaysWithDepth" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1388496367" result="Passed" start-time="2026-12-13 07:34:05Z" end-time="2026-12-13 07:34:07Z" duration="2.063871" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1680" name="PackGrid_NormalMips_AreTheBoxAverages" fullname="FoilLab.Tests.SpectralOceanTests.PackGrid_NormalMips_AreTheBoxAverages" methodname="PackGrid_NormalMips_AreTheBoxAverages" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="271024682" result="Passed" start-time="2026-12-13 07:34:07Z" end-time="2026-12-13 07:34:07Z" duration="0.037904" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1670" name="Queries_GridSteps_AndRebuilds_AllocateNothing" fullname="FoilLab.Tests.SpectralOceanTests.Queries_GridSteps_AndRebuilds_AllocateNothing" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-13 07:34:07Z" end-time="2026-12-13 07:34:44Z" duration="36.944954" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1668" name="Queries_GridSteps_AndRebuilds_AllocateNothing(True)" fullname="FoilLab.Tests.SpectralOceanTests.Queries_GridSteps_AndRebuilds_AllocateNothing(True)" methodname="Queries_GridSteps_AndRebuilds_AllocateNothing" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="46633525" result="Passed" start-time="2026-12-13 07:34:07Z" end-time="2026-12-13 07:34:26Z" duration="18.673951" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1669" name="Queries_GridSteps_AndRebuilds_AllocateNothing(False)" fullname="FoilLab.Tests.SpectralOceanTests.Queries_GridSteps_AndRebuilds_AllocateNothing(False)" methodname="Queries_GridSteps_AndRebuilds_AllocateNothing" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="117427310" result="Passed" start-time="2026-12-13 07:34:26Z" end-time="2026-12-13 07:34:44Z" duration="18.269939" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1666" name="RiddenPoint_InvertsTheDisplacement" fullname="FoilLab.Tests.SpectralOceanTests.RiddenPoint_InvertsTheDisplacement" methodname="RiddenPoint_InvertsTheDisplacement" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="525995835" result="Passed" start-time="2026-12-13 07:34:44Z" end-time="2026-12-13 07:35:05Z" duration="20.544068" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1671" name="VerticalVelocity_IsTheHeightsRateOfChange" fullname="FoilLab.Tests.SpectralOceanTests.VerticalVelocity_IsTheHeightsRateOfChange" methodname="VerticalVelocity_IsTheHeightsRateOfChange" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="430318614" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.244610" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Lake: rms |w − ∂η/∂t| / rms ∂η/∂t = 0.001
+Bay: rms |w − ∂η/∂t| / rms ∂η/∂t = 0.001
+Ocean: rms |w − ∂η/∂t| / rms ∂η/∂t = 0.000
+]]></output>
+            </test-case>
+            <test-case id="1674" name="WaveModel_SpectralSwitch_RidesTheOcean_AndOffRestoresSeaField" fullname="FoilLab.Tests.SpectralOceanTests.WaveModel_SpectralSwitch_RidesTheOcean_AndOffRestoresSeaField" methodname="WaveModel_SpectralSwitch_RidesTheOcean_AndOffRestoresSeaField" classname="FoilLab.Tests.SpectralOceanTests" runstate="Runnable" seed="1770109458" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.061744" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1606" name="WaveProfileSyncTests" fullname="FoilLab.Tests.WaveProfileSyncTests" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.028951" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1614" name="DefaultLengthScaleIsBitIdentical" fullname="FoilLab.Tests.WaveProfileSyncTests.DefaultLengthScaleIsBitIdentical" methodname="DefaultLengthScaleIsBitIdentical" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="321851342" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.000942" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1615" name="LengthScaleChangesTheSeaAndAmplitudeScalesIt" fullname="FoilLab.Tests.WaveProfileSyncTests.LengthScaleChangesTheSeaAndAmplitudeScalesIt" methodname="LengthScaleChangesTheSeaAndAmplitudeScalesIt" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="2077162581" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.003056" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1613" name="LengthScaleKeepsDeepWaterDispersion" fullname="FoilLab.Tests.WaveProfileSyncTests.LengthScaleKeepsDeepWaterDispersion" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.002782" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1611" name="LengthScaleKeepsDeepWaterDispersion(0.5d)" fullname="FoilLab.Tests.WaveProfileSyncTests.LengthScaleKeepsDeepWaterDispersion(0.5d)" methodname="LengthScaleKeepsDeepWaterDispersion" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="1038717640" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.001352" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1612" name="LengthScaleKeepsDeepWaterDispersion(2.0d)" fullname="FoilLab.Tests.WaveProfileSyncTests.LengthScaleKeepsDeepWaterDispersion(2.0d)" methodname="LengthScaleKeepsDeepWaterDispersion" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="503206123" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.000570" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1610" name="UniformsDescribeTheSameSurfaceTheBoatSamples" fullname="FoilLab.Tests.WaveProfileSyncTests.UniformsDescribeTheSameSurfaceTheBoatSamples" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.003811" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1607" name="UniformsDescribeTheSameSurfaceTheBoatSamples(0.5d,0.6d,Chop)" fullname="FoilLab.Tests.WaveProfileSyncTests.UniformsDescribeTheSameSurfaceTheBoatSamples(0.5d,0.6d,Chop)" methodname="UniformsDescribeTheSameSurfaceTheBoatSamples" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="1374593280" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.001356" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1608" name="UniformsDescribeTheSameSurfaceTheBoatSamples(1.0d,1.2d,Chop)" fullname="FoilLab.Tests.WaveProfileSyncTests.UniformsDescribeTheSameSurfaceTheBoatSamples(1.0d,1.2d,Chop)" methodname="UniformsDescribeTheSameSurfaceTheBoatSamples" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="1744741916" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.000824" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1609" name="UniformsDescribeTheSameSurfaceTheBoatSamples(2.0d,2.0d,Calm)" fullname="FoilLab.Tests.WaveProfileSyncTests.UniformsDescribeTheSameSurfaceTheBoatSamples(2.0d,2.0d,Calm)" methodname="UniformsDescribeTheSameSurfaceTheBoatSamples" classname="FoilLab.Tests.WaveProfileSyncTests" runstate="Runnable" seed="1573663278" result="Passed" start-time="2026-12-13 07:35:05Z" end-time="2026-12-13 07:35:05Z" duration="0.000816" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[<b><color=#2EA3FF>MCP-FOR-UNITY</color></b>: [TestRunnerNoThrottle] Restored Interaction Mode after test run.
+Saving results to: C:/Users/Grant/AppData/LocalLow/FoilLab/Foil Lab\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

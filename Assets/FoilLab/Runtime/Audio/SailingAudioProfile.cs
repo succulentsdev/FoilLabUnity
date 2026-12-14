@@ -78,8 +78,8 @@ namespace FoilLab.SailingAudio
         public float waterSlapMaxKt = 5f;
         [Tooltip("Knots over which the water lapping fades out after Water Slap Max Kt (5 -> 7 kt).")]
         public float waterFadeKt = 2f;
-        public LoopLayer hullCruise = new LoopLayer { name = "Bow wake", volume = new AnimationCurve(new Keyframe(0, 0), new Keyframe(0.3f, 1), new Keyframe(0.7f, 0.6f), new Keyframe(1, 0.2f)) };
-        public LoopLayer hullPlaning = new LoopLayer { name = "Planing foam", volume = new AnimationCurve(new Keyframe(0.35f, 0), new Keyframe(0.7f, 0.8f), new Keyframe(1, 1)) };
+        public LoopLayer hullCruise = new LoopLayer { name = "Bow wake", maxVolume = 0f, volume = new AnimationCurve(new Keyframe(0, 0), new Keyframe(0.3f, 1), new Keyframe(0.7f, 0.6f), new Keyframe(1, 0.2f)) };
+        public LoopLayer hullPlaning = new LoopLayer { name = "Planing foam", maxVolume = 0f, volume = new AnimationCurve(new Keyframe(0.35f, 0), new Keyframe(0.7f, 0.8f), new Keyframe(1, 1)) };
         [Tooltip("Pitch multiplier on all hull loops by heel01 (x = |heel| / maxHeelDeg).")]
         public AnimationCurve heelPitch = new AnimationCurve(new Keyframe(0, 1), new Keyframe(1, 1.08f));
         [Tooltip("Cutoff scale on all hull loops by heel01 (1 = unchanged, <1 duller).")]
@@ -128,9 +128,9 @@ namespace FoilLab.SailingAudio
 
         // ───────────────────────── Wind ─────────────────────────
         [Header("Wind loops — input: aws01 (apparent wind speed). Use mono clips for panning.")]
-        public LoopLayer windLow = new LoopLayer { name = "Wind rumble" };
-        public LoopLayer windMid = new LoopLayer { name = "Wind rush", volume = new AnimationCurve(new Keyframe(0.1f, 0), new Keyframe(0.5f, 0.8f), new Keyframe(1, 1)) };
-        public LoopLayer windHigh = new LoopLayer { name = "Rigging whistle", volume = new AnimationCurve(new Keyframe(0.3f, 0), new Keyframe(0.6f, 0.5f), new Keyframe(1, 1)), pitch = new AnimationCurve(new Keyframe(0, 0.85f), new Keyframe(1, 1.25f)) };
+        public LoopLayer windLow = new LoopLayer { name = "Wind rumble", maxVolume = 0f };
+        public LoopLayer windMid = new LoopLayer { name = "Wind rush", maxVolume = 0f, volume = new AnimationCurve(new Keyframe(0.1f, 0), new Keyframe(0.5f, 0.8f), new Keyframe(1, 1)) };
+        public LoopLayer windHigh = new LoopLayer { name = "Rigging whistle", maxVolume = 0f, volume = new AnimationCurve(new Keyframe(0.3f, 0), new Keyframe(0.6f, 0.5f), new Keyframe(1, 1)), pitch = new AnimationCurve(new Keyframe(0, 0.85f), new Keyframe(1, 1.25f)) };
         [Tooltip("Whistle volume multiplier by |AWA|/180 (x). Wind from astern whistles less.")]
         public AnimationCurve windAngleWhistle = new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(0.35f, 1f), new Keyframe(0.75f, 0.7f), new Keyframe(1, 0.25f));
         [Tooltip("Cutoff scale on every wind layer by |AWA|/180 (x). Wind from astern sounds duller.")]
@@ -162,6 +162,46 @@ namespace FoilLab.SailingAudio
         [Tooltip("On a tack, also play the snap above this aws01.")]
         [Range(0f, 1f)] public float snapStrongWind01 = 0.6f;
         public Vector3 sailOffset = new Vector3(0f, 3f, 0f);
+
+        // ───────────────────────── Foiling ─────────────────────────
+        [Header("Foil flight loops (Hobie 14 Turbo, Nacra 17) — input: speed01, gated by Airborne")]
+        [Tooltip("Recorded ~15-20 ft off the boat: used by chase / free / bow cameras.")]
+        public LoopLayer foilDistant = new LoopLayer { name = "Foil (chase)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.3f, pitchSmooth = 0.4f };
+        [Tooltip("Close, clear high-pitched recording: used by the helm (POV) camera.")]
+        public LoopLayer foilPov = new LoopLayer { name = "Foil (POV)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.3f, pitchSmooth = 0.4f };
+        [Tooltip("Seconds to crossfade between the chase and POV foil loops when the camera changes.")]
+        public float foilCameraFade = 0.5f;
+
+        // ───────────────────────── Camera distance ─────────────────────────
+        [Header("Camera distance (metres from camera to boat on X): POV ≈ 1-2 m, chase/orbit further")]
+        [Tooltip("Gain on the small-cat cruise loop by camera distance: mostly heard from the helm.")]
+        public AnimationCurve cameraDistanceGain = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(3f, 1f), new Keyframe(8f, 0.35f), new Keyframe(16f, 0.15f), new Keyframe(40f, 0.05f));
+        [Tooltip("Cutoff scale on the cruise loop by camera distance (further = duller).")]
+        public AnimationCurve cameraDistanceLowpass = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(3f, 1f), new Keyframe(10f, 0.6f), new Keyframe(30f, 0.4f));
+        [Tooltip("Bow slap / splash keeps at least this fraction of its volume from far cameras (they are only softened, not removed).")]
+        [Range(0f, 1f)] public float impactCameraFloor = 0.5f;
+
+        [Header("Small catamaran cruise loop (hulls in the water, ~1-4 kt)")]
+        public LoopLayer smallCatCruise = new LoopLayer { name = "Small cat cruise", maxVolume = 0.45f, volume = AnimationCurve.Constant(0f, 1f, 1f), volumeSmooth = 0.6f, pitchSmooth = 0.6f };
+        [Tooltip("Knots: fades in 0.3 → Full Kt, full until Fade Out Start, gone by Fade Out End (plays ~1-5 kt).")]
+        public float catCruiseFullKt = 1.5f, catCruiseFadeOutStartKt = 4f, catCruiseFadeOutEndKt = 5f;
+        [Tooltip("Pitch multiplier from 1 kt to the fade-out start (the clip was recorded around 2-3 kt).")]
+        public Vector2 catCruisePitch = new Vector2(0.9f, 1.15f);
+        [Tooltip("Catamaran water slap: full to this speed (kt), gone Fade kt later (0-3 kt). Other boats use Water Slap Max Kt.")]
+        public float catSlapMaxKt = 2.5f, catSlapFadeKt = 0.5f;
+        [Tooltip("Water slap keeps at least this fraction of its volume from far cameras (1 = no distance scaling).")]
+        [Range(0f, 1f)] public float slapCameraFloor = 0.12f;
+
+        [Header("Seagulls (isolated calls; random 3D one-shots every 35-75 s)")]
+        public OneShotSet seagull = new OneShotSet { spatialBlend = 0.8f, volume = new Vector2(0.25f, 0.55f), pitch = new Vector2(0.94f, 1.06f), minDistance = 15f, maxDistance = 220f };
+        public Vector2 seagullInterval = new Vector2(35f, 75f);
+        public Vector2 seagullRadius = new Vector2(30f, 110f);
+        public Vector2 seagullHeight = new Vector2(12f, 45f);
+        [Tooltip("No gulls when rain exceeds this, or apparent wind (aws01) exceeds Max Wind01.")]
+        public float seagullMaxRain = 0.5f, seagullMaxWind01 = 0.7f;
+
+        [Header("Spinnaker (small boats, under ~50 ft)")]
+        public OneShotSet spinnakerUnfurl = new OneShotSet { spatialBlend = 0.4f, volume = new Vector2(0.6f, 0.9f), pitch = new Vector2(0.97f, 1.03f) };
 
         // ───────────────────────── Rigging & hull stress ─────────────────────────
         [Header("Creaks")]

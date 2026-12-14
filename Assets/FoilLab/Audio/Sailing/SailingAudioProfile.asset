@@ -21,17 +21,34 @@ MonoBehaviour:
   quietFadeKt: 4
   airborneHullKeep: 0
   hullCruise:
-    maxVolume: 0.22
+    maxVolume: 0.0
   windLow:
     maxVolume: 0.0
   windMid:
     maxVolume: 0.0
   windHigh:
     maxVolume: 0.0
+  foilDistant:
+    clip: {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5a60, type: 3}
+  foilPov:
+    clip: {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5a61, type: 3}
+  spinnakerUnfurl:
+    clips:
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5a62, type: 3}
+  smallCatCruise:
+    clip: {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b01, type: 3}
+  seagull:
+    clips:
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b02, type: 3}
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b03, type: 3}
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b04, type: 3}
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b05, type: 3}
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b06, type: 3}
+    - {fileID: 8300000, guid: 7a1c4e90b3d24f6a8e5b1c2d3e4f5b07, type: 3}
   sheetPulleyLoop:
     clip: {fileID: 8300000, guid: 5d3c1b7a9e2f4c60b8a1d2e3f4a5b6c7, type: 3}
   hullPlaning:
-    maxVolume: 0.105
+    maxVolume: 0.0
   hullIdle:
     maxVolume: 0.70
     clip: {fileID: 8300000, guid: fa3358a72cffae74f9e5ce3aa088cb92, type: 3}

@@ -23,7 +23,7 @@ namespace FoilLab
         [SerializeField] float foilHumMinKt = 8f, foilHumMaxKt = 35f;
         [SerializeField] float smoothing = 6f;
         [Tooltip("Per-layer mix: hull, wind, luff, foil")]
-        [SerializeField] Vector4 gains = new Vector4(0.55f, 0.4f, 0.45f, 0.22f);
+        [SerializeField] Vector4 gains = new Vector4(0f, 0f, 0.45f, 0.22f);
 
         AudioSource _hull, _wind, _luff, _foil;
         float _vHull, _vWind, _vLuff, _vFoil, _pHull = 1, _pWind = 1, _pFoil = 1;
