@@ -72,6 +72,8 @@ namespace FoilLab
         WakeFieldView _wake;
         FoamSprayView _fx;
         WakeMaskView _wakeMask;
+        WakeWaveSimulator _waveSim;   // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
+        bool _waveWasOn;
         BowSheetView _sheets;
         readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
         ShoreField _shore;
@@ -147,9 +149,12 @@ namespace FoilLab
             // wakefield.js 'small': a short screen side under 700 px or at most 4 cores
             bool smallDevice = Mathf.Min(Screen.width, Screen.height) < 700 || SystemInfo.processorCount <= 4;
             _wake = new WakeFieldView(smallDevice, wakeShader != null ? wakeShader : Shader.Find("Hidden/FoilLab/WakeSim"));
-            _driver.WakeOn = _wake.Supported;
+            _waveSim = GetComponent<WakeWaveSimulator>();
+            if (_waveSim == null) _waveSim = gameObject.AddComponent<WakeWaveSimulator>();
+            _waveSim.Init(smallDevice, Resources.Load<ComputeShader>("FoilLabWakeWave"));
+            _driver.WakeOn = _wake.Supported || _waveSim.Supported;
             _driver.WakeW = _wake.Stepper.W;
-            if (_wake.Supported) _water.EnableKeyword("_FL_WAKE");
+            if (_wake.Supported || _waveSim.Supported) _water.EnableKeyword("_FL_WAKE");
             // wake.js foam trails and fine foil spray (fed by the driver, drawn here)
             // A small docked Game view can still render high resolution HDRP
             // cameras. Use the selected quality tier for the spray budget.
@@ -514,11 +519,25 @@ namespace FoilLab
             if (_shelter != null && runner.Waves != null && !ReferenceEquals(runner.Waves.Shelter, _shelter)) runner.Waves.SetShelter(_shelter);
             if (runner.Sim != null && !ReferenceEquals(runner.Sim.Seabed, _shelter)) runner.Sim.Seabed = _shelter;   // grounding (Realism)
             _waveUpload.Push(runner.Waves != null ? runner.Waves.Shelter : null);
+            // realistic water: the wave-equation wake (120 m, displaces and bends the surface); web look: the web build's field
+            bool waveOn = _waveSim != null && _waveSim.Supported && _water.GetShaderPassEnabled("SRPDefaultUnlit");
+            _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;
-            if (d.Reset) _wake.Clear();
-            _wake.Step(d);
-            _wake.Publish(_water);
+            if (waveOn)
+            {
+                if (d.Reset || !_waveWasOn) _waveSim.Clear();
+                _waveSim.Step(d);
+                _water.SetFloat(WakeFieldViewIds.uWakeOn, 0);
+            }
+            else
+            {
+                _waveSim?.Unpublish();
+                if (d.Reset || _waveWasOn) _wake.Clear();
+                _wake.Step(d);
+                _wake.Publish(_water);
+            }
+            _waveWasOn = waveOn;
             for (int i = 0; i < WaterUniformDriver.NW; i++)
             {
                 _waveA[i] = new Vector4(d.WaveA[i * 4], d.WaveA[i * 4 + 1], d.WaveA[i * 4 + 2], d.WaveA[i * 4 + 3]);
@@ -563,7 +582,7 @@ namespace FoilLab
             }
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
-            _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"));   // realistic pass on: the water draws the wake
+            _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
             _sheets?.Push(d, w, runner.Waves);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)

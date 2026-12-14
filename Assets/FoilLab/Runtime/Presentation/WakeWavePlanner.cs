@@ -1,0 +1,199 @@
+// WakeWavePlanner.cs — the CPU half of the wave-equation wake (WakeWaveSimulator / WakeWaveSim.compute): the world-anchored
+// window that follows the boat in whole texels, the fixed 90 Hz substeps at a Courant number of at most 0.5, and the impulses
+// stamped into each substep. Plain C# (no UnityEngine), web frame (x, z), no allocation per frame.
+//
+// Impulses: every wet hull or ama is an elliptical pressure dipole (the water heaps up at the bow and drops into a trough
+// behind it), scaled by its immersion and speed, so a hull that lifts clear of the water (a flown Hobie hull, a foiling AC75)
+// stamps nothing. Foil struts, rudders and ventilation flashes come in as round point sources from the driver's wake
+// sources. The wave equation spreads each into its own V; neighbouring hulls' Vs cross and interfere on the GPU.
+using System;
+
+namespace FoilLab
+{
+    /// <summary>One impulse this frame, web frame metres. Accel lifts the surface (m/s², negative presses it down); Foam and
+    /// Bub are deposits per second at the centre; Osc is the pulsing share of Accel (0 steady) at OscRate rad/s from Phase.</summary>
+    public struct WakeImpulse
+    {
+        public double X, Z, DirX, DirZ, RAlong, RAcross, Accel, Foam, Bub, Osc, OscRate, Phase;
+    }
+
+    public sealed class WakeWavePlanner
+    {
+        public const int MaxStamps = 32;
+        public const int MaxSubsteps = 4;
+        /// <summary>float4s per stamp in the stamp buffer: (cx, cz, rAlong, rAcross) texels, (dirX, dirZ, lift m/step², 0),
+        /// (foam, bubbles per step, 0, 0).</summary>
+        public const int Vec4PerStamp = 3;
+        public const double HZ = 90, DT = 1 / HZ;
+        /// <summary>Courant number held at or under this (c dt / dx): the explicit 9-point scheme is stable to about 0.61.</summary>
+        public const double MaxCourant = 0.5;
+
+        public readonly int N;
+        public readonly double W, Dx;
+
+        // ---- tunables (WakeWaveSimulator exposes them) ----
+        /// <summary>Hull dipole strength; 1 gives crests of about 0.25 m off a 10 m monohull at 8 m/s.</summary>
+        public double HullGain = 1;
+        /// <summary>Foil strut / rudder / ventilation sources.</summary>
+        public double PointGain = 1;
+        /// <summary>Pulsing share of a hull's dipole: rings of crests inside the V, like a Kelvin wake's transverse waves.</summary>
+        public double HullOsc = 0.15;
+
+        // ---- outputs of the last Plan ----
+        public int Substeps, StampCount;
+        /// <summary>Squared Courant number for this frame's substeps (≤ MaxCourant²).</summary>
+        public double C2;
+        /// <summary>Stamp data, substep k at float4 index k · MaxStamps · Vec4PerStamp (4 floats each).</summary>
+        public readonly float[] Stamps = new float[MaxSubsteps * MaxStamps * Vec4PerStamp * 4];
+        /// <summary>Whole-texel window move applied at substep 0 (the field reads its previous state at texel + shift).</summary>
+        public int ShiftX, ShiftZ;
+        /// <summary>All targets must be cleared before the substeps run (set by Clear, reset by the simulator).</summary>
+        public bool ClearPending;
+        /// <summary>World web-frame xz of texel (0, 0)'s corner, m.</summary>
+        public double OriginX, OriginZ;
+        public bool Published;
+        /// <summary>The wave speed used, m/s (Kelvin-matched to the boat: U / 3, so each V opens at 19.5°).</summary>
+        public double WaveSpeed;
+
+        long _ox, _oz;
+        bool _haveOrigin, _cleared, _havePrev;
+        double _acc, _t, _prevX, _prevZ, _speed, _driftX, _driftZ;
+
+        /// <summary>120 m over 512 texels (23 cm) by default; small devices 384 texels over the same window.</summary>
+        public WakeWavePlanner(bool small, double size = 120)
+        {
+            N = small ? 384 : 512;
+            W = size;
+            Dx = W / N;
+        }
+
+        /// <summary>The fastest wave this grid carries at MaxCourant, m/s.</summary>
+        public double MaxWaveSpeed => MaxCourant * Dx / DT;
+
+        public void Clear() { ClearPending = true; _haveOrigin = false; _havePrev = false; _acc = 0; _cleared = true; _driftX = _driftZ = 0; }
+
+        static long Round(double v) => (long)Math.Floor(v + 0.5);
+        static double Clamp(double v, double a, double b) => v < a ? a : v > b ? b : v;
+        static double Smooth(double a, double b, double x) { double t = Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+        /// <summary>One frame. centre: where the window should be centred (a quarter of it behind the boat); kelvinSpeed: the
+        /// driver's Kelvin-matched wave speed (0 when no hull is wet: the planner then matches the boat's own speed);
+        /// cur: the surface current, m/s, which carries the field's content in whole texels.</summary>
+        public void Plan(double dt, double centreX, double centreZ, double kelvinSpeed, ReadOnlySpan<WakeImpulse> impulses,
+            double curX = 0, double curZ = 0)
+        {
+            if (!_cleared) Clear();
+            dt = Math.Max(dt, 0);
+            long tox = Round((centreX - W / 2) / Dx), toz = Round((centreZ - W / 2) / Dx);
+            if (!_haveOrigin) { _ox = tox; _oz = toz; _haveOrigin = true; }
+            long shx = tox - _ox, shz = toz - _oz;
+            if (Math.Abs(shx) > N / 2 || Math.Abs(shz) > N / 2) { Clear(); _ox = tox; _oz = toz; _haveOrigin = true; shx = shz = 0; }
+            if (curX != 0 || curZ != 0)
+            {   // content carried +d texels looks like the window moving −d
+                _driftX += curX * dt / Dx; _driftZ += curZ * dt / Dx;
+                long ddx = (long)Math.Floor(_driftX), ddz = (long)Math.Floor(_driftZ);
+                _driftX -= ddx; _driftZ -= ddz; shx -= ddx; shz -= ddz;
+            }
+            _ox = tox; _oz = toz;
+
+            // boat speed from the window centre (which rides with the boat), eased; a jump is a teleport
+            double mx = 0, mz = 0;
+            if (_havePrev)
+            {
+                mx = centreX - _prevX; mz = centreZ - _prevZ;
+                if (mx * mx + mz * mz > 100) { mx = mz = 0; }
+                else if (dt > 1e-4) _speed += (Math.Sqrt(mx * mx + mz * mz) / dt - _speed) * (1 - Math.Exp(-dt / 0.5));
+            }
+            _prevX = centreX; _prevZ = centreZ; _havePrev = true;
+            double c = kelvinSpeed > 0 ? kelvinSpeed : Math.Max(1.0, _speed / 3);
+            WaveSpeed = Math.Min(c, MaxWaveSpeed);
+            double courant = WaveSpeed * DT / Dx;
+            C2 = courant * courant;
+
+            _acc = Math.Min(_acc + dt, MaxSubsteps * DT);
+            int n = (int)Math.Floor(_acc / DT);
+            _acc -= n * DT;
+            if (n == 0 && (shx != 0 || shz != 0)) n = 1;   // the window must still move
+            Substeps = n;
+            ShiftX = (int)shx; ShiftZ = (int)shz;
+            int count = Math.Min(impulses.Length, MaxStamps);
+            StampCount = count;
+            double inv = 1 / Dx, dt2 = DT * DT;
+            for (int k = 0; k < n; k++)
+            {
+                double back = 1 - (double)(k + 1) / n;   // substeps before the last sit back along the frame's motion
+                _t += DT;
+                for (int i = 0; i < count; i++)
+                {
+                    var s = impulses[i];
+                    double x = s.X - mx * back, z = s.Z - mz * back;
+                    double ra = Math.Max(s.RAlong * inv, 1.2), rc = Math.Max(s.RAcross * inv, 1.2);
+                    // a source narrower than the grid is widened: keep its total push (the Gaussian's area) the same
+                    double area = Math.Max(s.RAlong * inv, 0.3) * Math.Max(s.RAcross * inv, 0.3) / (ra * rc);
+                    double pulse = s.Osc > 0 ? (1 - s.Osc) + s.Osc * 1.6 * Math.Sin(s.OscRate * _t + s.Phase) : 1;
+                    double dl = Math.Sqrt(s.DirX * s.DirX + s.DirZ * s.DirZ);
+                    double dxn = dl > 1e-6 ? s.DirX / dl : 1, dzn = dl > 1e-6 ? s.DirZ / dl : 0;
+                    int b = ((k * MaxStamps) + i) * Vec4PerStamp * 4;
+                    Stamps[b] = (float)(x * inv - _ox); Stamps[b + 1] = (float)(z * inv - _oz);
+                    Stamps[b + 2] = (float)ra; Stamps[b + 3] = (float)rc;
+                    Stamps[b + 4] = (float)dxn; Stamps[b + 5] = (float)dzn;
+                    Stamps[b + 6] = (float)(s.Accel * area * pulse * dt2); Stamps[b + 7] = 0;
+                    Stamps[b + 8] = (float)(s.Foam * DT); Stamps[b + 9] = (float)(s.Bub * DT); Stamps[b + 10] = 0; Stamps[b + 11] = 0;
+                }
+            }
+            OriginX = _ox * Dx; OriginZ = _oz * Dx; Published = true;
+        }
+
+        /// <summary>The frame's impulses from the driver's hulls and wake sources. Each wet hull becomes a dipole; foil struts,
+        /// rudders and ventilation flashes keep their point sources. The driver's own hull stand-ins (the bow-wave crests,
+        /// key 5, and the hull contact blobs, key 2) are left out: the dipole is the hull here. Returns the count written.</summary>
+        public int BuildImpulses(WaterUniformDriver.HullFx[] hulls, int hullCount, WakeSource[] sources, int sourceCount,
+            Span<WakeImpulse> output)
+        {
+            int n = 0;
+            for (int h = 0; h < hullCount && n + 2 <= output.Length; h++)
+            {
+                var e = hulls[h];
+                if (!e.Wet || !(e.Immersion > 0)) continue;   // clear of the water: no wake at all
+                double k = Clamp(e.Immersion / 0.15, 0, 1) * Smooth(0.3, 1.5, e.Speed) * HullGain;
+                if (k < 1e-3) continue;
+                double wl = Math.Sqrt((e.Bow.x - e.Stern.x) * (e.Bow.x - e.Stern.x) + (e.Bow.z - e.Stern.z) * (e.Bow.z - e.Stern.z));
+                double L = Math.Max(Math.Max(e.Length, wl), 1.0), hb = Math.Max(e.HalfBeam, 0.15);
+                double u = Math.Min(e.Speed, 12);
+                // m/s²: with c = U / 3 the crest height barely changes with speed. Slender hulls (cat and tri hulls, amas)
+                // get up to 4^0.75 more per square metre so their thinner stamp still throws a crest that reads and foams
+                // where neighbouring Vs cross; a 1.6 m half-beam monohull is unchanged.
+                double slender = Math.Pow(Math.Min(Math.Max(1.6 / hb, 1), 4), 0.75);
+                double accel = 0.1 * Math.Sqrt(hb / L) * slender * u * u * k;
+                double fx = e.Fwd.x, fz = e.Fwd.z;
+                double rate = 2 * Math.PI * Math.Max(u / 3, 1) / Math.Max(0.3 * L, 1.5);
+                for (int part = 0; part < 2; part++)
+                {
+                    double off = part == 0 ? 0.12 : 0.62;   // bow crest a little abaft the stem, trough past mid-hull
+                    output[n++] = new WakeImpulse
+                    {
+                        X = e.Bow.x - fx * off * L, Z = e.Bow.z - fz * off * L, DirX = fx, DirZ = fz,
+                        RAlong = 0.22 * L, RAcross = hb,
+                        Accel = part == 0 ? accel : -accel,
+                        Foam = (part == 0 ? 1.0 : 0.3) * k, Bub = (part == 0 ? 1.0 : 3.0) * k,
+                        Osc = HullOsc, OscRate = rate, Phase = 7 * off + h,
+                    };
+                }
+            }
+            for (int i = 0; i < sourceCount && n < output.Length; i++)
+            {
+                var s = sources[i];
+                int kind = (s.Id >> 24) & 0xFF;
+                if (kind == 5 || kind == 2) continue;
+                if (!(Math.Abs(s.Push) > 1e-6) && !(s.Foam > 0) && !(s.Bub > 0)) continue;
+                output[n++] = new WakeImpulse
+                {
+                    X = s.X, Z = s.Z, DirX = 1, DirZ = 0, RAlong = s.R, RAcross = s.R,
+                    Accel = -s.Push * PointGain,          // the driver's push presses the surface down
+                    Foam = s.Foam, Bub = s.Bub, Osc = Clamp(s.Osc, 0, 1), OscRate = 22, Phase = s.Phase,
+                };
+            }
+            return n;
+        }
+    }
+}

@@ -1,0 +1,139 @@
+// FoilLabWakeWave.compute — one 90 Hz substep of the wave-equation wake (WakeWaveSimulator drives it, WakeWavePlanner plans it).
+//
+// Height: a damped 2D wave equation in leapfrog form on three ping-pong RFloat targets (previous, current, next),
+//     h' = h + (h - h_prev)(1 - damp) + C² ∇²h + ν ∇²(h - h_prev) + F
+// with the isotropic 9-point Laplacian (so the V's arms leave at the same angle whatever the heading) and C = c dt / dx ≤ 0.5.
+// The window follows the boat in whole texels: before a step that moves it, the Shift kernels copy the previous and current
+// heights and the foam across by the move (texels it exposes become zero: calm water), so both time levels stay aligned. A sponge over the outer _Sponge texels soaks up whatever reaches the border, so
+// nothing reflects back in and the window's square never shows.
+// Foam (R): deposited by the impulses and wherever a crest is sharp (curvature) or steep (two arms meeting), and decaying in
+// about a second, so it rides on the moving crests instead of smearing the whole wedge white. Bubbles (G): the turquoise
+// trail, left by the hulls and slowly spreading and fading. Youth (B): 1 where foam is being made now, falling with age.
+#pragma kernel Step
+#pragma kernel ShiftHeight
+#pragma kernel ShiftFoam
+
+Texture2D<float> _HPrev;
+Texture2D<float> _HCur;
+Texture2D<float4> _FoamIn;
+RWTexture2D<float> _HNext;
+RWTexture2D<float4> _FoamOut;
+StructuredBuffer<float4> _Stamps;   // WakeWavePlanner.Stamps: 3 float4 per stamp
+
+int _N;            // texels per side
+int _StampBase;    // first float4 of this substep's stamps
+int _StampCount;
+float4 _Shift;     // xy: whole-texel window move (Shift kernels: dst[p] = src[p + shift])
+float _C2;         // Courant number squared
+float _Damp;       // per-step loss
+float _Nu;         // viscosity on the velocity (kills grid-scale ripples)
+float _Sponge;     // sponge width, texels
+float _Dx;         // texel size, m
+float _HMax;       // height clamp, m
+float _FoamK, _BubK, _YouthK;            // per-step decay factors
+float4 _Crest;     // x: curvature onset (1/m), y: curvature range, z: crest height onset (m), w: crest height range
+float4 _Steep;     // x: steepness onset, y: range, z: weight, w: foam rate per second at full crest
+float _Dt;
+
+// reads outside the window are calm water
+float H(Texture2D<float> t, int2 p)
+{
+    if (p.x < 0 || p.y < 0 || p.x >= _N || p.y >= _N) return 0.0;
+    return t[p];
+}
+
+float4 FoamAt(int2 p)
+{
+    if (p.x < 0 || p.y < 0 || p.x >= _N || p.y >= _N) return 0.0;
+    return _FoamIn[p];
+}
+
+Texture2D<float> _ShiftSrcH;
+RWTexture2D<float> _ShiftDstH;
+Texture2D<float4> _ShiftSrcF;
+RWTexture2D<float4> _ShiftDstF;
+
+[numthreads(8, 8, 1)]
+void ShiftHeight(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    int2 q = int2(id.xy) + int2(_Shift.xy);
+    _ShiftDstH[id.xy] = H(_ShiftSrcH, q);
+}
+
+[numthreads(8, 8, 1)]
+void ShiftFoam(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    int2 q = int2(id.xy) + int2(_Shift.xy);
+    float4 v = 0.0;
+    if (q.x >= 0 && q.y >= 0 && q.x < _N && q.y < _N) v = _ShiftSrcF[q];
+    _ShiftDstF[id.xy] = v;
+}
+
+float Lap9(Texture2D<float> t, int2 p, float c)
+{
+    float s4 = H(t, p + int2(1, 0)) + H(t, p - int2(1, 0)) + H(t, p + int2(0, 1)) + H(t, p - int2(0, 1));
+    float d4 = H(t, p + int2(1, 1)) + H(t, p + int2(-1, 1)) + H(t, p + int2(1, -1)) + H(t, p + int2(-1, -1));
+    return (4.0 * s4 + d4 - 20.0 * c) / 6.0;
+}
+
+[numthreads(8, 8, 1)]
+void Step(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    int2 p = int2(id.xy);
+
+    float h = H(_HCur, p), hp = H(_HPrev, p);
+    float lap = Lap9(_HCur, p, h);
+    // viscosity on the velocity v = h - h_prev (5-point is enough for a smoothing term)
+    float vC = h - hp;
+    float vL = (H(_HCur, p + int2(1, 0)) - H(_HPrev, p + int2(1, 0))) + (H(_HCur, p - int2(1, 0)) - H(_HPrev, p - int2(1, 0)))
+             + (H(_HCur, p + int2(0, 1)) - H(_HPrev, p + int2(0, 1))) + (H(_HCur, p - int2(0, 1)) - H(_HPrev, p - int2(0, 1)))
+             - 4.0 * vC;
+
+    // impulses: elliptical Gaussians along each stamp's direction (a hull's bow crest and trough, a strut's point)
+    float2 pc = float2(p) + 0.5;
+    float force = 0.0, foamAdd = 0.0, bubAdd = 0.0, inject = 0.0;
+    for (int i = 0; i < _StampCount; i++)
+    {
+        float4 a = _Stamps[_StampBase + i * 3];
+        float4 b = _Stamps[_StampBase + i * 3 + 1];
+        float4 c = _Stamps[_StampBase + i * 3 + 2];
+        float2 d = pc - a.xy;
+        float al = dot(d, b.xy) / a.z, ac = dot(d, float2(-b.y, b.x)) / a.w;
+        float r2 = al * al + ac * ac;
+        if (r2 > 9.0) continue;
+        float g = exp(-r2);
+        force += b.z * g;
+        foamAdd += c.x * g;
+        bubAdd += c.y * g;
+        inject += g * step(1e-6, c.x + c.y);
+    }
+
+    // sponge: 0 inside, rising to 1 at the window's edge
+    float2 ed = min(pc, float(_N) - pc);
+    float sg = saturate(1.0 - min(ed.x, ed.y) / max(_Sponge, 1.0));
+    sg *= sg;
+    float damp = _Damp + 0.35 * sg;
+    float hn = h + vC * (1.0 - damp) + _C2 * lap + _Nu * vL + force;
+    hn *= 1.0 - 0.12 * sg;
+    hn = clamp(hn, -_HMax, _HMax);
+
+    // crests: sharp (negative curvature) and raised, or steep (where two arms pile up)
+    float curv = -lap / (_Dx * _Dx);
+    float gx = (H(_HCur, p + int2(1, 0)) - H(_HCur, p - int2(1, 0))) / (2.0 * _Dx);
+    float gz = (H(_HCur, p + int2(0, 1)) - H(_HCur, p - int2(0, 1))) / (2.0 * _Dx);
+    float steep = sqrt(gx * gx + gz * gz);
+    float crest = saturate((curv - _Crest.x) / _Crest.y) * saturate((h - _Crest.z) / _Crest.w)
+                + _Steep.z * saturate((steep - _Steep.x) / _Steep.y);
+
+    float4 f0 = FoamAt(p);
+    float4 fa = 0.25 * (FoamAt(p + int2(1, 0)) + FoamAt(p - int2(1, 0)) + FoamAt(p + int2(0, 1)) + FoamAt(p - int2(0, 1)));
+    float foam = lerp(f0.r, fa.r, 0.04) * _FoamK + foamAdd + crest * _Steep.w * _Dt;
+    float bub = lerp(f0.g, fa.g, 0.08) * _BubK + bubAdd;
+    float youth = max(f0.b * _YouthK, saturate(crest * 1.5 + inject * 0.8));
+    float keep = 1.0 - sg;
+    _HNext[p] = hn;
+    _FoamOut[p] = float4(min(foam, 2.0) * keep, min(bub, 2.0) * keep, youth * keep, 0.0);
+}

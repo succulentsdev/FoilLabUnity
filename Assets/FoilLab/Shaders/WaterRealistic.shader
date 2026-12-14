@@ -123,6 +123,23 @@ Shader "FoilLab/WaterRealistic"
             uniform float2 uWakeOrigin;
             TEXTURE2D(uShore); SAMPLER(sampler_uShore);
             TEXTURE2D(uWake); SAMPLER(sampler_uWake);
+            // the wave-equation wake (WakeWaveSimulator, globals): height (m), foam (R foam, G bubbles, B youth), and the window
+            // (xy: web-frame xz of texel (0, 0)'s corner, z: size m (0 = off), w: texel m)
+            TEXTURE2D(_WakeHeightTex); SAMPLER(sampler_WakeHeightTex);
+            TEXTURE2D(_WakeFoamTex); SAMPLER(sampler_WakeFoamTex);
+            uniform float4 _WakeGridParams;
+            uniform float _WakeHeightScale;
+            bool FL_WaveWakeOn() { return _WakeGridParams.z > 0.0; }
+            // uv in the window and its fade: the sponge already brings the field to zero at the border, and the round fade inside
+            // the square means no edge or corner of the window ever reads on the water
+            float FL_WaveWakeUv(float2 pw, out float2 uv)
+            {
+                uv = (pw - _WakeGridParams.xy) / _WakeGridParams.z;
+                float2 e = min(uv, 1.0 - uv);
+                float fade = smoothstep(0.0, 0.1, min(e.x, e.y)) * (1.0 - smoothstep(0.36, 0.5, length(uv - 0.5)));
+                uv = saturate(uv);
+                return fade;
+            }
             TEXTURE2D(uPlanarTex); SAMPLER(sampler_uPlanarTex);
             // Catmull-Rom bicubic read of the wake field (5 bilinear taps). Plain bilinear is only C0: the slope taken from it is
             // constant per texel, which drew square blocks in the sun glints beside the hull, and its foam edge stair-stepped.
@@ -212,10 +229,20 @@ Shader "FoilLab/WaterRealistic"
                 }
                 float3 w = float3(p.x + d.x, d.y, p.y + d.z);
                 #if defined(_FL_WAKE)
+                if (FL_WaveWakeOn())
+                {   // the wave-equation wake: real height, faded only where the grid is too coarse to carry 23 cm texels
+                    float2 wuv;
+                    float wf = FL_WaveWakeUv(w.xz, wuv);
+                    float wh = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv, 0.0).r;
+                    w.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(1.0, 2.5, v.uv.x));
+                }
+                else
+                {
                     float2 wuv = (w.xz - uWakeOrigin) / uWakeSize;
                     float wh = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, clamp(wuv, 0.0, 1.0), 0.0).r;
                     float2 e = min(wuv, 1.0 - wuv);
                     w.y += wh * uWakeHeight * uWakeOn * smoothstep(0.0, 0.15, min(e.x, e.y)) * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
+                }
                 #endif
                 w.y += FL_Bow(w.xz).x * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 float height = w.y;
@@ -451,8 +478,26 @@ Shader "FoilLab/WaterRealistic"
                 // the boat's GPU wake field: R = height (its slope shades the surface), B = foam, A = entrained bubbles
                 float4 wk = 0;
                 float2 wg = 0;
+                float wakeYouth = -1.0;
                 #if defined(_FL_WAKE)
-                if (uWakeOn > 0.5)
+                if (FL_WaveWakeOn())
+                {   // the wave-equation wake: 4-neighbour slope bends the normal (so the reflection and the sun glints follow the
+                    // wake's crests and troughs); foam and bubbles from its own buffer
+                    float2 wuv;
+                    float wm = FL_WaveWakeUv(float2(posWS.x, -posWS.z), wuv);
+                    float texM = max(_WakeGridParams.w, 1e-3), tx = texM / _WakeGridParams.z;
+                    float h0 = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv, 0.0).r;
+                    float hE = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(tx, 0.0), 0.0).r;
+                    float hW = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(tx, 0.0), 0.0).r;
+                    float hN = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv + float2(0.0, tx), 0.0).r;
+                    float hS = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(0.0, tx), 0.0).r;
+                    float4 wf = max(SAMPLE_TEXTURE2D_LOD(_WakeFoamTex, sampler_WakeFoamTex, wuv, 0.0), 0.0);
+                    wk = float4(h0, 0.0, wf.r, wf.g) * wm;
+                    wakeYouth = wf.b;
+                    // far off, where a pixel spans several texels, the slope averages out instead of aliasing
+                    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * (_WakeHeightScale * wm) * (1.0 - smoothstep(2.0 * texM, 8.0 * texM, footprint));
+                }
+                else if (uWakeOn > 0.5)
                 {
                     float2 wuv = (float2(posWS.x, -posWS.z) - uWakeOrigin) / uWakeSize;
                     float2 we = min(wuv, 1.0 - wuv);
@@ -659,9 +704,10 @@ Shader "FoilLab/WaterRealistic"
                 // trail (layer A). Both already scale with speed and with how much hull is in the water, and thin out in flight.
                 float aeration = 0;
                 #if defined(_FL_WAKE)
-                aeration = FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
+                // the wave wake makes its own aeration (its bubble trail); the analytic wedge is only for the older field
+                aeration = FL_WaveWakeOn() ? 0.0 : FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
                 #endif
-                FLWakeLayers wl = FL_WakeEval(float2(posWS.x, -posWS.z), wk.b, wk.a, aeration, uTime, dist, footprint);
+                FLWakeLayers wl = FL_WakeEval(float2(posWS.x, -posWS.z), wk.b, wk.a, aeration, uTime, dist, footprint, wakeYouth);
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
                 // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)

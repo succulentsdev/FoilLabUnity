@@ -84,7 +84,10 @@ float4 FLW_Mask(float2 pw)
 // pw: web-frame xz of the displaced surface point; field: the wake field's foam (B) and bubbles (A) here;
 // kelvinAir: the analytic aeration wedge behind the hull (0 when unused); t: seconds; dist: metres to the camera;
 // footprint: metres per pixel here (taken by the caller outside any branch: no derivatives are taken in here).
-FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint)
+// fieldYouthIn: the field's own freshness (1 just made … 0 old; the wave-equation wake's B channel), or < 0 to derive it from
+// the foam amount. With it the foam already sits only on the crests, so the stern hold-down below is skipped.
+FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
+    float fieldYouthIn)
 {
     FLWakeLayers o = (FLWakeLayers)0;
     float4 m = uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
@@ -101,7 +104,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float2 q = pw - uWakeMaskDrift * t;
 
     // youth: the mask's where the trail dominates, the field's own freshness near the boat
-    float fieldYouth = saturate(0.6 + 0.4 * fieldFoam);
+    float fieldYouth = fieldYouthIn >= 0.0 ? saturate(fieldYouthIn) : saturate(0.6 + 0.4 * fieldFoam);
     float mp = max(m.r, m.b);   // the mask is here (foam or bubbles): its age rules
     float wM = saturate(mp / max(mp + fieldC, 1e-4));
     float youth = lerp(fieldYouth, m.g, wM);
@@ -127,7 +130,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float nt = FLW_VNoise(q * 0.31 - 13.7) * 0.7 + nh * 0.3;
     float tailK = 1.0 - smoothstep(0.58 + 0.16 * nt, 0.78 + 0.16 * nt, ageN);
     // just behind the transom (first fifth of the trail) the foam is narrow, light and broken: no white cone
-    float stern = lerp(0.45, 1.0, smoothstep(0.0, 0.2, ageN));
+    float stern = fieldYouthIn >= 0.0 ? 1.0 : lerp(0.45, 1.0, smoothstep(0.0, 0.2, ageN));
 
     // ---- Layer B: lace -------------------------------------------------------------------------------------------
     float2 wq = q * 0.33;

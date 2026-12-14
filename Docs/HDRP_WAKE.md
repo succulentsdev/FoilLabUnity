@@ -55,3 +55,79 @@ Then:
 9. San Diego: check the F11 counter with the wake on screen against the same view with realistic water off.
 10. EditMode tests, including `FoamSprayParityTests` and `WakeFieldParityTests`, still pass.
 11. Before a player build: FoilLab > Release > Refresh shader references.
+
+## Wave-equation wake (realistic water)
+
+When the realistic water is on, the flat ribbon mask and the analytic Kelvin wedge are switched off and the wake comes from a
+real-time GPU heightfield instead. The web look (FoilLab/Water) keeps the older 64 m field and the ribbon mask unchanged.
+
+### How it works
+
+- `WakeWaveSimulator` (added by `EnvironmentView`) runs `Resources/FoilLabWakeWave.compute` at a fixed 90 Hz, up to 4 substeps
+  a frame, on a 512² window (384² on small devices) covering 120 m, centred a quarter of a window behind the boat.
+- Three RFloat height targets ping-pong (previous, current, next) and two ARGBHalf targets hold foam (R), bubbles (G) and
+  foam youth (B). All are bilinear and clamped, made once in `Init` and released in `OnDestroy`.
+- The window moves in whole texels. Before a step that moves it, the `ShiftHeight` and `ShiftFoam` kernels carry both height
+  levels and the foam across, and the newly exposed strip reads as calm water. A jump of more than half a window clears it.
+- The scheme is the 2D wave equation with an isotropic 9-point Laplacian (the V's arms look the same at any heading), the
+  Courant number held at or under 0.5, a slow damping (`waveLife`), a small viscosity, and a sponge over the outer 9% that
+  soaks up waves before they can reflect off the window edge.
+- Wave speed is U/3 of the fastest wet hull (the driver's `WakeWaveSpeed`), which gives the 19.5° Kelvin half-angle.
+- Each wet hull or ama stamps an elliptical pressure dipole: a mound at the bow and an equal trough 0.62 of a length behind,
+  scaled by immersion and speed, so a hull that lifts clear stamps nothing. Slender hulls get a stronger push per square metre
+  so cat and tri Vs still read and foam where they cross. Foil struts, rudders and vent flashes come in as point sources.
+- Foam grows where the surface is a sharp raised crest or steep (the V's arms and the peaks where two Vs cross) and fades in
+  about a second, so it rides the crests and leaves the V's middle clear. Bubbles from the hulls fade over about 7 s and make
+  the turquoise trail down the middle.
+- Globals published each frame: `_WakeHeightTex`, `_WakeFoamTex`, `_WakeGridParams` (xy: web-frame xz of the window's corner,
+  z: window size in metres, w: texel size; z = 0 means off), `_WakeHeightScale`.
+- `WaterRealistic.shader` displaces vertices by height × `_WakeHeightScale`, fading over the outer part of the window and on
+  far vertices too coarse to show it, blends the height's slope into the FFT normal (so the wake bends sky reflections and sun
+  glints), and drives the existing lace foam from the field's foam, bubbles and youth.
+
+### Stamping from another component (bow wave hook)
+
+`WakeWaveSimulator.AddImpulse(in WakeImpulse)` queues one impulse for the next step (up to 16 a frame; the queue empties every
+step). Call it from Update or a LateUpdate that runs before `EnvironmentView.LateUpdate`. Fields, web frame metres
+(X = Unity x, Z = −Unity z):
+
+- `X, Z`: centre. `DirX, DirZ`: unit heading of the stamp's long axis (the hull's forward, same frame).
+- `RAlong, RAcross`: Gaussian radii in metres (clamped to at least 1.2 texels, with the push scaled to keep its volume).
+- `Accel`: m/s², positive heaps the water up, negative presses a trough. A mound and an equal trough keep the mean level.
+- `Foam, Bub`: deposits per second at the centre. `Osc, OscRate, Phase`: pulsing share of Accel (0 for steady).
+
+Set `builtInHullDipoles = false` to stop the simulator's own hull dipoles when another component stamps each hull's mound and
+trough itself; foil and rudder sources stay.
+
+### Tunables (on `WakeWaveSimulator`)
+
+`heightScale` 1, `hullGain` 1, `pointGain` 1, `waveLife` 9 s, `viscosity` 0.02, `hullPulse` 0.15 (rings inside the V),
+`spongeShare` 0.09, `foamLife` 0.9 s, `bubbleLife` 7 s, `youthLife` 4 s, `crestCurvature` (0.04, 0.12),
+`crestHeight` (0.02, 0.08) m, `steepness` (0.12, 0.10), `steepWeight` 0.6, `crestFoamRate` 1.6.
+
+### Files touched
+
+- New: `Runtime/Presentation/WakeWavePlanner.cs` (plain C#: window, substeps, impulses), `Runtime/Presentation/WakeWaveSimulator.cs`,
+  `Resources/FoilLabWakeWave.compute`, `Tests/EditMode/WakeWavePlannerTests.cs` (each with a .meta).
+- Changed: `EnvironmentView.cs` (adds the simulator, picks it when the realistic water is on), `WakeMaskView.cs` (mask off
+  under the wave wake, lace drift and colours still set), `Shaders/Include/FoilLabWake.hlsl` (youth from the field),
+  `Shaders/WaterRealistic.shader` (height, normals, foam from the field).
+- Not touched: `Runtime/Sim`, `WakeFieldStepper`/`WakeFieldView`/`WakeSim.shader`, `WaterUniformDriver.cs`, existing tests.
+
+### Not verified in the cloud
+
+Nothing here was compiled or rendered in Unity. The compute kernel and planner were checked against an exact numpy mirror
+(monohull, catamaran, trimaran, foiling cat, hull lifting out) and rendered offline from above and from a low stern chase.
+
+### Play-mode checklist
+
+1. EditMode tests: `WakeWavePlannerTests`, `WakeFieldParityTests`, `FoamSprayParityTests` all pass.
+2. Console is clean on entering Play: no compute shader compile error, `FoilLabWakeWave` loads from Resources, no RT warnings.
+3. Realistic water, monohull at speed, top-down: a hollow V at about 20° each side, lace on the arms, turquoise centre, no
+   white stripe or cone at the stern.
+4. Low stern-chase camera into a low sun: the wake's crests visibly lift and bend the sun's path and sky reflection.
+5. Catamaran and trimaran: each hull's V carries on and crosses its neighbours', with brighter foam at the crossing peaks.
+6. Turn hard and run 60 s: no square edge to the wake, no waves bouncing back from the window edge.
+7. Foiling (AC75, AC40, flying cat hull): the lifted hull leaves no new wake; struts and rudders leave thin lines.
+8. Toggle to the web water look and back: the older wake still shows there, the new one comes back without a jump.
+9. San Diego with F11: compare gpu ms with the wake on and off (expect well under 1 ms for 4 substeps at 512²).

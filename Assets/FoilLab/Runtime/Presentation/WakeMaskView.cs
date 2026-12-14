@@ -93,11 +93,20 @@ namespace FoilLab
 
         /// <summary>After FoamSprayView.Push: redraw the mask around the boat and hand it to the water.
         /// realistic: the water's realistic pass is the one drawing (then the on-screen ribbon is hidden).</summary>
-        public void Render(WaterUniformDriver d, Material water, bool realistic)
+        /// <param name="drawMask">false: the wave-equation wake (WakeWaveSimulator) carries the wake, so the ribbons' mask is
+        /// left off (the ribbon stays hidden and the look and bubble colours are still set).</param>
+        public void Render(WaterUniformDriver d, Material water, bool realistic, bool drawMask = true)
         {
             bool on = Supported && realistic && water != null;
             if (_ribbonGo != null && _ribbonHidden != on) { _ribbonGo.SetActive(!on); _ribbonHidden = on; }
             if (!on) { if (water != null) water.SetVector(IdXf, Vector4.zero); return; }
+            if (!drawMask)
+            {
+                water.SetVector(IdXf, Vector4.zero);
+                Shader.SetGlobalVector(IdDrift, new Vector4((float)d.FoamDriftX, (float)d.FoamDriftZ, 0, 0));   // the lace drifts with the water
+                SetLook(water);
+                return;
+            }
 
             // window: centred a quarter of its size behind the boat (the trail lies aft), snapped to whole texels so the
             // ribbons rasterise to the same texels from frame to frame
@@ -115,6 +124,11 @@ namespace FoilLab
 
             water.SetTexture(IdMask, _rt);
             water.SetVector(IdXf, _xf);
+            SetLook(water);
+        }
+
+        void SetLook(Material water)
+        {
             water.SetVector(IdLook, new Vector4(FoamScale, EdgeSoftness, Erosion, Spread));
             water.SetVector(IdAirDeep, new Vector4(AirDeep.linear.r, AirDeep.linear.g, AirDeep.linear.b, AirStrength));
             water.SetVector(IdAirShallow, new Vector4(AirShallow.linear.r, AirShallow.linear.g, AirShallow.linear.b, 0));
