@@ -14,7 +14,7 @@ namespace FoilLab
         public static Display Mode { get => (Display)PlayerPrefs.GetInt(P + "display", 0); set => PlayerPrefs.SetInt(P + "display", (int)value); }
         public static int Width { get => PlayerPrefs.GetInt(P + "w", 0); set => PlayerPrefs.SetInt(P + "w", value); }
         public static int Height { get => PlayerPrefs.GetInt(P + "h", 0); set => PlayerPrefs.SetInt(P + "h", value); }
-        public static bool VSync { get => PlayerPrefs.GetInt(P + "vsync", 1) == 1; set => PlayerPrefs.SetInt(P + "vsync", value ? 1 : 0); }
+        public static bool VSync { get => PlayerPrefs.GetInt(P + "vsync", 0) == 1; set => PlayerPrefs.SetInt(P + "vsync", value ? 1 : 0); }
         public static int FrameCap { get => PlayerPrefs.GetInt(P + "fps", 0); set => PlayerPrefs.SetInt(P + "fps", value); }
         public static float Volume { get => PlayerPrefs.GetFloat(P + "vol", 0.8f); set => PlayerPrefs.SetFloat(P + "vol", Mathf.Clamp01(value)); }
         public static bool MuteUnfocused { get => PlayerPrefs.GetInt(P + "muteBg", 1) == 1; set => PlayerPrefs.SetInt(P + "muteBg", value ? 1 : 0); }
@@ -37,6 +37,14 @@ namespace FoilLab
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
         {
+            // Dec 2026: the frame rate is uncapped by default (VSync off, no cap) so the FPS counter shows what the game
+            // can really do. Older installs saved VSync on (the old default); clear that once. The Options screen can
+            // still turn VSync or a cap back on, and that choice then sticks.
+            if (PlayerPrefs.GetInt(P + "uncapped1", 0) == 0)
+            {
+                VSync = false; FrameCap = 0;
+                PlayerPrefs.SetInt(P + "uncapped1", 1); PlayerPrefs.Save();
+            }
             Apply(Application.isEditor);
             Application.focusChanged += f => { if (MuteUnfocused) AudioListener.volume = f ? Volume : 0f; };
         }

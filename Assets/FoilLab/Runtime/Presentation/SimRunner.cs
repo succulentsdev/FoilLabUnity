@@ -112,7 +112,19 @@ namespace FoilLab
         /// <summary>runtime.js windBegin: set TWS / TWA for one step and return the undo. Null on the lakes.</summary>
         public Func<FoilSim, float, Action> WindBegin;
 
+        /// <summary>Main-thread time spent in SimRunner.FixedUpdate (every runner: player and AI) and the number of
+        /// steps, summed since the FPS counter last read them. Read and cleared by FpsCounter once a frame.</summary>
+        public static long SimTicks, SimSteps;
+
         void FixedUpdate()
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            FixedStep();
+            SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            SimSteps++;
+        }
+
+        void FixedStep()
         {
             if (Sim == null || paused) return;
             bool wantSmallCat = settings.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
