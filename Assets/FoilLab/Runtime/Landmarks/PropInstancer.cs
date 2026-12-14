@@ -12,7 +12,7 @@ namespace FoilLab
 {
     public sealed class PropInstancer : MonoBehaviour
     {
-        public enum Palette { None, Foliage, Canvas }
+        public enum Palette { None, Foliage, Canvas, Paint }
 
         /// <summary>The instancer of the venue being built (set by LakeShoreProps), or null.</summary>
         public static PropInstancer Active;
@@ -23,17 +23,19 @@ namespace FoilLab
 
         static readonly Color[] FoliageTints = { Color.white, new Color(1.10f, 1.05f, .90f), new Color(.88f, .96f, .98f), new Color(.96f, .90f, .84f) };
         static readonly Color[] HullTints = { Color.white, new Color(.80f, .84f, .90f), new Color(.94f, .92f, .84f), new Color(.62f, .66f, .72f) };
+        static readonly Color[] PaintTints = { Color.white, new Color(.96f, .90f, .78f), new Color(.80f, .86f, .90f), new Color(.88f, .86f, .84f) };   // house wall paint: cream, pale blue, light grey
         static readonly Color[] CanvasTints = { Color.white, new Color(.10f, .17f, .32f), new Color(.45f, .06f, .05f), new Color(.14f, .16f, .15f) };
 
         public VenuePropLibrary Library;
         public int Registered { get; private set; }
 
-        sealed class Group { public string Key; public Bounds Bounds; public bool Has; public Renderer Far; public System.Action<bool> OnNear; public bool Nearest; public float NearRange = float.MaxValue; public readonly List<Cell> Cells = new List<Cell>(); }
+        sealed class Group { public string Key; public Bounds Bounds; public bool Has; public Renderer Far; public System.Action<bool> OnNear; public bool Nearest; public float NearRange = float.MaxValue; public bool WasNear; public readonly List<Cell> Cells = new List<Cell>(); }
         sealed class Cell
         {
             public Group G; public VenuePropLibrary.Prop Prop; public int Bucket; public Palette Pal;
             public readonly List<Matrix4x4> List = new List<Matrix4x4>(); public Matrix4x4[] Arr; public Bounds B; public bool Has;
             public MaterialPropertyBlock[][] Mpb;   // [lod][submesh], tinted submeshes only
+            public float MinDist;   // not drawn closer than this (a far stand-in for a prop with its own near LODs)
             public Cell Far; public float FarFrom, FarTo;   // a light stand-in prop's cell drawn in this one's place from FarFrom to FarTo m (StandIns)
         }
 
@@ -49,7 +51,7 @@ namespace FoilLab
         // their shadow is a few texels of the far cascades but still redraws every instance into them. Trees, rocks and ships keep theirs.
         const float SmallShadowReach = 300f;
         static bool IsSmall(VenuePropKind k) => k == VenuePropKind.Palm || k == VenuePropKind.Bush || k == VenuePropKind.Grass || k == VenuePropKind.Debris
-            || k == VenuePropKind.Buoy || k == VenuePropKind.MooredBoat || k == VenuePropKind.Wildlife;
+            || k == VenuePropKind.Buoy || k == VenuePropKind.MooredBoat || k == VenuePropKind.Wildlife || k == VenuePropKind.House;
 
         readonly Dictionary<string, Group> _groups = new Dictionary<string, Group>();
         readonly Dictionary<(string, string, int), Cell> _cells = new Dictionary<(string, string, int), Cell>();
@@ -69,7 +71,7 @@ namespace FoilLab
 
         public VenuePropLibrary.Prop Find(string id) => Library != null ? Library.Find(id) : null;
 
-        public static Color TintOf(Palette p, int bucket) => p == Palette.Foliage ? FoliageTints[bucket % FoliageTints.Length] : p == Palette.Canvas ? CanvasTints[bucket % CanvasTints.Length] : Color.white;
+        public static Color TintOf(Palette p, int bucket) => p == Palette.Foliage ? FoliageTints[bucket % FoliageTints.Length] : p == Palette.Canvas ? CanvasTints[bucket % CanvasTints.Length] : p == Palette.Paint ? PaintTints[bucket % PaintTints.Length] : Color.white;
 
         /// <summary>Far-fallback for a group: renderer drawn past nearRange m from the group's bounds, replaced by the library props inside it.</summary>
         public void SetFar(string group, Renderer far, float nearRange)
@@ -87,12 +89,12 @@ namespace FoilLab
         }
 
         /// <summary>Adds ready-made world matrices (unit-height mesh convention: the matrix carries the scale) to a group.</summary>
-        public void AddMatrices(VenuePropLibrary.Prop prop, IList<Matrix4x4> ms, int bucket, Palette pal, string group)
+        public void AddMatrices(VenuePropLibrary.Prop prop, IList<Matrix4x4> ms, int bucket, Palette pal, string group, float minDist = 0f)
         {
             if (prop == null || prop.Lods == null || prop.Lods.Length == 0 || prop.Lods[0].Mesh == null || ms.Count == 0) return;
             if (!_groups.TryGetValue(group, out var g)) _groups[group] = g = new Group { Key = group };
             var key = (group, prop.Id, bucket);
-            if (!_cells.TryGetValue(key, out var c)) { _cells[key] = c = new Cell { G = g, Prop = prop, Bucket = bucket, Pal = pal }; g.Cells.Add(c); _all.Add(c); }
+            if (!_cells.TryGetValue(key, out var c)) { _cells[key] = c = new Cell { G = g, Prop = prop, Bucket = bucket, Pal = pal, MinDist = minDist }; g.Cells.Add(c); _all.Add(c); }
             var mb = prop.Lods[0].Mesh.bounds;
             foreach (var m in ms)
             {
@@ -190,8 +192,9 @@ namespace FoilLab
             {
                 if (!g.Has) continue;
                 // a group with a far fallback is near only when all of it is in range, so no tree is dropped at the fringe
-                bool near = g.Nearest ? Dist(g.Bounds, cp) < g.NearRange
+                bool near = g.Nearest ? Dist(g.Bounds, cp) < g.NearRange + (g.WasNear ? NearHysteresis : 0f)
                     : g.Far == null || Dist(new Bounds(g.Bounds.center, Vector3.zero), cp) + g.Bounds.extents.magnitude <= g.NearRange;
+                g.WasNear = near;
                 if (g.Far != null) g.Far.enabled = !near;
                 g.OnNear?.Invoke(near);
                 if (!near) continue;
@@ -207,10 +210,14 @@ namespace FoilLab
             return sail;
         }
 
+        /// <summary>A SetSwitch group that is near stays near this many m past its range (no flicker at the edge).</summary>
+        public const float NearHysteresis = 40f;
+
         void DrawCell(Cell c, Vector3 cp)
         {
             if (c.List.Count == 0) return;
             float d = Dist(c.B, cp);
+            if (d < c.MinDist) return;
             if (c.Far != null && d > c.FarFrom) { if (d > c.FarTo) return; d = Dist(c.Far.B, cp); c = c.Far; }   // the light stand-in, same instances, same range
             var lods = c.Prop.Lods; int li = -1;
             for (int i = 0; i < lods.Length; i++) if (lods[i].Mesh != null && d <= lods[i].MaxDistance) { li = i; break; }

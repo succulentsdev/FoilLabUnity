@@ -479,10 +479,6 @@ MonoBehaviour:
     Kind: 11
     Venues:
     - sandiego
-    - cda
-    - tahoe
-    - hoodriver
-    - r2ak
     Lods:
     - Mesh: {fileID: 4300000, guid: c73a1091e6532f340baed508c54ab3c4, type: 2}
       Materials:
@@ -498,6 +494,26 @@ MonoBehaviour:
     TintSubmeshes: 
     Prefab: {fileID: 8991661182639044923, guid: 83288507d34254441a5abb6fafad4e94, type: 3}
     Credit: 
+  - Id: breakwater_coast
+    Kind: 11
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: fa84a99b6e4c6ce42ae191c218e69f27, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 213135b11f5cdb54496e52788653b054, type: 2}
+      MaxDistance: 500
+      CastShadows: 1
+      Triangles: 24988
+    Height: 2.6123927
+    Length: 17.146654
+    Beam: 92.072556
+    Draft: 0
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 292040569027006055, guid: de057f810a807e74da9a54ea573d0fc2, type: 3}
+    Credit: '"Breakwater coast" by SKMT (https://sketchfab.com/srkmt), CC-BY-4.0
+      (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/breakwater-coast-1750dcf5748549ec9a50795d75f48241'
   - Id: channel_buoy
     Kind: 10
     Venues:
@@ -938,6 +954,120 @@ MonoBehaviour:
     Prefab: {fileID: 8102726755761965287, guid: 5818915f03df8784384b7ab65ac78669, type: 3}
     Credit: '"USS Oliver Hazard Perry FFG-7" by Muhamad Mirza Arrafi (https://sketchfab.com/nazidefenseforceofficial),
       CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/uss-oliver-hazard-perry-ffg-7-71b9c67448164fdeb5740ad6b3e1fa69'
+  - Id: house_ca_v1
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 021de6752c94c3440be187a3818b7f66, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: e19b0cf975ef0f0428a8aa6a0e9dca9d, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 69
+    Height: 5.5
+    Length: 11.8
+    Beam: 11.8
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 4334671266660016728, guid: 0828ec2c5adceae4ba99db04020ec798, type: 3}
+    Credit: 
+  - Id: house_ca_v2
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: c910d1eb43faf844fb73cf2b9ebe7730, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: b494e93986bfb69489a0c09ee8972db7, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 104
+    Height: 5.2
+    Length: 9.8
+    Beam: 12.5
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 8729666880917518146, guid: 092b750bb6778024fbbcd7b945b3bc5f, type: 3}
+    Credit: 
+  - Id: house_ca_v3
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: b9e01a295ed619d45a6e3e3da899a24e, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: caa87f2709e6160469c9b0b1b8bf6255, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 68
+    Height: 6
+    Length: 9.9
+    Beam: 12
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 8609597392622866452, guid: 386735f54c96a8c4fad12c314c48e56a, type: 3}
+    Credit: 
+  - Id: house_ca_v4
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 1f0d350ba23037343bb4de5b1028aae0, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 467271040a168424b8302eea70d9d8c3, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 99
+    Height: 7.9
+    Length: 8.5
+    Beam: 11.8
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 8585021273268515079, guid: 4ac18d5201f829c4ebf0451c806de2e3, type: 3}
+    Credit: 
+  - Id: house_ca_v5
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 46f1bf111b7988043a61a19dddda403a, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 77f83143e0315da4380eabfaea4d64fc, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 79
+    Height: 6.475
+    Length: 11.3
+    Beam: 12.1
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 5714879705717803436, guid: 19d2409453c358541ab69c166e162c95, type: 3}
+    Credit: 
+  - Id: house_ca_v6
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: e70e8aef91d5f7c438a656b0b09c4b6d, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 3eae4b034e468f447b7730df8aa6b6d4, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 75
+    Height: 6.075
+    Length: 11.8
+    Beam: 12
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 850399511397999368, guid: c1bab12c30d0ea446b8c0ff19d3971fe, type: 3}
+    Credit: 
   - Id: young_fir_1
     Kind: 0
     Venues:
@@ -1325,6 +1455,386 @@ MonoBehaviour:
     TintSubmeshes: 01000000
     Prefab: {fileID: 212126004421088713, guid: 0abd6ec4e40ceab4288f7e931ae907a6, type: 3}
     Credit: 
+  - Id: house_mid_v1
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 88c38c2f613a9214e96d76f239bd566d, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 2c2d0bb121f08624bab8a4dc60aee2fd, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1734
+    Height: 5.985
+    Length: 10.8775
+    Beam: 12.4165
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 8744955232977545904, guid: da86f60baf577a448bef07951215de2c, type: 3}
+    Credit: 
+  - Id: house_mid_v1_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: bd743cb24a1ea5a4e8b609cb16d4c163, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 3fae82406ab738f4595f8dddc46c5cd1, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 384
+    Height: 5.7
+    Length: 10.8775
+    Beam: 12.3975
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 5761780736062104003, guid: ede24399140ce424fb42b25edeefc9a3, type: 3}
+    Credit: 
+  - Id: house_mid_v1b
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 886122be52a110d41bf8ddb860692bd1, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 1233592c4ac4b4e4287a3efcdcabcd72, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1734
+    Height: 5.985
+    Length: 10.8775
+    Beam: 12.4165
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 2573637693306301724, guid: 266a5ffbb5969ba4580beaf12a339f0e, type: 3}
+    Credit: 
+  - Id: house_mid_v1b_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: a6510e11bb54e344a83fd9d651af126e, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: cd7277c772ea2a448bb7e21eb4b79a4b, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 384
+    Height: 5.7
+    Length: 10.8775
+    Beam: 12.3975
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 6140115086497469848, guid: 92d1198f647ffa64691ff2e5809ba053, type: 3}
+    Credit: 
+  - Id: house_mid_v2
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 50074d4f88875f746aa4979636177230, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 73198f4e2e81b854687d7a1b2b7844b6, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1613
+    Height: 5.985
+    Length: 11.0675
+    Beam: 12.7775
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 7475418270310193298, guid: f8d29a624c52f7441803fa0d4ccec524, type: 3}
+    Credit: 
+  - Id: house_mid_v2_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 6b9f52b0da2366147b60786045c636c6, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 1da3cc6e0ac66f44a8d005c6a00d1027, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 344
+    Height: 5.7
+    Length: 11.0675
+    Beam: 12.7775
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 2542952963984480176, guid: 058cae4a129c63247b2cf6bb71eec945, type: 3}
+    Credit: 
+  - Id: house_mid_v2b
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: be1ea8f023235884381c82785cb496e3, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 6c903774bf6d77743ab35a221e855ffc, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1613
+    Height: 5.985
+    Length: 11.0675
+    Beam: 12.7775
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 1512886460494163086, guid: 2ab659698b7dd6146b7eedfeabbd9b39, type: 3}
+    Credit: 
+  - Id: house_mid_v2b_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 2aefd53f769741745b88ea9f383d9433, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: b3626c67f47768a409762d4fe315f1f6, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 344
+    Height: 5.7
+    Length: 11.0675
+    Beam: 12.7775
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 5579057323814471842, guid: 0d3a152c71e106548a7ee0a7a1883cb3, type: 3}
+    Credit: 
+  - Id: house_mid_v3
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 4a6eb27a5087fbc48b1ec70be2cd33ed, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: fd63536f4094d3b43ad8cd8a9773890e, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1386
+    Height: 5.985
+    Length: 11.495001
+    Beam: 12.92
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 2212327118605187957, guid: 4af7f17f8a169d8448dfd534e69f435f, type: 3}
+    Credit: 
+  - Id: house_mid_v3_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 617d711c4e49bfb4eba9b2327721f060, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 02e70e23271312e4091b2fdd1173c477, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 309
+    Height: 5.7
+    Length: 11.495001
+    Beam: 12.92
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 1919016810619944590, guid: d8ff7826dfedd3a4f9e7e8fdc6951457, type: 3}
+    Credit: 
+  - Id: house_mid_v3b
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 2d1cbc7441882b54bb02d1599c8e5bd6, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: ce162aa0f0756b24cb7673f806b00ce8, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1386
+    Height: 5.985
+    Length: 11.495001
+    Beam: 12.92
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 2384935807056431220, guid: c68970de4e6d34840afa67fdf9176897, type: 3}
+    Credit: 
+  - Id: house_mid_v3b_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 63044028f4b2af440b62cf6e7767b391, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 43af7be6ef3c5bf469bac5b806d358a2, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 309
+    Height: 5.7
+    Length: 11.495001
+    Beam: 12.92
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 665005926067050934, guid: 081dc024bb718a8439a64be383e65543, type: 3}
+    Credit: 
+  - Id: house_mid_v4
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 6e5d471664488464b9332cf0105b8248, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: ab24f24e20fad084fb482cc2e98cbdb3, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1491
+    Height: 5.225
+    Length: 11.6185
+    Beam: 12.825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 9139361656601974369, guid: 9b39d9a1bff2edc4baf981ad5fa8454a, type: 3}
+    Credit: 
+  - Id: house_mid_v4_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: ce436b7f7485aa44b8c153c6c1a6fc0c, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 0b74dc6c8ab77c3499d284d0fe5ba780, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 321
+    Height: 4.9399996
+    Length: 11.5425
+    Beam: 12.825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 1191501095780819697, guid: 95d3ba395f9bb674080e53d9872908d8, type: 3}
+    Credit: 
+  - Id: house_mid_v4b
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 106b913f98108d647bb90710da533bc9, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: af8729922e2a05f42a2c63e3cc3dec92, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1491
+    Height: 5.225
+    Length: 11.6185
+    Beam: 12.825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 1370242397851209909, guid: 7366e4ee306971447a0f96c7f197ca47, type: 3}
+    Credit: 
+  - Id: house_mid_v4b_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: c1319c922831a2144a580fc43dbbdd4c, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: b4a8fdc52b4f5b242a7406c473a14870, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 321
+    Height: 4.9399996
+    Length: 11.5425
+    Beam: 12.825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 7996938490354089610, guid: 548f4a4564f39ad418cb44cf146cc3b1, type: 3}
+    Credit: 
+  - Id: house_mid_v5
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: a33fdf49e0c62844ba9a600c8d94c027, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 76dee1cf91de51043875ed2eaac89c1b, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1792
+    Height: 5.985
+    Length: 10.8775
+    Beam: 12.6825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 9089341675162339329, guid: 4ad2293d1926246429f3882cc7b5c600, type: 3}
+    Credit: 
+  - Id: house_mid_v5_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 18c5afe1ce7efd7438e7a567a2924226, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 8477b1f8c7340644488687dfb716e8e7, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 394
+    Height: 5.7
+    Length: 10.8775
+    Beam: 12.6825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 2043329504649818798, guid: 5b88b66a394facc48b9069b56b826df1, type: 3}
+    Credit: 
+  - Id: house_mid_v5b
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 6b0f8facc676c7b4190cb967e3e5f4be, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 4eb983bc172616d468ceedadbca0570a, type: 2}
+      MaxDistance: 600
+      CastShadows: 1
+      Triangles: 1792
+    Height: 5.985
+    Length: 10.8775
+    Beam: 12.6825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 522160887001291800, guid: 17f261d78b85623408eb1474ec8b2817, type: 3}
+    Credit: 
+  - Id: house_mid_v5b_far
+    Kind: 13
+    Venues:
+    - sandiego
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 2021089e3773b2741a6f9ae3e48d3c1a, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 59a550b8b8f78c942bd523c104b62b77, type: 2}
+      MaxDistance: 2500
+      CastShadows: 1
+      Triangles: 394
+    Height: 5.7
+    Length: 10.8775
+    Beam: 12.6825
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 5034419363664580154, guid: 2c41e68403d4c6b44953d05a7a2a0b4a, type: 3}
+    Credit: 
   Surfaces:
   - Id: dock_planks
     Material: {fileID: 2100000, guid: 767b572b49bd5e34b8a6b9b97db37372, type: 2}
@@ -1338,5 +1848,6 @@ MonoBehaviour:
     TileMetres: 2
     Venues:
     - sandiego
+    - cda
     Credit: Quixel Megascans "Shoreline Beach Rocks" (ulsldj0dy), Fab / Megascans
       license

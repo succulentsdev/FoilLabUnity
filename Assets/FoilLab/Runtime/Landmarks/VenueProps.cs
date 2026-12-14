@@ -30,10 +30,12 @@ namespace FoilLab
             // Blender hero landmarks (VenueHeroes): their keep-out boxes clear the skyline boxes and detail triangles they replace
             var heroes = VenueHeroes.Load(v.Id); var keep = heroes != null ? VenueHeroes.KeepOuts(heroes, g) : null;
             var bs = sky != null ? VenueSkyline.Read(sky) : null;
+            var houses = VenueHouses.For(v.Id, keep);   // OSM house footprints that draw as instanced library houses instead of boxes / OSM2World meshes (null: off)
             if (bs != null)
             {
                 ICollection<int> skip = detail?.Covered;
                 if (keep != null) { var s = VenueHeroes.Covered(keep, bs); if (detail != null) s.UnionWith(detail.Covered); skip = s; }
+                if (houses != null) { var s = new HashSet<int>(skip ?? new int[0]); s.UnionWith(houses.SkylineBoxes(bs)); skip = s; }
                 int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
             }
             if (detail != null)
@@ -42,6 +44,7 @@ namespace FoilLab
                 bool facades = DetailFacades && baseMat != null && CityFacades.Library != null;   // false: OSM2World detail keeps its own materials / textures; the generic facade library only dresses the plain box skyline
                 foreach (var p in detail.Parts)
                 {
+                    if (houses != null && houses.Clip(p.Mesh) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
                     if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
                     if (facades && VenueDetail.IsWindowOverlay(p)) { Dispose(p.Mesh); continue; }   // the facade sets carry their own windows
                     if (facades && VenueDetail.IsFacadePart(p))
@@ -52,6 +55,7 @@ namespace FoilLab
                     add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
                 }
             }
+            if (houses != null && PropInstancer.Ready is PropInstancer houseInst) Debug.Log($"VenueHouses({v.Id}): {houses.Place(houseInst, q, v.Id, add)} of {houses.Houses.Count} house footprints drawn as library houses");
             var k = new MeshKit();
             switch (v.Id)
             {

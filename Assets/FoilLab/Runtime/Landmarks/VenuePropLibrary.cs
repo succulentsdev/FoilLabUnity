@@ -4,6 +4,7 @@
 // Mesh conventions (Unity frame, metres):
 //   trees, palms, snags: unit height (base at y 0, top at y 1), trunk base centred on x = z = 0; scale an instance by its height.
 //   rocks, logs: real metres, bottom at y 0, centred; Embed is how deep the source author sank it below its ground.
+//   houses: real metres, ground floor at y 0, footprint centred on x = z = 0, long axis along z (front toward +z where the model has one).
 //   moored boats, ships: real metres, waterline at y 0, bow toward +z, starboard toward +x, hull centred on x = z = 0.
 // Each LOD lists its own shared materials (one per submesh); MaxDistance is the camera distance (m) it is drawn up to.
 using System;
@@ -14,7 +15,8 @@ namespace FoilLab
 {
     // new kinds are appended: the serialized library stores the integer
     public enum VenuePropKind { Conifer, Palm, Snag, Log, Rock, MooredBoat, Ship,
-        Bush /* unit height */, Cactus /* unit height */, Grass /* metres, bottom y 0 */, Buoy /* metres, waterline y 0 */, Debris /* metres, bottom y 0: rope coils, wall kit, beach rock patches */, Wildlife /* metres, nose along +z */ }
+        Bush /* unit height */, Cactus /* unit height */, Grass /* metres, bottom y 0 */, Buoy /* metres, waterline y 0 */, Debris /* metres, bottom y 0: rope coils, wall kit, beach rock patches */, Wildlife /* metres, nose along +z */,
+        House /* metres, bottom y 0, centred, front toward +z */ }
 
     public sealed class VenuePropLibrary : ScriptableObject
     {

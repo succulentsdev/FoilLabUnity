@@ -56,6 +56,9 @@ namespace FoilLab
             public bool Palette;                   // pack untextured materials into one palette material
             public Dictionary<string, Color> Recolor;   // source material name -> linear colour (texture dropped)
             public HashSet<string> Drop;           // source material names left out
+            public HashSet<string> TintMats;       // source material names that take the per-instance tint (house wall cladding)
+            public string StemSuffix = "";       // appended to the source stem for materials / textures: two colourways cut from one file must not share (and overwrite) them
+            public Color? WallColor, RoofColor;    // houses: linear albedo the atlas' near-white stucco / orange tile texels are recoloured to at import (texture detail kept); one colourway per variant
             public HashSet<string> DropNodes;      // source node names left out (livery lettering)
             public float SailMinArea, SailMinSpan;  // strip hoisted sails: triangles larger and taller than these (source units)
             public bool FurlJib;                   // roll the stripped headsail onto the forestay (tack = most forward, head = highest stripped point)
@@ -93,6 +96,7 @@ namespace FoilLab
                 new Spec { Id = "saguaro_cactus", Src = "Archive/Ground/realistic_saguaro_cactus_1_3d_model_free.glb", Folder = "Ground", Kind = VenuePropKind.Cactus, Venues = None, Lods = One(400) },
                 new Spec { Id = "grass_clump", Src = "Archive/Ground/realisticgrass.glb", Folder = "Ground", Kind = VenuePropKind.Grass, Venues = Everywhere, Lods = One(120), Scale = 0.01f },
                 new Spec { Id = "beach_rock_patch", Src = "Archive/Ground/beachwithscatteredrocks.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(200) },
+                new Spec { Id = "breakwater_coast", Src = "breakwater_coast.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(500), MaxTex = 2048 },
                 new Spec { Id = "channel_buoy", Src = "Archive/Ocean/oceanbuoy.glb", Folder = "Ocean", Kind = VenuePropKind.Buoy, Venues = Marinas, Lods = One(900) },
                 new Spec { Id = "rope_coil", Src = "Archive/Other/bundled_rope_coils_vhnmee2s_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = Marinas, Lods = One(80) },
                 new Spec { Id = "wall_kit", Src = "Archive/Other/modular_building_wall_kit_vjqiejkdw_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = None, Lods = One(300) },
@@ -128,6 +132,35 @@ namespace FoilLab
                 new Spec { Id = "frigate", Src = "Boats/Usnavydestroyer.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000),
                            TargetLength = 136f, Waterline = -270f, BowGltf = Vector3.right, Palette = true, SmoothMin = 0.25f, SmoothMax = 0.45f },
             };
+            // residential houses (instanced on OSM house footprints by Runtime/Landmarks/VenueHouses.cs; real metres, ground floor at y 0)
+            // (the old house_bungalow, generichouse.glb, is no longer imported: San Diego uses only the Spanish / California houses)
+            // six simple stucco-and-tile California houses (68-104 tris each, one 1024 px atlas, already metres, origin at footprint centre on the ground, door +z)
+            // colourways (linear albedo; real San Diego: cream stucco #B3A597 shaded / white-cream lit, terracotta roofs #CB8463 lit, plus tans, ochre-cream, a few pastels, some dark shingle).
+            // Variants split about equally by footprint hash: ~1/3 cream, 1/6 each tan / pale yellow / white / pastel; roofs terracotta apart from one dark-shingle variant.
+            // (a touch under the Seaport Village swatches: the sun-lit side clips toward white under the fixed-EV capture, the roofs most)
+            var wallCol = new[] { new Color(.78f, .70f, .55f), new Color(.56f, .44f, .30f), new Color(.72f, .62f, .46f), new Color(.80f, .68f, .36f), new Color(.74f, .73f, .71f), new Color(.76f, .54f, .46f) };
+            var roofCol = new[] { new Color(.41f, .13f, .064f), new Color(.34f, .10f, .052f), new Color(.45f, .15f, .072f), new Color(.39f, .115f, .054f), new Color(.09f, .077f, .068f), new Color(.37f, .12f, .064f) };
+            for (int k = 1; k <= 6; k++)
+                if (File.Exists(Path.Combine(SourceRoot, "SpanishVariants", $"spanish_house_v{k}.glb")))
+                    s.Add(new Spec { Id = "house_ca_v" + k, Src = $"SpanishVariants/spanish_house_v{k}.glb", Folder = "Houses", Kind = VenuePropKind.House, Venues = SanDiego,
+                                     Lods = One(2500), Scale = 1f, MaxTex = 1024, SmoothMin = 0.10f, SmoothMax = 0.25f, WallColor = wallCol[k - 1], RoofColor = roofCol[k - 1] });   // 70-100 tris: instanced to the houses' 2 km range
+            // mid-detail Spanish colonial family (five layouts, 1.4-1.8k tris + a 0.3-0.4k-tri far LOD per layout sharing its atlas; ~12.5 x 11 m, origin at footprint centre on the ground, door +z).
+            // Each layout has two colourways (id "house_mid_vN" and "house_mid_vNb"); the far LOD is its own prop "<id>_far" (same colourway, 512 px atlas) that VenueHouses draws from MidRange on.
+            // Mid ranges: the mid LOD to VenueHouses.MidRange, the far LOD to 2500 (past the 2 km hand-off to the plain footprint boxes). Keep these in step with VenueHouses.
+            var midLay = new[] { "Spanish_Colonialhouse_mid", "Spanish_Colonialhouse_mid_v2", "Spanish_Colonialhouse_mid_v3", "Spanish_Colonialhouse_mid_v4", "Spanish_Colonialhouse_mid_v5" };
+            // (wall, roof) per colourway: cream / tan / pale yellow / white / pastel, terracotta roofs apart from one dark-shingle colourway (v4 white)
+            var midWall = new[] { wallCol[0], wallCol[4], wallCol[1], wallCol[3], wallCol[2], wallCol[5], wallCol[4], new Color(.60f, .47f, .33f), new Color(.78f, .66f, .40f), new Color(.82f, .72f, .58f) };
+            var midRoof = new[] { roofCol[0], roofCol[3], roofCol[1], roofCol[2], roofCol[3], roofCol[5], roofCol[4], roofCol[0], roofCol[2], roofCol[1] };
+            for (int k = 0; k < midLay.Length; k++)
+                for (int cw = 0; cw < 2; cw++)
+                {
+                    if (!File.Exists(Path.Combine(SourceRoot, midLay[k] + ".glb")) || !File.Exists(Path.Combine(SourceRoot, midLay[k] + "_far.glb"))) continue;
+                    string id = "house_mid_v" + (k + 1) + (cw == 0 ? "" : "b"), suf = cw == 0 ? "" : "_b"; int ci = k * 2 + cw;
+                    s.Add(new Spec { Id = id, Src = midLay[k] + ".glb", Folder = "Houses", Kind = VenuePropKind.House, Venues = SanDiego, Lods = One(VenueHouses.MidRange), StemSuffix = suf,
+                                     Scale = 1f, MaxTex = 1024, SmoothMin = 0.10f, SmoothMax = 0.25f, WallColor = midWall[ci], RoofColor = midRoof[ci] });
+                    s.Add(new Spec { Id = id + "_far", Src = midLay[k] + "_far.glb", Folder = "Houses", Kind = VenuePropKind.House, Venues = SanDiego, Lods = One(2500), StemSuffix = suf,
+                                     Scale = 1f, MaxTex = 512, SmoothMin = 0.10f, SmoothMax = 0.25f, WallColor = midWall[ci], RoofColor = midRoof[ci] });
+                }
             // young firs (realistic fir trees pack, exported from the pack's .blend so the full-detail LOD0 is there too): nine trees, each LOD0
             // (close up) .. LOD3 (cross billboard); trees 7-9 are the small ones
             for (int k = 1; k <= 9; k++)
@@ -493,7 +526,7 @@ namespace FoilLab
 
         static bool UnitHeight(VenuePropKind k) => k == VenuePropKind.Conifer || k == VenuePropKind.Palm || k == VenuePropKind.Snag || k == VenuePropKind.Bush || k == VenuePropKind.Cactus;
         /// <summary>Metre props whose pivot is the bottom centre and whose Embed is how far the source sat below its ground.</summary>
-        static bool BottomPivot(VenuePropKind k) => k == VenuePropKind.Rock || k == VenuePropKind.Log || k == VenuePropKind.Grass || k == VenuePropKind.Buoy || k == VenuePropKind.Debris || k == VenuePropKind.Wildlife;
+        static bool BottomPivot(VenuePropKind k) => k == VenuePropKind.House || k == VenuePropKind.Rock || k == VenuePropKind.Log || k == VenuePropKind.Grass || k == VenuePropKind.Buoy || k == VenuePropKind.Debris || k == VenuePropKind.Wildlife;
         static bool Boat(VenuePropKind k) => k == VenuePropKind.MooredBoat || k == VenuePropKind.Ship;
         static bool Vegetation(VenuePropKind k) => !Boat(k);
 
@@ -588,14 +621,64 @@ namespace FoilLab
             return tex;
         }
 
-        static Texture2D Tex(Ctx ctx, Glb g, string dir, string stem, int texIndex, Role role, int cap, bool clip, float cutoff)
+        static Texture2D Tex(Ctx ctx, Glb g, string dir, string stem, int texIndex, Role role, int cap, bool clip, float cutoff, Spec spec = null)
         {
             if (texIndex < 0) return null;
             var path = $"{dir}/{stem}_t{texIndex}_{role.ToString().ToLowerInvariant()}.png";
             if (ctx.Textures.TryGetValue(path, out var done)) return done;
             var px = Decode(g.ImageBytes(texIndex), out int w, out int h);
             var (tw, th) = Capped(w, h, cap);
-            return SaveTexture(ctx, path, Resize(px, w, h, tw, th), tw, th, role, cap, clip, cutoff);
+            var rs = Resize(px, w, h, tw, th);
+            if (spec != null && role == Role.Color && spec.Kind == VenuePropKind.House && (spec.WallColor.HasValue || spec.RoofColor.HasValue)) TuneHouseAtlas(rs, spec.WallColor, spec.RoofColor);
+            return SaveTexture(ctx, path, rs, tw, th, role, cap, clip, cutoff);
+        }
+
+        /// <summary>The house atlases (spanish_house_v1..6, the colonial) share one layout: near-white stucco, orange clay tile, a little brown / yellow trim, grey chimney.
+        /// Recolours the stucco texels (neutral, light) to wall and the tile texels (orange / brown, not yellow) to roof, both linear albedo, keeping each texel's
+        /// luminance relative to its region's mean so the tile pattern and the faint drawn lines survive. Everything else (chimney, door, trim) is left alone.</summary>
+        static void TuneHouseAtlas(Color32[] px, Color? wall, Color? roof)
+        {
+            var wf = new bool[px.Length]; var rf = new bool[px.Length]; var lum = new float[px.Length];
+            double wSum = 0, wN = 0, rSum = 0, rN = 0;
+            for (int i = 0; i < px.Length; i++)
+            {
+                float r = px[i].r / 255f, g = px[i].g / 255f, b = px[i].b / 255f;
+                lum[i] = 0.2126f * Mathf.GammaToLinearSpace(r) + 0.7152f * Mathf.GammaToLinearSpace(g) + 0.0722f * Mathf.GammaToLinearSpace(b);
+                float mx = Mathf.Max(r, Mathf.Max(g, b)), mn = Mathf.Min(r, Mathf.Min(g, b));
+                bool tile = r > g * 1.15f && g >= b && g < r * 0.8f && r - b > 0.16f;   // orange / brown tile (the yellow accent has g > 0.8 r)
+                bool stucco = mx - mn < 0.07f && lum[i] > 0.55f;
+                if (tile) { rf[i] = true; rSum += lum[i]; rN++; }
+                else if (stucco) { wf[i] = true; wSum += lum[i]; wN++; }
+            }
+            float wMean = wN > 0 ? (float)(wSum / wN) : 1f, rMean = rN > 0 ? (float)(rSum / rN) : 1f;
+            for (int i = 0; i < px.Length; i++)
+            {
+                Color target; float k;
+                if (rf[i] && roof.HasValue) { target = roof.Value; k = lum[i] / rMean; }
+                else if (wf[i] && wall.HasValue) { target = wall.Value; k = Mathf.Min(lum[i] / wMean, 1.15f); }
+                else continue;
+                px[i] = new Color32((byte)Mathf.Clamp(Mathf.LinearToGammaSpace(target.r * k) * 255f + 0.5f, 0f, 255f), (byte)Mathf.Clamp(Mathf.LinearToGammaSpace(target.g * k) * 255f + 0.5f, 0f, 255f),
+                                    (byte)Mathf.Clamp(Mathf.LinearToGammaSpace(target.b * k) * 255f + 0.5f, 0f, 255f), px[i].a);
+            }
+        }
+
+        /// <summary>Re-imports only the House props (meshes, atlases, materials) and swaps them into the existing library by id; every other prop is left alone.</summary>
+        public static void ImportHouses()
+        {
+            var ctx = new Ctx(); var lib = AssetDatabase.LoadAssetAtPath<VenuePropLibrary>(LibraryPath);
+            if (lib == null) { Debug.LogError("VenuePropImporter.ImportHouses: no library yet, run ImportAll"); return; }
+            var props = new List<VenuePropLibrary.Prop>(lib.Props); int n = 0;
+            props.RemoveAll(x => x.Id == "house_spanish_colonial");   // replaced by the house_mid_* family
+            foreach (var spec in Specs())
+            {
+                if (spec.Kind != VenuePropKind.House) continue;
+                var p = ImportProp(ctx, spec); int at = props.FindIndex(x => x.Id == spec.Id);
+                if (at >= 0) props[at] = p; else props.Add(p);
+                n++;
+            }
+            lib.Props = props.ToArray(); EditorUtility.SetDirty(lib);
+            AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            Debug.Log($"VenuePropImporter.ImportHouses: {n} house props, {ctx.Materials.Count} materials, {ctx.Textures.Count} textures");
         }
 
         /// <summary>HDRP mask (R metallic, G AO, B detail 0, A smoothness) from glTF metallic-roughness + occlusion or spec-gloss.</summary>
@@ -660,8 +743,8 @@ namespace FoilLab
 
         static Material PartMaterial(Ctx ctx, Glb g, Spec spec, Part part, Dictionary<string, Color> palette)
         {
-            string stem = Stem(spec.Src);
-            string srcFolder = spec.Src.Split('/')[0];   // materials and textures live with the source file, shared by every prop cut from it
+            string stem = Stem(spec.Src) + spec.StemSuffix;
+            string srcFolder = spec.Src.Contains('/') ? spec.Src.Split('/')[0] : spec.Folder;   // materials and textures live with the source file, shared by every prop cut from it
             var matDir = Dir(srcFolder, stem, "Materials"); var texDir = Dir(srcFolder, stem, "Textures");
             var (sMin, sMax) = SmoothRange(spec);
             if (part.Cover)
@@ -686,12 +769,13 @@ namespace FoilLab
             var path = $"{matDir}/{stem}_{Safe(src.Name)}.mat";
             if (ctx.Materials.TryGetValue(path, out var done)) return done;
             bool clip = src.Clip, metal = spec.Kind == VenuePropKind.MooredBoat;
-            var baseTex = Tex(ctx, g, texDir, stem, src.BaseTex, Role.Color, spec.MaxTex, clip, Mathf.Clamp(src.Cutoff, 0.35f, 0.6f));
+            var baseTex = Tex(ctx, g, texDir, stem, src.BaseTex, Role.Color, spec.MaxTex, clip, Mathf.Clamp(src.Cutoff, 0.35f, 0.6f), spec);
             var nrmTex = Tex(ctx, g, texDir, stem, src.NormalTex, Role.Normal, spec.MaxTex, false, 0.5f);
             var maskTex = MaskTex(ctx, g, texDir, stem, src, spec.MaxTex, metal);
             return Lit(ctx, path, m =>
             {
-                var f = src.Factor; m.SetColor("_BaseColor", new Color(f.r, f.g, f.b, 1f).gamma);
+                var f = src.Factor; bool tuned = spec.Kind == VenuePropKind.House && (spec.WallColor.HasValue || spec.RoofColor.HasValue);   // tuned house atlases already carry the albedo
+                m.SetColor("_BaseColor", tuned ? Color.white : new Color(f.r, f.g, f.b, 1f).gamma);
                 if (baseTex != null) m.SetTexture("_BaseColorMap", baseTex);
                 if (nrmTex != null) { m.SetTexture("_NormalMap", nrmTex); m.SetFloat("_NormalScale", src.NormalScale); }
                 if (maskTex != null)
@@ -785,7 +869,7 @@ namespace FoilLab
                     var mat = PartMaterial(ctx, g, spec, part, palette);
                     mats.Add(mat);
                     if (mat.GetTexture("_NormalMap") != null) needTangents = true;
-                    if (li == 0 && (part.Cover || (UnitHeight(spec.Kind) && part.Src.Clip))) tint.Add(subs.Count - 1);
+                    if (li == 0 && (part.Cover || (UnitHeight(spec.Kind) && part.Src.Clip) || (spec.TintMats != null && part.Src != null && spec.TintMats.Contains(part.Src.Name)))) tint.Add(subs.Count - 1);
                 }
                 mesh.indexFormat = verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                 mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetUVs(0, uvs);
