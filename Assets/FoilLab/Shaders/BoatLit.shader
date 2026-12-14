@@ -56,7 +56,6 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
-            #include "Include/FoilLabBowSoak.hlsl"   // bow wave soak (Layer 4)
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
@@ -171,9 +170,6 @@ Shader "FoilLab/BoatLit"
                         albedo *= lerp(1.0, _Deck.w, deckUp) * lerp(1.0, lerp(1.0, dk.cavity, 0.4), deckUp);
                     }
                 }
-                // bow wave soak: the topsides the bow sheet runs up go dark and glossy (sails and glass stay dry)
-                float soak = (_Cloth.x < 0.5 && _Glass.x < 0.5) ? FL_BowSoak(i.positionWS, n, deckUp) : 0.0;
-                albedo *= lerp(1.0, _FlBowSoakParams.x, soak);
                 float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
                 float visibility = FL_SunVisibility(i.positionCS, i.positionWS, n);
                 FL_DirectOcclusion = visibility * ao.y * FL_SunContactShadow(i.positionCS);
@@ -195,10 +191,7 @@ Shader "FoilLab/BoatLit"
                     s.occlusion *= lerp(1.0, saturate(detailCav * 1.15), 0.7 * matteMask) * (1.0 - 0.4 * matteMask * gz);
                 }
                 s.alpha = 1;
-                s.smoothness = lerp(s.smoothness, _FlBowSoakParams.y, soak);
-                s.metallic = saturate(s.metallic + _FlBowSoakParams.z * soak);
                 float film = (1.0-smoothstep(0.02,max(0.12,_Wet.x*2.0),i.positionWS.y))*saturate(_Coat.x*5.0);
-                film = max(film, soak);
                 s.clearCoatMask = lerp(_Coat.x,1.0,film) * (1.0-deckUp);
                 s.clearCoatSmoothness = lerp(_Coat.y,max(_Coat.y,0.975),film); s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
