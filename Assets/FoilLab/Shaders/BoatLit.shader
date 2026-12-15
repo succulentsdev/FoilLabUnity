@@ -17,6 +17,7 @@ Shader "FoilLab/BoatLit"
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 1
         [HideInInspector] _LiveHullWet ("Live hull wetness", Float) = 0
+        [HideInInspector] _Wetness ("Spray / slam wetness 0..1 (DeckWetnessController, per-renderer MaterialPropertyBlock)", Range(0, 1)) = 0
         _Wet ("Waterline band (m), darkening (1 = none)", Vector) = (0.09, 1, 0, 0)
         [Toggle] _VertexColors ("Vertex colours (linear, multiply the albedo)", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
@@ -60,7 +61,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
@@ -77,6 +78,7 @@ Shader "FoilLab/BoatLit"
                 return lerp(lerp(ClothHash(i), ClothHash(i + float2(1, 0)), u.x), lerp(ClothHash(i + float2(0, 1)), ClothHash(i + 1), u.x), u.y);
             }
 
+            float _FlWetTime;   // runoff scroll clock (DeckWetnessController sets it globally)
             float4 _FLWetStations[9];
             float4 _FLWetFrame, _FLWetAcross, _FLWetUp, _FLWetForward;
             float4 _FLWetRange;
@@ -115,7 +117,7 @@ Shader "FoilLab/BoatLit"
                 float3 albedo = _BaseColor.rgb * i.vcol * baseTex;
                 if (_Coat.z < 0.999)   // white paint reflects ~0.82-0.85 of the light, never 1: cap the brightest channel, keep the hue
                     albedo *= min(1.0, _Coat.z / max(Max3(albedo.r, albedo.g, albedo.b), 1e-4));
-                float rough = _Roughness, pocket = 0.0, reinf = 0.0;
+                float rough = _Roughness, pocket = 0.0, reinf = 0.0, wetFilm = 0.0;
                 float matteMask = 0.0, detailCav = 1.0;
                 bool detailOn = _Detail.y > 0.0;
                 if (_Cloth.x > 0.5)
@@ -191,6 +193,21 @@ Shader "FoilLab/BoatLit"
                         albedo *= lerp(1.0, _Deck.w, deckUp) * lerp(1.0, lerp(1.0, dk.cavity, 0.4), deckUp);
                     }
                 }
+                float wetK = saturate(_Wetness);
+                if (wetK > 0.002 && _Cloth.x < 0.5)
+                {   // spray / slam wetness: porous surfaces darken, then thin rivulets slide down sloped faces (world-space streaks scrolling down, fading as it dries)
+                    float porous = saturate((rough - 0.35) / 0.5) * (1.0 - _Metalness);
+                    albedo *= 1.0 - 0.30 * wetK * porous;
+                    float sloped = 1.0 - smoothstep(0.90, 0.985, abs(nGeo.y));   // not on flat horizontals, where water pools instead
+                    float lateral = i.positionWS.x * 7.3 + i.positionWS.z * 5.9;
+                    float down = i.positionWS.y * 2.2 + _FlWetTime * 0.45;      // features slide toward -y as time advances
+                    float r0 = ClothNoise(float2(lateral, down * 0.35));
+                    float r1 = ClothNoise(float2(lateral + 0.17, down * 0.35));
+                    float streak = smoothstep(0.58, 0.82, r0);
+                    float runoff = streak * sloped * smoothstep(0.15, 0.65, wetK);
+                    n = normalize(n + float3(r1 - r0, 0.0, (r1 - r0) * 0.6) * (1.6 * runoff));
+                    wetFilm = saturate(wetK * 0.85 + runoff * 0.5);
+                }
                 float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
                 float visibility = FL_SunVisibility(i.positionCS, i.positionWS, n);
                 FL_DirectOcclusion = visibility * ao.y * FL_SunContactShadow(i.positionCS);
@@ -212,6 +229,11 @@ Shader "FoilLab/BoatLit"
                     s.occlusion *= lerp(1.0, saturate(detailCav * 1.15), 0.7 * matteMask) * (1.0 - 0.4 * matteMask * gz);
                 }
                 s.alpha = 1;
+                if (wetFilm > 0.0)
+                {   // wet: smoothness toward 0.88-0.95 (metals keep their own sheen), a clear-coat-like water film
+                    s.smoothness = lerp(s.smoothness, lerp(0.88, 0.95, wetFilm), wetFilm * (1.0 - 0.5 * _Metalness));
+                    s.albedo = albedo;
+                }
                 float film = (1.0-smoothstep(0.02,max(0.12,_Wet.x*2.0),i.positionWS.y))*saturate(_Coat.x*5.0);
                 if (_LiveHullWet > 0.5 && _FLWetFrame.w > 0.5)
                 {
@@ -225,6 +247,7 @@ Shader "FoilLab/BoatLit"
                     s.albedo *= 1.0 - 0.12 * band;
                     film = max(film, 0.5 * band);
                 }
+                film = max(film, wetFilm);
                 s.clearCoatMask = lerp(_Coat.x,1.0,film * (_LiveHullWet > 0.5 ? 0.75 : 1.0)) * (1.0-deckUp);
                 s.clearCoatSmoothness = lerp(_Coat.y,max(_Coat.y,0.975),film); s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
@@ -288,7 +311,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
@@ -321,7 +344,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
