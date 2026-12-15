@@ -139,6 +139,7 @@ namespace FoilLab
         {
             if (cam == null) cam = Camera.main;
             if (cam != null && _defaultNearClip <= 0f) _defaultNearClip = cam.nearClipPlane;
+            if (GetComponent<FirstPersonSailorCamera>() == null) gameObject.AddComponent<FirstPersonSailorCamera>();
         }
 
         void OnEnable()
