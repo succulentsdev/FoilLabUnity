@@ -292,6 +292,46 @@ bmesh.ops.delete(bm, geom=list(set(kill)), context="FACES")
 bm.to_mesh(hull.data); bm.free()
 # every Deck_NonSkid slot face now reads gelcoat (the slot kept for index stability); grey panels are rebuilt below
 
+# ----------------------------------------------- 0. outrigger layout from the F27 plan view (measured, then applied)
+# Plan: floats run x -3.25..3.15 (6.4 m, not 7.6), straight akas at x -2.30 (aft) and +1.46 (fwd), nets only between the
+# akas (no forward bow nets).  Measured on the base model: ama x -3.55..4.05; fwd aka x 2.03 straight; aft aka sweeps
+# x -1.36 (hull) .. -1.87 (float) as cx = -1.36 - 0.34*(|y|-1).
+AKA_F, AKA_A = 1.46, -2.30
+AMA0, AMA1, AMA_L0, AMA_L1 = -3.25, 3.15, -3.55, 4.05
+
+
+def ama_x(x):
+    return AMA0 + (x - AMA_L0) * (AMA1 - AMA0) / (AMA_L1 - AMA_L0)
+
+
+def aft_shift(y):
+    return AKA_A - (-1.36 - 0.34 * (abs(y) - 1.0))
+
+
+def move_obj(o, fn):
+    me = o.data; mw = o.matrix_world; mwi = mw.inverted()
+    for v in me.vertices:
+        p = mw @ v.co
+        v.co = mwi @ fn(p)
+    me.update()
+
+
+for side in ("Port", "Stbd"):
+    move_obj(OB[f"Ama_{side}"], lambda p: Vector((ama_x(p.x), p.y, p.z)))
+    move_obj(OB[f"Aka_{side}"], lambda p: Vector((p.x + (aft_shift(p.y) if p.x < 0.3 else AKA_F - 2.03), p.y, p.z)))
+    move_obj(OB[f"Strut_{side}_Aft"], lambda p: Vector((p.x + aft_shift(p.y), p.y, p.z)))
+    move_obj(OB[f"Strut_{side}_Fwd"], lambda p: Vector((p.x + (AKA_F - 2.03), p.y, p.z)))
+    move_obj(OB[f"Decal_{side}"], lambda p: Vector((ama_x(p.x), p.y, p.z)))   # same remap as the float so the lettering stays on the hull skin
+    def tramp(p):
+        t = min(max((p.x + 1.69) / 3.57, 0.0), 1.0)
+        return Vector((p.x + aft_shift(p.y) * (1 - t) + (AKA_F - 2.03) * t, p.y, p.z))
+    for nm in (f"Trampoline_{side}", f"TrampEdge_{side}"):
+        move_obj(OB[nm], tramp)
+    for nm in (f"BowNet_{side}", f"BowNetEdge_{side}"):
+        bpy.data.objects.remove(OB[nm], do_unlink=True)
+rg = OB["Bowsprit"]   # bridle wires to the float tips follow the shortened floats
+move_obj(rg, lambda p: Vector((ama_x(p.x) if (p.x > 3.3 and abs(p.y) > 2.0) else p.x, p.y, p.z)))
+
 BV = world_bvh(["Hull", "Ama_Port", "Ama_Stbd"])
 
 
@@ -351,8 +391,8 @@ PADS = [
     ("NonSkid_SideDeck_Stbd", -0.10, 1.35, -0.95, -0.66, 0.05),
     ("NonSkid_CabinTop", 0.12, 1.02, -0.27, 0.27, 0.07),
     ("NonSkid_Foredeck", 1.95, 3.25, -0.36, 0.36, 0.09),
-    ("NonSkid_AmaDeck_Port", -1.0, 2.6, 2.55, 2.77, 0.06),
-    ("NonSkid_AmaDeck_Stbd", -1.0, 2.6, -2.77, -2.55, 0.06),
+    ("NonSkid_AmaDeck_Port", -1.0, 2.4, 2.55, 2.77, 0.06),
+    ("NonSkid_AmaDeck_Stbd", -1.0, 2.4, -2.77, -2.55, 0.06),
 ]
 pad_objs = [pad(*p) for p in PADS]
 for p, o in zip(PADS, pad_objs):
@@ -598,7 +638,7 @@ for mk, bm_l in by_mat.items():
 
 # ------------------------------------------------- 7. net lacing + grommets (wing trampolines and forward bow nets)
 for side, sgn in (("Port", 1), ("Stbd", -1)):
-    for nm in (f"Trampoline_{side}", f"BowNet_{side}"):
+    for nm in (f"Trampoline_{side}",):
         o = OB[nm]
         bmn = bmesh.new(); bmn.from_mesh(o.data); bmn.transform(o.matrix_world)
         cen = sum((v.co for v in bmn.verts), Vector()) / len(bmn.verts)
@@ -652,7 +692,7 @@ for side, sgn in (("Port", 1), ("Stbd", -1)):
         finish(f"Lacing_{nm}", bmL, [MAT["lineWhite"]], parent=OB[f"Pivot_Fold_{side}"], uv_scale=40.0)
         finish(f"Grommets_{nm}", bmG, [MAT["metal"]], parent=OB[f"Pivot_Fold_{side}"], uv_scale=40.0)
     # planar tramp UVs: uniform weave density (1 UV unit = 0.3 m)
-    for nm in (f"Trampoline_{side}", f"BowNet_{side}"):
+    for nm in (f"Trampoline_{side}",):
         o = OB[nm]; bmu = bmesh.new(); bmu.from_mesh(o.data); bmu.transform(o.matrix_world)
         uv = bmu.loops.layers.uv.verify()
         for f in bmu.faces:
@@ -664,13 +704,13 @@ for side, sgn in (("Port", 1), ("Stbd", -1)):
 for side, sgn in (("Port", 1), ("Stbd", -1)):
     par = OB[f"Pivot_Fold_{side}"]
     bm = bmesh.new()
-    for bx, hy, hz in ((2.00, sgn * 0.88, 0.93), (-1.35, sgn * 0.84, 0.83)):   # hull end of the fore / aft aka
+    for bx, hy, hz in ((AKA_F, sgn * 0.88, 0.93), (AKA_A, sgn * 0.84, 0.83)):   # hull end of the fore / aft aka
         box(bm, (bx, hy, hz + 0.060), (0.20, 0.14, 0.010), bevel=0.003)               # top strap
         for s2 in (-1, 1):
             box(bm, (bx, hy + s2 * 0.065, hz + 0.015), (0.20, 0.010, 0.090), bevel=0.003)   # side cheeks
         cyl(bm, (bx, hy, hz - 0.045), (bx, hy, hz + 0.085), 0.014, seg=10)           # fold pin
         cyl(bm, (bx, hy, hz + 0.085), (bx, hy, hz + 0.097), 0.022, seg=10)
-    for bx, hy, hz in ((2.04, sgn * 2.50, 0.70), (-1.87, sgn * 2.50, 0.64)):          # float end
+    for bx, hy, hz in ((AKA_F, sgn * 2.50, 0.70), (AKA_A, sgn * 2.50, 0.64)):          # float end
         box(bm, (bx, hy, hz + 0.060), (0.20, 0.14, 0.010), bevel=0.003)
         for s2 in (-1, 1):
             box(bm, (bx, hy + s2 * 0.065, hz + 0.015), (0.20, 0.010, 0.090), bevel=0.003)
@@ -678,7 +718,7 @@ for side, sgn in (("Port", 1), ("Stbd", -1)):
         cyl(bm, (bx, hy, hz + 0.085), (bx, hy, hz + 0.097), 0.022, seg=10)
     finish(f"FoldHinges_{side}", bm, [MAT["metal"]], parent=par)
     bm = bmesh.new()
-    cp = Vector((1.32, sgn * 2.535, 0.67))
+    cp = Vector((1.40, sgn * 2.535, 0.67))
     to_top = (Vector((1.40, 0, 11.4)) - cp).normalized()
     box(bm, cp + Vector((0, 0, -0.012)), (0.085, 0.040, 0.012), bevel=0.003)           # chainplate on the float deck
     box(bm, cp + Vector((0, 0, 0.020)), (0.010, 0.030, 0.050), bevel=0.002)              # standing eye
@@ -724,6 +764,64 @@ for sgn in (1, -1):
     for (dy, dz, sy, sz) in ((0, 0.062, 0.34, 0.020), (0, -0.062, 0.34, 0.020), (0.162, 0, 0.020, 0.130), (-0.162, 0, 0.020, 0.130)):
         box(bm, c + Vector((0, dy, dz)), (0.022, sy, sz), mi=0, rot=Matrix.Rotation(math.radians(-24), 4, "Y"), bevel=0.005)
 finish("ForwardCabin_Reveal", bm, [MAT["gel"]], parent=ROOT)
+
+# ------------------------------------------------------------------- 9. fiberglass finish: akas, edge radii, normals
+def reshape_aka(o, sx=1.55, sz=0.55, flat=0.55):
+    """The base akas are round tubes; the real F27 beams are broad, flat-topped wing sections (reference photos).
+    Per beam (connected component) and per y-bin, scale the section about its own centre: widen fore-aft, squash
+    vertically, and square the crown with a superellipse-ish pull so the top reads as a flat molded deck."""
+    me = o.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    mw = o.matrix_world; mwi = mw.inverted()
+    seen, comps = set(), []
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        stack, comp = [v], []
+        seen.add(v.index)
+        while stack:
+            c = stack.pop(); comp.append(c)
+            for e in c.link_edges:
+                w = e.other_vert(c)
+                if w.index not in seen:
+                    seen.add(w.index); stack.append(w)
+        comps.append(comp)
+    for comp in comps:
+        bins = {}
+        for v in comp:
+            p = mw @ v.co
+            bins.setdefault(round(p.y / 0.05), []).append(p)
+        ks = sorted(bins)
+        cen = {k: [sum(p.x for p in bins[k]) / len(bins[k]), sum(p.z for p in bins[k]) / len(bins[k]),
+                   max(p.z for p in bins[k]) - min(p.z for p in bins[k])] for k in ks}
+        for _ in range(6):   # smooth the section centres along the beam so the molded surface has no ripple
+            nxt = {}
+            for i, k in enumerate(ks):
+                a, b_ = cen[ks[max(i - 1, 0)]], cen[ks[min(i + 1, len(ks) - 1)]]
+                nxt[k] = [(a[j] + 2 * cen[k][j] + b_[j]) / 4 for j in range(3)]
+            cen = nxt
+        for v in comp:
+            p = mw @ v.co
+            t = p.y / 0.05
+            k0 = min(max(math.floor(t), ks[0]), ks[-1]); k1 = min(k0 + 1, ks[-1])
+            while k0 not in cen: k0 -= 1
+            while k1 not in cen: k1 += 1 if k1 < ks[-1] else -1
+            f_ = 0.0 if k1 == k0 else min(max((t - k0) / (k1 - k0), 0.0), 1.0)
+            cx, cz, h = [cen[k0][j] * (1 - f_) + cen[k1][j] * f_ for j in range(3)]
+            dx, dz = p.x - cx, p.z - cz
+            v.co = mwi @ Vector((cx + dx * sx, p.y, cz + dz * sz))
+    bm.to_mesh(me); bm.free()
+    me.update()
+
+
+for nm in ("Aka_Port", "Aka_Stbd"):
+    reshape_aka(bpy.data.objects[nm])
+
+for nm in ("Aka_Port", "Aka_Stbd"):
+    o = bpy.data.objects[nm]
+    o.data.shade_smooth()
+    wn = o.modifiers.new("FG_WeightedNormals", "WEIGHTED_NORMAL")   # glide speculars across the molded panels
+    wn.keep_sharp = False; wn.weight = 60; wn.mode = "FACE_AREA"
 
 # ---------------------------------------------------------------------------------------------- export
 for o in list(bpy.data.objects):
