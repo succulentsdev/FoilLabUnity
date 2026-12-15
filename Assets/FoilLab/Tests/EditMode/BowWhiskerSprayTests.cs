@@ -67,6 +67,35 @@ namespace FoilLab.Tests
         }
 
         [Test]
+        public void WindEntrainmentActsOnMistWithoutChangingLaunchVolumeOrVelocity()
+        {
+            var still = new FoilSpray(false, new Mulberry32(7), 1);
+            var wind = new FoilSpray(false, new Mulberry32(7), 1) { AirK = 0.3, AirZ = 10 };
+            var f = new V3(1, 0, 0);
+            var r = new V3(0, 0, 1);
+            var p = new V3(1, 0, 2);
+            foreach (var spray in new[] { still, wind })
+            {
+                spray.Begin(1.0 / 60, 0, 5, 0, false, f, r, f * 5);
+                spray.BowWhisker(1, p + f, p, p - f, r, 0.003, 2, 1, 1);
+            }
+
+            Assert.AreEqual(still.BowAirborneVolume, wind.BowAirborneVolume);
+            Assert.AreEqual(still.BowLaunchEnergy, wind.BowLaunchEnergy);
+            Assert.LessOrEqual(wind.BowLaunchEnergy, 0.5 * 1000 * wind.BowAirborneVolume * 2 * 2 + 1e-8,
+                "The impact-biased spray direction stays within the supplied pressure-head speed");
+            CollectionAssert.AreEqual(still.Vel, wind.Vel);
+            int mist = 0;
+            for (int i = 0; i < wind.Emitted; i++)
+            {
+                bool isMist = wind.Prm[i * 4 + 3] > -0.4f;
+                if (isMist) mist++;
+                Assert.AreEqual(isMist ? 3 : 0, wind.BowWind[i * 2 + 1], 1e-6);
+            }
+            Assert.That(mist, Is.InRange(1, wind.Emitted - 1));
+        }
+
+        [Test]
         public void ParcelIsDropSizedForSmallFlowsAndUnchangedForLargeOnes()
         {
             Assert.AreEqual(2e-6, FoilSpray.BowParcelFor(0), 1e-9);

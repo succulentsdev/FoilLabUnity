@@ -1,6 +1,6 @@
 // FineSpray.shader — wake.js's fine foil spray (FINE_VS / FINE_FS, converted by unity/tools/glsl2hlsl.py): ballistic
 // droplets with drag, soft round sprites lit by the sun or moon with forward scattering. three draws THREE.Points;
-// URP has no point size, so FineSprayView gives each droplet four vertices (corner in TEXCOORD2) and this wrapper
+// FineSprayView gives each droplet four vertices. This wrapper derives the quad corner from the vertex ID and
 // expands the point into a quad of gl_PointSize pixels, with gl_PointCoord from the corner.
 // The converted code sizes points with projectionMatrix[1][1]; Unity flips that matrix when it renders into a texture
 // (_ProjectionParams.x = -1), so the code runs with the flip taken out and the clip position gets it back after.
@@ -38,42 +38,60 @@ Shader "FoilLab/FineSpray"
                 Texture2D<float2> _FLFlightMap;
                 float _FLFlightOn;
 
-                // Web frame: birth point, velocity xyz (m/s) and base sea height, particle parameters, corner ±1.
-                struct FL_FineAttributes { float3 positionOS : POSITION; float4 aVel : TEXCOORD0; float4 aP : TEXCOORD1; float2 corner : TEXCOORD2; };
+                // Web frame: birth point, launch velocity (m/s) and base sea height, particle parameters, wind x/z.
+                struct FL_FineAttributes { float3 positionOS : POSITION; float4 aVel : TEXCOORD0; float4 aP : TEXCOORD1; float2 wind : TEXCOORD2; };
 
-                FL_FINE_V2F FL_FineVert(FL_FineAttributes IN, uint vertexID : SV_VertexID, out float2 corner : TEXCOORD7)
+                FL_FINE_V2F FL_FineVert(FL_FineAttributes IN, uint vertexID : SV_VertexID, out float2 corner : TEXCOORD7, out float4 beadLight : TEXCOORD8)
                 {
                     FL_ProjNoFlip = UNITY_MATRIX_P;
                     FL_ProjNoFlip[1] *= _ProjectionParams.x;   // row 1 is clip y
                     position = IN.positionOS;
                     aVel = IN.aVel.xyz; aP = IN.aP;
-                    fine_vs_main();
+                    float age = uTime - aP.x;
+                    uint quad = vertexID & 3u;
+                    corner = float2(quad == 1u || quad == 2u ? 1.0 : -1.0, quad >= 2u ? 1.0 : -1.0);
+                    float2 offset = corner;
+                    beadLight = 0;
                     // Bow beads have a launch height relative to their own crest.
                     // Use elapsed flight time rather than clipping at world y=0.
-                    if (aP.w < 0 && _glPointSize > 0)
+                    if (aP.w < 0 && age >= 0 && age <= aP.y)
                     {
-                        float age = uTime-aP.x;
-                        float pixels = aP.z * 0.5 * _ScreenSize.y * abs(UNITY_MATRIX_P[1][1]) / max(0.05, _glPosition.w);
-                        _glPointSize = clamp(pixels, 1.45, 12.0);
-                        float coverage = saturate(pixels / _glPointSize);
-                        vAlpha = smoothstep(0, 0.012, age) * (1-smoothstep(0.62,1,age/aP.y)) * coverage * coverage;
-                        // Match the generated trajectory and the CPU landing sample's flight gate.
                         float e = exp(-uDrag * age);
                         float k = (1.0 - e) / uDrag;
                         float3 p = position + aVel * k;
                         p.y += (uGrav / uDrag) * (k - age);
-                        [branch] if (_FLLocalGrid.z > 0.0 && age > 0.065 &&
-                                      (aVel.y + uGrav / uDrag) * e < uGrav / uDrag + 0.4)
+                        p.xz += IN.wind * (age - k);
+                        float3 v = aVel * e + float3(IN.wind.x * (1-e), -uGrav * k, IN.wind.y * (1-e));
+                        float4x4 worldToClip = mul(projectionMatrix, viewMatrix);
+                        _glPosition = mul(worldToClip, float4(p, 1.0));
+                        float life = saturate(age / aP.y);
+                        float mist = 1 - smoothstep(0.18, 0.40, -aP.w);
+                        float pixels = aP.z * (1 + 0.6 * life * mist) * 0.5 * _ScreenSize.y
+                                     * abs(UNITY_MATRIX_P[1][1]) / max(0.05, _glPosition.w);
+                        _glPointSize = clamp(pixels, 1.65, 20.0);
+                        float coverage = saturate(pixels / _glPointSize);
+                        vAlpha = smoothstep(0, lerp(0.009, 0.032, mist), age)
+                               * (1-smoothstep(0.55,1,life)) * coverage * coverage;
+                        // The projected flight tangent gives fast droplets a short streak in the viewer's plane.
+                        float4 tangent = mul(worldToClip, float4(v, 0.0));
+                        float2 motion = (tangent.xy - _glPosition.xy * tangent.w / max(0.05, _glPosition.w))
+                                      * float2(1.0, _ProjectionParams.x) * _ScreenSize.xy;
+                        float2 axis = normalize(motion + float2(0.001, 0.0));
+                        float stretch = 1 + (1-mist) * 1.7 * smoothstep(0.5, 4.0, length(v));
+                        offset = axis * (corner.x * stretch) + float2(-axis.y, axis.x) * corner.y;
+                        vAlpha /= sqrt(stretch);
+                        [branch] if (IN.aVel.w > -1e5 && age > 0.065 && v.y < 0.4)
                         {
-                            float2 uv = (p.xz - _FLLocalGrid.xy) / _FLLocalGrid.z;
-                            float2 edge = min(uv, 1.0 - uv);
-                            float fade = smoothstep(0.0, 0.15, min(edge.x, edge.y));
-                            [branch] if (fade > 0.0)
+                            float surface = IN.aVel.w;
+                            [branch] if (_FLLocalGrid.z > 0.0)
                             {
-                                float eta = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, uv, 0.0).r;
-                                float surface = IN.aVel.w + fade * eta;
-                                vAlpha *= smoothstep(0.0, max(0.01, 0.5 * aP.z), p.y - surface);
+                                float2 uv = (p.xz - _FLLocalGrid.xy) / _FLLocalGrid.z;
+                                float2 edge = min(uv, 1.0 - uv);
+                                float fade = smoothstep(0.0, 0.15, min(edge.x, edge.y));
+                                [branch] if (fade > 0.0)
+                                    surface += fade * SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, uv, 0.0).r;
                             }
+                            vAlpha *= smoothstep(0.0, max(0.012, 0.5 * aP.z), p.y - surface);
                         }
                         // Four vertices per slot. A returning bead stays retired even
                         // if the next trough exposes its former ballistic trajectory.
@@ -85,22 +103,30 @@ Shader "FoilLab/FineSpray"
                         }
                         float3 beadWS = float3(p.x, p.y, -p.z);
                         float3 ray = normalize(beadWS - _WorldSpaceCameraPos);
-                        vBright *= lerp(0.45, 1.0, FL_MainLightShadow(beadWS));
-                        vScatter = pow(saturate(dot(ray, GetMainLight().direction)), 6);
+                        float3 sun = GetMainLight().direction;
+                        vScatter = pow(saturate(dot(ray, sun)), 5);
+                        float3 halfway = sun - ray;
+                        halfway *= rsqrt(max(1e-5, dot(halfway, halfway)));
+                        float3 screenAxis = axis.x * UNITY_MATRIX_V[0].xyz + axis.y * UNITY_MATRIX_V[1].xyz;
+                        float3 screenAcross = -axis.y * UNITY_MATRIX_V[0].xyz + axis.x * UNITY_MATRIX_V[1].xyz;
+                        beadLight = float4(dot(halfway, screenAxis), dot(halfway, screenAcross),
+                                           dot(halfway, -ray), FL_MainLightShadow(beadWS));
+                        vBright = aP.w;
+                        vAlpha *= step(0.05, _glPosition.w);
                     }
+                    else fine_vs_main();
                     _glPosition.y *= _ProjectionParams.x;
                     // a gl_PointSize-pixel square round the point: ±ps/2 px = ±ps / screen in NDC
-                    _glPosition.xy += IN.corner * (_glPointSize / _ScreenSize.xy) * _glPosition.w;
+                    _glPosition.xy += offset * (_glPointSize / _ScreenSize.xy) * _glPosition.w;
                     FL_FINE_V2F o = (FL_FINE_V2F)0;
                     FL_FINE_Pack(o);
                     o.positionCS = _glPosition;
-                    corner = IN.corner;
                     return o;
                 }
             #else
                 #include "Generated/FineFS.hlsl"
 
-                float4 FL_FineFrag(FL_FINE_V2F i, float2 corner : TEXCOORD7) : SV_Target
+                float4 FL_FineFrag(FL_FINE_V2F i, float2 corner : TEXCOORD7, float4 beadLight : TEXCOORD8) : SV_Target
                 {
                     FL_FINE_Unpack(i);
                     _glFragCoord = i.positionCS;
@@ -110,11 +136,17 @@ Shader "FoilLab/FineSpray"
                         float r2 = dot(corner,corner);
                         clip(1-r2);
                         Light sun = GetMainLight();
-                        float3 ambient = SampleSH(float3(0,1,0));
-                        float3 c = ambient * 1.1 + sun.color * (0.42 + 1.1*vScatter + 1.85*exp(-7*r2));
                         float bead = smoothstep(0.18, 0.4, -vBright);
-                        float opacity = lerp(0.14, 0.92, bead) * (1-smoothstep(0.035,1,r2));
-                        return float4(c * max(0.58, -vBright), saturate(vAlpha * opacity));
+                        float rim = 1-smoothstep(0.10, 1, r2);
+                        float3 n = float3(corner, sqrt(saturate(1-r2)));
+                        float glint = pow(saturate(dot(n, beadLight.xyz)), 24) * bead;
+                        float3 sky = SampleSH(float3(0,1,0));
+                        float3 c = sky * lerp(0.82, 1.32, sqrt(r2))
+                                 + sun.color * beadLight.w
+                                 * (0.06 + lerp(1.0, 0.47, bead) * vScatter + 1.9 * glint);
+                        float opacity = lerp((0.19 + 0.12 * vScatter) * rim * rim,
+                                             (0.55 + 0.27 * glint) * rim, bead);
+                        return float4(c, saturate(vAlpha * opacity));
                     }
                     fine_fs_main();
                     float mistWeight = 1.0-smoothstep(0.60,0.90,vBright);

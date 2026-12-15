@@ -896,13 +896,6 @@ Shader "FoilLab/WaterRealistic"
                         uTime, dist, footprint, wakeYouth, !fieldOnly);
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
-                if (wakeYouth >= 0.0 && _WakeDebug == 0.0)
-                {
-                    // Keep fresh entrained water visible between patches of broken foam.
-                    float fresh = smoothstep(0.025, 0.55, wk.b) * saturate(wakeYouth);
-                    wakeAir = max(wakeAir, fresh * (0.16 + 0.48 * smoothstep(0.31, 0.66, fn)) * saturate(_WakeFoam));
-                    wakeFoam = max(wakeFoam, fresh * (0.12 * smoothstep(0.46, 0.72, fn) + 0.18 * wl.foam) * saturate(_WakeFoam));
-                }
                 // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
                 // Breaking water is intermittent. Keep the attached ridge out of
                 // the saturated wake texture response so reflections survive in the gaps.
@@ -961,7 +954,7 @@ Shader "FoilLab/WaterRealistic"
                 float bubbleCoverage = wakeAir * _WakeAirStrength * (1.0 - smoothstep(160.0, 520.0, dist));
                 float3 bubbleLight = (0.52 * amb + 0.32 * sunCol * lightIn + 0.06 * floorLight)
                                    * exp(-ext * wl.airDepth / max(0.4, NdotV));
-                bodyTone = lerp(bodyTone, ToneMap(bubbleLight + 0.45 * inscatter), saturate(bubbleCoverage));
+                bodyTone = lerp(bodyTone, ToneMap(bubbleLight + 0.20 * inscatter), saturate(bubbleCoverage));
                 bodyTone *= 1.0 - 0.18 * saturate(contact + collar);
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));   // the one place _ReflStrength applies (probe and planar alike)
                 if (_WakeDebug == 0.0)
@@ -977,10 +970,12 @@ Shader "FoilLab/WaterRealistic"
                 // tinted by the sun (warm at sunset), slightly brighter while fresh
                 float wakeShare = saturate(wakeFoam / max(foam, 1e-4));
                 float roughSun = FL_WaterF(dot(V, H)) * FL_WaterLobe(nh, NdotV, NdotL, 0.656) * smoothstep(-0.01, 0.06, L.y);
-                foamLit *= lerp(1.0, 0.9 + 0.1 * wl.youth, wakeShare);
+                float foamDiffuse = lerp(0.70, 1.12, wl.foamTexture) * lerp(0.77, 1.0, wl.youth);
+                foamLit *= lerp(1.0, foamDiffuse, wakeShare);
                 foamLit += sunCol * roughSun * 0.5 * wakeShare;
-                // wake lace is opaque where it is (holes show the water); other foam keeps its soft 0.92
-                col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, 1.0, wakeShare));
+                // Wet strands retain some water reflection. Newly churned clumps cover more of it.
+                float wakeOpacity = lerp(0.70, 0.94, saturate(0.65 * wl.youth + 0.35 * wl.foamTexture));
+                col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, wakeOpacity, wakeShare));
 
                 if (uCamUnder > 0.5)    // below the surface: attenuate toward the deep tint (cheap, no mirror)
                     col = lerp(col, ToneMap(_DeepColor.rgb * (amb + 0.1 * floorLight)), 1.0 - exp(-dist * 0.1));

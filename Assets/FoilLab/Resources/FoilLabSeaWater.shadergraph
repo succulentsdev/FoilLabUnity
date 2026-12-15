@@ -343,9 +343,9 @@
         {
             "m_OutputSlot": {
                 "m_Node": {
-                    "m_Id": "5b95bcf112934e958733d07e1e0b395c"
+                    "m_Id": "f01a5ea0000000000000000000000002"
                 },
-                "m_SlotId": 2
+                "m_SlotId": 4
             },
             "m_InputSlot": {
                 "m_Node": {
@@ -357,9 +357,9 @@
         {
             "m_OutputSlot": {
                 "m_Node": {
-                    "m_Id": "5b95bcf112934e958733d07e1e0b395c"
+                    "m_Id": "f01a5ea0000000000000000000000002"
                 },
-                "m_SlotId": 3
+                "m_SlotId": 5
             },
             "m_InputSlot": {
                 "m_Node": {
@@ -511,9 +511,9 @@
         {
             "m_OutputSlot": {
                 "m_Node": {
-                    "m_Id": "b7095c617e634f0096cd6fe24e3ca89e"
+                    "m_Id": "f01a5ea0000000000000000000000002"
                 },
-                "m_SlotId": 3
+                "m_SlotId": 6
             },
             "m_InputSlot": {
                 "m_Node": {
@@ -3373,7 +3373,7 @@
     "m_FunctionName": "FoilLabSeaDisplacement",
     "m_FunctionSource": "4e8b1c7d9a2f4d63b5e0f1a2c3d4e5f7",
     "m_FunctionSourceUsePragmas": true,
-    "m_FunctionBody": "FoilLab FLSG-v2: SeaField / SpectralOcean waves + wake + bow ridge (FoilLabHdrpWaterGraph)"
+    "m_FunctionBody": "FoilLab FLSG-v3: SeaField / SpectralOcean waves + wake + bow ridge (FoilLabHdrpWaterGraph)"
 }
 
 {
@@ -3473,6 +3473,51 @@
 }
 
 {
+    "m_SGVersion": 0,
+    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
+    "m_ObjectId": "f01a5ea0000000000000000000000019",
+    "m_Id": 4,
+    "m_DisplayName": "Foam",
+    "m_SlotType": 1,
+    "m_Hidden": false,
+    "m_ShaderOutputName": "Foam",
+    "m_StageCapability": 3,
+    "m_Value": 0.0,
+    "m_DefaultValue": 0.0,
+    "m_Labels": []
+}
+
+{
+    "m_SGVersion": 0,
+    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
+    "m_ObjectId": "f01a5ea000000000000000000000001a",
+    "m_Id": 5,
+    "m_DisplayName": "Smoothness",
+    "m_SlotType": 1,
+    "m_Hidden": false,
+    "m_ShaderOutputName": "Smoothness",
+    "m_StageCapability": 3,
+    "m_Value": 0.0,
+    "m_DefaultValue": 0.0,
+    "m_Labels": []
+}
+
+{
+    "m_SGVersion": 0,
+    "m_Type": "UnityEditor.ShaderGraph.Vector1MaterialSlot",
+    "m_ObjectId": "f01a5ea000000000000000000000001b",
+    "m_Id": 6,
+    "m_DisplayName": "DeepFoam",
+    "m_SlotType": 1,
+    "m_Hidden": false,
+    "m_ShaderOutputName": "DeepFoam",
+    "m_StageCapability": 3,
+    "m_Value": 0.0,
+    "m_DefaultValue": 0.0,
+    "m_Labels": []
+}
+
+{
     "m_SGVersion": 1,
     "m_Type": "UnityEditor.ShaderGraph.CustomFunctionNode",
     "m_ObjectId": "f01a5ea0000000000000000000000002",
@@ -3502,6 +3547,15 @@
         },
         {
             "m_Id": "f01a5ea0000000000000000000000018"
+        },
+        {
+            "m_Id": "f01a5ea0000000000000000000000019"
+        },
+        {
+            "m_Id": "f01a5ea000000000000000000000001a"
+        },
+        {
+            "m_Id": "f01a5ea000000000000000000000001b"
         }
     ],
     "synonyms": [],
@@ -3516,7 +3570,7 @@
     "m_FunctionName": "FoilLabSeaNormal",
     "m_FunctionSource": "4e8b1c7d9a2f4d63b5e0f1a2c3d4e5f7",
     "m_FunctionSourceUsePragmas": true,
-    "m_FunctionBody": "FoilLab FLSG-v2: analytic / FFT normals + wake + bow slopes (FoilLabHdrpWaterGraph)"
+    "m_FunctionBody": "FoilLab FLSG-v3: sea normals, bow and wake relief, foam and entrained air (FoilLabHdrpWaterGraph)"
 }
 
 {
@@ -3674,7 +3728,7 @@
         "m_Position": {
             "serializedVersion": "2",
             "x": -791,
-            "y": 597.9999847412109,
+            "y": 597.99998474121094,
             "width": 145,
             "height": 130
         }

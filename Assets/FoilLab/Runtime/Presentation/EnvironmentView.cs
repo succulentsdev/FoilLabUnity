@@ -14,6 +14,7 @@
 //    the water samples) holds the sky the web build bakes into its PMREM; sets the sun / fog from atmosphere's rig
 // The shaders run in the web build's right-handed frame; positions cross over through SimToUnity / FL_ToWeb.
 using FoilLab.Sim;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -86,6 +87,104 @@ namespace FoilLab
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
+        static readonly ProfilerMarker HullWetnessMarker = new ProfilerMarker("FoilLab.HullWetness");
+        readonly Vector4[] _wetStations = new Vector4[9];
+        double _lastWetTime = double.NaN;
+        FoilSim _wetSim;
+        WaveModel _wetWaves;
+
+#if UNITY_EDITOR
+        void OnDrawGizmosSelected()
+        {
+            if (!isActiveAndEnabled || double.IsNaN(_lastWetTime) || _wetSim == null || runner == null ||
+                _wetSim != runner.Sim || _wetSim.Boat.Id != "hobie16") return;
+            var hull = HullWaterlines.Find(_wetSim.Boat.Id, false);
+            if (hull == null) return;
+            runner.GetInterpolatedPose(out var origin, out var rotation);
+            float centre = (float)_wetSim.Boat.Hull.CentreZ;
+            var oldColor = Gizmos.color;
+            Gizmos.color = Color.cyan;
+            // From the stern through the forward shoulder to the stem.
+            for (int section = 0; section < 3; section++)
+            {
+                int i = section == 0 ? 0 : _wetStations.Length - 1 - 2 * (2 - section);
+                float x = Mathf.Lerp((float)hull.X0, (float)hull.X1, (float)i / (_wetStations.Length - 1));
+                for (int lane = 0; lane < 4; lane += 2)
+                {
+                    float z = lane == 0 ? -centre : centre;
+                    float y0 = _wetStations[i][lane], y1 = _wetStations[i][lane + 1];
+                    var a = origin + rotation * new Vector3(x, y0, z - (float)hull.HalfBreadth(x, y0));
+                    var b = origin + rotation * new Vector3(x, y1, z + (float)hull.HalfBreadth(x, y1));
+                    Gizmos.DrawLine(a, b);
+                    Gizmos.DrawWireSphere(a, 0.014f);
+                    Gizmos.DrawWireSphere(b, 0.014f);
+                }
+            }
+            Gizmos.color = oldColor;
+        }
+#endif
+
+        void UpdateHullWetness(WaterUniformDriver d)
+        {
+            var sim = runner.Sim;
+            var waves = runner.Waves;
+            var hull = sim.Boat.Id == "hobie16" && waves != null ? HullWaterlines.Find(sim.Boat.Id, false) : null;
+            if (hull == null)
+            {
+                _lastWetTime = double.NaN;
+                Shader.SetGlobalVector("_FLWetFrame", Vector4.zero);
+                return;
+            }
+
+            using var measure = HullWetnessMarker.Auto();
+            runner.GetInterpolatedPose(out var origin, out var rotation);
+            var up = rotation * Vector3.up;
+            var acrossHull = rotation * Vector3.forward;
+            float dt = (float)(d.SeaTime - _lastWetTime);
+            bool reset = d.Reset || !(dt >= 0 && dt < 0.3f) || _wetSim != sim || _wetWaves != waves;
+            _wetSim = sim;
+            _wetWaves = waves;
+            _lastWetTime = d.SeaTime;
+            float spacing = (float)(hull.X1 - hull.X0) / (_wetStations.Length - 1);
+            float centre = (float)sim.Boat.Hull.CentreZ;
+            float ridgeGain = wakeDiagnostics != null ? wakeDiagnostics.attachedRidge : 1f;
+            for (int i = 0; i < _wetStations.Length; i++)
+            {
+                float x = (float)hull.X0 + i * spacing;
+                float bottom = (float)hull.BottomY(x);
+                var levels = _wetStations[i];
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    float side = lane < 2 ? -1 : 1;
+                    float edge = lane % 2 == 0 ? -1 : 1;
+                    float sampleY = reset ? bottom + 0.10f : Mathf.Clamp(levels[lane], bottom, (float)hull.TopY);
+                    float width = (float)hull.HalfBreadth(x, sampleY);
+                    var p = origin + rotation * new Vector3(x, sampleY, side * centre + edge * width);
+                    double surface = waves.HeightAt(p.x, -p.z, d.SeaTime);
+                    for (int h = 0; h < d.HullFxCount; h++)
+                    {
+                        var entry = d.Hulls[h];
+                        var offset = new V3(p.x - entry.Bow.x, 0, -p.z - entry.Bow.z);
+                        double aft = -(offset.x * entry.Fwd.x + offset.z * entry.Fwd.z);
+                        double across = offset.x * entry.Right.x + offset.z * entry.Right.z;
+                        surface += ridgeGain * entry.Entry.RidgeElevation(aft, across);
+                    }
+                    float contact = sampleY + ((float)surface - p.y) / Mathf.Max(0.44f, up.y);
+
+                    // A receding waterline leaves a thin film in hull space.
+                    // Drain it quickly and retain only a short band above the live surface.
+                    float drained = reset ? contact : Mathf.Clamp(levels[lane] - 0.20f * dt, contact, contact + 0.13f);
+                    levels[lane] = Mathf.Max(bottom - 0.16f, drained);
+                }
+                _wetStations[i] = levels;
+            }
+            Shader.SetGlobalVectorArray("_FLWetStations", _wetStations);
+            Shader.SetGlobalVector("_FLWetFrame", new Vector4(origin.x, origin.y, origin.z, 1));
+            Shader.SetGlobalVector("_FLWetForward", rotation * Vector3.right);
+            Shader.SetGlobalVector("_FLWetUp", up);
+            Shader.SetGlobalVector("_FLWetAcross", acrossHull);
+            Shader.SetGlobalVector("_FLWetRange", new Vector4((float)hull.X0, 1 / (spacing * (_wetStations.Length - 1)), centre, 0));
+        }
         readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
         readonly Vector4[] _hullSpan = new Vector4[FoilSim.MaxHullEmitters];   // wet length, local-to-wide handover (LocalWideHandover)
         ShoreField _shore;
@@ -130,6 +229,8 @@ namespace FoilLab
         /// <summary>A second material that draws the same sea: HdrpOceanSwitch's HDRP Water material. Each frame, after the custom
         /// water's, it gets the ridden waves (SeaField array or SpectralOcean grids), the bow ridge and the grid offset.</summary>
         public Material OceanTwin { get; set; }
+        Material _boundOceanTwin;
+        internal bool HasBoundOceanTwin(Material twin) => twin != null && twin == _boundOceanTwin;
         /// <summary>True while HDRP Water draws the ocean (HdrpOceanSwitch): the custom water is hidden, so its planar mirror is not rendered.</summary>
         public bool HdrpOceanActive { get; set; }
         /// <summary>This frame's significant wave height (m) of the drawn sea (uSeaCfg2.z).</summary>
@@ -629,6 +730,7 @@ namespace FoilLab
             _fx.Push(d, _waveA, _waveB, viewCamera);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
             _sheets?.Push(d, w, runner.Waves);
+            UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
             {
@@ -659,6 +761,7 @@ namespace FoilLab
                 twin.SetVectorArray("_FLBowData", _bowData);
                 if (_fftUpload != null) _fftUpload.Bind(twin);
                 else twin.SetVectorArray(FftOceanUpload.uFft, NoFft);
+                _boundOceanTwin = twin;
             }
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
@@ -739,7 +842,12 @@ namespace FoilLab
                 $"\nPressure {(runner.Sim.ExperimentalHullPressure ? "enabled" : "off")}  |  {h.LoadedSections} sections  |  net {h.NetBoatPowerW:F2} W");
         }
 
-        void OnDisable() => _localFluid?.Hide();
+        void OnDisable()
+        {
+            _localFluid?.Hide();
+            _lastWetTime = double.NaN;
+            Shader.SetGlobalVector("_FLWetFrame", Vector4.zero);
+        }
 
         void OnDestroy()
         {

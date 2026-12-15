@@ -6,7 +6,7 @@ namespace FoilLab.Tests
     public class BowEntryTests
     {
         static HullEmitter Sample => new HullEmitter { Wet = true, Length = 5, HalfBeam = 0.5,
-            BowSurge = 3, EntryDepth = 0.2, EntryHalfBeam = 0.14 };
+            BowSurge = 3, EntryDepth = 0.2, EntryHalfBeam = 0.14, EntryArea = 0.028 };
 
         [Test] public void BreakerHasTwoFacesAndTurnsDownPastTheCrown()
         {
@@ -18,6 +18,7 @@ namespace FoilLab.Tests
                 var driver = new WaterUniformDriver { HullFxCount = 1 };
                 driver.Hulls[0] = new WaterUniformDriver.HullFx {
                     Fwd = new V3(1,0,0), Right = new V3(0,0,1), Wet = true, Strength = 1, Speed = 7,
+                    PortFilm = 0.06, StarboardFilm = 0.06, PortLaunchSpeed = 2.8, StarboardLaunchSpeed = 2.8,
                     Entry = new WaterUniformDriver.BowEntry {
                         Run = 3, Width = 0.28, Beam = 0.25, Spread = 0.16, Port = 0.15, Starboard = 0.15
                     }
@@ -34,7 +35,8 @@ namespace FoilLab.Tests
                 Assert.Greater(crown, vertices[tip].y + 0.015f);
                 Assert.Greater(vertices[tip].z, vertices[last].z);
                 Assert.Greater(UnityEngine.Vector3.Distance(vertices[first+3], vertices[last-3]), 0.03f);
-                driver.HullFxCount = 0;
+                // Cached film alone cannot keep a lifted hull drawing.
+                driver.Hulls[0].Wet = false;
                 view.Push(driver, null, null);
                 Assert.IsFalse(owner.GetComponentInChildren<UnityEngine.MeshRenderer>().enabled);
             }
@@ -61,6 +63,28 @@ namespace FoilLab.Tests
             Assert.AreEqual(fx.Bow.z, (port.z + starboard.z) / 2, 1e-8);
             Assert.AreEqual(fx.Bow.x - 0.16 * fx.Entry.Run, port.x, 1e-8);
             Assert.Greater(fx.Breaking(1), fx.Breaking(-1));
+        }
+
+        [Test] public void BothLipsJoinAtTheRoundedStem()
+        {
+            var hull = new WaterUniformDriver.HullFx {
+                Bow = new V3(5, -0.2, 3), Fwd = new V3(1, 0, 0), Right = new V3(0, 0, 1),
+                Entry = new WaterUniformDriver.BowEntry {
+                    Run = 3, Width = 0.28, Beam = 0.25, Spread = 0.16, Port = 0.04, Starboard = 0.14
+                }
+            };
+            var leftStem = hull.Lip(-1, 0, null, 0);
+            var rightStem = hull.Lip(1, 0, null, 0);
+            Assert.AreEqual(leftStem.x, rightStem.x, 1e-9);
+            Assert.AreEqual(leftStem.y, rightStem.y, 1e-9);
+            Assert.AreEqual(leftStem.z, rightStem.z, 1e-9);
+            Assert.AreEqual(hull.Bow.z, rightStem.z, 1e-9);
+            Assert.Greater(rightStem.y, hull.Bow.y);
+            var leftShoulder = hull.Lip(-1, 0.16, null, 0);
+            var rightShoulder = hull.Lip(1, 0.16, null, 0);
+            Assert.Less(leftShoulder.z, hull.Bow.z);
+            Assert.Greater(rightShoulder.z, hull.Bow.z);
+            Assert.Greater(rightShoulder.y, leftShoulder.y);
         }
 
         [Test] public void DropletsSpanTheFrameAndStopUnderwater()
@@ -114,6 +138,7 @@ namespace FoilLab.Tests
             Assert.AreEqual(fine.Port, fine.Starboard);
             Assert.Zero(fine.CrestOffset(0));
             h.EntryHalfBeam = 0.32;
+            h.EntryArea = 0.064;
             var full = WaterUniformDriver.BowEntry.From(h, 4, 1);
             Assert.Greater(full.Port, fine.Port);
             Assert.Greater(full.CrestOffset(0.4), fine.CrestOffset(0.4));

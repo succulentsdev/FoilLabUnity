@@ -200,7 +200,7 @@ void Exchange(uint3 id : SV_DispatchThreadID)
     uint2 slot = uint2(i & 127, i >> 7);
     float4 start = _Flights[3*i]; // xyz, birth
     float4 launch = _Flights[3*i+1]; // velocity, represented volume
-    float4 data = _Flights[3*i+2]; // sampled base sea, lifetime
+    float4 data = _Flights[3*i+2]; // sampled base sea, lifetime, equilibrium wind x/z
     float age = _FlightTime - start.w;
     float2 status = _ResetFlights != 0 ? float2(-1e6,0) : _FlightStatus[slot];
     float4 ledger = _ResetFlights != 0 ? 0.0 : _FlightLedger[i];
@@ -239,9 +239,11 @@ void Exchange(uint3 id : SV_DispatchThreadID)
         float k = (1.0 - e) / 1.6;
         float3 p = start.xyz + launch.xyz * k;
         p.y += (9.81 / 1.6) * (k - age);
+        p.xz += data.zw * (age - k);
         ledger.xy = p.xz;
         float3 v = launch.xyz * e;
         v.y -= 9.81 * k;
+        v.xz += data.zw * (1.0 - e);
         float2 grid = (p.xz - _Origin) / _Dx;
         int2 cell = int2(floor(grid));
         float2 edge = min(grid, _N - grid);

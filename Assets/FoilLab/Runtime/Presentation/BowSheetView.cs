@@ -10,6 +10,18 @@ namespace FoilLab
     {
         const int NU = 61, NV = 25, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
         const double G = 9.81;
+        static readonly (double Sin, double Cos)[] SectionBasis = BuildSectionBasis();
+
+        static (double Sin, double Cos)[] BuildSectionBasis()
+        {
+            var basis = new (double Sin, double Cos)[NV];
+            for (int j = 0; j < NV; j++)
+            {
+                double angle = System.Math.PI * j / (NV - 1);
+                basis[j] = (System.Math.Sin(angle), System.Math.Cos(angle));
+            }
+            return basis;
+        }
         public readonly Material Material;
         /// <summary>Scales the breaker opacity (1 = tuned); 0 hides it.</summary>
         public float Gain = 1f;
@@ -59,8 +71,8 @@ namespace FoilLab
                 var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
                 int side = (w & 1) == 0 ? -1 : 1;
                 double flow = hull.FilmFlow(side);
-                double strength = Gain * flow / (flow + 0.006);
-                bool live = strength > 0.015 && hull.FilmSpeed(side) > 0.25;
+                double strength = Gain * flow / (flow + 0.0024);
+                bool live = hull.Wet && strength > 0.015 && hull.FilmSpeed(side) > 0.25;
                 if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
                 else if (_uv1[w * PerWing].x > 0)
                 {
@@ -92,12 +104,11 @@ namespace FoilLab
         // Follow the pressure-driven arc on both sides of its centreline.
         // The envelope narrows the base towards each end of the breaker.
         // At the tip the two offsets join with a common tangent.
-        static Vector2 Section(double angle, double up, double across, double radius)
+        static Vector2 Section(double v, double cosine, double up, double across, double radius)
         {
-            double t = System.Math.Sin(angle);
-            double halfWidth = radius * System.Math.Cos(angle) * (1 - 0.42 * t);
+            double halfWidth = radius * cosine * (1 - 0.42 * v);
             double duration = 1.58 * up / G;
-            double age = t * duration;
+            double age = v * duration;
             double x = across * age;
             double y = age * (up - 0.5 * G * age);
             double dx = across, dy = up - G * age;
@@ -118,6 +129,7 @@ namespace FoilLab
             const int step = 6;
             var from = e.Lip(side, 0.0, waves, time);   // root starts exactly at the stem-waterline contact
             var to = from;
+            double climb = 0.76 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
             {
                 if (i % step == 0 && i + step < NU)
@@ -133,8 +145,10 @@ namespace FoilLab
                             + 0.058 * System.Math.Sin(19 * phase + seed * 3 + time * 3)
                             + 0.028 * System.Math.Sin(41 * phase - seed);
                 double envelope = System.Math.Pow(System.Math.Max(0, System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.4))), 0.72);
-                double up = speed * (0.815 + fold) * envelope;
-                double across = speed * (0.43 - 0.21 * fold);
+                // The climbing film redirects more of the available launch velocity
+                // upward as the shoulder steepens or a crest meets the bow.
+                double up = speed * (climb + 1.35 * fold) * envelope;
+                double across = speed * (0.49 - 0.26 * fold);
                 double launch = System.Math.Sqrt(up * up + across * across);
                 double launchScale = speed / System.Math.Max(launch, speed);
                 up *= launchScale;
@@ -142,10 +156,12 @@ namespace FoilLab
                 double radius = System.Math.Min(0.4 * e.Entry.Width, 0.5 * thickness * envelope);
                 for (int j = 0; j < NV; j++)
                 {
-                    double angle = System.Math.PI * j / (NV - 1);
-                    double v = System.Math.Sin(angle);
-                    var cross = Section(angle, up, across, radius);
-                    double lift = cross.y - 0.05 * radius * v * v * v * (0.4 + u) - (0.026 + 0.55 * radius) * (1 - v) - 0.2 * (1 - v) * (1 - v);   // root buried ~0.2 m under the sea
+                    var (v, cosine) = SectionBasis[j];
+                    var cross = Section(v, cosine, up, across, radius);
+                    // The inner face starts just inside the pressure crest. The outer face
+                    // returns deeper so it stays buried where the shoulder falls away.
+                    double sink = j <= (NV - 1) / 2 ? 0.055 : 0.19;
+                    double lift = cross.y - (0.014 + 0.45 * radius) * (1 - v) - sink * (1 - v) * (1 - v);
                     // Sweep trailing water aft without pinching the returning face.
                     double aft = System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it
                     lift += radius * v * v * (0.29 * System.Math.Sin(49 * phase + seed + 6 * v)
@@ -153,7 +169,7 @@ namespace FoilLab
                     var p = root + outward * cross.x - e.Fwd * aft + new V3(0, lift, 0);
                     int k = b0 + i * NV + j;
                     _pos[k] = SimToUnity.Point(p);
-                    _uv0[k] = new Vector4((float)u, (float)v, (float)x, (float)System.Math.Cos(angle));
+                    _uv0[k] = new Vector4((float)u, (float)v, (float)x, (float)cosine);
                     _uv1[k] = new Vector4((float)strength, (float)radius, (float)e.Speed, (float)seed);
                 }
             }

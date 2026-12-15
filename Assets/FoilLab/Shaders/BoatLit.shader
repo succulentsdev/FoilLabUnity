@@ -16,6 +16,7 @@ Shader "FoilLab/BoatLit"
         _Roughness ("Roughness (three)", Range(0, 1)) = 0.5
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 1
+        [HideInInspector] _LiveHullWet ("Live hull wetness", Float) = 0
         _Wet ("Waterline band (m), darkening (1 = none)", Vector) = (0.09, 1, 0, 0)
         [Toggle] _VertexColors ("Vertex colours (linear, multiply the albedo)", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
@@ -59,7 +60,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
@@ -74,6 +75,23 @@ Shader "FoilLab/BoatLit"
             {
                 float2 i = floor(x), f = frac(x), u = f * f * (3.0 - 2.0 * f);
                 return lerp(lerp(ClothHash(i), ClothHash(i + float2(1, 0)), u.x), lerp(ClothHash(i + float2(0, 1)), ClothHash(i + 1), u.x), u.y);
+            }
+
+            float4 _FLWetStations[9];
+            float4 _FLWetFrame, _FLWetAcross, _FLWetUp, _FLWetForward;
+            float4 _FLWetRange;
+
+            float LiveHullFilm(float3 positionWS)
+            {
+                float3 r = positionWS - _FLWetFrame.xyz;
+                float x = dot(r, _FLWetForward.xyz);
+                float z = dot(r, _FLWetAcross.xyz);
+                float t = saturate((x - _FLWetRange.x) * _FLWetRange.y) * 8.0;
+                int i = min(7, (int)t);
+                float4 levels = lerp(_FLWetStations[i], _FLWetStations[i + 1], t - i);
+                float across = smoothstep(-0.12, 0.12, abs(z) - _FLWetRange.z);
+                float level = z < 0.0 ? lerp(levels.y, levels.x, across) : lerp(levels.z, levels.w, across);
+                return 1.0 - smoothstep(-0.025, 0.022, dot(r, _FLWetUp.xyz) - level);
             }
 
             Varyings Vert(Attributes IN)
@@ -195,13 +213,19 @@ Shader "FoilLab/BoatLit"
                 }
                 s.alpha = 1;
                 float film = (1.0-smoothstep(0.02,max(0.12,_Wet.x*2.0),i.positionWS.y))*saturate(_Coat.x*5.0);
-                if (_Coat.x > 0.5 && _Coat.z < 0.999)
+                if (_LiveHullWet > 0.5 && _FLWetFrame.w > 0.5)
+                {
+                    film = LiveHullFilm(i.positionWS);
+                    albedo *= 1.0 - 0.045 * film;
+                    s.albedo = albedo;
+                }
+                else if (_Coat.x > 0.5 && _Coat.z < 0.999)
                 {   // gelcoat only: a faint darker wet / mineral line over the lowest ~0.35 m, smoother coat above the waterline
                     float band = 1.0 - smoothstep(0.03, 0.35, i.positionWS.y);
                     s.albedo *= 1.0 - 0.12 * band;
                     film = max(film, 0.5 * band);
                 }
-                s.clearCoatMask = lerp(_Coat.x,1.0,film) * (1.0-deckUp);
+                s.clearCoatMask = lerp(_Coat.x,1.0,film * (_LiveHullWet > 0.5 ? 0.75 : 1.0)) * (1.0-deckUp);
                 s.clearCoatSmoothness = lerp(_Coat.y,max(_Coat.y,0.975),film); s.clearCoatNormalWS = _Coat.w > 0.5 ? n : nGeo;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 FL_DirectOcclusion = 1.0;
@@ -264,7 +288,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
             CBUFFER_END
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
@@ -297,7 +321,7 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet;
             CBUFFER_END
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };

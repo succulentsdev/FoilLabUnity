@@ -73,7 +73,7 @@ namespace FoilLab
                 classView.HideMeshes(e.replace);   // before the glb joins the model (a bare root has none to hide)
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-                SwapMaterials(holder); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
+                SwapMaterials(holder, cls == "hobie16"); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
                 GlbHardwareDriver.Attach(holder, runner, cls);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
@@ -143,7 +143,7 @@ namespace FoilLab
             }
         }
 
-        void SwapMaterials(GameObject go)
+        void SwapMaterials(GameObject go, bool liveHobieHull = false)
         {
             var sh = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");
             var cache = new Dictionary<Material, Material>();
@@ -176,6 +176,7 @@ namespace FoilLab
                         m.SetFloat("_Roughness", s.HasProperty("roughnessFactor") ? s.GetFloat("roughnessFactor") : s.HasProperty("_Smoothness") ? 1f - s.GetFloat("_Smoothness") : 0.5f);
                         m.SetFloat("_EnvIntensity", 1);
                         SpecialSurface(m, s.name);
+                        if (liveHobieHull && s.name == "Livery_Hull") m.SetFloat("_LiveHullWet", 1);
                         _mats.Add(m); cache[s] = m;
                     }
                     dst[i] = m;

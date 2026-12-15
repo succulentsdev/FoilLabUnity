@@ -72,7 +72,7 @@ namespace FoilLab
                 any = true;
                 _flightRows[j] = new Vector4(spray.Pos[j], spray.Pos[j+1], spray.Pos[j+2], spray.Prm[4*i]);
                 _flightRows[j+1] = new Vector4(spray.Vel[j], spray.Vel[j+1], spray.Vel[j+2], volume);
-                _flightRows[j+2] = new Vector4(spray.LandingSurface[i], spray.Prm[4*i+1], 0, 0);
+                _flightRows[j+2] = new Vector4(spray.LandingSurface[i], spray.Prm[4*i+1], spray.BowWind[2*i], spray.BowWind[2*i+1]);
             }
             if (!any && !_hadFlights && !reset && _tracking) return;
             bool resolve = any || _hadFlights;

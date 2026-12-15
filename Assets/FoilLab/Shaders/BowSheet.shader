@@ -97,9 +97,9 @@ Shader "FoilLab/BowSheet"
                 float aa = clamp(fwidth(film), 0.012, 0.13);
                 float rim = 1 - smoothstep(0.01, 0.047 + aa, abs(film));
                 float coverage = smoothstep(-aa,aa,film);
-                float edge = smoothstep(0,0.03,u) * (1-smoothstep(0.72,1,u)) * smoothstep(0.0,0.2,v);
+                float edge = smoothstep(0,0.018,u) * (1-smoothstep(0.75,1,u)) * smoothstep(0.0,0.10,v);
 
-                float3 N = normalize(outward + float3(cell-0.5, folds-0.5, 0.5-grain) * 0.45);
+                float3 N = normalize(outward + float3(cell-0.5, folds-0.5, 0.5-grain) * lerp(0.1, 0.36, v));
                 Light ml = GetMainLight(TransformWorldToShadowCoord(i.posWS));
                 float3 L = ml.direction, sun = ml.color * ml.shadowAttenuation;
                 float facing = saturate(dot(N,V));
@@ -115,15 +115,18 @@ Shader "FoilLab/BowSheet"
                 float back = pow(saturate(dot(-V,L)),4) * transmission;
                 float3 light = amb + sun * (0.075 + 0.54*saturate(dot(N,L)) + 0.22*back);
                 float crown = smoothstep(0.48,0.95,v + 0.39*(cell-0.5));
-                float froth = saturate(rim + crown * (0.17 + 0.57*grain) + 0.28*smoothstep(0.50,0.72,cell)) * _FoamAmount;
-                froth = saturate(froth + (1 - smoothstep(0.30, 0.46, v)) * (0.7 + 0.3 * grain));   // lower ~40%: dense opaque whitewater   // dense white root, matches the wake foam it emerges from
+                float froth = saturate(crown * (0.58 * rim + 0.48 * smoothstep(0.48,0.77,cell))) * _FoamAmount;
                 float3 tint = lerp(_ShallowColor.rgb * float3(0.52,0.69,0.83), _FoamColor.rgb,
                                    0.055 + 0.40 * transmission * transmission);
                 float3 glass = lerp(light * tint, SkyAt(R,0.13), fresnel);
+                // Thin glass can have little diffuse opacity, but its grazing edge
+                // still reflects the sky. Keep this narrow so the face stays clear.
+                float edgeReflection = (0.18 + 0.22 * rim) * fresnel * smoothstep(0.48, 0.92, v);
                 float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
-                float body = 1 - smoothstep(0.30, 0.46, v);
+                float body = 1 - smoothstep(0.24, 0.74, v);
                 float alpha = edge * saturate(amp) * lerp(coverage, 1, body) * _Opacity
-                            * saturate(0.2 + 0.65*(1-transmission) + 0.5*body + 0.44*fresnel + 0.62*froth + shine);
+                            * saturate(0.13 + 0.54*(1-transmission) + 0.22*body + 0.5*fresnel + 0.48*froth + 0.27*shine);
+                alpha = max(alpha, edge * sqrt(saturate(amp)) * coverage * edgeReflection * _Opacity);
                 float3 outC = ToneMap(col);
                 outC = MixFog(outC, i.fog);
                 outC = FL_HdrpFog(outC, i.posWS);

@@ -2,6 +2,7 @@
 // (FoilSpray -> FineSpray.shader, four vertices per droplet). EnvironmentView owns it; the CPU halves are fed by
 // WaterUniformDriver. Vertex data is web-frame world space (the shaders use it as is), so the meshes stay at the
 // origin with huge bounds, as three's frustumCulled = false. Arrays are allocated once.
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -20,7 +21,15 @@ namespace FoilLab
         public GameObject TrailObject => _trailGo;
         readonly Renderer _sprayR;
         readonly Vector3[] _tPos; readonly Vector4[] _tA, _tB;
-        readonly Vector3[] _sPos; readonly Vector4[] _sVel, _sPrm;
+        [StructLayout(LayoutKind.Sequential)]
+        struct SprayVertex
+        {
+            public Vector3 Origin;
+            public Vector4 VelocityAndSurface, Parameters;
+            public Vector2 Wind;
+        }
+
+        readonly SprayVertex[] _sprayVertices;
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
 
@@ -41,21 +50,21 @@ namespace FoilLab
             _trailGo = MakeObject(parent, "FoamTrails", _trailMesh, TrailMaterial, out _);
 
             int m = Spray.Max;
-            _sPos = new Vector3[m * 4]; _sVel = new Vector4[m * 4]; _sPrm = new Vector4[m * 4];
-            var corner = new Vector2[m * 4];
+            _sprayVertices = new SprayVertex[m * 4];
             var idx = new int[m * 6];
             for (int i = 0; i < m; i++)
             {
-                corner[i * 4] = new Vector2(-1, -1); corner[i * 4 + 1] = new Vector2(1, -1);
-                corner[i * 4 + 2] = new Vector2(1, 1); corner[i * 4 + 3] = new Vector2(-1, 1);
                 int b = i * 4;
                 idx[i * 6] = b; idx[i * 6 + 1] = b + 1; idx[i * 6 + 2] = b + 2; idx[i * 6 + 3] = b; idx[i * 6 + 4] = b + 2; idx[i * 6 + 5] = b + 3;
             }
             _sprayMesh = new Mesh { name = "FoilLab Fine Spray", indexFormat = m * 4 >= 65536 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             _sprayMesh.MarkDynamic();
-            CopySpray(0, m - 1);
-            _sprayMesh.SetVertices(_sPos);
-            _sprayMesh.SetUVs(0, _sVel); _sprayMesh.SetUVs(1, _sPrm); _sprayMesh.SetUVs(2, corner);
+            _sprayMesh.SetVertexBufferParams(m * 4,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 2));
+            UploadSpray(0, m - 1);
             _sprayMesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
             _sprayMesh.bounds = Huge;
             _sprayGo = MakeObject(parent, "FineSpray", _sprayMesh, SprayMaterial, out _sprayR);
@@ -76,16 +85,21 @@ namespace FoilLab
             return go;
         }
 
-        void CopySpray(int lo, int hi)
+        void UploadSpray(int lo, int hi)
         {
             var s = Spray;
             for (int i = lo; i <= hi; i++)
             {
-                var p = new Vector3(s.Pos[i * 3], s.Pos[i * 3 + 1], s.Pos[i * 3 + 2]);
-                var v = new Vector4(s.Vel[i * 3], s.Vel[i * 3 + 1], s.Vel[i * 3 + 2], s.LandingSurface[i]);
-                var q = new Vector4(s.Prm[i * 4], s.Prm[i * 4 + 1], s.Prm[i * 4 + 2], s.Prm[i * 4 + 3]);
-                for (int c = 0; c < 4; c++) { _sPos[i * 4 + c] = p; _sVel[i * 4 + c] = v; _sPrm[i * 4 + c] = q; }
+                var vertex = new SprayVertex
+                {
+                    Origin = new Vector3(s.Pos[i * 3], s.Pos[i * 3 + 1], s.Pos[i * 3 + 2]),
+                    VelocityAndSurface = new Vector4(s.Vel[i * 3], s.Vel[i * 3 + 1], s.Vel[i * 3 + 2], s.LandingSurface[i]),
+                    Parameters = new Vector4(s.Prm[i * 4], s.Prm[i * 4 + 1], s.Prm[i * 4 + 2], s.Prm[i * 4 + 3]),
+                    Wind = new Vector2(s.BowWind[i * 2], s.BowWind[i * 2 + 1])
+                };
+                for (int c = i * 4; c < i * 4 + 4; c++) _sprayVertices[c] = vertex;
             }
+            _sprayMesh.SetVertexBufferData(_sprayVertices, lo * 4, lo * 4, (hi - lo + 1) * 4, 0, Quiet);
         }
 
         /// <summary>After WaterUniformDriver.Update: upload this frame's ribbon and new droplets, set the clocks.</summary>
@@ -114,13 +128,10 @@ namespace FoilLab
             var s = Spray;
             if (s.DirtyHi >= 0)
             {
-                CopySpray(s.DirtyLo, s.DirtyHi);
-                _sprayMesh.SetVertices(_sPos, 0, _sPos.Length, Quiet);
-                _sprayMesh.SetUVs(0, _sVel, 0, _sVel.Length, Quiet);
-                _sprayMesh.SetUVs(1, _sPrm, 0, _sPrm.Length, Quiet);
+                UploadSpray(s.DirtyLo, s.DirtyHi);
                 s.DirtyLo = int.MaxValue; s.DirtyHi = -1;
             }
-            _sprayR.enabled = s.Visible;
+            _sprayR.enabled = s.Visible && s.Live > 0;
             SprayMaterial.SetFloat(FoamSprayViewIds.uTime, (float)d.Time);
             if (cam != null) SprayMaterial.SetFloat(FoamSprayViewIds.uScale, cam.pixelHeight * 0.5f);   // drawing-buffer height / 2
         }

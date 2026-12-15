@@ -22,6 +22,7 @@ struct FLWakeLayers
     float foam;      // layer B coverage, 0..1, crisp
     float air;       // layer A coverage, 0..1, soft
     float airDepth;  // effective bubble depth for water extinction, in metres
+    float foamTexture; // resolved bubble structure for diffuse lighting
     float youth;     // 1 at the transom, 0 at the tail (brightness of fresh foam)
 };
 
@@ -67,8 +68,8 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     // Soft-knee mapping retains the difference between light and energetic sources without early clipping.
     float fieldC = 1.0 - exp(-max(fieldFoam, 0.0) * 0.55);
     float c = max(m.r, fieldC);
-    float fieldBubbles = 1.0 - exp(-max(0.20 * fieldAir + 0.11 * fieldFoam + 0.13 * kelvinAir, 0.0));
-    float airC = max(m.b, fieldBubbles);
+    float fieldBubbles = 1.0 - exp(-max(0.23 * fieldAir + 0.13 * kelvinAir, 0.0));
+    float airC = max(0.60 * m.b, fieldBubbles);
     [branch] if (c + airC < 0.003 || dist > 1200.0) return o;
 
     // look (WakeMaskView sets it; these defaults hold if it never ran)
@@ -131,19 +132,26 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float width = lerp(0.009, 0.098, saturate(dens * 1.7));
     float aa = clamp(footprint / scale, 0.008, 0.09) + 0.2 * look.y;
     float strand = 1.0 - smoothstep(width - aa, width + aa, ridge);
-    float fragments = smoothstep(0.30, 0.56, bubN + 0.23 * (patch - 0.5));
-    float sheet = smoothstep(0.44, 0.82, dens) * smoothstep(0.35, 0.69, medN + (bubN - 0.5) * 0.3);
+    float fragments = smoothstep(0.34, 0.62, bubN + 0.30 * (patch - 0.5));
+    // Keep water visible through the dense core while the stretched strand survives outside it.
+    float pores = smoothstep(0.28, 0.52, bubN);
+    float sheet = smoothstep(0.44, 0.82, dens) * smoothstep(0.35, 0.69, medN + (bubN - 0.5) * 0.3)
+                * lerp(0.22, 0.88, pores);
     float foam = max(strand * fragments * smoothstep(0.012, 0.15, dens), sheet);
     float avg = 0.34 * saturate(dens * 1.45);
     foam = lerp(foam, avg, smoothstep(0.035 * scale, 0.14 * scale, footprint));
     o.foam = saturate(foam);
+    o.foamTexture = lerp(bubN, 0.5, smoothstep(0.025 * scale, 0.10 * scale, footprint));
 
     // ---- Layer A: aerated subsurface trail -----------------------------------------------------------------------
-    float clouds = 0.55 * nm + 0.30 * nh + 0.15 * medN;
-    float breakup = smoothstep(0.34, 0.65, clouds + 0.14 * youth);
-    float dilution = lerp(1.0, 0.22, smoothstep(0.05, 0.8, ageN));
+    // Broad pockets of air open between the finer surface strands. Resolve the same
+    // advected structure at both tacks and average it once pixels span several pockets.
+    float clouds = 0.18 * nm + 0.42 * nh + 0.40 * medN;
+    float breakup = smoothstep(0.38, 0.68, clouds + 0.05 * youth);
+    breakup = lerp(breakup, 0.36, smoothstep(0.16 * scale, 0.6 * scale, footprint));
+    float dilution = lerp(1.0, 0.12, smoothstep(0.02, 0.65, ageN));
     o.air = airC * breakup * dilution * tailK;
-    o.airDepth = lerp(0.09, 0.55, ageN) * lerp(0.65, 1.35, clouds);
+    o.airDepth = lerp(0.13, 0.62, ageN) * lerp(1.25, 0.75, clouds);
     o.youth = youth;
     return o;
 }

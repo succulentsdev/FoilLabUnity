@@ -2,7 +2,7 @@
 // Resources/FoilLabSeaWater.shadergraph is HDRP's default Water graph rewired to these two functions, so nobody
 // wires anything by hand:
 //   vertex:   FoilLabSeaDisplacement replaces "Evaluate Simulation Displacement" (feeds the Displacement and LowFrequencyHeight blocks);
-//   fragment: FoilLabSeaNormal replaces the two normals from "Evaluate Simulation Additional Data".
+//   fragment: FoilLabSeaNormal supplies sea normals, surface foam and subsurface air to native HDRP lighting.
 // The waves are the ones the boat rides: SpectralOcean's FFT grids (FoilLabFft.hlsl) when that ocean is on, else SeaField's
 // wave array (FoilLabGerstner.hlsl), the same terms WaterRealistic draws. On top: the wave-equation wake (WakeWaveSimulator's
 // globals) and the attached bow ridge (FoilLabBow.hlsl). HdrpOceanSwitch copies the per-material uniforms every frame from
@@ -16,11 +16,13 @@
 #include "Assets/FoilLab/Shaders/Include/FoilLabGerstner.hlsl"
 #include "Assets/FoilLab/Shaders/Include/FoilLabFft.hlsl"
 #include "Assets/FoilLab/Shaders/Include/FoilLabBow.hlsl"
+#include "Assets/FoilLab/Shaders/Include/FoilLabWake.hlsl"
 #undef NW
 #undef NS
 
 // the wave-equation wake (WakeWaveSimulator publishes these as globals): height (m), window (xy corner web xz, z size m, w texel m)
 TEXTURE2D(_WakeHeightTex); SAMPLER(sampler_WakeHeightTex);
+TEXTURE2D(_WakeFoamTex); SAMPLER(sampler_WakeFoamTex);
 float4 _WakeGridParams;
 float _WakeHeightScale;
 
@@ -102,8 +104,10 @@ void FoilLabSeaDisplacement_float(float3 PositionOS, out float3 Displacement, ou
 // Fragment. UV0 / UV1: HDRP's packed water data; uv0.xy is the undisplaced object-space xz, (uv0.w, uv1.w) the horizontal
 // displacement (the water target packs them: PackWaterVertexData). NormalWS: waves with the normal-only detail, plus wake and bow slopes.
 // LowFrequencyNormalWS: the ridden waves alone (HDRP uses it for refraction and scattering).
-void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out float3 LowFrequencyNormalWS)
+void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out float3 LowFrequencyNormalWS,
+    out float Foam, out float Smoothness, out float DeepFoam)
 {
+    Foam = 0.0; Smoothness = 0.95; DeepFoam = 0.0;
     NormalWS = float3(0, 1, 0); LowFrequencyNormalWS = float3(0, 1, 0);
 #ifndef SHADERGRAPH_PREVIEW
     float2 p = float2(UV0.x, -UV0.y);
@@ -124,6 +128,7 @@ void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out flo
         FLSG_SeaNormal(p - uSeaCfg2.xy, fw, fs, footprint, nWeb, lWeb);
     }
     float2 g = 0;
+    float3 churn = float3(0.0, 0.0, -1.0);
     if (_WakeGridParams.z > 0.0)
     {
         float2 wuv;
@@ -135,12 +140,22 @@ void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out flo
         float hS = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv - float2(0.0, tx), 0.0).r;
         float k = _WakeHeightScale * wf * (1.0 - smoothstep(6.0 * texM, 24.0 * texM, footprint)) / (2.0 * texM);
         g += float2(hE - hW, hN - hS) * k;
+        float3 wake = max(SAMPLE_TEXTURE2D_LOD(_WakeFoamTex, sampler_WakeFoamTex, wuv, 0.0).rgb, 0.0);
+        churn = float3(wake.rg * wf, wake.b);
     }
     g += FL_Bow(w).yz * (1.0 - smoothstep(0.06, 0.35, footprint));
     nWeb = FLSG_Tilt(nWeb, g);
     lWeb = FLSG_Tilt(lWeb, g);
     NormalWS = float3(nWeb.x, nWeb.y, -nWeb.z);
     LowFrequencyNormalWS = float3(lWeb.x, lWeb.y, -lWeb.z);
+
+    float2 cameraXZ = float2(_WorldSpaceCameraPos.x, -_WorldSpaceCameraPos.z);
+    float dist = length(w - cameraXZ);
+    FLWakeLayers layers = FL_WakeEval(w, churn.x, churn.y, 0.0, uTime, dist, footprint, churn.z, true);
+    float wakeOpacity = lerp(0.70, 0.94, saturate(0.65 * layers.youth + 0.35 * layers.foamTexture));
+    Foam = layers.foam * wakeOpacity * (1.0 - smoothstep(300.0, 1200.0, dist));
+    Smoothness = lerp(_WaterSmoothness, _WaterFoamSmoothness, Foam);
+    DeepFoam = layers.air * exp(-3.0 * layers.airDepth) * (1.0 - smoothstep(160.0, 520.0, dist));
 #endif
 }
 

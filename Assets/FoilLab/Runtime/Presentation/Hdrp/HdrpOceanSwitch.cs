@@ -48,7 +48,7 @@ namespace FoilLab
         bool _camCustom;
         FrameSettings _camFs;
         FrameSettingsOverrideMask _camMask;
-        bool _on;
+        bool _on, _tessellation;
         string _note;
         float _noteUntil;
         static readonly FrameSettingsField[] WaterFields = { FrameSettingsField.Water, FrameSettingsField.Refraction, FrameSettingsField.TransparentObjects };
@@ -71,51 +71,90 @@ namespace FoilLab
         public void Set(bool hdrp)
         {
             hdrpWater = hdrp;
-            PlayerPrefs.SetInt(PrefKey, hdrp ? 1 : 0); PlayerPrefs.Save();
-            if (!hdrp) Note("Ocean: FoilLab water");
+            if (!hdrp)
+            {
+                SaveChoice(false);
+                Note("Ocean: FoilLab water");
+            }
         }
 
         void LateUpdate()
         {
-            if (hdrpWater != _on)
+            if (!hdrpWater)
             {
-                if (hdrpWater) { if (!TurnOn()) { hdrpWater = false; PlayerPrefs.SetInt(PrefKey, 0); } }
-                else TurnOff();
+                if (_mat != null || _on) TurnOff();
+                return;
             }
-            if (!_on) return;
-            if (_env == null || _env.WaterMaterial == null) { TurnOff(); return; }
+            if (_env == null || _env.WaterMaterial == null)
+            {
+                Fail("HDRP water: no FoilLab water in this scene");
+                return;
+            }
+            if (_mat == null && !PrepareMaterial()) return;
+            if (!_on)
+            {
+                if (!_env.HasBoundOceanTwin(_mat)) return;
+                TurnOn();
+            }
             // HDRP sizes its culling bounds from this: the tallest crest the sea can carry, plus the wake and bow ridge
             _surface.maximumHeightOverride = Mathf.Max(2f, 1.2f * _env.SeaHs + 1.5f);
             _rendering.triangleSize.Override(triangleSize);
             foreach (var r in _hidden) if (r != null && r.enabled) r.enabled = false;   // a look change may re-enable the mesh
         }
 
-        bool TurnOn()
+        static void SaveChoice(bool hdrp)
         {
-            if (_env == null || _env.WaterMaterial == null) return Fail("HDRP water: no FoilLab water in this scene");
+            int value = hdrp ? 1 : 0;
+            if (PlayerPrefs.GetInt(PrefKey, 0) == value) return;
+            PlayerPrefs.SetInt(PrefKey, value);
+            PlayerPrefs.Save();
+        }
+
+        // The infinite surface uses the low-resolution pass for its distant grid.
+        // Metal's indirect water draws use the non-tessellated pass in HDRP.
+        static bool HasWaterPasses(Material material, out bool tessellation)
+        {
+            tessellation = false;
+            if (material == null || material.shader == null || !material.shader.isSupported ||
+                material.FindPass("LowRes") < 0) return false;
+            tessellation = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Metal &&
+                           material.FindPass("WaterGBufferTessellation") >= 0;
+            return tessellation || material.FindPass("WaterGBuffer") >= 0;
+        }
+
+        bool PrepareMaterial()
+        {
             var hd = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
             if (hd == null) return Fail("HDRP water: the project is not on HDRP");
             if (!hd.currentPlatformRenderPipelineSettings.supportWater)
                 return Fail("HDRP water: Water is off in the HDRP asset (FoilLab > HDRP > HDRP Water > Build turns it on)");
             var template = Resources.Load<Material>(MaterialResource);
-            if (template != null && template.shader != null && template.shader.isSupported)
+            if (HasWaterPasses(template, out _tessellation))
                 _mat = new Material(template);
             else
-            {   // no material asset yet: the graph alone is enough (HDRP's Water graphs need no material set-up)
+            {
                 var shader = Resources.Load<Shader>(ShaderResource);
                 if (shader == null) return Fail("HDRP water: Resources/FoilLabSeaWater.shadergraph is missing (FoilLab > HDRP > HDRP Water > Build)");
                 if (!shader.isSupported) return Fail("HDRP water: the FoilLabSeaWater graph has shader errors (see the Console)");
                 _mat = new Material(shader);
+                if (!HasWaterPasses(_mat, out _tessellation))
+                    return Fail("HDRP water: the FoilLabSeaWater graph is missing its water passes");
             }
             _mat.name = "FoilLab HDRP Ocean (runtime)";
-            _env.OceanTwin = _mat;   // the wave uniforms from the next EnvironmentView frame on
+            // EnvironmentView binds the current sea on its next LateUpdate before we hide the custom ocean.
+            _env.OceanTwin = _mat;
+            return true;
+        }
 
+        void TurnOn()
+        {
             _go = new GameObject("FoilLab HDRP Ocean");
             _go.SetActive(false);
             _go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);   // object space = Unity world: the shader relies on it
             _surface = _go.AddComponent<WaterSurface>();
             _surface.surfaceType = WaterSurfaceType.OceanSeaLake;
             _surface.geometryType = WaterGeometryType.Infinite;
+            _surface.tessellation = _tessellation;
             _surface.customMaterial = _mat;
             // HDRP's own simulation off: our displacement and normals replace it in the graph
             _surface.largeWindSpeed = 0f;
@@ -124,6 +163,8 @@ namespace FoilLab
             _surface.ripples = false;
             _surface.foam = false;
             _surface.caustics = false;      // HDRP's caustics come from its own (now flat) simulation
+            // A long screen-space ray picks up the above-water hull and near-horizon scene at helm height.
+            _surface.maxRefractionDistance = 0.15f;
             _surface.underWater = false;    // FoilLab's UnderwaterPass keeps the underwater look
             _surface.scriptInteractions = false;
             _surface.maximumHeightOverride = 4f;
@@ -162,9 +203,9 @@ namespace FoilLab
             }
 
             _on = Active = true;
+            SaveChoice(true);
             Note("Ocean: HDRP Water (F12 for FoilLab water)");
             Debug.Log("[FoilLab] Ocean: HDRP Water (WaterSurface + FoilLabSeaWater.shadergraph); physics unchanged");
-            return true;
         }
 
         void TurnOff()
@@ -195,6 +236,8 @@ namespace FoilLab
 
         bool Fail(string why)
         {
+            hdrpWater = false;
+            TurnOff();
             Debug.LogWarning("[FoilLab] " + why + "; staying on FoilLab water");
             Note(why);
             return false;

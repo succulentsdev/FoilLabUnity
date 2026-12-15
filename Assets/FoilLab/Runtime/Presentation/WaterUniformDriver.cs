@@ -522,10 +522,10 @@ namespace FoilLab
             public V3 Lip(int side, double fraction, WaveModel waves, double time)
             {
                 double aft = fraction * Entry.Run;
-                var p = Bow - Fwd * aft + Right * (side * Entry.CrestOffset(aft));
+                double across = side * Entry.LipOffset(aft);
+                var p = Bow - Fwd * aft + Right * across;
                 double y = waves != null ? waves.HeightAt(p.x, p.z, time) : Bow.y;
-                double env = Smooth(-Entry.Width, 0.16 * Entry.Run, aft) * (1 - Smooth(0.16, 1, fraction));
-                return new V3(p.x, y + env * Entry.Height(side), p.z);
+                return new V3(p.x, y + Entry.RidgeElevation(aft, across), p.z);
             }
 
             // Vertical launch velocity from the pressure head. Saturate at high
@@ -546,6 +546,32 @@ namespace FoilLab
             public double CrestOffset(double aft) => Run <= 0 ? 0 : Beam * (1 - Math.Exp(-4 * aft / Run))
                 + Spread * Math.Pow(Math.Max(0, aft - Station), 2) / Math.Max(1e-5, aft);
             public double Height(int side) => side < 0 ? Port : Starboard;
+
+            // Keep these terms in sync with FoilLabBow.hlsl, shared by custom and HDRP Water.
+            double RoundedCrest(double aft)
+            {
+                double stemHalfWidth = Math.Min(0.5 * Width, 0.08 * Run);
+                double blend = SimMath.Clamp(0.5 + 0.5 * aft / stemHalfWidth, 0, 1);
+                return CrestOffset(Math.Max(aft - stemHalfWidth, 0) + stemHalfWidth * blend * blend);
+            }
+
+            internal double LipOffset(double aft)
+            {
+                if (Run <= 0 || Width <= 0 || aft <= 0) return 0;
+                double radius = RoundedCrest(aft);
+                return Math.Sqrt(Math.Max(0, radius * radius - 0.01 * Width * Width));
+            }
+
+            internal double RidgeElevation(double aft, double across)
+            {
+                if (Run <= 0 || Width <= 0 || aft <= -Width || aft >= Run ||
+                    Math.Abs(across) > Beam + Spread * Run + 3.5 * Width) return 0;
+                double radius = Math.Sqrt(across * across + 0.01 * Width * Width);
+                double peak = Port + (Starboard - Port) * (0.5 + 0.5 * across / radius);
+                double env = Smooth(-Width, 0.16 * Run, aft) * (1 - Smooth(0.16 * Run, Run, aft));
+                double q = (radius - RoundedCrest(aft)) / Width;
+                return peak * env * (2 * Math.Exp(-q * q) - Math.Exp(-0.25 * q * q));
+            }
 
             public static BowEntry From(HullEmitter hull, double wetLength, double gain)
             {
@@ -592,6 +618,8 @@ namespace FoilLab
         /// build's law) unless EnvironmentView sets it from the wave wake's whiteWater.</summary>
         public double WhiteWater;
 
+        V3 _renderHullPosition;
+        double _renderHullRoll, _renderHullHeading, _renderHullPitch;
         double[] _prevPose = new double[6], _curPose = new double[6];
         double _poseT = double.NaN, _prevPoseT = double.NaN, _lastRender = double.NaN;
         readonly V3[] _smBow = new V3[FoilSim.MaxHullEmitters], _smStern = new V3[FoilSim.MaxHullEmitters];
@@ -611,6 +639,8 @@ namespace FoilLab
             double ipx = pp[0] + (_curPose[0] - pp[0]) * al, ipr = pp[1] + (_curPose[1] - pp[1]) * al, ipz = pp[2] + (_curPose[2] - pp[2]) * al;
             double iroll = pp[3] + (_curPose[3] - pp[3]) * al, ihead = pp[4] + (_curPose[4] - pp[4]) * al, ipitch = pp[5] + (_curPose[5] - pp[5]) * al;
             boatPos = new V3(ipx, ipr, ipz); roll = iroll; heading = ihead; pitch = ipitch;
+            _renderHullPosition = boatPos;
+            _renderHullRoll = roll; _renderHullHeading = heading; _renderHullPitch = pitch;
             var f0 = Rotate(new V3(1, 0, 0), roll, heading, pitch);
             double fl0 = SimMath.Hypot(f0.x, f0.z);
             if (fl0 > 1e-3) { fwd = new V3(f0.x / fl0, 0, f0.z / fl0); right = new V3(-fwd.z, 0, fwd.x); }
@@ -823,18 +853,57 @@ namespace FoilLab
                 switch (e.Kind)
                 {
                     case SimEventKind.Slam:
-                    {
-                        double x = e.X + fwd.x * half * 0.7, z = e.Z + fwd.z * half * 0.7;
-                        double y = waves != null ? waves.HeightAt(x, z, t) : 0;
-                        double m = SimMath.Clamp(e.Magnitude, 0.5, 3);
-                        Spray.Burst(new V3(x, y, z), (int)(60 * m * Math.Max(1, half / 3)), 2.5 + 2.2 * m, 1.8 + 1.6 * m, 0.55);
-                        break;
-                    }
                     case SimEventKind.Splash:
                     {
-                        double y = waves != null ? waves.HeightAt(e.X, e.Z, t) : 0;
-                        double m = SimMath.Clamp(e.Magnitude, 0.3, 4);
-                        Spray.Burst(new V3(e.X, y, e.Z), (int)(30 * m), 1.2 + 0.9 * m, 1.5 + 0.8 * m, 0.4);
+                        bool slam = e.Kind == SimEventKind.Slam;
+                        // On reentry the same fixed step can report both a splash and a slam.
+                        // Keep the slam profile for that impact.
+                        bool pairedSlam = false;
+                        if (!slam)
+                            for (int j = i + 1; j < ev.Count && ev[j].T == e.T; j++)
+                                pairedSlam |= ev[j].Kind == SimEventKind.Slam;
+                        if (pairedSlam) break;
+                        double x = e.X, z = e.Z;
+                        double strongest = 0;
+                        int hitSection = -1;
+                        double contactHalfBeam = 0;
+                        // The event is boat-wide. Place its burst at the wet section with the
+                        // strongest closing flow, which can be aft or on just one hull.
+                        var output = sim.Out;
+                        if (output.HullSections != null)
+                            for (int j = 0; j < output.HullCount * FoilSim.SectionCount; j++)
+                            {
+                                var section = output.HullSections[j];
+                                double strength = section.Area * (0.1 + Math.Max(0, section.Down));
+                                if (strength <= strongest) continue;
+                                strongest = strength;
+                                contactHalfBeam = section.HalfBeam;
+                                hitSection = j;
+                            }
+                        if (hitSection >= 0)
+                        {
+                            var hull = output.Hulls[hitSection / FoilSim.SectionCount];
+                            double lenK = hull.Length / sim.Boat.Hull.Length;
+                            double station = hitSection % FoilSim.SectionCount / (double)(FoilSim.SectionCount - 1) - 0.5;
+                            double localX = hull.Length * station;
+                            double offsetY = hull.SternLocal.y - sim.KeelProfileY(hull.SternLocal.x / lenK);
+                            var local = new V3(localX, sim.KeelProfileY(localX / lenK) + offsetY, hull.CentreZ);
+                            var world = _renderHullPosition + Rotate(local, _renderHullRoll, _renderHullHeading, _renderHullPitch);
+                            x = world.x;
+                            z = world.z;
+                        }
+                        else
+                        {
+                            // With contact telemetry available, a dry render pose should not
+                            // respawn a burst at last tick's hull position.
+                            if (output.HullCount > 0 && output.HullSections != null) break;
+                            if (slam) { x += fwd.x * half * 0.7; z += fwd.z * half * 0.7; }
+                        }
+                        double y = waves != null ? waves.HeightAt(x, z, SeaTime) : 0;
+                        double m = SimMath.Clamp(e.Magnitude, slam ? 0.5 : 0.3, slam ? 3 : 4);
+                        double up = slam ? 1.15 + 0.9 * m : 0.8 + 0.6 * m;
+                        double lateral = slam ? 1.0 + 0.65 * m : 0.75 + 0.55 * m;
+                        Spray.Burst(new V3(x, y, z), (int)((slam ? 26 : 22) * m), up, lateral, 0.65, atWaterline: true, contactHalfBeam: contactHalfBeam);
                         break;
                     }
                     case SimEventKind.FoilBreach:

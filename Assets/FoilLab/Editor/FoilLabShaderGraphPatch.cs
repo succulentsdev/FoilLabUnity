@@ -8,7 +8,7 @@
 //             own node reads when its input is left empty) takes over every edge that left Evaluate Simulation Displacement's
 //             Displacement (slot 1) and LowFrequencyHeight (slot 2);
 //   fragment: UV0 and UV1 nodes feed a Custom Function "FoilLabSeaNormal", which takes over every edge that left Evaluate
-//             Simulation Additional Data's NormalWS (slot 1) and LowFrequencyNormalWS (slot 2).
+//             Simulation Additional Data's normals and deep foam, and Evaluate Foam Data's surface foam and smoothness.
 // HDRP's own nodes stay in the graph, unconnected on those outputs (Shader Graph does not generate them).
 // Slot ids are HDRP 17.3's (EvaluateDisplacement_Water.cs, EvaluateSimulationAdditionalData_Water.cs). Checked against the real
 // HDRP 17.3 Water.shadergraph (Runtime/RenderPipelineResources/ShaderGraph), which has no Compute/Pack Vertex Data nodes:
@@ -23,7 +23,7 @@ namespace FoilLab
     public static class FoilLabShaderGraphPatch
     {
         /// <summary>Written into the displacement node's (unused) body: a graph that carries it is up to date.</summary>
-        public const string Version = "FoilLab FLSG-v2";
+        public const string Version = "FoilLab FLSG-v3";
         public const string DisplacementFunction = "FoilLabSeaDisplacement", NormalFunction = "FoilLabSeaNormal";
 
         const string TypeCustomFunction = "UnityEditor.ShaderGraph.CustomFunctionNode";
@@ -54,6 +54,7 @@ namespace FoilLab
 
             var disp = FindAll(objs, "EvaluateDisplacement_Water");
             var addl = FindAll(objs, "EvaluateSimulationAdditionalData_Water");
+            var foam = FindAll(objs, "EvaluateFoamData_Water");
             if (disp.Count == 0) throw new InvalidOperationException("no Evaluate Simulation Displacement node");
             if (addl.Count == 0) throw new InvalidOperationException("no Evaluate Simulation Additional Data node");
 
@@ -61,7 +62,9 @@ namespace FoilLab
             var dispIds = new HashSet<string>(); foreach (var n in disp) dispIds.Add(n.Str("m_ObjectId"));
             var addlIds = new HashSet<string>(); foreach (var n in addl) addlIds.Add(n.Str("m_ObjectId"));
 
-            int nDisp = 0, nNorm = 0;
+            var foamIds = new HashSet<string>(); foreach (var n in foam) foamIds.Add(n.Str("m_ObjectId"));
+
+            int nDisp = 0, nNorm = 0, nFoam = 0;
             foreach (var e in edges.Items)
             {
                 var outSlot = ((SgJObj)e).Obj("m_OutputSlot");
@@ -76,9 +79,19 @@ namespace FoilLab
                 {   // NormalWS -> 2, LowFrequencyNormalWS -> 3
                     outNode.Set("m_Id", SgJson.Str(idNorm)); outSlot.Set("m_SlotId", SgJson.Num(slot + 1)); nNorm++;
                 }
+                else if (addlIds.Contains(id) && slot == 3)
+                {   // DeepFoam feeds the native scattering node.
+                    outNode.Set("m_Id", SgJson.Str(idNorm)); outSlot.Set("m_SlotId", SgJson.Num(6)); nFoam++;
+                }
+                else if (foamIds.Contains(id) && (slot == 2 || slot == 3))
+                {   // Surface foam and the corresponding smoothness feed the material.
+                    outNode.Set("m_Id", SgJson.Str(idNorm)); outSlot.Set("m_SlotId", SgJson.Num(slot + 2)); nFoam++;
+                }
             }
             if (nDisp == 0) throw new InvalidOperationException("Evaluate Simulation Displacement's Displacement / LowFrequencyHeight feed nothing (HDRP changed the graph?)");
             if (nNorm == 0) throw new InvalidOperationException("Evaluate Simulation Additional Data's normals feed nothing (HDRP changed the graph?)");
+
+            if (nFoam != 3) throw new InvalidOperationException("HDRP water must feed one deep foam, one surface foam and one foam smoothness edge");
 
             edges.Items.Add(Edge(idPos, 0, idDisp, 0));   // PositionOS
             edges.Items.Add(Edge(idUv0, 0, idNorm, 0));   // UV0
@@ -91,8 +104,9 @@ namespace FoilLab
                 Version + ": SeaField / SpectralOcean waves + wake + bow ridge (FoilLabHdrpWaterGraph)", dx, dy,
                 new[] { Slot(NewId(11), TypeV3, 0, "PositionOS", 0), Slot(NewId(12), TypeV3, 1, "Displacement", 1), Slot(NewId(13), TypeV1, 2, "LowFrequencyHeight", 1) }, add));
             add.Add(CustomFunction(idNorm, "FoilLab Sea Normal (Custom Function)", NormalFunction, hlslGuid,
-                Version + ": analytic / FFT normals + wake + bow slopes (FoilLabHdrpWaterGraph)", nx, ny,
-                new[] { Slot(NewId(21), TypeV4, 0, "UV0", 0), Slot(NewId(22), TypeV4, 1, "UV1", 0), Slot(NewId(23), TypeV3, 2, "NormalWS", 1), Slot(NewId(24), TypeV3, 3, "LowFrequencyNormalWS", 1) }, add));
+                Version + ": sea normals, bow and wake relief, foam and entrained air (FoilLabHdrpWaterGraph)", nx, ny,
+                new[] { Slot(NewId(21), TypeV4, 0, "UV0", 0), Slot(NewId(22), TypeV4, 1, "UV1", 0), Slot(NewId(23), TypeV3, 2, "NormalWS", 1), Slot(NewId(24), TypeV3, 3, "LowFrequencyNormalWS", 1),
+                    Slot(NewId(25), TypeV1, 4, "Foam", 1), Slot(NewId(26), TypeV1, 5, "Smoothness", 1), Slot(NewId(27), TypeV1, 6, "DeepFoam", 1) }, add));
             add.Add(PositionNode(idPos, NewId(33), dx - 220, dy, add));
             add.Add(UvNode(idUv0, 0, NewId(31), nx - 260, ny, add));
             add.Add(UvNode(idUv1, 1, NewId(32), nx - 260, ny + 150, add));
@@ -102,7 +116,7 @@ namespace FoilLab
             var sb = new StringBuilder();
             foreach (var o in objs) { SgJson.Write(o, sb, 0); sb.Append("\n\n"); }
             foreach (var o in add) { SgJson.Write(o, sb, 0); sb.Append("\n\n"); }
-            report = $"rewired {nDisp} displacement and {nNorm} normal edges (from {disp.Count} + {addl.Count} HDRP nodes); added 2 custom functions, 2 UV nodes and a Position node";
+            report = $"rewired {nDisp} displacement, {nNorm} normal and {nFoam} foam edges (from {disp.Count} + {addl.Count} HDRP nodes); added 2 custom functions, 2 UV nodes and a Position node";
             return sb.ToString().TrimEnd('\n') + "\n";
         }
 
