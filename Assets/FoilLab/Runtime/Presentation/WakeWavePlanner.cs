@@ -42,6 +42,19 @@ namespace FoilLab
         /// <summary>Diagnostics (WakeDiagnostics, 1 = no change): the BowMound mound/trough height forcing alone, and the flank
         /// AcrossAccel push alone. Neither touches the foam or bubbles the hull stamps lay.</summary>
         public double BowMoundGain = 1, AcrossAccelGain = 1;
+        /// <summary>0..1 blend from the original hull push laws (0) to the displaced-section budget (1): the mound pair and
+        /// the flank pushes each total a fixed multiple of the hull's displacement load (BowMound.DisplacementLoad), so a
+        /// wide shallow hull and a slim deep one part water for the section they actually sink.</summary>
+        public double DisplacementBudget = 1;
+        /// <summary>Flank push (m/s² · m², all six stamps) per unit displacement load, set so the Hobie 14 keeps its old
+        /// flank push across Fr 0.35-0.5.</summary>
+        public const double FlankPerLoad = 200;
+        /// <summary>The field's far-wake reply to the flank pushes grows with the gap between the two sides' pushes, about
+        /// half-beam^0.87 (measured on a CPU copy of the wave step over 3.5-6.6 m hulls with 0.2-0.9 m half-beams). The budget
+        /// divides it out about a Hobie 14's half-beam, so a wide flat hull makes no bigger wake than a slim deep one of the
+        /// same displacement. (The reply also grows about U^0.76 with speed; that is kept, as a real wake grows with speed
+        /// up to the hump.)</summary>
+        public const double FlankBeamRef = 0.17, FlankBeamExp = 0.87;
         /// <summary>Last BuildImpulses: impulses written for BowMound, for the hull flanks and for foil / point sources.</summary>
         public int MoundImpulses, FlankImpulses, PointImpulses;
         readonly BowMound _pressure = new BowMound(FoilSim.MaxHullEmitters);
@@ -158,6 +171,7 @@ namespace FoilLab
             Span<WakeImpulse> output)
         {
             _pressure.Reset(); // only the current wet footprint can source a new wave
+            _pressure.Budget = DisplacementBudget;
             int n = _pressure.Build(hulls, hullCount, HullGain, HullOsc, output);
             if (BowMoundGain != 1) for (int i = 0; i < n; i++) output[i].Accel *= BowMoundGain;   // its stamps carry no foam
             MoundImpulses = n;
@@ -171,6 +185,8 @@ namespace FoilLab
                 double fr = e.Speed / Math.Sqrt(9.81 * length);
                 double shear = Math.Min(e.Speed, 14) * Smooth(0.08, 0.48, fr)
                     * Smooth(0, 0.15, e.Immersion) * HullGain;
+                double load = BowMound.DisplacementLoad(e.Speed, e.Immersion, e.SectionArea, length);
+                double budget = load > 0 ? Clamp(DisplacementBudget, 0, 1) : 0;
                 for (int j = 0; j < 3 && n + 2 <= output.Length; j++)
                 {
                     double beam = j == 0 ? e.ShoulderBeam : j == 1 ? e.MidBeam : e.ExitBeam;
@@ -182,8 +198,17 @@ namespace FoilLab
                     double speed2 = e.Speed * e.Speed;
                     double pressure = 9.81 * depth * speed2 / (speed2 + 2 * 9.81 * depth);
                     double width = Math.Max(1.2 * Dx, Math.Min(0.48, 0.30 + 0.18 * beam));
-                    double outward = HullGain * AcrossAccelGain * pressure / width * Smooth(0.3, 1.2, e.Speed)
-                        * (j == 0 ? 1.25 : j == 1 ? 0.65 : 0.35);
+                    double weight = j == 0 ? 1.25 : j == 1 ? 0.65 : 0.35;
+                    double push = pressure / width * weight;
+                    // Budget: the six stamps share FlankPerLoad x the load in the same 1.25/0.65/0.35 station weights
+                    // (sum 2.25); each stamp covers sqrt(pi) x RAlong x RAcross.
+                    if (budget > 0)
+                    {
+                        double gap = Math.Max(0.06, Math.Max(e.MidBeam, e.ShoulderBeam));
+                        double reply = Math.Pow(FlankBeamRef / gap, FlankBeamExp);
+                        push += budget * (FlankPerLoad * reply * load * weight / 2.25 / (2 * Math.Sqrt(Math.PI) * 0.16 * length * width) - push);
+                    }
+                    double outward = HullGain * AcrossAccelGain * push * Smooth(0.3, 1.2, e.Speed);
                     double rate = shear * Smooth(0, 0.18, beam) * (j == 0 ? 1 + e.Slam : j == 1 ? 0.38 : 0.16);
                     for (int side = -1; side <= 1; side += 2)
                         output[n++] = new WakeImpulse

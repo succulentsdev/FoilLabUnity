@@ -499,6 +499,9 @@ namespace FoilLab
             public V3 Bow, Stern, Fwd, Right;
             public double ShoulderBeam, MidBeam, ExitBeam;
             public double Immersion, Speed, HullSpeed, HalfBeam, Sharpness, Length, Strength;
+            /// <summary>m²: the widest immersed cross section along the hull this step (from the emitter's sections), 0 dry.
+            /// Sets the wide wake's displacement budget.</summary>
+            public double SectionArea;
             public double EntryDepth, EntryHalfBeam, BowSurge, EntryDown;
             public double PortFilm, StarboardFilm;
             public double PortLaunchSpeed, StarboardLaunchSpeed;
@@ -666,6 +669,10 @@ namespace FoilLab
                     entry = default;
                     strength = pierce = 0;
                 }
+                double sectionArea = 0;
+                if (s.Wet)
+                    for (int k = 0, first = i * FoilSim.SectionCount; k < FoilSim.SectionCount; k++)
+                        sectionArea = Math.Max(sectionArea, o.HullSections[first + k].Area);
                 Hulls[i] = new HullFx
                 {
                     ShoulderBeam = s.ShoulderBeam, MidBeam = s.MidBeam, ExitBeam = s.ExitBeam,
@@ -673,6 +680,7 @@ namespace FoilLab
                     HalfBeam = s.HalfBeam, Sharpness = s.Sharpness, Length = s.Length, Strength = strength, Wet = s.Wet, Ama = s.Ama,
                     EntryDepth = s.EntryDepth, EntryHalfBeam = s.EntryHalfBeam, BowSurge = s.BowSurge, EntryDown = s.EntryDown,
                     Pierce = pierce, Submerge = sub, Slam = s.Wet ? Coupling.Slam(i) : 0, Fade = s.Wet ? Coupling.Fade(i) : 0,
+                    SectionArea = sectionArea,
                 };
             }
             HullFxCount = n;

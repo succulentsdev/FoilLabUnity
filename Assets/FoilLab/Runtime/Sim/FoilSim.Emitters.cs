@@ -33,21 +33,52 @@ namespace FoilLab.Sim
         {
             var hull = Boat.Hull;
             o.HullCount = 0;
+            o.HullVolumeScale = 1;
             if (hull == null) return;
             if (hull.SpringPointsZ == null)
             {
                 AddEmitter(o, -hull.CentreZ, 0, false);
                 AddEmitter(o, hull.CentreZ, 0, false);
-                return;
             }
-            AddEmitter(o, 0, 0, false);
-            var ys = hull.SpringPointsY;
-            if (ys == null) return;
-            var zs = hull.SpringPointsZ;
-            // port ama first, so Hulls runs port → starboard (main hull at index 0 stays the "main" for single-hull consumers)
-            for (int iz = 0; iz < zs.Length && o.HullCount < MaxHullEmitters; iz++)
-                if (Math.Abs(zs[iz]) > 0.01 && ys[iz] > 0) AddEmitter(o, zs[iz], ys[iz], true);
+            else
+            {
+                AddEmitter(o, 0, 0, false);
+                var ys = hull.SpringPointsY;
+                var zs = hull.SpringPointsZ;
+                // port ama first, so Hulls runs port → starboard (main hull at index 0 stays the "main" for single-hull consumers)
+                if (ys != null)
+                    for (int iz = 0; iz < zs.Length && o.HullCount < MaxHullEmitters; iz++)
+                        if (Math.Abs(zs[iz]) > 0.01 && ys[iz] > 0) AddEmitter(o, zs[iz], ys[iz], true);
+            }
+            MatchDisplacement(o);
         }
+
+        /// <summary>The model's sections are cut at the physics hull's draft, but the physics hull has its own shape, so the
+        /// two volumes disagree (a wide flat model at a law hull's draft can hold twice the boat's weight). Scale every
+        /// section area, keeping the model's split between hulls and along each hull, so the wake's hulls displace exactly
+        /// what this step's buoyancy carries (o.Buoy / ρg). Output only: the physics never reads it.</summary>
+        void MatchDisplacement(SimOutput o)
+        {
+            if (!HullWaterlines.Enabled || !(o.Buoy > 0)) return;
+            double emitted = 0;
+            for (int h = 0; h < o.HullCount; h++)
+            {
+                if (ModelWaterline(o.Hulls[h].Ama) == null) return;   // law sections: leave the old volumes alone
+                for (int i = 0, first = h * SectionCount; i < SectionCount; i++)
+                    emitted += o.HullSections[first + i].Area * o.HullSections[first + i].Spacing;
+            }
+            if (!(emitted > 1e-6)) return;
+            double k = Clamp(o.Buoy / (RHO_WATER * G) / emitted, MinVolumeScale, MaxVolumeScale);
+            o.HullVolumeScale = k;
+            for (int h = 0; h < o.HullCount; h++)
+            {
+                for (int i = 0, first = h * SectionCount; i < SectionCount; i++) o.HullSections[first + i].Area *= k;
+                o.Hulls[h].EntryArea *= k;
+            }
+        }
+
+        /// <summary>Bounds on the displacement match: a wave crest or slam can briefly make the two volumes disagree hugely.</summary>
+        public const double MinVolumeScale = 0.25, MaxVolumeScale = 4;
 
         void AddEmitter(SimOutput o, double zc, double yOff, bool ama)
         {

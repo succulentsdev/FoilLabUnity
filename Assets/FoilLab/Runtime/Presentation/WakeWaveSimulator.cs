@@ -21,6 +21,8 @@ namespace FoilLab
         [Range(0f, 3f)] public float heightScale = 1f;
         [Tooltip("Wet hull pressure and shear multiplier.")]
         [Range(0f, 4f)] public float hullGain = 1.25f;
+        [Tooltip("0 = the old hull push laws (set by beam), 1 = each hull's push set by the water it displaces (Dec 15).")]
+        [Range(0f, 1f)] public float displacementBudget = 1f;
         [Tooltip("Foil strut, rudder and ventilation sources.")]
         [Range(0f, 4f)] public float pointGain = 1f;
         [Tooltip("Seconds for a wave's height to fall to 37 % (the wake's length behind the boat).")]
@@ -145,7 +147,7 @@ namespace FoilLab
         {
             if (!Supported || d == null) return;
             var p = Planner;
-            p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse;
+            p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse; p.DisplacementBudget = displacementBudget;
             p.BowMoundGain = Diagnostics != null ? Diagnostics.bowMound : 1;
             p.AcrossAccelGain = Diagnostics != null ? Diagnostics.acrossAccel : 1;
             int ext = _externalCount;

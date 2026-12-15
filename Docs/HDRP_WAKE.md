@@ -160,3 +160,33 @@ A all at 1 · C `localComposite` 0 and `localSource` 0 · D C plus `acrossAccel`
 G `bowMound` and `acrossAccel` 0 with local on · H `physicsFeedback` 0 · J `HullWaterlines.Enabled` false (the old section law).
 
 Not compiled or run in Unity yet.
+
+## Hull displacement budget (Dec 15)
+
+The wide wake's hull pushes now follow the water each hull displaces, not its beam.
+
+- **Volume matches weight.** `FoilSim.MatchDisplacement` scales the emitter's section areas (model shape kept) so their
+  volume equals this step's buoyancy, `Buoy / ρg`. Before, cutting the model at the physics hull's draft gave 0.45x to
+  2.2x the real displacement (the 49er's wake hull held twice its 280 kg). Output only; handling is identical.
+  `SimOutput.HullVolumeScale` is the factor (clamped 0.25-4).
+- **Load.** `BowMound.DisplacementLoad` = head x widest immersed section / waterline length, with the head
+  U² capped at 2gT (immersion), so a fast hull skimming the surface can't drive a full wake. `HullFx.SectionArea` carries the section.
+- **Budget.** With `WakeWaveSimulator.displacementBudget` = 1 (default), the mound pair totals `BowMound.MoundPerLoad` x load
+  and the six flank stamps total `WakeWavePlanner.FlankPerLoad` x load, in the old 1.25/0.65/0.35 station weights.
+  The flank total is also divided by (half-beam / 0.17)^0.87: the field's far reply grows that way with the gap between
+  the two sides' pushes (fitted on a CPU copy of the wave step, ±15%). 0 brings back the old laws exactly; a hull with no
+  section data always keeps them.
+- **Calibration.** Both constants keep the Hobie 14's far wake as it was (15-40 m astern, p99 of |height|, CPU copy of
+  `FoilLabWakeWave.compute`, hulls held at speed):
+
+| Boat | Fr 0.3 old → new | Fr 0.5 old → new | Fr 0.75 old → new |
+|---|---|---|---|
+| Hobie 14 | 0.3 → 0.3 cm | 2.1 → 2.1 cm | 2.4 → 2.2 cm |
+| Hobie 16 | 0.5 → 0.3 | 2.9 → 1.7 | 3.5 → 2.5 |
+| 49er | 1.4 → 0.4 | 6.9 → 2.4 | 6.0 → 1.4 |
+| Corsair F27 | 4.8 → 2.0 | 8.8 → 4.3 | 7.9 → 3.5 |
+
+  The F27 now makes about twice the Hobie 14's wake at Fr 0.5, about what wake height ∝ L·Fr²·∇/L³ predicts; before, it
+  sat on the 0.38 m height clamp near the hull (16,000 clamped cell-steps a run) and the wide dinghies out-waked it.
+- Not compiled or run in Unity yet. The wake log (`WakeDiagnostics.log`) prints the volume factor, buoyant volume, each
+  hull's section area and load, and the budget setting.

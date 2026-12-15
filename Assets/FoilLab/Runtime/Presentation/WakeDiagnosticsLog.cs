@@ -34,9 +34,11 @@ namespace FoilLab
             var o = sim.Out;
             var sb = _sb; sb.Clear();
             sb.Append("[wake] t=").Append(t.ToString("F2")).Append("s class=").Append(sim.Boat.Id)
-              .Append(HullWaterlines.Enabled ? " geometry=model" : " geometry=law").Append(' ').Append(diag.Describe());
+              .Append(HullWaterlines.Enabled ? " geometry=model" : " geometry=law")
+              .Append(" volume x").Append(o.HullVolumeScale.ToString("F2")).Append(" (buoy ").Append((o.Buoy / (SimMath.RHO_WATER * 9.81)).ToString("F3")).Append("m3)")
+              .Append(' ').Append(diag.Describe());
             var p = wave != null ? wave.Planner : null;
-            if (p != null) sb.Append(" | stamps mound=").Append(p.MoundImpulses).Append(" flank=").Append(p.FlankImpulses)
+            if (p != null) sb.Append(" | budget=").Append(p.DisplacementBudget.ToString("0.##")).Append(" stamps mound=").Append(p.MoundImpulses).Append(" flank=").Append(p.FlankImpulses)
                              .Append(" point=").Append(p.PointImpulses).Append(" gridStamps=").Append(p.StampCount);
             sb.Append(" | bow flow L/s in=").Append((1000 * d.BowIncomingFlow).ToString("F2"))
               .Append(" film=").Append((1000 * d.BowFilmFlow).ToString("F2"))
@@ -76,7 +78,9 @@ namespace FoilLab
                   .Append(" U=").Append(e.Speed.ToString("F2")).Append("m/s Fr=").Append(fr.ToString("F2"))
                   .Append(" WL=").Append(L.ToString("F2")).Append("m imm=").Append(e.Immersion.ToString("F3"))
                   .Append(" plane=").Append(plane.ToString("F2")).Append("m2 vol=").Append(volume.ToString("F3"))
-                  .Append("m3 hb=").Append(e.HalfBeam.ToString("F3")).Append(" sh/mid/ex=").Append(e.ShoulderBeam.ToString("F3"))
+                  .Append("m3 A=").Append(e.SectionArea.ToString("F3"))
+                  .Append("m2 load=").Append(BowMound.DisplacementLoad(e.Speed, e.Immersion, e.SectionArea, L).ToString("F4"))
+                  .Append(" hb=").Append(e.HalfBeam.ToString("F3")).Append(" sh/mid/ex=").Append(e.ShoulderBeam.ToString("F3"))
                   .Append('/').Append(e.MidBeam.ToString("F3")).Append('/').Append(e.ExitBeam.ToString("F3"))
                   .Append(" slam=").Append(e.Slam.ToString("F2")).Append('\n');
                 if (snap == null || !(L > 0.05)) continue;

@@ -191,6 +191,8 @@ namespace FoilLab.Sim
         public double BowImmersion, SternImmersion;
         /// <summary>Bow/stern immersion plus water-deflection inputs. Zero while the hulls are clear of the water.</summary>
         public double HullWettedLength;          // m of hull length touching the water (0 flying)
+        /// <summary>Factor on the emitter section areas that makes their volume match this step's buoyancy (1: unscaled).</summary>
+        public double HullVolumeScale = 1;
         public double BowVerticalEntrySpeed;     // m/s the bow is plunging into the surface (>0 down; filtered)
         public double SlamIntensity;             // 0..1 spike on a bow plunge, decays over ~0.3 s
         public double FoilStrutSpeed;            // m/s through the water while a strut/rudder pierces the surface

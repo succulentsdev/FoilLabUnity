@@ -9,11 +9,37 @@ namespace FoilLab
         /// <summary>Extra mound push at a full crest slam (0 = none).</summary>
         public double SlamGain = 0.6;
 
-        readonly double[] _k, _speed;
+        /// <summary>0..1 blend from the original beam/length law (0) to the displaced-section budget (1): the pair's total
+        /// push follows the hull's displacement load (see <see cref="DisplacementLoad"/>), so every class parts the same
+        /// water for the section it actually sinks.</summary>
+        public double Budget = 1;
 
-        public BowMound(int hulls) { _k = new double[hulls]; _speed = new double[hulls]; }
+        /// <summary>Mound+trough push (m/s² · m², both stamps) per unit displacement load, set so the Hobie 14 keeps its
+        /// old mound across Fr 0.35-0.5.</summary>
+        public const double MoundPerLoad = 4.2;
 
-        public void Reset() { Array.Clear(_k, 0, _k.Length); Array.Clear(_speed, 0, _speed.Length); }
+        readonly double[] _k, _speed, _load, _ease;
+
+        public BowMound(int hulls)
+        {
+            _k = new double[hulls]; _speed = new double[hulls]; _load = new double[hulls]; _ease = new double[hulls];
+        }
+
+        public void Reset()
+        {
+            Array.Clear(_k, 0, _k.Length); Array.Clear(_speed, 0, _speed.Length);
+            Array.Clear(_load, 0, _load.Length); Array.Clear(_ease, 0, _ease.Length);
+        }
+
+        /// <summary>The hull's displacement load (m³/s²): the dynamic head over its widest immersed section, per metre of
+        /// waterline, U²·A/L with the head capped at the immersed depth (2gT) so a fast hull skimming the surface cannot
+        /// drive a full wake. A slender-body hull makes waves in proportion to this. 0 when the hull has no section.</summary>
+        public static double DisplacementLoad(double speed, double immersion, double sectionArea, double length)
+        {
+            if (!(sectionArea > 0) || !(length > 0.05) || !(immersion > 0)) return 0;
+            double u2 = speed * speed, cap = 2 * 9.81 * immersion;
+            return u2 * cap / (u2 + cap) * sectionArea / length;
+        }
 
         /// <summary>Writes two impulses (mound, trough) per hull that is in the water or still fading out; hullGain and
         /// hullOsc are the simulator's own tunables. Returns the count written.</summary>
@@ -23,22 +49,23 @@ namespace FoilLab
             for (int h = 0; h < hullCount && h < _k.Length; h++)
             {
                 var e = hulls[h];
-                double k, u;
+                double wl = Math.Sqrt((e.Bow.x - e.Stern.x) * (e.Bow.x - e.Stern.x) + (e.Bow.z - e.Stern.z) * (e.Bow.z - e.Stern.z));
+                double k, u, load, ease;
                 if (e.Wet && e.Immersion > 0)
                 {
                     k = Clamp(e.Immersion / 0.15, 0, 1) * Smooth(0.3, 1.5, e.Speed);
                     u = Math.Min(e.Speed, 12);
-                    _k[h] = k; _speed[h] = u;
+                    ease = Smooth(0.3, 1.5, e.Speed);
+                    load = DisplacementLoad(u, e.Immersion, e.SectionArea, wl);
+                    _k[h] = k; _speed[h] = u; _load[h] = load; _ease[h] = ease;
                 }
                 else
                 {   // lifted clear: the last wet push, ebbing with the bow wave
-                    k = _k[h] * e.Fade; u = _speed[h];
-                    if (e.Fade <= 0) { _k[h] = 0; _speed[h] = 0; }
+                    k = _k[h] * e.Fade; u = _speed[h]; load = _load[h]; ease = _ease[h] * e.Fade;
+                    if (e.Fade <= 0) { _k[h] = 0; _speed[h] = 0; _load[h] = 0; _ease[h] = 0; }
                 }
-                k *= hullGain;
-                if (!(k >= 1e-3) || n + 2 > output.Length) continue;
-                double wl = Math.Sqrt((e.Bow.x - e.Stern.x) * (e.Bow.x - e.Stern.x) + (e.Bow.z - e.Stern.z) * (e.Bow.z - e.Stern.z));
-                if (!(wl > 0.05)) continue;
+                k *= hullGain; ease *= hullGain;
+                if (!(wl > 0.05) || n + 2 > output.Length) continue;
                 double L = wl;
                 double hb = Math.Max(0.06, Math.Max(e.MidBeam, e.ShoulderBeam));
                 if (e.MidBeam + e.ShoulderBeam <= 0) hb = Math.Max(0.06, e.HalfBeam);
@@ -46,6 +73,12 @@ namespace FoilLab
                 // the hull approaches planing speed, without boosting slender hulls.
                 double head = u * u / (1 + u * u / (9.81 * L));
                 double accel = 0.14 * Math.Sqrt(hb / L) * head * k;
+                // Budget: both stamps together push MoundPerLoad x the displacement load. A hull with no section data
+                // (or the law geometry) keeps the old law.
+                double budget = load > 0 ? Clamp(Budget, 0, 1) : 0;
+                if (budget > 0)
+                    accel += budget * (MoundPerLoad * load * ease / (2 * Math.PI * 0.16 * L * hb) - accel);
+                if (budget > 0 ? !(accel >= 1e-6) : !(k >= 1e-3)) continue;
                 double slam = 1 + SlamGain * Clamp(e.Slam, 0, 1);
                 double fx = e.Fwd.x, fz = e.Fwd.z;
                 double rate = 2 * Math.PI * Math.Max(u / 3, 1) / Math.Max(0.3 * L, 1.5);
