@@ -92,7 +92,7 @@ namespace FoilLab
             _mesh.bounds = Huge;
             var m = Material;
             m.SetFloat("_Opacity", BowTune.Get("opacity", 0.85f)); m.SetFloat("_FoamAmount", BowTune.Get("foam", 1f));
-            m.SetFloat("_LipGain", BowTune.Get("lipGain", 1f)); m.SetFloat("_WashGain", BowTune.Get("washGain", 1f));
+            m.SetFloat("_LipGain", BowTune.Get("lipGain", 1.8f)); m.SetFloat("_WashGain", BowTune.Get("washGain", 2.5f));
             m.SetFloat("_BodyAlpha", BowTune.Get("bodyAlpha", 0.30f)); m.SetFloat("_BodyDark", BowTune.Get("bodyDark", 0.35f)); m.SetFloat("_LipWidth", BowTune.Get("lipWidth", 0.74f));
             m.SetFloat(BowSheetIds.uTime, (float)d.SeaTime);
             if (water != null)
@@ -125,17 +125,17 @@ namespace FoilLab
         {
             int b0 = w * PerWing;
             double speed = e.FilmSpeed(side);
-            double length = 0.32 * e.Entry.Run * BowTune.Get("length", 1.0f);
+            double length = 0.32 * e.Entry.Run * BowTune.Get("length", 1.6f);
             // Qfilm = thickness * active lip length * launch speed.
             double thickness = e.FilmFlow(side) / System.Math.Max(1e-5, length * speed);
             double seed = w * 2.37;
-            double acrossK = BowTune.Get("across", 1.0f), durK = BowTune.Get("curl", 1.85f), radK = BowTune.Get("radius", 1.0f), sinkIn = BowTune.Get("sinkIn", 0.04f), sinkOut = BowTune.Get("sinkOut", 0.07f), aftK = BowTune.Get("aft", 1.0f), foldK = BowTune.Get("fold", 1.0f), lenK = BowTune.Get("length", 1.0f);
+            double acrossK = BowTune.Get("across", 1.1f), durK = BowTune.Get("curl", 3.4f), radK = BowTune.Get("radius", 1.5f), sinkIn = BowTune.Get("sinkIn", 0.04f), sinkOut = BowTune.Get("sinkOut", 0.07f), aftK = BowTune.Get("aft", 2.5f), foldK = BowTune.Get("fold", 2.2f), lenK = BowTune.Get("length", 1.6f);
             var outward = e.Right * side;
             // Eleven sea queries per side, interpolated across the finer film grid.
             const int step = 6;
             var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
-            double climb = BowTune.Get("climb", 1.15f) + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
+            double climb = BowTune.Get("climb", 2.1f) + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
             {
                 if (i % step == 0 && i + step < NU)
