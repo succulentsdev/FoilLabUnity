@@ -88,6 +88,7 @@ namespace FoilLab
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
+        BowParticles _bowParticles;
         static readonly ProfilerMarker HullWetnessMarker = new ProfilerMarker("FoilLab.HullWetness");
         readonly Vector4[] _wetStations = new Vector4[9];
         double _lastWetTime = double.NaN;
@@ -296,6 +297,8 @@ namespace FoilLab
             _wakeMask = new WakeMaskView(smallDevice, Shader.Find("Hidden/FoilLab/WakeMask"), _fx);
             var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
+            var bowPs = Shader.Find("FoilLab/BowParticle");
+            if (bowPs != null) _bowParticles = new BowParticles(transform, bowPs, noReflectLayer);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
@@ -735,6 +738,7 @@ namespace FoilLab
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
+            _bowParticles?.Push(d, runner.Waves);
             UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
@@ -894,6 +898,7 @@ namespace FoilLab
             _fx?.Dispose();
             _localFluid?.Dispose();
             _sheets?.Dispose();
+            _bowParticles?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();
             _under?.Dispose();
