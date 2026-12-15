@@ -143,6 +143,7 @@ namespace FoilLab
             if (GetComponent<FirstPersonSailorCamera>() == null) gameObject.AddComponent<FirstPersonSailorCamera>();
             if (GetComponent<DeckWetnessController>() == null) gameObject.AddComponent<DeckWetnessController>();
             if (GetComponent<LensDropletsController>() == null) gameObject.AddComponent<LensDropletsController>();
+            if (GetComponent<TrampolineLacingKit>() == null) gameObject.AddComponent<TrampolineLacingKit>();
         }
 
         void OnEnable()

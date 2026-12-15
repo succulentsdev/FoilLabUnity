@@ -41,5 +41,12 @@ namespace FoilLab.Tests
             Assert.IsNotNull(w);
             Assert.AreSame(w, DeckHardwareStyler.WeaveMap());
         }
+
+        [Test]
+        public void LacingPartsGetStainlessAndRopeFinishes()
+        {
+            Assert.AreEqual(DeckHardwareStyler.Part.Stainless, DeckHardwareStyler.Classify("rail_grommets_fitting", "rail grommet fitting"));
+            Assert.AreEqual(DeckHardwareStyler.Part.Rope, DeckHardwareStyler.Classify("rail_lacing_rope", "rail lacing rope"));
+        }
     }
 }
