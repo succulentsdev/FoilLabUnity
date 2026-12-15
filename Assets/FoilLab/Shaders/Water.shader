@@ -67,6 +67,7 @@ Shader "FoilLab/Water"
         _Turbidity ("Turbidity: extinction per m on every colour (murky bay ~1.8, clear lake ~0.3)", Range(0, 4)) = 0.9
         _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
         _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
+        _SpecularAA ("Specular AA: ripple normal variance widens the sun glint (0 = off)", Range(0, 2)) = 1
         _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
         _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78

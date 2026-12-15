@@ -1,0 +1,35 @@
+# Water sparkles (specular anti-aliasing)
+
+Single white pixels flashed on dark water, mostly in the troughs near the boat. The ripple, capillary and wake slopes can swing the water normal a long way inside one pixel. A pixel that happened to land on the sun's exact mirror angle got the glint's full peak (the tight GGX lobe, up to the shoulder of about 5 pre-exposed units), and the next pixel got nothing.
+
+## What changed
+
+`FoilLab/WaterRealistic` now measures how much the final normal changes between neighbouring pixels (`ddx(N)`, `ddy(N)`) and adds that variance to the GGX width (Kaplanyan 2016, Tokuyoshi and Kaplanyan 2019). The added alpha² is capped at 0.18. It goes into:
+
+- the sun glint lobe (`a2`), so a sub-pixel spike spreads over the pixels around it
+- the sky probe's mip (`SampleProbe`), since in physical mode the probe holds the sun's own disc
+
+Smooth water barely moves between pixels, so it keeps its crisp mirror and the broad glitter path stays. Fresnel, the planar mirror, foam and physics are unchanged.
+
+New material property, declared in both `WaterRealistic.shader` and `Water.shader` (its UsePass needs the declaration): **Specular AA** (`_SpecularAA`, 0 to 2, default 1). 0 is the old look, for an A/B check.
+
+## How the four usual fixes map onto Foil Lab
+
+| Usual fix | In this project | Action |
+|---|---|---|
+| TAA with low sharpening | Off on purpose. `SkyWeatherController.FindCamera` switches TAA to SMAA because the custom water and foliage shaders write no motion vectors, so TAA ghosts the water and trees. SMAA can't filter sub-pixel sparkles. | Left as is. The shader-side specular AA does this job instead. |
+| Lower water smoothness, calmer ripples | The HDRP Water Surface component isn't used. The equivalent is the glint width in `WaterRealistic`. | Done: specular AA above. `_SubPixelRough`, `_DistRough` and `_GlintSharpness` are untouched. |
+| Wider sun angular diameter | The light is set to the real sun (0.53°) by `SkyWeatherController` every frame. The water's glint doesn't read the light's diameter; its lobe floor (alpha² 0.000022) already matches the real disc. | Left as is. Widening the light would only soften highlights on boats and buildings. |
+| SSR and Bloom | SSR is off for opaque objects and never runs on the water (an unlit custom pass with its own planar mirror). Bloom threshold is 1.15 to 1.8 with intensity 0.085 to 0.15 (sky volume and map profiles). | Left as is. Not low enough to flare stray pixels. |
+
+## Play-mode checklist
+
+1. Pull: `git pull --rebase --autostash origin hdrp-migration`. Check the Console for shader errors on `FoilLab/WaterRealistic` and `FoilLab/Water`.
+2. San Diego, low sun (Sun 7) and daylight (Sun 42), 15 kt. Look toward the sun from the cockpit and the chase camera.
+3. Dark troughs near the boat: isolated white dots should be gone and should not shimmer while orbiting.
+4. The sun's glitter path should still read as a broad, sparkling band.
+5. A/B: select the water in Play mode and set **Specular AA** to 0 (old look), then back to 1. Try 2 if a few dots remain; lower it if the glitter path looks too soft.
+6. Check the wake and bow wave: their highlights should soften, not vanish.
+7. Recheck Coeur d'Alene (calm water should still mirror cleanly).
+
+Not compiled or rendered in the cloud; checked by reading only.

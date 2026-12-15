@@ -43,6 +43,7 @@ Shader "FoilLab/WaterRealistic"
         _DetailFadeDist ("Detail fade distance (m): crisp ripples end here, macro normals take over", Range(40, 2000)) = 120
         _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
         _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
+        _SpecularAA ("Specular AA: ripple normal variance widens the sun glint (0 = off)", Range(0, 2)) = 1
         _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
         _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
@@ -96,7 +97,7 @@ Shader "FoilLab/WaterRealistic"
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
             float _SSSPower, _FresnelF0, _FresnelPower, _DistRough, _GrazeReflect;
-            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade;
+            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade, _SpecularAA;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
             float _FlShoreFoamCut;   // global, per lake (ShoreBoulders): thins shore-side foam so the shoreline rock reads; 0 = unchanged
@@ -565,6 +566,12 @@ Shader "FoilLab/WaterRealistic"
                 nWeb = normalize(nWeb + float3(-slope.x - capSlope.x - wg.x, 0, -slope.y - capSlope.y - wg.y));
                 float3 N = float3(nWeb.x, nWeb.y, -nWeb.z);          // to Unity world
                 if (uCamUnder > 0.5) N = -N;
+                // specular anti-aliasing: the ripple, capillary and wake slopes can swing the normal a long way inside one pixel, so a
+                // single pixel that lands on the sun's exact mirror angle spiked to the glint's peak and read as a white dot on dark
+                // water. The normal's screen-space variance widens the glint and probe lobes (Kaplanyan 2016, Tokuyoshi and
+                // Kaplanyan 2019): the energy spreads over the neighbouring pixels, so the glitter path stays and the stray dots go.
+                float3 dNdx = ddx(N), dNdy = ddy(N);
+                float specAA = min(2.0 * 0.15915494 * (dot(dNdx, dNdx) + dot(dNdy, dNdy)) * _SpecularAA, 0.18);   // GGX alpha² added
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(posWS));
                 float3 L = mainLight.direction;
@@ -648,7 +655,8 @@ Shader "FoilLab/WaterRealistic"
                 float3 R = reflect(-V, N);
                 R.y = abs(R.y);
                 // sky: the baked reflection probe when the project feeds one (uAtmEnvOn), else the project's horizon->zenith gradient
-                float3 reflProbe = SampleProbe(R, rough);
+                // the probe holds the sun disc too: sample it with the specular-AA width as well (alpha² + specAA, back to perceptual)
+                float3 reflProbe = SampleProbe(R, min(sqrt(sqrt(rough * rough * rough * rough + specAA)), 0.65));
                 float3 reflTone = lerp(uAtmHor, uAtmZen, smoothstep(0.0, 0.6, R.y));
                 if (FL_IsPhysical())
                 {
@@ -705,7 +713,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 H = SafeNormalize(L + V);
                 float NdotL = saturate(dot(N, L));
                 float nh = saturate(dot(N,H));
-                float a2 = max(0.000022, pow(rs,4.0) + varAlpha*varAlpha + 0.00085*windOpt);
+                float a2 = max(0.000022, pow(rs,4.0) + varAlpha*varAlpha + 0.00085*windOpt + specAA);
                 float wide = 0.048 + 0.105*windOpt;
                 float spec = FL_WaterF(dot(V,H)) * lerp(FL_WaterLobe(nh,NdotV,NdotL,a2),
                     FL_WaterLobe(nh,NdotV,NdotL,a2+wide*wide),0.16+0.30*windOpt);
