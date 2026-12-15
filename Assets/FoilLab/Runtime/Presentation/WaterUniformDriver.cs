@@ -131,6 +131,13 @@ namespace FoilLab
         /// <summary>Whisker spray off every wet bow (BowSpray), scaled by that hull's bow-wave strength. Not in the web build: 0
         /// gives back its spray exactly.</summary>
         public double BowSprayGain = 1;
+        public bool GpuBowLanding;
+        public bool BowFilmEnabled = true;
+        public double BowIncomingFlow { get; private set; }
+        public double BowFilmFlow { get; private set; }
+        public double BowDropletFlow { get; private set; }
+        public double BowRetainedFlow { get; private set; }
+        public double BowIncomingPower { get; private set; } // W in the boat-relative incoming flow
         readonly List<Pierce> _pierce = new List<Pierce>(16);
         readonly double[] _ax = new double[NW], _az = new double[NW], _ak = new double[NW], _aom = new double[NW];
         readonly double[] _ba = new double[NW], _bha = new double[NW], _bph = new double[NW], _blam = new double[NW];
@@ -285,13 +292,13 @@ namespace FoilLab
 
             BuildHullFx(o, waves, boatPos, roll, heading, pitch, SeaTime);
             WakeCount = 0;
+            FeedTrailsAndSpray(o, t, dt, tws, speed, pStern, sStern, camWeb);
             if (WakeOn) BuildWakeSources(o, boatPos, speed, roll, heading, pitch);
-            FeedTrailsAndSpray(o, t, dt, tws, speed, pStern, sStern);
         }
 
         // env.js: long soft foam trails (with or without the field) at wet hull sterns and piercing struts, then the fine
         // foil spray. Hull keys stand for 'hP' / 'hS', strut keys are the piercing keys.
-        void FeedTrailsAndSpray(SimOutput o, double t, double dt, double tws, double speed, HullE pStern, HullE sStern)
+        void FeedTrailsAndSpray(SimOutput o, double t, double dt, double tws, double speed, HullE pStern, HullE sStern, V3 camera)
         {
             double flight = SimMath.Clamp(double.IsNaN(o.Flight) || double.IsInfinity(o.Flight) ? 0 : o.Flight, 0, 1);
             // app.js S.velocity: u along the heading, w to starboard (both horizontal)
@@ -327,18 +334,27 @@ namespace FoilLab
                 FoamDriftX = CurrentX; FoamDriftZ = -0.015 * tws + CurrentZ;      // app.js: S.wind.trueDir = (0, 0, -1); plus the water's own drift
                 Foam.Build(t);
             }
+            var fwd = new V3(BoatFwdX, 0, BoatFwdZ);
             if (Spray != null)
             {
-                var fwd = new V3(BoatFwdX, 0, BoatFwdZ);
                 // the apparent wind blows the mist aft and to leeward (boat frame x bow, z starboard → web frame)
                 Spray.AirK = SprayWindGain; Spray.AirX = fwd.x * o.AirFlowX - fwd.z * o.AirFlowZ; Spray.AirZ = fwd.z * o.AirFlowX + fwd.x * o.AirFlowZ;
                 Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
                 foreach (var p in _pierce)
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
-                if (BowSprayGain > 0) for (int h = 0; h < HullFxCount; h++) BowSpray(h, Hulls[h]);
+            }
+            PartitionBowFlow(dt, camera);
+            if (Spray != null)
+            {
                 SprayFromEvents(_evSim, _evWaves, fwd, t);
                 SprayFromCrests(_evWaves, dt);
-                Spray.End();
+                Spray.End(_evWaves, SeaTime, GpuBowLanding);
+                if (WakeOn)
+                    for (int i = 0; i < Spray.LandingCount; i++)
+                    {
+                        var p = Spray.Landings[i];
+                        AddWakeSource((6 << 24) | i, 1.7 * i, p.x, p.z, 0.17, 0, 1.1, 0, 0, transient: true);
+                    }
             }
         }
 
@@ -483,6 +499,11 @@ namespace FoilLab
             public V3 Bow, Stern, Fwd, Right;
             public double ShoulderBeam, MidBeam, ExitBeam;
             public double Immersion, Speed, HullSpeed, HalfBeam, Sharpness, Length, Strength;
+            public double EntryDepth, EntryHalfBeam, BowSurge, EntryDown;
+            public double PortFilm, StarboardFilm;
+            public double PortLaunchSpeed, StarboardLaunchSpeed;
+            public double FilmFlow(int side) => side < 0 ? PortFilm : StarboardFilm;
+            public double FilmSpeed(int side) => side < 0 ? PortLaunchSpeed : StarboardLaunchSpeed;
             /// <summary>0..1: the stem pierces the air-water interface (0 airborne or buried under the sea); Submerge: m of sea above the bow deck.</summary>
             public double Pierce, Submerge;
             /// <summary>0..1: a crest slam at the stem, decaying over ~0.3 s (BowCoupling); Fade: 0..1 how far the bow wave is
@@ -502,7 +523,7 @@ namespace FoilLab
 
             // Vertical launch velocity from the pressure head. Saturate at high
             // speed so the attached spray does not grow into a wall.
-            public double ThrowSpeed(int side) => Math.Min(0.48 * Speed * (1 + 0.5 * Slam), Math.Sqrt(2 * 9.81 * Entry.Height(side)) * 1.52);
+            public double ThrowSpeed(int side) => Math.Min(Hyp(BowSurge, EntryDown), Math.Sqrt(2 * 9.81 * Entry.Height(side)));
             public double Breaking(int side) => Entry.Width > 0 ? Smooth(0.06, 0.46, Entry.Height(side) / Entry.Width) : 0;
         }
 
@@ -511,14 +532,18 @@ namespace FoilLab
         // shoulder diverge from the hull. Keep CrestOffset in sync with FoilLabBow.hlsl.
         public struct BowEntry
         {
-            public double Run, Beam, Spread, Width, Port, Starboard;
-            public double CrestOffset(double aft) => Run <= 0 ? 0 : Beam * (1 - Math.Exp(-4 * aft / Run)) + Spread * aft;
+            public double Run, Beam, Spread, Width, Port, Starboard, Station, Flow, SideBias;
+            // A section moving forward sweeps A*U. Downward entry sweeps a triangular
+            // waterplane from the stem to the measured station. Flow is m³/s, both sides.
+            public double SideFlow(int side) => 0.5 * Flow * (side < 0 ? 1 - SideBias : 1 + SideBias);
+            public double CrestOffset(double aft) => Run <= 0 ? 0 : Beam * (1 - Math.Exp(-4 * aft / Run))
+                + Spread * Math.Pow(Math.Max(0, aft - Station), 2) / Math.Max(1e-5, aft);
             public double Height(int side) => side < 0 ? Port : Starboard;
 
             public static BowEntry From(HullEmitter hull, double wetLength, double gain)
             {
-                if (!hull.Wet || hull.BowSurge <= 0 || hull.EntryDepth <= 0 || wetLength < 0.1 || gain <= 0) return default;
-                double u = hull.BowSurge, beam = hull.HalfBeam;
+                if (!hull.Wet || (hull.BowSurge <= 0 && hull.EntryDown <= 0) || hull.EntryDepth <= 0 || wetLength < 0.1 || gain <= 0) return default;
+                double u = Math.Max(0, hull.BowSurge), beam = hull.HalfBeam;
                 double run = Math.Min(0.68 * wetLength, 0.22 * wetLength + 0.55 * u * u / 9.81);
                 double x = 0.12 * wetLength;
                 double breadth = hull.EntryHalfBeam;
@@ -529,12 +554,18 @@ namespace FoilLab
                 // Fraction of stagnation head recovered at the shoulder. Limit steepness
                 // once the crest breaks and unload continuously as the entry dries.
                 double incidence = slope / Math.Sqrt(1 + slope * slope);
-                double head = u * u / 19.62 * (0.06 + 0.52 * incidence);
+                double flow = u * hull.EntryArea + hull.EntryDown * breadth * x;
+                // Linear gravity-wave estimate Q = 2*x*c*eta. Limit the crest by
+                // both available velocity head and water supplied at this station.
+                double c = Math.Sqrt(9.81 * Math.Max(width, hull.EntryDepth));
+                double supply = flow / (2 * x * c);
+                double head = (u * u * (0.06 + 0.52 * incidence) + hull.EntryDown * hull.EntryDown) / 19.62;
+                head = Math.Min(head, supply);
                 double limit = Math.Min(0.62 * width, 0.95 * hull.EntryDepth);
-                double height = gain * limit * (1 - Math.Exp(-head / limit)) * Smooth(0.25, 1, u);
-                double bias = 0.65 * Math.Tanh(hull.BowSway / (u * (0.18 + slope)));
+                double height = gain * limit * (1 - Math.Exp(-head / limit)) * Smooth(0.25, 1, Math.Max(u, hull.EntryDown));
+                double bias = 0.65 * Math.Tanh(hull.BowSway / Math.Max(0.1, u * (0.18 + slope)));
                 return new BowEntry {
-                    Run = run, Beam = breadth / (1 - Math.Exp(-4 * x / run)), Spread = spread, Width = width,
+                    Station = x, Flow = flow, SideBias = bias, Run = run, Beam = breadth / (1 - Math.Exp(-4 * x / run)), Spread = spread, Width = width,
                     Port = height * (1 - bias), Starboard = height * (1 + bias)
                 };
             }
@@ -615,7 +646,9 @@ namespace FoilLab
                     var deck = Rotate(new V3(bl.x, (s.Ama ? Math.Min(hl.Depth, Math.Max(0.12, 2.2 * s.HalfBeam)) : hl.Depth) * (1 + 0.25 * uu * uu) + yOff2, bl.z), roll, heading, pitch) + boatPos;
                     double wy = waves.HeightAt(b.x, b.z, t);
                     sub = Math.Max(0, wy - deck.y);
-                    pierce = Smooth(-0.02, 0.05, wy - b.y) * (1 - Smooth(0, 0.15, wy - deck.y));
+                    // At the interpolated first wet point the keel is almost exactly at sea
+                    // level by definition. Measure engagement at the actual entry section.
+                    pierce = Smooth(0, 0.04, s.EntryDepth) * (1 - Smooth(0, 0.15, wy - deck.y));
                 }
                 if (_smOk2[i]) pierce = _smPierce[i] + (pierce - _smPierce[i]) * blend;
                 _smPierce[i] = pierce; _smOk2[i] = s.Wet;
@@ -624,8 +657,10 @@ namespace FoilLab
                 double fr = s.HullSpeed > 0 ? SimMath.Clamp(s.Speed / s.HullSpeed, 0, 1) : 0;
                 double strength = s.Wet ? SimMath.Clamp(s.Immersion * 6, 0, 1) * fr * Smooth(0.3, 1.2, s.Speed) : 0;
                 // Let detached waves decay in the field. Never move old contact along with a dry hull.
+                double availableFlow = entry.Flow;
                 var blDraw = bl;
-                Coupling.Step(i, s, o.T, dtR, o.SlamIntensity, ref entry, ref strength, ref blDraw, ref pierce);
+                Coupling.Step(i, s, o.T, dtR, Smooth(0.35, 1.75, s.EntryDown), ref entry, ref strength, ref blDraw, ref pierce);
+                entry.Flow = availableFlow;
                 if (!s.Wet || !(s.Immersion > 0))
                 {
                     entry = default;
@@ -636,6 +671,7 @@ namespace FoilLab
                     ShoulderBeam = s.ShoulderBeam, MidBeam = s.MidBeam, ExitBeam = s.ExitBeam,
                     Entry = entry, Bow = b, Stern = a, Fwd = fwd, Right = right, Immersion = s.Immersion, Speed = s.Speed, HullSpeed = s.HullSpeed,
                     HalfBeam = s.HalfBeam, Sharpness = s.Sharpness, Length = s.Length, Strength = strength, Wet = s.Wet, Ama = s.Ama,
+                    EntryDepth = s.EntryDepth, EntryHalfBeam = s.EntryHalfBeam, BowSurge = s.BowSurge, EntryDown = s.EntryDown,
                     Pierce = pierce, Submerge = sub, Slam = s.Wet ? Coupling.Slam(i) : 0, Fade = s.Wet ? Coupling.Fade(i) : 0,
                 };
             }
@@ -648,36 +684,63 @@ namespace FoilLab
             else WakeWaveSpeed = WakeWaveSpeed <= 0 ? target : WakeWaveSpeed + (target - WakeWaveSpeed) * (1 - Math.Exp(-Dt / 0.6));
         }
 
-        void AddWakeSource(int key, double phase, double x, double z, double r, double push, double foam, double bub, double osc)
+        void AddWakeSource(int key, double phase, double x, double z, double r, double push, double foam, double bub, double osc, bool transient = false)
         {
             if (WakeCount >= WakeSources.Length) return;
-            WakeSources[WakeCount++] = new WakeSource { Id = key, Phase = phase, X = x, Z = z, R = r, Push = push, Foam = foam, Bub = bub, Osc = osc };
+            WakeSources[WakeCount++] = new WakeSource { Id = key, Transient = transient, Phase = phase, X = x, Z = z, R = r, Push = push, Foam = foam, Bub = bub, Osc = osc };
         }
 
-        /// <summary>Whisker spray off each wet bow: droplets torn off the bow wave's lip on both sides, flung outward and up and left
-        /// behind (they keep only part of the hull's speed), then carried by the apparent wind. Scales with the hull's bow-wave
-        /// strength, so a flown or foiling hull throws none.</summary>
-        readonly bool[] _slamFired = new bool[FoilSim.MaxHullEmitters];
-        void BowSpray(int h, HullFx e)
+        void PartitionBowFlow(double dt, V3 camera)
         {
-            if (e.Entry.Run <= 0) return;
-            // a crest slam throws one short burst of fine droplets off the stem's waterline (re-armed once the slam settles)
-            if (e.Slam > 0.5 && !_slamFired[h] && e.Pierce > 0.2)
+            BowIncomingFlow = BowFilmFlow = BowDropletFlow = BowRetainedFlow = BowIncomingPower = 0;
+            for (int h = 0; h < HullFxCount; h++)
             {
-                _slamFired[h] = true;
-                double up = Math.Max(e.ThrowSpeed(-1), e.ThrowSpeed(1));
-                Spray.Burst(e.Bow, (int)(28 * e.Slam * BowSprayGain), 1.1 * up, 0.7 * up, 0.85);
-            }
-            else if (e.Slam < 0.2) _slamFired[h] = false;
-            if (e.Strength < 0.02) return;
-            for (int sd = -1; sd <= 1; sd += 2)
-            {
-                double strength = e.Breaking(sd) * e.Strength * BowSprayGain * e.Pierce;
-                if (strength < 0.01) continue;
-                int key = (2 << 24) | (h << 1) | (sd > 0 ? 1 : 0);
-                Spray.BowWhisker(key, e.Lip(sd, 0.045, _evWaves, SeaTime),
-                    e.Lip(sd, 0.16, _evWaves, SeaTime), e.Lip(sd, 0.34, _evWaves, SeaTime),
-                    e.Right * sd, strength, e.ThrowSpeed(sd));
+                var e = Hulls[h];
+                if (!e.Wet || e.Entry.Flow <= 0) continue;
+
+                double impact = Math.Max(e.Slam, Smooth(0.15, 1.65, e.EntryDown));
+                double detail = 1 - Smooth(16, 45, Hyp(e.Bow.x - camera.x, e.Bow.z - camera.z));
+                double incomingSpeed = Hyp(e.BowSurge, e.EntryDown);
+                BowIncomingPower += 0.5 * 1000 * e.Entry.Flow * incomingSpeed * incomingSpeed;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double incoming = e.Entry.SideFlow(side);
+                    double breaking = e.Breaking(side) * e.Pierce;
+                    double speed = e.ThrowSpeed(side);
+                    double film = BowFilmEnabled && !CamUnder && speed > 0.25
+                        ? Math.Min(0.55 * incoming * breaking, 0.8 * e.Entry.Width * 0.32 * e.Entry.Run * speed) : 0;
+                    double droplets = 0;
+                    if (Spray != null && !CamUnder && dt > 0 && speed > 0 && breaking > 0 && BowSprayGain > 0)
+                    {
+                        double requested = (incoming - film) * breaking
+                            * Math.Min(0.20, BowSprayGain * (0.025 + 0.075 * impact)) * (0.25 + 0.75 * detail);
+                        int key = (2 << 24) | (h << 1) | (side > 0 ? 1 : 0);
+                        droplets = Spray.BowWhisker(key, e.Lip(side, 0.045, _evWaves, SeaTime),
+                            e.Lip(side, 0.16, _evWaves, SeaTime), e.Lip(side, 0.34, _evWaves, SeaTime),
+                            e.Right * side, requested * dt, speed, impact, detail) / dt;
+                    }
+
+                    double retained = incoming - film - droplets;
+                    double height = Math.Min(e.Entry.Height(side) * retained / incoming,
+                        retained / (e.Entry.Station * Math.Sqrt(9.81 * Math.Max(e.Entry.Width, e.EntryDepth))));
+                    if (side < 0)
+                    {
+                        e.PortFilm = film;
+                        e.PortLaunchSpeed = speed;
+                        e.Entry.Port = height;
+                    }
+                    else
+                    {
+                        e.StarboardFilm = film;
+                        e.StarboardLaunchSpeed = speed;
+                        e.Entry.Starboard = height;
+                    }
+                    BowIncomingFlow += incoming;
+                    BowFilmFlow += film;
+                    BowDropletFlow += droplets;
+                    BowRetainedFlow += retained;
+                }
+                Hulls[h] = e;
             }
         }
 

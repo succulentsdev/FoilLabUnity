@@ -148,6 +148,28 @@ namespace FoilLab
             return Mats[key] = m;
         }
 
+        // The solid wall groups drawn with a packed PBR set instead of a flat colour: walls (n.y < 0.5) take the set projected in world metres, roofs, coping and slab tops keep the
+        // group's flat colour. Tints are calibrated so a wall lands on the group's flat palette with the texture's grain on top: tint = (target - (1 - a) * set mean * 1.15) / (a * shader luma factor).
+        // sand / stone / concrete use the colored-concrete set (wall_concrete), stucco the stucco set. Set UseWallPbr = false for the old flat look.
+        public static bool UseWallPbr = true;
+        static readonly Dictionary<string, (string set, Color tint)> WallPbr = new Dictionary<string, (string, Color)>
+        {
+            ["sand"] = (CityFacades.WallConcrete, new Color(1.502f, 1.087f, .698f, .55f)),       // Hyatt warm cream precast
+            ["stone"] = (CityFacades.WallConcrete, new Color(.896f, .821f, .701f, .75f)),        // limestone / sandstone
+            ["concrete"] = (CityFacades.WallConcrete, new Color(.616f, .611f, .569f, .75f)),     // poured grey concrete
+            ["stucco"] = (CityFacades.WallStucco, new Color(1.478f, 1.405f, 1.214f, .8f)),       // Seaport Village white / cream plaster
+            ["seawall"] = (CityFacades.WallConcrete, new Color(.830f, .843f, .834f, .75f)),      // SanDiegoWaterfront wall faces: weathered grey concrete
+        };
+
+        /// <summary>The wall-PBR material for a flat group ("sand", "stone", "concrete", "stucco", "seawall"), or null when the set is not packed or UseWallPbr is off.</summary>
+        public static Material WallMaterial(Material baseMat, string group)
+        {
+            if (!UseWallPbr || baseMat == null || CityFacades.Library == null || !WallPbr.TryGetValue(group, out var w)) return null;
+            return FacadeMat(baseMat, (w.set, new Color(.02f, .03f, .04f, 0f), w.tint, 0.5f, new Vector4(0f, 1f, .12f, .22f)));
+        }
+
+        static bool WallPbrHero(string name) => !(name.StartsWith("USS Midway") || name.StartsWith("Maritime Museum") || name.StartsWith("North Embarcadero"));   // ships and timber piers keep their own look
+
         sealed class Buf { public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>(); public readonly List<Color> C = new List<Color>(); public readonly List<int> I = new List<int>(); public Material Mat; public string Name; }
 
         /// <summary>Places every hero and hands add() one merged mesh per material (material null: the shared props material). Returns the triangle count.</summary>
@@ -167,14 +189,16 @@ namespace FoilLab
                 foreach (var gr in h.Groups)
                 {
                     bool fac = facades && (gr.Name == "glass" || gr.Name == "precast");
-                    Buf buf = flat; Color col = Flat.TryGetValue(gr.Name, out var fc) ? fc : Flat["concrete"];
+                    Buf buf = flat; Color col = Flat.TryGetValue(gr.Name, out var fc) ? fc : Flat["concrete"]; Color flatCol = col;
+                    var wallMat = !fac && facades && WallPbrHero(h.Name) ? WallMaterial(baseMat, gr.Name) : null;
+                    if (wallMat != null) { if (!bufs.TryGetValue(wallMat, out buf)) bufs[wallMat] = buf = new Buf { Mat = wallMat, Name = "heroes " + gr.Name + " pbr" }; col = tint; }
                     if (fac)
                     {
                         var m = FacadeMat(baseMat, Look(h.Name, gr.Name));
                         if (m != null) { if (!bufs.TryGetValue(m, out buf)) bufs[m] = buf = new Buf { Mat = m, Name = "heroes " + m.name }; col = tint; }
                         else buf = flat;
                     }
-                    if (!fac && lit != null)
+                    if (!fac && wallMat == null && lit != null)
                     {
                         if (!solid.TryGetValue(gr.Name, out buf))
                         {
@@ -194,7 +218,7 @@ namespace FoilLab
                         var w = c + u * (p.x * S) + v * (p.y * S); var nw = u * n.x + v * n.y;
                         buf.V.Add(new Vector3(w.x, baseY + p.z * S, -w.y));            // web -> Unity: z mirrored
                         buf.N.Add(new Vector3(nw.x, n.z, -nw.y).normalized);
-                        buf.C.Add(col);
+                        buf.C.Add(wallMat != null && n.z >= 0.5f ? flatCol : col);   // wall PBR: roofs, coping and slab tops keep the group's flat colour
                     }
                     for (int i = 0; i < gr.I.Length; i += 3) { buf.I.Add(v0 + gr.I[i]); buf.I.Add(v0 + gr.I[i + 2]); buf.I.Add(v0 + gr.I[i + 1]); }   // and the winding flipped
                     if (fac && lit != null) FrameWalls(frames, buf.V, v0, gr, h.Name.StartsWith("Marriott"));

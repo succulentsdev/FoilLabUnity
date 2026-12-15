@@ -15,7 +15,7 @@ namespace FoilLab
     /// Bub are deposits per second at the centre; Osc is the pulsing share of Accel (0 steady) at OscRate rad/s from Phase.</summary>
     public struct WakeImpulse
     {
-        public double X, Z, DirX, DirZ, RAlong, RAcross, Accel, Foam, Bub, Osc, OscRate, Phase;
+        public double X, Z, DirX, DirZ, RAlong, RAcross, Accel, AcrossAccel, Foam, Bub, Osc, OscRate, Phase;
     }
 
     public sealed class WakeWavePlanner
@@ -139,7 +139,7 @@ namespace FoilLab
                     Stamps[b] = (float)(x * inv - _ox); Stamps[b + 1] = (float)(z * inv - _oz);
                     Stamps[b + 2] = (float)ra; Stamps[b + 3] = (float)rc;
                     Stamps[b + 4] = (float)dxn; Stamps[b + 5] = (float)dzn;
-                    Stamps[b + 6] = (float)(s.Accel * area * pulse * dt2); Stamps[b + 7] = 0;
+                    Stamps[b + 6] = (float)(s.Accel * area * pulse * dt2); Stamps[b + 7] = (float)(s.AcrossAccel * area * dt2);
                     Stamps[b + 8] = (float)(s.Foam * DT); Stamps[b + 9] = (float)(s.Bub * DT); Stamps[b + 10] = 0; Stamps[b + 11] = 0;
                 }
             }
@@ -169,6 +169,14 @@ namespace FoilLab
                     double beam = j == 0 ? e.ShoulderBeam : j == 1 ? e.MidBeam : e.ExitBeam;
                     if (!(beam > 0.005)) continue;
                     double t = j == 0 ? 0.25 : j == 1 ? 0.52 : 0.81;
+                    // Push out from each wetted flank. Dynamic head saturates at the
+                    // immersed depth, so fast, barely touching hulls cannot drive a full wake.
+                    double depth = Math.Min(e.Immersion, 2 * beam);
+                    double speed2 = e.Speed * e.Speed;
+                    double pressure = 9.81 * depth * speed2 / (speed2 + 2 * 9.81 * depth);
+                    double width = Math.Max(1.2 * Dx, Math.Min(0.48, 0.30 + 0.18 * beam));
+                    double outward = HullGain * pressure / width * Smooth(0.3, 1.2, e.Speed)
+                        * (j == 0 ? 1.25 : j == 1 ? 0.65 : 0.35);
                     double rate = shear * Smooth(0, 0.18, beam) * (j == 0 ? 1 + e.Slam : j == 1 ? 0.38 : 0.16);
                     for (int side = -1; side <= 1; side += 2)
                         output[n++] = new WakeImpulse
@@ -176,7 +184,7 @@ namespace FoilLab
                             X = e.Bow.x + t * dx - side * beam * dz / length,
                             Z = e.Bow.z + t * dz + side * beam * dx / length,
                             DirX = dx / length, DirZ = dz / length,
-                            RAlong = 0.16 * length, RAcross = Math.Min(0.32, 0.12 + beam * 0.14),
+                            RAlong = 0.16 * length, RAcross = width, AcrossAccel = side * outward,
                             Foam = rate * 1.6, Bub = rate * 2.1
                         };
                 }

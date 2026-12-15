@@ -20,15 +20,15 @@ namespace FoilLab
         [Tooltip("Vertical scale of the wake height on the water (1 = the simulated metres).")]
         [Range(0f, 3f)] public float heightScale = 1f;
         [Tooltip("Wet hull pressure and shear multiplier.")]
-        [Range(0f, 4f)] public float hullGain = 1f;
+        [Range(0f, 4f)] public float hullGain = 1.25f;
         [Tooltip("Foil strut, rudder and ventilation sources.")]
         [Range(0f, 4f)] public float pointGain = 1f;
         [Tooltip("Seconds for a wave's height to fall to 37 % (the wake's length behind the boat).")]
         [Range(1f, 30f)] public float waveLife = 9f;
         [Tooltip("Viscosity on the surface velocity: smooths grid-scale ripples.")]
-        [Range(0f, 0.08f)] public float viscosity = 0.02f;
+        [Range(0f, 0.08f)] public float viscosity = 0.006f;
         [Tooltip("Restoring frequency, rad/s: pulls the surface back to flat so a hull leaves crests and troughs, not a permanent mound.")]
-        [Range(0f, 3f)] public float restoreRate = 1.2f;
+        [Range(0f, 3f)] public float restoreRate = 1.85f;
         [Tooltip("Share of each hull's push that pulses: rings of crests inside the V.")]
         [Range(0f, 0.5f)] public float hullPulse = 0f;
         [Tooltip("Sponge border, share of the window on each side (absorbs waves so none reflect).")]

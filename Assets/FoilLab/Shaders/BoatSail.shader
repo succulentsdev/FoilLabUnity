@@ -16,7 +16,7 @@ Shader "FoilLab/BoatSail"
         _SailBand ("Band from, to (luff fraction), panels, chord scale", Vector) = (0, 1, 1, 1)
         _SailGeo ("Luff height m, seam slope, seam half width m", Vector) = (1, 0.03, 0.009, 0)
         _SailTape ("Luff sleeve, leech tape, foot tape (m)", Vector) = (0.045, 0.025, 0.025, 0)
-        _SailMotion ("Pressure, leech flutter, phase", Vector) = (0.5, 0.3, 0, 0)
+        _SailMotion ("Pressure, leech flutter, phase, luff", Vector) = (0.5, 0.3, 0, 0)
         _SailTrans ("Transmission (RIG.cloth.trans, scaled by daylight)", Float) = 0.30
         _SailLobe ("Forward scatter (RIG.cloth.transLobe)", Float) = 1.6
         _SailBack ("Back-light strength, power", Vector) = (1.35, 2.5, 0, 0)
@@ -35,7 +35,7 @@ Shader "FoilLab/BoatSail"
         CBUFFER_END
         float _FlSailTime;
 
-        // pass 2: camber breathing and a leech ripple, along the cloth normal, a few cm at most; luff pinned to the mast
+        // Breathing, leech flutter and luffing share displacement across colour, depth and shadow passes.
         float3 FL_SailDisplace(float3 positionOS, float3 normalOS, float3 sail)
         {
             float sv = sail.x, sf = saturate(sail.y), ch = sail.z;
@@ -45,7 +45,11 @@ Shader "FoilLab/BoatSail"
             float lm = smoothstep(0.8, 1.0, sf) * (0.4 + 0.6 * sv);
             float fl = _SailMotion.y * lm * (0.65 * sin(tt * 19.0 - sv * 26.0) + 0.35 * sin(tt * 31.0 - sv * 47.0 + 1.3));
             float3 sn = normalOS / max(length(normalOS), 1e-6);
-            return positionOS + sn * (ch * 0.011 * belly * br + 0.016 * fl) * smoothstep(0.0, 0.15, sf);
+            // The luff stays attached while wind spills into a traveling ripple in the forward panel.
+            float luffEnvelope = smoothstep(0.02, 0.16, sf) * (1.0 - smoothstep(0.16, 0.45, sf));
+            float luff = _SailMotion.w * luffEnvelope * sin(tt * 13.0 - sv * 21.0 - sf * 12.0);
+            float displacement = ch * 0.011 * belly * br + 0.016 * fl + ch * 0.014 * luff;
+            return positionOS + sn * displacement * smoothstep(0.0, 0.15, sf);
         }
         ENDHLSL
 
@@ -83,7 +87,8 @@ Shader "FoilLab/BoatSail"
 
             float4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
-                float3 n = normalize(i.normalWS); n = front ? n : -n;
+                float3 clothNormal = normalize(i.normalWS) * (front ? 1.0 : -1.0);
+                float3 n = clothNormal;
                 float3 albedo = _BaseColor.rgb;
                 float rough = _Roughness;
                 // ---- panel seams, luff sleeve, leech and foot tapes (SAIL_FS_MAIN)
@@ -99,8 +104,8 @@ Shader "FoilLab/BoatSail"
                 float aL = max(fwidth(dL), 1e-4), aE = max(fwidth(dE), 1e-4), aF = max(fwidth(dF), 1e-4);
                 float tape = max(max(1.0 - smoothstep(_SailTape.x - aL, _SailTape.x + aL, dL), 1.0 - smoothstep(_SailTape.y - aE, _SailTape.y + aE, dE)),
                                  1.0 - smoothstep(_SailTape.z - aF, _SailTape.z + aF, dF));
-                float seamT = (1.0 - 0.55 * seam) * (1.0 - 0.6 * tape);
-                albedo *= 1.0 - 0.04 * seam - 0.05 * tape;
+                float seamT = (1.0 - 0.68 * seam) * (1.0 - 0.78 * tape);
+                albedo *= 1.0 - 0.055 * seam - 0.075 * tape;
                 // ---- woven cloth: warp along the chord, weft up the luff (2.8 cm) as a pillow bump on the shading normal, faded below a pixel
                 {
                     float wu = dL / 0.028, wv = dF / 0.028;
@@ -125,32 +130,34 @@ Shader "FoilLab/BoatSail"
                 float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
                 sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity * ao.x; sd.alpha = 1;
                 sd.emission = _BaseColor.rgb * 0.05 * _FlSailDay;   // emissive = colour × 0.05 × daylight (glowMats)
-                float visibility = FL_SunVisibility(i.positionCS, i.positionWS, n);
+                Light L = GetMainLight(dd.shadowCoord);
+                // Bias toward the illuminated side even when viewing the transmitting side of the cloth.
+                float3 shadowNormal = dot(clothNormal, L.direction) < 0.0 ? -clothNormal : clothNormal;
+                float visibility = FL_SunVisibility(i.positionCS, i.positionWS, shadowNormal);
                 FL_DirectOcclusion = visibility * ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
                 FL_DirectOcclusion = 1.0;
                 c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI * ao.x;
                 // ---- transmission, rim, glow and per-stripe back-light (SAIL_FS_RE), for the sun's light
                 {
-                    Light L = GetMainLight(dd.shadowCoord);
                     float3 Ld = L.direction;                                   // toward the light
                     float3 lc = L.color * visibility * L.shadowAttenuation;                 // three's colour / π, shadowed
                     float gate = smoothstep(0.80, 0.96, dot(Ld, _FlSailSun));
-                    float back = saturate(-dot(n, Ld));
+                    float back = saturate(-dot(clothNormal, Ld));
                     float vl = dot(-v, Ld);
                     float lobe = pow(saturate(vl), 8.0);
                     float3 tint = pow(max(albedo, 0.0), 1.35) * float3(1.0, 0.88, 0.72);
                     float trans = _SailTrans * (0.25 + 0.75 * _FlSailDay);
                     c += lc * tint * (trans * gate * seamT * back * (0.35 + _SailLobe * lobe));
                     float rim = pow(1.0 - abs(dot(n, v)), 3.0) * smoothstep(0.1, 0.7, vl);
-                    c += lc * (tint * 0.5 + float3(0.16, 0.10, 0.05)) * (trans * gate * rim * 0.65);
+                    c += lc * (tint * 0.5 + float3(0.16, 0.10, 0.05)) * (trans * gate * rim * seamT * 0.65);
                     float3 warpAxis = cross(n,float3(0,1,0));
                     float3 halfDir = SafeNormalize(v+Ld);
                     float fiber = dot(SafeNormalize(warpAxis),halfDir);
                     float sheen = exp2(-22.0*fiber*fiber)*pow(1.0-saturate(dot(n,v)),3.0);
                     c += lc * 0.055 * sheen * seamT * saturate(dot(n,Ld));
                     float glow = pow(saturate(vl), 5.0)*0.38;
-                    c += lc * (tint * float3(1.0, 0.84, 0.6)) * (trans * gate * seamT * seamT * (0.3 + 0.7 * back) * glow * 1.1);
+                    c += lc * (tint * float3(1.0, 0.84, 0.6)) * (trans * gate * seamT * seamT * back * glow * 0.65);
                     float bk = pow(saturate(vl), _SailBack.y) * back;
                     c += lc * albedo * (_SailBack.x * _FlSailDay * gate * seamT * seamT * bk);
                 }
@@ -161,9 +168,6 @@ Shader "FoilLab/BoatSail"
             ENDHLSL
         }
 
-        // Depth prepass. Without it HDRP's prepass and depth pyramid miss the sail, and volumetric clouds, fog and
-        // screen-space effects composite over it as if it were sky. DepthForwardOnly: under forward rendering the prepass's colour
-        // target is HDRP's normal buffer, which SSAO reads, so the pass writes the cloth's normal and roughness into it.
         Pass
         {
             Name "ShadowCaster"
@@ -179,18 +183,17 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
-            DepthVaryings VertDepth(DepthAttributes IN)
+            float4 VertDepth(DepthAttributes IN) : SV_POSITION
             {
-                DepthVaryings o;
-                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
-                return o;
+                float3 pos = FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail);
+                return TransformWorldToHClip(TransformObjectToWorld(pos));
             }
-            half4 FragDepth(DepthVaryings i) : SV_Target { return 0; }
+
+            half4 FragDepth() : SV_Target { return 0; }
             ENDHLSL
         }
 
+        // Populate HDRP depth and normals for fog, cloud compositing and SSAO.
         Pass
         {
             Name "DepthForwardOnly"

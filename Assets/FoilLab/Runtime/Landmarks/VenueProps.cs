@@ -69,7 +69,7 @@ namespace FoilLab
             if (v.Id == "sandiego") HarborLights.Clear();
             if (v.Id == "sandiego") { var mk2 = new MeshKit(); MidwayBlocks(mk2, g); add(MidwayStandIn, mk2.ToMesh("uss midway blocks"), 0.0015f, null); }
             if (heroes != null) Debug.Log($"VenueHeroes: {v.Id} {heroes.Count} heroes, {VenueHeroes.Build(heroes.FindAll(h => h.Name != MidwayHero), q, g, add, baseMat)} tris, {keep.Count} keep-outs");
-            if (v.Id == "sandiego") SanDiegoWaterfront.Build(q, g, keep, bs, add);
+            if (v.Id == "sandiego") SanDiegoWaterfront.Build(q, g, keep, bs, add, baseMat);
             if (v.Id == "sandiego") VenueRoads.Build(q, v.Id, keep, add);
             if (v.Id == "sandiego") { HarborLights.Emit(add); Debug.Log($"HarborLights: {HarborLights.Count} lights"); }
             var lanes = Lanes(v); var mk = new MeshKit();

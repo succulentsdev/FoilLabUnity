@@ -12,6 +12,7 @@
 using FoilLab.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering.HighDefinition;
 
 namespace FoilLab
@@ -25,6 +26,10 @@ namespace FoilLab
         [SerializeField] EnvironmentView environment;
         [Tooltip("Leave empty to pick by FoilLabLaunch.Lake from Resources/MapProfiles.")]
         public MapEnvironmentProfile profileOverride;
+        /// <summary>The older, clearer tropical look (F6): no turbidity, long crisp-ripple range, the earlier foam. Overrides the profile's water optics.</summary>
+        [Tooltip("Classic clear water (F6): turbidity 0, detail fade 450 m, foam 0.8 / 0.4 m, as the earlier port drew it.")]
+        public bool classicClearWater;
+        bool _classicApplied;
 
         public MapEnvironmentProfile Active { get; private set; }
         /// <summary>The profile whose sea state and water look are applied: Active, or under the F3 regime switch the first profile
@@ -216,6 +221,9 @@ namespace FoilLab
             if (runner != null && runner.Sim != null) { p.Current(out double cx, out double cz); runner.Sim.CurrentX = cx; runner.Sim.CurrentZ = cz; }   // the sim is rebuilt on a boat change
 
             var m = environment != null ? environment.WaterMaterial : null;
+            var kb = Keyboard.current;
+            if (kb != null && kb.f6Key.wasPressedThisFrame) { classicClearWater = !classicClearWater; Debug.Log($"[FoilLab] Classic clear water: {classicClearWater}"); }
+            if (classicClearWater != _classicApplied) { _classicApplied = classicClearWater; _waterDirty = true; }
             if (m != null && (_style == null || !_style.UserStyleOverride) && (_waterDirty || !ReferenceEquals(m, _appliedWaterMat)))
             {
                 _waterDirty = false;
@@ -224,11 +232,11 @@ namespace FoilLab
                 m.SetFloat(Clarity, p.clarity); m.SetFloat(SssInt, p.sssIntensity); m.SetFloat(SssPow, p.sssPower);
                 m.SetFloat(F0, p.fresnelF0); m.SetFloat(FPow, p.fresnelPower);
                 m.SetFloat(GlintI, p.glintIntensity); m.SetFloat(GlintS, p.glintSharpness);
-                m.SetFloat(FoamAmt, p.foamAmount); m.SetFloat(FoamThr, p.foamThreshold); m.SetFloat(FoamDepth, p.foamDepth);
+                m.SetFloat(FoamAmt, classicClearWater ? 0.8f : p.foamAmount); m.SetFloat(FoamThr, p.foamThreshold); m.SetFloat(FoamDepth, classicClearWater ? 0.4f : p.foamDepth);
                 m.SetFloat(Refract, p.refractStrength); m.SetFloat(Refl, p.reflStrength);
-                m.SetFloat(DetailStr, p.detailStrength); m.SetFloat(DetailFade, p.detailFadeDist);
+                m.SetFloat(DetailStr, p.detailStrength); m.SetFloat(DetailFade, classicClearWater ? Mathf.Max(p.detailFadeDist, 450f) : p.detailFadeDist);
                 m.SetVector(Absorb, new Vector4(p.absorbRGB.x, p.absorbRGB.y, p.absorbRGB.z, 0));
-                m.SetFloat(Turbidity, p.turbidity);
+                m.SetFloat(Turbidity, classicClearWater ? 0f : p.turbidity);
                 RegimeLook(p.seaRegime, out float capOn, out float shore, out float streak, out float paws, out float det);
                 m.SetFloat(CapOnset, capOn); m.SetFloat(ShoreFoam, shore); m.SetFloat(Streaks, streak); m.SetFloat(CatsPaws, paws); m.SetFloat(SeaDetail, det);
             }

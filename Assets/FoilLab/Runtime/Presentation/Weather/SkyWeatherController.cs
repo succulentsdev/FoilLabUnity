@@ -17,7 +17,7 @@
 // atmosphere reddens and dims it) and a moon light (illuminated fraction, phase angle).
 //
 // Nothing allocates per frame: the bakes write preallocated float arrays a few rows per frame and upload with SetPixelData.
-// Turning `physical` off (F3) restores the legacy look: the scene light, the camera clear mode and the three.js shaders.
+// Turning `physical` off (F5) restores the legacy look: the scene light, the camera clear mode and the three.js shaders.
 using FoilLab.Sim;
 using FoilLab.Sim.Weather;
 using UnityEngine;
@@ -330,6 +330,7 @@ namespace FoilLab
         {
             // F2: next sky in the HDRI library (wraps); the preset name shows for two seconds
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.f5Key.wasPressedThisFrame) { physical = !physical; Debug.Log($"[FoilLab] Physical sky: {physical}"); }   // F5: physical sky <-> legacy look
             if (kb == null || !kb.f2Key.wasPressedThisFrame || !useHdriSky || !HdriReady()) return;
             _hdriMgr.Next();
             _skyLabelUntil = Time.unscaledTime + 2f;

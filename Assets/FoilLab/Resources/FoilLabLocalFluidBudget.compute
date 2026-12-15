@@ -1,0 +1,71 @@
+#pragma kernel ClearSource
+#pragma kernel MeasureTiles
+#pragma kernel SumTiles
+
+int _TilesPerSide;
+float _CellArea;
+float _Depth;
+Texture2D<float4> _State;
+RWStructuredBuffer<float2> _BudgetSource;
+RWStructuredBuffer<float4> _Tiles;
+RWStructuredBuffer<float4> _Result;
+
+groupshared float2 StateTotals[64];
+groupshared float4 TileTotals[256];
+
+[numthreads(8, 8, 1)]
+void ClearSource(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < _TilesPerSide && id.y < _TilesPerSide)
+        _BudgetSource[id.y * _TilesPerSide + id.x] = 0.0;
+}
+
+[numthreads(8, 8, 1)]
+void MeasureTiles(uint3 id : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    float3 state = _State.Load(int3(id.xy, 0)).xyz;
+    // Linear shallow-water potential and kinetic energy, per unit horizontal area.
+    // Count positive staggered faces once, using the solver's effective layer depth.
+    const float density = 1025.0;
+    const float gravity = 9.81;
+    float energy = 0.5 * density * (gravity * state.x * state.x + _Depth * dot(state.yz, state.yz));
+    StateTotals[lane] = float2(state.x, energy);
+    GroupMemoryBarrierWithGroupSync();
+
+    [unroll]
+    for (uint stride = 32; stride > 0; stride >>= 1)
+    {
+        if (lane < stride)
+            StateTotals[lane] += StateTotals[lane + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (lane == 0)
+    {
+        uint index = tile.y * _TilesPerSide + tile.x;
+        _Tiles[index] = float4(StateTotals[0].x, _BudgetSource[index], StateTotals[0].y) * _CellArea;
+    }
+}
+
+[numthreads(256, 1, 1)]
+void SumTiles(uint lane : SV_GroupIndex)
+{
+    float4 subtotal = 0.0;
+    uint count = _TilesPerSide * _TilesPerSide;
+    for (uint index = lane; index < count; index += 256)
+        subtotal += _Tiles[index];
+
+    TileTotals[lane] = subtotal;
+    GroupMemoryBarrierWithGroupSync();
+
+    [unroll]
+    for (uint stride = 128; stride > 0; stride >>= 1)
+    {
+        if (lane < stride)
+            TileTotals[lane] += TileTotals[lane + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (lane == 0)
+        _Result[0] = TileTotals[0];
+}

@@ -72,7 +72,7 @@ namespace FoilLab.Tests
             void Launch(bool under, double strength)
             {
                 spray.Begin(0.02, 1, 6, 0, under, f, r, f * 6);
-                spray.BowWhisker(1, p + f, p, p - f, r, strength, 2.3);
+                spray.BowWhisker(1, p + f, p, p - f, r, strength * 0.0006, 2.3, impact: 0, mistDetail: 1);
                 spray.End();
             }
             Launch(true, 1);

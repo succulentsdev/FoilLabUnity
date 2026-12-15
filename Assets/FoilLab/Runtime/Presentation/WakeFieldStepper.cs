@@ -12,6 +12,7 @@ namespace FoilLab
     public struct WakeSource
     {
         public int Id;
+        public bool Transient; // Independent splash impacts have no path between frames.
         public double Phase, X, Z, R, Push, Foam, Bub, Osc;
     }
 
@@ -92,7 +93,7 @@ namespace FoilLab
                 for (int i = 0; i < n; i++)
                 {
                     var s = sources[i];
-                    bool p = _prev.TryGetValue(s.Id, out var q) && q.gen == _srcGen;
+                    bool p = _prev.TryGetValue(s.Id, out var q) && q.gen == _srcGen && !s.Transient;
                     double x = p ? q.x + (s.X - q.x) * f : s.X, z = p ? q.z + (s.Z - q.z) * f : s.Z;
                     int b = (k * MaxSources + i) * 4;
                     SrcA[b] = (float)(x / Dx - _ox); SrcA[b + 1] = (float)(z / Dx - _oz);
@@ -107,6 +108,7 @@ namespace FoilLab
             for (int i = 0; i < n; i++)
             {
                 var s = sources[i];
+                if (s.Transient) continue;
                 if (!_prev.TryGetValue(s.Id, out var e)) { e = new Prev(); _prev[s.Id] = e; }
                 e.x = s.X; e.z = s.Z; e.gen = _srcGen;
             }

@@ -26,6 +26,12 @@ namespace FoilLab.Tests
             Assert.AreEqual(1.2, Math.Abs(output[2].Z - output[3].Z), 1e-6);
             Assert.Greater(output[2].Foam, 0);
             Assert.Zero(output[1].Bub);
+            // The test hull points along +X, so the transverse axis of the aft-facing stamps is -Z.
+            Assert.Less(output[2].AcrossAccel * output[2].Z, 0);
+            Assert.AreEqual(-output[2].AcrossAccel, output[3].AcrossAccel);
+            p.Plan(WakeWavePlanner.DT, 0, 0, 2, output.AsSpan(0, n));
+            Assert.AreEqual(output[2].AcrossAccel * WakeWavePlanner.DT * WakeWavePlanner.DT,
+                p.Stamps[2 * 12 + 7], 1e-9);
             hull.Wet = false;
             hull.Fade = 1;
             Assert.Zero(p.BuildImpulses(new[] { hull }, 1, Array.Empty<WakeSource>(), 0, output));

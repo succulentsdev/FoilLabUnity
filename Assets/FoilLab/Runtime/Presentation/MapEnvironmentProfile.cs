@@ -91,7 +91,7 @@ namespace FoilLab
         [Range(0f, 2f)] public float bloomIntensity = 0.15f;
 
         [Header("Sky and weather (HDRP physical sky: WeatherDriver / SkyWeatherController)")]
-        [Tooltip("Start this map in the HDRP physical sky (lux lighting, volumetric clouds, fog). F3 can switch it off.")]
+        [Tooltip("Start this map in the HDRP physical sky (lux lighting, volumetric clouds, fog). F5 can switch it off.")]
         public bool useSkyWeather = true;
         [Tooltip("The weather script: Inland Lake (morning mist, midday cumulus, afternoon squall, evening glow), Bay (marine layer, afternoon clearing, salt haze), Open Ocean (trade cumulus, squall curtains, horizon haze).")]
         public VenueClimate climate = VenueClimate.InlandLake;

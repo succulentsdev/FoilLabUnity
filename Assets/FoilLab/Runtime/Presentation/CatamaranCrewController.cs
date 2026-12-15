@@ -25,8 +25,8 @@ namespace FoilLab
         [SerializeField] bool autoCrossOnTack = true;
         [SerializeField] bool showVisualHelperOnClassCats = true;
         [SerializeField] bool showWirePrompt = true;
-        [Tooltip("Solo sailor: the camera is the sailor, so the stand-in figure stays invisible (wires and rings still draw).")]
-        [SerializeField] bool showCrewFigure = false;
+        [Tooltip("Show the articulated local sailor on class catamarans.")]
+        [SerializeField] bool showCrewFigure = true;
 
         [Header("Configurable Controls")]
         [SerializeField] Key foreKey = Key.W;
@@ -39,10 +39,14 @@ namespace FoilLab
         [SerializeField] Key crossTrampolineKey = Key.Space;
 
         readonly CatamaranCrewModel _model = new CatamaranCrewModel();
-        Transform _visRoot, _bodyTr, _legsTr, _headTr, _ringTrStbd, _ringTrPort;
-        MeshRenderer _bodyMr, _headMr, _legsMr, _ringMrStbd, _ringMrPort;
+        Transform _visRoot, _figure, _vest, _head, _hips, _ringTrStbd, _ringTrPort;
+        readonly Transform[] _thighs = new Transform[2], _shins = new Transform[2];
+        readonly Transform[] _upperArms = new Transform[2], _forearms = new Transform[2], _hands = new Transform[2];
+        MeshRenderer _ringMrStbd, _ringMrPort;
+        ClassBoatView _classView;
+        bool _firstPerson;
         LineRenderer _wireLrStbd, _wireLrPort;
-        Material _suitMat, _vestMat, _wireMat, _wireHighlightMat, _ringMat, _ringHighlightMat;
+        Material _suitMat, _vestMat, _skinMat, _wireMat, _wireHighlightMat, _ringMat, _ringHighlightMat;
         bool _initializedForBoat;
         string _activeClassId;
         bool _pendingInteractTrap, _pendingCrouchPress, _pendingCross, _heldCrouch;
@@ -92,10 +96,28 @@ namespace FoilLab
                 runner.Sim.DirectCrew = _model.ToDirectCrewInput(runner.Sim.Boat);
         }
 
+        public void SetFirstPerson(bool active)
+        {
+            if (_firstPerson == active) return;
+            _firstPerson = active;
+            if (_figure != null) ApplyFigureVisibility();
+        }
+
+        void ApplyFigureVisibility()
+        {
+            var mode = _firstPerson ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly
+                                    : UnityEngine.Rendering.ShadowCastingMode.On;
+            _vest.GetComponent<MeshRenderer>().shadowCastingMode = mode;
+            _head.GetComponent<MeshRenderer>().shadowCastingMode = mode;
+            _hips.GetComponent<MeshRenderer>().shadowCastingMode = mode;
+        }
+
         void Awake()
         {
             ActiveInstance = this;
             if (runner == null) runner = FindFirstObjectByType<SimRunner>();
+            if (runner != null) _classView = runner.GetComponent<ClassBoatView>();
+            if (_classView == null) _classView = FindFirstObjectByType<ClassBoatView>();
             if (helm == null) helm = FindFirstObjectByType<ManualHelm>();
             if (cameraRig == null) cameraRig = FindFirstObjectByType<CameraRig>();
             if (rigView == null) rigView = FindFirstObjectByType<BoatRigView>();
@@ -118,10 +140,13 @@ namespace FoilLab
                 if (runner.Sim != null) runner.Sim.DirectCrew = default;
             }
             if (_visRoot != null) _visRoot.gameObject.SetActive(false);
+            if (_classView != null) _classView.SetLocalCrewReplacement(false);
         }
 
         void OnDestroy()
         {
+            if (_visRoot != null) Destroy(_visRoot.gameObject);
+            if (_skinMat != null) Destroy(_skinMat);
             if (_suitMat != null) Destroy(_suitMat);
             if (_vestMat != null) Destroy(_vestMat);
             if (_wireMat != null) Destroy(_wireMat);
@@ -306,6 +331,7 @@ namespace FoilLab
             }
 
             bool showHelper = showVisualHelperOnClassCats && !hobie14;
+            if (_classView != null) _classView.SetLocalCrewReplacement(showHelper && showCrewFigure);
             if (!showHelper)
             {
                 if (_visRoot != null && _visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(false);
@@ -323,25 +349,8 @@ namespace FoilLab
             var bodyU = SimToUnity.Point(cgWeb.x, cgWeb.y, cgWeb.z);
             var feetU = SimToUnity.Point(feetWeb.x, feetWeb.y, feetWeb.z);
 
-            Vector3 lean = bodyU - feetU;
-            if (lean.sqrMagnitude < 1e-4f) lean = Vector3.up * 0.45f;
-            Vector3 upDir = lean.normalized;
-            float crouch = (float)_model.CrouchBlend;
-
-            _bodyTr.localPosition = feetU + upDir * (0.48f - 0.14f * crouch);
-            _bodyTr.localRotation = Quaternion.FromToRotation(Vector3.up, upDir);
-            _bodyTr.localScale = new Vector3(0.28f + 0.02f * crouch, 0.28f - 0.04f * crouch, 0.22f);
-
-            Vector3 legMid = (feetU + _bodyTr.localPosition) * 0.5f;
-            _legsTr.localPosition = legMid;
-            _legsTr.localRotation = Quaternion.FromToRotation(Vector3.up, upDir);
-            _legsTr.localScale = new Vector3(0.14f + 0.02f * crouch, Mathf.Max(0.14f, (lean.magnitude - 0.12f * crouch) * 0.42f), 0.14f + 0.02f * crouch);
-
-            _headTr.localPosition = _bodyTr.localPosition + upDir * (0.34f - 0.08f * crouch);
-            bool figureOn = showCrewFigure && !(cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv);
-            if (_bodyMr != null) _bodyMr.enabled = figureOn;
-            if (_headMr != null) _headMr.enabled = figureOn;
-            if (_legsMr != null) _legsMr.enabled = figureOn;
+            _figure.gameObject.SetActive(showCrewFigure);
+            if (showCrewFigure) PoseSailor(bodyU, feetU, (float)o.CrewCrouch);
 
             Vector3 houndsU = SimToUnity.Point(_model.HoundsLocal);
             Vector3 stbdRingU = SimToUnity.Point(_model.WireRingLocal(boat, +1));
@@ -445,37 +454,86 @@ namespace FoilLab
             _ringMat = MakeMat(sh, new Color(0.80f, 0.84f, 0.88f));
             _ringHighlightMat = MakeMat(sh, new Color(1.00f, 0.68f, 0.16f));
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            Destroy(body.GetComponent<Collider>());
-            body.name = "CrewTorso";
-            body.transform.SetParent(_visRoot, false);
-            body.transform.localScale = new Vector3(0.28f, 0.28f, 0.22f);
-            _bodyMr = body.GetComponent<MeshRenderer>();
-            _bodyMr.sharedMaterial = _vestMat;
-            _bodyTr = body.transform;
-
-            var legs = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            Destroy(legs.GetComponent<Collider>());
-            legs.name = "CrewLegs";
-            legs.transform.SetParent(_visRoot, false);
-            legs.transform.localScale = new Vector3(0.16f, 0.24f, 0.16f);
-            _legsMr = legs.GetComponent<MeshRenderer>();
-            _legsMr.sharedMaterial = _suitMat;
-            _legsTr = legs.transform;
-
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(head.GetComponent<Collider>());
-            head.name = "CrewHead";
-            head.transform.SetParent(_visRoot, false);
-            head.transform.localScale = Vector3.one * 0.22f;
-            _headMr = head.GetComponent<MeshRenderer>();
-            _headMr.sharedMaterial = _suitMat;
-            _headTr = head.transform;
+            _figure = new GameObject("Catamaran Sailor").transform;
+            _figure.SetParent(_visRoot, false);
+            _skinMat = MakeMat(sh, new Color(0.68f, 0.49f, 0.34f));
+            _hips = FigurePart("Harness", _suitMat);
+            _vest = FigurePart("Buoyancy Vest", _vestMat);
+            _head = FigurePart("Head", _skinMat);
+            for (int i = 0; i < 2; i++)
+            {
+                string side = i == 0 ? "Port " : "Starboard ";
+                _thighs[i] = FigurePart(side + "Thigh", _suitMat);
+                _shins[i] = FigurePart(side + "Shin", _suitMat);
+                _upperArms[i] = FigurePart(side + "Upper Arm", _suitMat);
+                _forearms[i] = FigurePart(side + "Forearm", _suitMat);
+                _hands[i] = FigurePart(side + "Hand", _skinMat);
+            }
+            ApplyFigureVisibility();
 
             _wireLrStbd = MakeWireLr("TrapezeWireStbd");
             _wireLrPort = MakeWireLr("TrapezeWirePort");
             (_ringTrStbd, _ringMrStbd) = MakeRing("TrapezeRingStbd");
             (_ringTrPort, _ringMrPort) = MakeRing("TrapezeRingPort");
+        }
+
+        Transform FigurePart(string name, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(go.GetComponent<Collider>());
+            go.name = name;
+            go.transform.SetParent(_figure, false);
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go.transform;
+        }
+
+        void PoseSailor(Vector3 pelvis, Vector3 feet, float crouch)
+        {
+            Vector3 brace = Vector3.ProjectOnPlane(pelvis - feet, Vector3.right);
+            bool trapezed = _model.Stance == CatamaranCrewStance.Trapeze && !_model.IsCrossing;
+            float lean = trapezed ? 0.85f : _model.Stance == CatamaranCrewStance.Hiking ? 0.6f : 0.25f;
+            Vector3 up = Vector3.Slerp(Vector3.up, (brace + Vector3.up * 0.12f).normalized, lean);
+            Vector3 transverse = Vector3.Cross(up, Vector3.right);
+            Vector3 inward = transverse * -_model.ActiveSide;
+            Quaternion rotation = Quaternion.LookRotation(Vector3.right, up);
+            Vector3 chest = pelvis + up * (0.29f - 0.06f * crouch);
+
+            Place(_hips, pelvis, rotation, new Vector3(0.28f, 0.27f, 0.24f));
+            Place(_vest, chest, rotation, new Vector3(0.38f, 0.49f, 0.28f));
+            Place(_head, chest + up * 0.34f, rotation, new Vector3(0.19f, 0.24f, 0.19f));
+
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Vector3 hip = pelvis + transverse * (0.10f * side);
+                Vector3 boot = feet + Vector3.right * (0.14f * side) + Vector3.up * 0.05f;
+                Vector3 knee = Vector3.Lerp(hip, boot, 0.52f)
+                               + Vector3.right * Mathf.Lerp(0.21f, 0.07f, lean)
+                               + Vector3.up * (0.04f + 0.09f * crouch);
+                Segment(_thighs[i], hip, knee, 0.15f);
+                Segment(_shins[i], knee, boot, 0.11f);
+
+                Vector3 shoulder = chest + up * 0.10f + inward * (0.16f * side);
+                Vector3 hand = pelvis + Vector3.right * (i == 0 ? -0.20f : 0.35f)
+                               + inward * (i == 0 ? -0.19f : 0.30f) + up * 0.29f;
+                Vector3 elbow = Vector3.Lerp(shoulder, hand, 0.55f) - up * 0.16f + inward * (side * 0.06f);
+                Segment(_upperArms[i], shoulder, elbow, 0.105f);
+                Segment(_forearms[i], elbow, hand, 0.085f);
+                Place(_hands[i], hand, rotation, Vector3.one * 0.083f);
+            }
+        }
+
+        static void Segment(Transform part, Vector3 start, Vector3 end, float diameter)
+        {
+            Vector3 axis = end - start;
+            Place(part, (start + end) * 0.5f, Quaternion.FromToRotation(Vector3.up, axis),
+                new Vector3(diameter, axis.magnitude + diameter * 0.6f, diameter));
+        }
+
+        static void Place(Transform part, Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            part.SetLocalPositionAndRotation(position, rotation);
+            part.localScale = scale;
         }
 
         LineRenderer MakeWireLr(string name)

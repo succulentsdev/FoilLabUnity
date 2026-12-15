@@ -37,3 +37,5 @@ Assets/FoilLab/Art/Sky/*.exr
 Assets/ThirdParty/BotD/
 Assets/ThirdParty/BotD.meta
 Assets/ThirdParty.meta
+sandiegogaussianreferences/
+__pycache__/

@@ -68,7 +68,7 @@ namespace FoilLab.SailingAudio
 
         IBoatAudioTelemetry _tel;
         Voice _catCruise; float _impactCam = 1f, _camDist = 1f, _camDistV, _gullT = -1f;
-        Voice _foilFar, _foilPov; float _povMix, _povMixV;
+        Voice _foilFar, _foilPov; float _povMix, _povMixV, _foilGate;
         Voice _pull, _shore, _rainL, _rainH, _idle, _cruise, _plane, _ocean, _wLow, _wMid, _wHigh, _luff;
         readonly float[] _next = new float[(int)Shot.Count];
 
@@ -212,7 +212,13 @@ namespace FoilLab.SailingAudio
             _catCruise.Tick(0f, catOn * camGain * catSpeed, catPitch, camCut, master, dt);
 
             // ── Foil flight: chase recording vs POV recording, crossfaded by camera; only while the hulls are clear ──
-            float foilOn = d.FoilCraft && !d.Capsized ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.9f, d.Airborne)) : 0f;
+            float lift01 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.foilLiftStart, p.foilLiftFull, d.FoilLift));
+            float flight01 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.9f, d.Airborne));
+            float foilTarget = d.FoilCraft && !d.Capsized ? Mathf.Max(lift01, flight01) * (1f - Mathf.Clamp01(d.FoilBreach)) : 0f;
+            // Quick to start (no dead lead-in), slow to leave (a ventilating foil trails off, it doesn't cut).
+            float foilTau = foilTarget > _foilGate ? p.foilAttackSeconds : p.foilReleaseSeconds;
+            _foilGate += (foilTarget - _foilGate) * (1f - Mathf.Exp(-dt / Mathf.Max(0.01f, foilTau)));
+            float foilOn = _foilGate;
             _povMix = Mathf.SmoothDamp(_povMix, d.PovCamera ? 1f : 0f, ref _povMixV, Mathf.Max(0.05f, p.foilCameraFade), Mathf.Infinity, dt);
             _foilFar.Tick(speed01, foilOn * (1f - _povMix), 1f, 1f, master, dt);
             _foilPov.Tick(speed01, foilOn * _povMix, 1f, 1f, master, dt);

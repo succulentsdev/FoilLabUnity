@@ -20,7 +20,7 @@ namespace FoilLab
         public GameObject TrailObject => _trailGo;
         readonly Renderer _sprayR;
         readonly Vector3[] _tPos; readonly Vector4[] _tA, _tB;
-        readonly Vector3[] _sPos, _sVel; readonly Vector4[] _sPrm;
+        readonly Vector3[] _sPos; readonly Vector4[] _sVel, _sPrm;
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
 
@@ -41,7 +41,7 @@ namespace FoilLab
             _trailGo = MakeObject(parent, "FoamTrails", _trailMesh, TrailMaterial, out _);
 
             int m = Spray.Max;
-            _sPos = new Vector3[m * 4]; _sVel = new Vector3[m * 4]; _sPrm = new Vector4[m * 4];
+            _sPos = new Vector3[m * 4]; _sVel = new Vector4[m * 4]; _sPrm = new Vector4[m * 4];
             var corner = new Vector2[m * 4];
             var idx = new int[m * 6];
             for (int i = 0; i < m; i++)
@@ -82,7 +82,7 @@ namespace FoilLab
             for (int i = lo; i <= hi; i++)
             {
                 var p = new Vector3(s.Pos[i * 3], s.Pos[i * 3 + 1], s.Pos[i * 3 + 2]);
-                var v = new Vector3(s.Vel[i * 3], s.Vel[i * 3 + 1], s.Vel[i * 3 + 2]);
+                var v = new Vector4(s.Vel[i * 3], s.Vel[i * 3 + 1], s.Vel[i * 3 + 2], s.LandingSurface[i]);
                 var q = new Vector4(s.Prm[i * 4], s.Prm[i * 4 + 1], s.Prm[i * 4 + 2], s.Prm[i * 4 + 3]);
                 for (int c = 0; c < 4; c++) { _sPos[i * 4 + c] = p; _sVel[i * 4 + c] = v; _sPrm[i * 4 + c] = q; }
             }

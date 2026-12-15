@@ -15,6 +15,7 @@ namespace FoilLab
         enum Kind { Rod, Sphere, Capsule, Cylinder, Box, Cap }
         readonly Transform[] _t = new Transform[HobieCrew.PartCount];
         readonly Vector3[] _base = new Vector3[HobieCrew.PartCount];
+        readonly MeshRenderer[] _renderers = new MeshRenderer[HobieCrew.PartCount];
         readonly bool[] _rod = new bool[HobieCrew.PartCount];
         readonly List<Object> _owned = new List<Object>();
 
@@ -41,7 +42,7 @@ namespace FoilLab
                 var go = new GameObject(name); go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.On;
-                _t[i] = go.transform; _base[i] = b; _rod[i] = k == Kind.Rod;
+                _renderers[i] = mr; _t[i] = go.transform; _base[i] = b; _rod[i] = k == Kind.Rod;
             }
             Vector3 S(float r) => Vector3.one * (2 * r);                                       // Unity's sphere has radius 0.5
             Vector3 Cap(float r, float len) => new Vector3(2 * r, (len + 2 * r) / 2, 2 * r);   // Unity's capsule: radius 0.5, height 2
@@ -90,7 +91,6 @@ namespace FoilLab
         }
 
         bool _firstPerson;
-        readonly bool[] _wantedVisible = new bool[HobieCrew.PartCount];
 
         static bool IsFirstPersonHiddenPart(int part) =>
             part == HobieCrew.Torso || part == HobieCrew.Vest || part == HobieCrew.Pelvis ||
@@ -102,11 +102,8 @@ namespace FoilLab
             if (_firstPerson == on) return;
             _firstPerson = on;
             for (int i = 0; i < HobieCrew.PartCount; i++)
-            {
-                if (!IsFirstPersonHiddenPart(i) || _t[i] == null) continue;
-                bool vis = _wantedVisible[i] && !on;
-                if (_t[i].gameObject.activeSelf != vis) _t[i].gameObject.SetActive(vis);
-            }
+                if (IsFirstPersonHiddenPart(i))
+                    _renderers[i].shadowCastingMode = on ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
         }
 
         public void SetActive(bool on) { foreach (var tr in _t) if (tr != null) tr.gameObject.SetActive(on); }
@@ -117,8 +114,7 @@ namespace FoilLab
             for (int i = 0; i < HobieCrew.PartCount; i++)
             {
                 var p = c.Parts[i]; var tr = _t[i];
-                _wantedVisible[i] = p.Visible;
-                bool vis = p.Visible && !(_firstPerson && IsFirstPersonHiddenPart(i));
+                bool vis = p.Visible;
                 if (tr.gameObject.activeSelf != vis) tr.gameObject.SetActive(vis);
                 if (!vis) continue;
                 tr.localPosition = new Vector3((float)(c.GroupX + p.Px), (float)(c.GroupY + p.Py), -(float)(c.GroupZ + s * p.Pz));

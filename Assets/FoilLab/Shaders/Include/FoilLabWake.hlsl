@@ -3,9 +3,7 @@
 // Inputs: the world-space wake mask (WakeMaskView / WakeMask.shader: R foam coverage, G youth, B bubbles, A youth in
 // seconds) and the GPU wake field's foam and bubbles near the boat (WakeFieldView, already sampled by the caller).
 //
-//   Layer A  subsurface bubble trail: wider than the foam, soft noise-eroded edges, tints the water toward aerated
-//            turquoise (uWakeAirDeep -> uWakeAirShallow). The caller lights it with the scene's sky and sun, so it dims
-//            with them at dusk instead of glowing.
+//   Layer A  subsurface bubbles: patchy scattering and a depth proxy that increases as bubbles age.
 //   Layer B  broken contours of warped, water-advected noise. Density and age
 //            determine the thickness and survival of the strands.
 //
@@ -17,15 +15,13 @@
 uniform float4 uWakeMaskXf;      // xy = web-frame xz of mask uv (0, 0), z = 1 / window (m), w = on
 uniform float2 uWakeMaskDrift;   // the water's drift (m/s), as the trails use it
 uniform float4 uWakeLook;        // x cell scale, y edge softness (cell units), z erosion, w outward spread (m per s of age)
-uniform float4 uWakeAirDeep;     // rgb linear #0E5A68, w = layer A strength
-uniform float4 uWakeAirShallow;  // rgb linear #2A8F9D
 TEXTURE2D(uWakeMask); SAMPLER(sampler_uWakeMask);
 
 struct FLWakeLayers
 {
     float foam;      // layer B coverage, 0..1, crisp
     float air;       // layer A coverage, 0..1, soft
-    float3 airAlb;   // layer A albedo (linear), to be lit by the caller
+    float airDepth;  // effective bubble depth for water extinction, in metres
     float youth;     // 1 at the transom, 0 at the tail (brightness of fresh foam)
 };
 
@@ -64,14 +60,15 @@ float4 FLW_Mask(float2 pw)
 // fieldYouthIn: the field's own freshness (1 just made … 0 old; the wave-equation wake's B channel), or < 0 to derive it from
 // the foam amount. With it the foam already sits only on the crests, so the stern hold-down below is skipped.
 FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
-    float fieldYouthIn)
+    float fieldYouthIn, bool useMask)
 {
     FLWakeLayers o = (FLWakeLayers)0;
-    float4 m = uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
-    // the GPU field's churn right behind the hull is held down: a sailboat slices the water, it has no prop wash
-    float fieldC = saturate(fieldFoam * 0.7 + 0.3 * kelvinAir);
+    float4 m = useMask && uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
+    // Soft-knee mapping retains the difference between light and energetic sources without early clipping.
+    float fieldC = 1.0 - exp(-max(fieldFoam, 0.0) * 0.55);
     float c = max(m.r, fieldC);
-    float airC = max(m.b, saturate(0.45 * fieldAir + 0.2 * fieldFoam + 0.38 * kelvinAir));
+    float fieldBubbles = 1.0 - exp(-max(0.20 * fieldAir + 0.11 * fieldFoam + 0.13 * kelvinAir, 0.0));
+    float airC = max(m.b, fieldBubbles);
     [branch] if (c + airC < 0.003 || dist > 1200.0) return o;
 
     // look (WakeMaskView sets it; these defaults hold if it never ran)
@@ -83,7 +80,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     // youth: the mask's where the trail dominates, the field's own freshness near the boat
     float fieldYouth = fieldYouthIn >= 0.0 ? saturate(fieldYouthIn) : saturate(0.6 + 0.4 * fieldFoam);
     float mp = max(m.r, m.b);   // the mask is here (foam or bubbles): its age rules
-    float wM = saturate(mp / max(mp + fieldC, 1e-4));
+    float wM = saturate(mp / max(mp + max(fieldC, fieldBubbles), 1e-4));
     float youth = lerp(fieldYouth, m.g, wM);
     float ageN = 1.0 - youth;
 
@@ -118,7 +115,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float pq = 0.09 / scale;
     float pn = FLW_VNoise(q * pq + warp * 0.4) * 0.7 + FLW_VNoise(q * (pq * 2.7) + 5.5) * 0.3;
     float patch = smoothstep(0.30, 0.72, pn);
-    float cP = cE * lerp(1.0, 0.35 + 0.9 * patch, smoothstep(0.04, 0.35, ageN));
+    float cP = cE * lerp(1.0, smoothstep(0.16, 0.70, pn), smoothstep(0.03, 0.43, ageN));
 
     // erosion: density falls with age; the filaments thin with it until only a sparse web is left, then nothing
     float ero = pow(smoothstep(0.02, 0.8, ageN), 0.7) * look.z;
@@ -132,21 +129,21 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     // while the shrinking band leaves disconnected tips as the foam ages.
     float ridge = abs(medN + 0.19 * (bubN - 0.5) - 0.51);
     float width = lerp(0.009, 0.098, saturate(dens * 1.7));
-    float aa = clamp(footprint / scale, 0.008, 0.09);
+    float aa = clamp(footprint / scale, 0.008, 0.09) + 0.2 * look.y;
     float strand = 1.0 - smoothstep(width - aa, width + aa, ridge);
     float fragments = smoothstep(0.30, 0.56, bubN + 0.23 * (patch - 0.5));
-    float foam = strand * fragments * smoothstep(0.012, 0.15, dens);
+    float sheet = smoothstep(0.44, 0.82, dens) * smoothstep(0.35, 0.69, medN + (bubN - 0.5) * 0.3);
+    float foam = max(strand * fragments * smoothstep(0.012, 0.15, dens), sheet);
     float avg = 0.34 * saturate(dens * 1.45);
     foam = lerp(foam, avg, smoothstep(0.035 * scale, 0.14 * scale, footprint));
     o.foam = saturate(foam);
 
     // ---- Layer A: aerated subsurface trail -----------------------------------------------------------------------
-    float nl = FLW_VNoise(q * 0.22 + 2.9) * 0.65 + nm * 0.35;
-    o.air = airC * smoothstep(0.04, 0.45, airC + (nl - 0.5) * 0.36) * tailK;
-    bool airSet = uWakeAirDeep.w > 0.0;
-    float3 deep = airSet ? uWakeAirDeep.rgb : float3(0.0044, 0.1022, 0.1384);       // #0E5A68
-    float3 shallow = airSet ? uWakeAirShallow.rgb : float3(0.0232, 0.2747, 0.3372);  // #2A8F9D
-    o.airAlb = lerp(deep, shallow, saturate(youth * 1.15 + 0.15 * cE));
+    float clouds = 0.55 * nm + 0.30 * nh + 0.15 * medN;
+    float breakup = smoothstep(0.34, 0.65, clouds + 0.14 * youth);
+    float dilution = lerp(1.0, 0.22, smoothstep(0.05, 0.8, ageN));
+    o.air = airC * breakup * dilution * tailK;
+    o.airDepth = lerp(0.09, 0.55, ageN) * lerp(0.65, 1.35, clouds);
     o.youth = youth;
     return o;
 }

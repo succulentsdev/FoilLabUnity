@@ -255,7 +255,14 @@ namespace FoilLab
                         bt.nightOnly = ex.nightOnly; bt.hideBeyond = ex.hideBeyond;
                         if (ex.bs != null && ex.bs.Length == 4) { bt.bsCentre = transform.TransformPoint(new Vector3(ex.bs[0], ex.bs[1], -ex.bs[2])); bt.bsRadius = ex.bs[3]; }
                     }
-                    if (FoilLabLaunch.Lake == "cda" && e.Name.StartsWith("terrain.trees.")) { CdaConifers(bt, e.Name); CdaLibraryTrees(bt, e.Name, M); }
+                    if (FoilLabLaunch.Lake == "cda" && e.Name.StartsWith("terrain.trees."))
+                    {
+                        // the lidar matrices reach ~70 world units tall and stretch wider than tall: cap the height and scale uniformly for every level (library, ConiferKit, far cones),
+                        // so no tile draws canyon-wall-sized trunks
+                        for (int i = 0; i < n; i++) { float h = Mathf.Min(M[i].GetColumn(1).magnitude, MaxTreeH); M[i] = Matrix4x4.TRS(M[i].GetColumn(3), M[i].rotation, Vector3.one * h); }
+                        UnityEngine.Object.Destroy(bt.m); bt.m = FoilLabDataTex.FromMatrices(M, e.Name + "_M"); bt.mpb.SetTexture(IdInstM, bt.m);
+                        CdaConifers(bt, e.Name); CdaLibraryTrees(bt, e.Name, M);
+                    }
                     _batches.Add(bt);
                 }
                 else

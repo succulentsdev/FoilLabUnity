@@ -29,8 +29,12 @@ namespace FoilLab
         readonly Dictionary<string, Transform> _rods = new Dictionary<string, Transform>(), _fit = new Dictionary<string, Transform>();   // by name, at build only
         static readonly string[] Tell = { "tell0", "tell1", "tell2" };
         // resolved once after Build: LateUpdate moves these without any name lookups
-        Transform _rTrapW0, _rTrapW1, _rExtension, _rSheetTail, _rShroudS, _rShroudP, _rAdjS, _rAdjP, _rForestay, _rJibHalyard, _rTillerBar,
-            _rSheet0, _rSheet1, _rSheet2, _rSheet3, _rJibSheet1, _rJibSheet2;
+        Transform _rTrapW0, _rTrapW1, _rExtension, _rShroudS, _rShroudP, _rAdjS, _rAdjP, _rForestay, _rJibHalyard, _rTillerBar,
+            _travellerTrack;
+        readonly Transform[][] _mainSheets = new Transform[4][];
+        readonly Transform[][] _jibSheets = new Transform[2][];
+        readonly Transform[][] _jibTelltales = new Transform[4][];
+        Transform[] _sheetTail;
         readonly Transform[] _rTell = new Transform[3];
         Transform _fExtKnob, _fTrapR0, _fTrapR1, _fHoundsRing, _fMastCap, _fClewBlock, _fTravCar, _fTravBlock, _fJibClewRing, _fJibFairlead, _fTillerUJ;
         BoatSailsView _sailsView; BoatBakeView _bakeView;
@@ -129,10 +133,32 @@ namespace FoilLab
             foreach (var n in new[] { "adjS", "adjP" }) Rod(n, fitting);
             var tell = Mat(sh, 0xd63a2f, 0.7f, 0f);
             foreach (var n in Tell) Rod(n, tell);
-            foreach (var n in new[] { "sheet0", "sheet1", "sheet2", "sheet3", "jibSheet1", "jibSheet2" }) Rod(n, rope);
+            Transform[] Line(string name, Material material)
+            {
+                var segments = new Transform[5];
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    string segmentName = name + "_" + i;
+                    Rod(segmentName, material);
+                    segments[i] = _rods[segmentName];
+                }
+                return segments;
+            }
+
+            var mainRope = Mat(sh, 0xe2ddd2, 0.88f, 0f);
+            for (int i = 0; i < _mainSheets.Length; i++) _mainSheets[i] = Line("mainsheet" + i, mainRope);
+            for (int i = 0; i < _jibSheets.Length; i++) _jibSheets[i] = Line("jibSheet" + i, rope);
+            _sheetTail = Line("sheetTail", mainRope);
+            var portYarn = Mat(sh, 0xbe262f, 0.9f, 0f);
+            var starboardYarn = Mat(sh, 0x087c48, 0.9f, 0f);
+            for (int i = 0; i < _jibTelltales.Length; i++)
+                _jibTelltales[i] = Line("jibTelltale" + i, i % 2 == 0 ? starboardYarn : portYarn);
+
+            _travellerTrack = Prim(PrimitiveType.Cube, "travellerTrack", cross).transform;
+            _travellerTrack.localScale = new Vector3(0.042f, 0.018f, 1.66f);
             Rod("tillerBar", cross);
             foreach (var n in new[] { "trapW0", "trapW1" }) Rod(n, wire);
-            Rod("extension", fitting); Rod("sheetTail", rope);
+            Rod("extension", fitting);
             // fittings (boat.js's primitive sizes)
             _fit["houndsRing"] = Prim(PrimitiveType.Cylinder, "houndsRing", fitting).transform; _fit["houndsRing"].localScale = new Vector3(0.084f, 0.03f, 0.084f);   // r .042, h .06
             _fit["mastCap"] = Prim(PrimitiveType.Cube, "mastCap", fitting).transform; _fit["mastCap"].localScale = new Vector3(0.12f, 0.05f, 0.05f);
@@ -151,11 +177,9 @@ namespace FoilLab
 
         void Resolve()
         {
-            _rTrapW0 = _rods["trapW0"]; _rTrapW1 = _rods["trapW1"]; _rExtension = _rods["extension"]; _rSheetTail = _rods["sheetTail"];
+            _rTrapW0 = _rods["trapW0"]; _rTrapW1 = _rods["trapW1"]; _rExtension = _rods["extension"];
             _rShroudS = _rods["shroudS"]; _rShroudP = _rods["shroudP"]; _rAdjS = _rods["adjS"]; _rAdjP = _rods["adjP"];
             _rForestay = _rods["forestay"]; _rJibHalyard = _rods["jibHalyard"]; _rTillerBar = _rods["tillerBar"];
-            _rSheet0 = _rods["sheet0"]; _rSheet1 = _rods["sheet1"]; _rSheet2 = _rods["sheet2"]; _rSheet3 = _rods["sheet3"];
-            _rJibSheet1 = _rods["jibSheet1"]; _rJibSheet2 = _rods["jibSheet2"];
             for (int i = 0; i < Tell.Length; i++) _rTell[i] = _rods[Tell[i]];
             _fExtKnob = _fit["extKnob"]; _fTrapR0 = _fit["trapR0"]; _fTrapR1 = _fit["trapR1"]; _fHoundsRing = _fit["houndsRing"]; _fMastCap = _fit["mastCap"];
             _fClewBlock = _fit["clewBlock"]; _fTravCar = _fit["travCar"]; _fTravBlock = _fit["travBlock"];
@@ -164,12 +188,69 @@ namespace FoilLab
 
         static void PutRod(Transform t, in Rod r)
         {
-            if (t.gameObject.activeSelf != r.Visible) t.gameObject.SetActive(r.Visible);
-            if (!r.Visible) return;
-            var a = new Vector3((float)r.Ax, (float)r.Ay, -(float)r.Az); var b = new Vector3((float)r.Bx, (float)r.By, -(float)r.Bz);
-            var d = b - a; float len = d.magnitude;
-            t.localPosition = a; t.localRotation = Quaternion.FromToRotation(Vector3.up, d / len);
-            t.localScale = new Vector3((float)r.Radius, len, (float)r.Radius);
+            PutSegment(t, P((r.Ax, r.Ay, r.Az)), P((r.Bx, r.By, r.Bz)), r.Visible ? (float)r.Radius : 0f);
+        }
+
+        static void PutSegment(Transform segment, Vector3 a, Vector3 b, float radius)
+        {
+            var direction = b - a;
+            float length = direction.magnitude;
+            bool visible = radius > 0f && length > 1e-5f;
+            if (segment.gameObject.activeSelf != visible) segment.gameObject.SetActive(visible);
+            if (!visible) return;
+            segment.localPosition = a;
+            segment.localRotation = Quaternion.FromToRotation(Vector3.up, direction / length);
+            segment.localScale = new Vector3(radius, length, radius);
+        }
+
+        static void PutLine(Transform[] segments, Vector3 a, Vector3 b, Vector3 midpointOffset, float radius)
+        {
+            var start = a;
+            for (int i = 0; i < segments.Length; i++)
+            {
+                float t = (i + 1f) / segments.Length;
+                var end = Vector3.LerpUnclamped(a, b, t) + midpointOffset * (4f * t * (1f - t));
+                PutSegment(segments[i], start, end, radius);
+                start = end;
+            }
+        }
+
+        void PutSheet(Transform[] segments, in Rod rod, float slack, float minimumRadius)
+        {
+            var a = P((rod.Ax, rod.Ay, rod.Az));
+            var b = P((rod.Bx, rod.By, rod.Bz));
+            var gravity = _root.InverseTransformDirection(Vector3.down);
+            float sag = Mathf.Min(slack, Vector3.Distance(a, b) * 0.18f);
+            PutLine(segments, a, b, gravity * sag, rod.Visible ? Mathf.Max((float)rod.Radius, minimumRadius) : 0f);
+        }
+
+        static Vector3 ClothVector(float[] data, int index) => new Vector3(data[index], data[index + 1], -data[index + 2]);
+
+        void UpdateJibTelltales(HobieSails sails, float windSpeed, float time)
+        {
+            float airflow = Mathf.InverseLerp(0.4f, 4f, windSpeed);
+            for (int i = 0; i < _jibTelltales.Length; i++)
+            {
+                var segments = _jibTelltales[i];
+                // Attach both sides of the yarn pair to the same animated cloth vertex.
+                int row = i < 2 ? 3 : 6;
+                int index = (row * HobieSails.JibCols + 2) * 3;
+                float side = i % 2 == 0 ? 1f : -1f;
+                var chord = (ClothVector(sails.JibPos, index + 3) - ClothVector(sails.JibPos, index - 3)).normalized;
+                var up = ClothVector(sails.JibPos, index + 3 * HobieSails.JibCols) - ClothVector(sails.JibPos, index - 3 * HobieSails.JibCols);
+                // The fore-to-aft chord crossed with up gives a consistently oriented starboard normal.
+                var normal = Vector3.Cross(chord, up).normalized * side;
+                var a = ClothVector(sails.JibPos, index) + normal * 0.009f;
+                bool windward = side != sails.JibLeeSign;
+                float flick = Mathf.Sin(time * (windward ? 27f : 22f) + i * 1.9f);
+                float luff = (float)sails.Jib.LuffV * airflow * (windward ? 1f : 0.55f);
+                var direction = Vector3.Lerp(Vector3.down, chord, airflow)
+                    + Vector3.up * (luff * flick * 1.4f)
+                    + normal * (0.1f + luff * (0.7f + 0.3f * flick));
+                PutLine(segments, a, a + direction.normalized * 0.17f,
+                    normal * (0.008f + 0.035f * luff) + Vector3.down * 0.008f,
+                    sails.JibVisible && sails.Jib.Furl > 0.25 ? 0.004f : 0f);
+            }
         }
 
         static Vector3 P((double x, double y, double z) p) => new Vector3((float)p.x, (float)p.y, -(float)p.z);
@@ -186,15 +267,25 @@ namespace FoilLab
             _crewSim.Update(crewMode, o.CrewSide, o.CrewX, o.CrewLever, Time.deltaTime);
             _rig.Update(sails, System.Math.Max(-0.6, System.Math.Min(0.6, -o.RudderDeg * System.Math.PI / 180)), o.Awa, _crewSim);
             _crewDraw.Apply(_crewSim);
-            PutRod(_rTrapW0, _rig.TrapWire[0]); PutRod(_rTrapW1, _rig.TrapWire[1]); PutRod(_rExtension, _rig.Extension); PutRod(_rSheetTail, _rig.SheetTail);
+            PutRod(_rTrapW0, _rig.TrapWire[0]); PutRod(_rTrapW1, _rig.TrapWire[1]); PutRod(_rExtension, _rig.Extension);
             _fExtKnob.localPosition = P(_rig.ExtKnob); _fTrapR0.localPosition = P(_rig.TrapRing[0]); _fTrapR1.localPosition = P(_rig.TrapRing[1]);
             PutRod(_rShroudS, _rig.ShroudS); PutRod(_rShroudP, _rig.ShroudP); PutRod(_rAdjS, _rig.AdjusterS); PutRod(_rAdjP, _rig.AdjusterP);
             PutRod(_rForestay, _rig.Forestay); PutRod(_rJibHalyard, _rig.JibHalyard); PutRod(_rTillerBar, _rig.TillerBar);
-            PutRod(_rSheet0, _rig.Sheet0); PutRod(_rSheet1, _rig.Sheet1); PutRod(_rSheet2, _rig.Sheet2); PutRod(_rSheet3, _rig.Sheet3);
+            float mainSlack = Mathf.Lerp(0.035f, 0f, Mathf.Clamp01((float)sails.Main.Load * 2f));
+            float jibSlack = Mathf.Lerp(0.12f, 0f, Mathf.Clamp01((float)sails.Jib.Load * 2f));
+            PutSheet(_mainSheets[0], _rig.Sheet0, mainSlack, 0.0045f);
+            PutSheet(_mainSheets[1], _rig.Sheet1, mainSlack, 0.0045f);
+            PutSheet(_mainSheets[2], _rig.Sheet2, mainSlack, 0.0045f);
+            PutSheet(_mainSheets[3], _rig.Sheet3, mainSlack, 0.0045f);
+            PutSheet(_sheetTail, _rig.SheetTail, 0.08f + mainSlack, 0.0045f);
+            PutSheet(_jibSheets[0], _rig.JibSheet1, jibSlack, 0.004f);
+            PutSheet(_jibSheets[1], _rig.JibSheet2, 0.025f + jibSlack * 0.4f, 0.004f);
+            UpdateJibTelltales(sails, (float)o.Aws, (float)o.T);
             for (int i = 0; i < _rTell.Length; i++) PutRod(_rTell[i], _rig.Telltales[i]);
             var wx = _bakeView != null ? _bakeView.Windex : null;
             if (wx != null) { wx.localPosition = P(_rig.Windex); wx.localRotation = SimToUnity.YawLocal(_rig.WindexYaw); }   // boat.js: windex.rotation.y = -awaLocal
-            PutRod(_rJibSheet1, _rig.JibSheet1); PutRod(_rJibSheet2, _rig.JibSheet2);
+            var car = P(_rig.TravCar);
+            _travellerTrack.localPosition = new Vector3(car.x, car.y - 0.026f, 0f);
             _fHoundsRing.localPosition = P(_rig.Hounds);
             _fMastCap.localPosition = P(_rig.MastCap); _fMastCap.localRotation = SimToUnity.YawLocal(_rig.MastCapYaw);
             _fClewBlock.localPosition = P(_rig.ClewBlock); _fTravCar.localPosition = P(_rig.TravCar); _fTravBlock.localPosition = P(_rig.TravBlock);

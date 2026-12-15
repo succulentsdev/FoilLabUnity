@@ -60,6 +60,9 @@ Shader "FoilLab/WaterRealistic"
         _CatsPaws ("Cat's-paws and gust patches", Range(0, 2)) = 1
         _SeaDetail ("Sea detail band strength", Range(0, 2)) = 1
         _WakeFoam ("Wake, bow wave and foil foam (GPU wake field)", Range(0, 3)) = 1.2
+        _WakeAirStrength ("Wake bubble strength", Range(0, 1)) = 0.35
+        [Enum(Composite,0,Off,1,Bubbles,2,Foam,3,Field,4)] _WakeDebug ("Wake comparison", Float) = 0
+        [Enum(Off,0,Coverage,1,Youth,2,Bubbles,3,Age,4)] _WakeMaskDebug ("Wake mask channel", Float) = 0
         _ContactFoam ("Foam collar where hulls and foils pierce the surface", Range(0, 3)) = 1
 
         [Header(Output)]
@@ -84,7 +87,7 @@ Shader "FoilLab/WaterRealistic"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile_local _ _FL_WAKE   // set from code at runtime: shader_feature would be stripped from player builds
+            // UsePass shares this pass with Water. Select the live wake via grid uniforms.
             #pragma multi_compile_local _ _FL_REFR
             #pragma multi_compile_local _ _FL_PLANAR
 
@@ -102,11 +105,12 @@ Shader "FoilLab/WaterRealistic"
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
             float _FlShoreFoamCut;   // global, per lake (ShoreBoulders): thins shore-side foam so the shoreline rock reads; 0 = unchanged
             float _Turbidity, _CapillaryStrength, _WakeFoam, _ContactFoam;
+            float _WakeAirStrength, _WakeDebug, _WakeMaskDebug;
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
             #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
             #include "Include/FoilLabFft.hlsl"        // uFft, the spectral ocean's grids (FftOceanUpload), FL_FftDisp / FL_FftShade
-            #include "Include/FoilLabWake.hlsl"       // the trailing wake's two layers: world-space lace foam over a turquoise bubble trail
+            #include "Include/FoilLabWake.hlsl"       // the trailing wake's two layers: world-space foam over submerged bubbles
             uniform float2 uWindDir;
             uniform float uWindSpeed;    // knots
             uniform float uCrest;
@@ -141,6 +145,51 @@ Shader "FoilLab/WaterRealistic"
                 uv = saturate(uv);
                 return fade;
             }
+            TEXTURE2D(_FLLocalState); SAMPLER(sampler_FLLocalState);
+            float4 _FLLocalGrid; // web-frame corner xz, window width in metres, texel in metres
+
+            float FL_LocalWakeUv(float2 pw, out float2 uv)
+            {
+                uv = 0.0;
+                if (_FLLocalGrid.z <= 0.0) return 0.0;
+                uv = (pw - _FLLocalGrid.xy) / _FLLocalGrid.z;
+                float2 edge = min(uv, 1.0 - uv);
+                return smoothstep(0.0, 0.15, min(edge.x, edge.y));
+            }
+
+            // Wide and local grids both receive hull energy. Restrict the substitution
+            // to the hull corridor so the wide field still carries the detached wake.
+            // The attached analytic lip remains dominant at the spray entry.
+            float2 FL_LocalHullBlend(float2 pw)
+            {
+                float2 blend = 0.0;
+                [loop] for (int h = 0; h < (int)_FLBowCount; ++h)
+                {
+                    float4 pose = _FLBowData[3*h];
+                    float4 shape = _FLBowData[3*h+1];
+                    float station = _FLBowData[3*h+2].w;
+                    float2 delta = pw - pose.xy;
+                    float aft = -dot(delta, pose.zw);
+                    float cross = abs(dot(delta, float2(-pose.w, pose.z)));
+                    float corridor = shape.y + shape.z * max(aft, 0.0) + 2.0 * shape.w;
+                    float hull = (1.0 - smoothstep(corridor, corridor + 1.5, cross))
+                        * smoothstep(-2.0, -0.25, aft)
+                        * (1.0 - smoothstep(0.5 * shape.x, shape.x + 3.0, aft));
+                    float lip = (1.0 - smoothstep(shape.y + shape.w, shape.y + 3.0 * shape.w, cross))
+                        * smoothstep(-2.0 * shape.w, -0.5 * shape.w, aft)
+                        * (1.0 - smoothstep(station, station + max(0.6, 2.0 * shape.w), aft));
+                    blend = max(blend, float2(hull, lip));
+                }
+                return blend;
+            }
+
+            float FL_LocalWakeSlope(float2 uv, float2 stepUV, float stepM)
+            {
+                float e = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, saturate(uv + stepUV), 0.0).r;
+                float w = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, saturate(uv - stepUV), 0.0).r;
+                return (e - w) / (2.0 * stepM);
+            }
+
             TEXTURE2D(uPlanarTex); SAMPLER(sampler_uPlanarTex);
             // Catmull-Rom bicubic read of the wake field (5 bilinear taps). Plain bilinear is only C0: the slope taken from it is
             // constant per texel, which drew square blocks in the sun glints beside the hull, and its foam edge stair-stepped.
@@ -229,23 +278,37 @@ Shader "FoilLab/WaterRealistic"
                     d = waveDisp(p, v.uv.x) * k;
                 }
                 float3 w = float3(p.x + d.x, d.y, p.y + d.z);
-                #if defined(_FL_WAKE)
-                if (FL_WaveWakeOn())
+                float bowWeight = 1.0;
+                float2 localUv = 0.0;
+                float localFade = _WakeDebug != 1.0 ? FL_LocalWakeUv(w.xz, localUv) : 0.0;
+                float2 localBlend = 0.0;
+                float localHeightWeight = 0.0;
+                [branch] if (localFade > 0.0)
+                {
+                    localBlend = FL_LocalHullBlend(w.xz);
+                    float eta = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, localUv, 0.0).r;
+                    float spacing = max(0.1, _FLLocalGrid.w);
+                    localHeightWeight = localFade * (1.0 - smoothstep(2.0 * spacing, 6.0 * spacing, v.uv.x));
+                    float lip = _WakeDebug == 0.0 ? localBlend.y : 0.0;
+                    w.y += eta * localHeightWeight * (1.0 - lip);
+                    bowWeight -= localHeightWeight * localBlend.x * (1.0 - lip);
+                }
+                if (_WakeDebug != 1.0 && FL_WaveWakeOn())
                 {   // the wave-equation wake: real height, faded only where the grid is too coarse to carry 23 cm texels
                     float2 wuv;
                     float wf = FL_WaveWakeUv(w.xz, wuv);
                     float wh = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv, 0.0).r;
-                    w.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(3.0, 8.0, v.uv.x));
+                    w.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(3.0, 8.0, v.uv.x))
+                        * (1.0 - localHeightWeight * localBlend.x);
                 }
-                else
+                else if (_WakeDebug != 1.0 && uWakeOn > 0.5)
                 {
                     float2 wuv = (w.xz - uWakeOrigin) / uWakeSize;
                     float wh = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, clamp(wuv, 0.0, 1.0), 0.0).r;
                     float2 e = min(wuv, 1.0 - wuv);
                     w.y += wh * uWakeHeight * uWakeOn * smoothstep(0.0, 0.15, min(e.x, e.y)) * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 }
-                #endif
-                w.y += FL_Bow(w.xz).x * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
+                if (_WakeDebug == 0.0) w.y += bowWeight * FL_Bow(w.xz).x * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 float height = w.y;
                 float2 dc = w.xz - ToWeb(_WorldSpaceCameraPos).xz;
                 w.y -= dot(dc, dc) * 9.76e-8;                       // earth curvature, as the web build
@@ -488,6 +551,10 @@ Shader "FoilLab/WaterRealistic"
                 // breaks up the mirror image of the hull and sail as real 1-3 cm ripples do; further out, where the footprint fades
                 // it, the same ripples come back as reflection roughness (below), so the sky reflection widens with the wind.
                 float capK = saturate((uWindSpeed - 2.0) / 13.0) * _CapillaryStrength;
+                // Couple fine glints to the same moving wind patches as the larger ripples.
+                // Retain some background texture in stronger wind between gusts.
+                float patchGain = lerp(0.82 - 0.50 * lightAir, 1.18, paws);
+                capK *= sea ? lerp(1.0, patchGain, saturate(_CatsPaws)) : 1.0;
                 // These fast, fine slopes amplified the water grid in grazing reflections and
                 // glints. Fade the capillary octaves before they approach the pixel size.
                 float capFootprint = 2.0 * max(footprint, 0.0015 * dist);
@@ -499,8 +566,9 @@ Shader "FoilLab/WaterRealistic"
                 float2 wg = 0;
                 float2 wgR = 0;   // the wake's slope for the mirror warp: a wide, smooth stencil (the 1-texel one prints the wake grid as facets)
                 float wakeYouth = -1.0;
-                #if defined(_FL_WAKE)
-                if (FL_WaveWakeOn())
+                float wakeCrest = 0.0;
+                float bowWeight = 1.0;
+                if (_WakeDebug != 1.0 && FL_WaveWakeOn())
                 {   // the wave-equation wake: 4-neighbour slope bends the normal (so the reflection and the sun glints follow the
                     // wake's crests and troughs); foam and bubbles from its own buffer
                     float2 wuv;
@@ -514,6 +582,12 @@ Shader "FoilLab/WaterRealistic"
                     float4 wf = max(SAMPLE_TEXTURE2D_LOD(_WakeFoamTex, sampler_WakeFoamTex, wuv, 0.0), 0.0);
                     wk = float4(h0, 0.0, wf.r, wf.g) * wm;
                     wakeYouth = wf.b;
+                    // Positive, convex wave tops scatter more light than the troughs.
+                    // Use the same height samples as the surface normal, in metres.
+                    float curvature = (4.0*h0 - hE - hW - hN - hS) / (texM*texM);
+                    wakeCrest = smoothstep(0.004, 0.042, h0 * _WakeHeightScale)
+                        * smoothstep(0.012, 0.19, curvature * _WakeHeightScale)
+                        * wm * (1.0 - smoothstep(texM, 4.0*texM, footprint));
                     // far off, where a pixel spans several texels, the slope averages out instead of aliasing
                     float fadeW = (_WakeHeightScale * wm * 1.65) * (1.0 - smoothstep(6.0 * texM, 24.0 * texM, footprint));
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * fadeW;
@@ -539,7 +613,7 @@ Shader "FoilLab/WaterRealistic"
                         wgR += ripple * (0.024 * churn);
                     }
                 }
-                else if (uWakeOn > 0.5)
+                else if (_WakeDebug != 1.0 && uWakeOn > 0.5)
                 {
                     float2 wuv = (float2(posWS.x, -posWS.z) - uWakeOrigin) / uWakeSize;
                     float2 we = min(wuv, 1.0 - wuv);
@@ -555,8 +629,30 @@ Shader "FoilLab/WaterRealistic"
                     wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * (1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint));
                     wgR = wg;
                 }
-                #endif
-                float4 bow = FL_Bow(float2(posWS.x, -posWS.z));
+                float2 localUv = 0.0;
+                float2 wakeWebXZ = float2(posWS.x, -posWS.z);
+                float localFade = _WakeDebug != 1.0 ? FL_LocalWakeUv(wakeWebXZ, localUv) : 0.0;
+                [branch] if (localFade > 0.0)
+                {
+                    float2 blend = FL_LocalHullBlend(wakeWebXZ);
+                    float lip = _WakeDebug == 0.0 ? blend.y : 0.0;
+                    float dx = max(_FLLocalGrid.w, 0.001);
+                    float du = dx / _FLLocalGrid.z;
+                    float resolved = localFade * (1.0 - smoothstep(2.0 * dx, 8.0 * dx, footprint));
+                    float slopeFade = resolved * (1.0 - lip);
+                    float2 slopeNear = float2(FL_LocalWakeSlope(localUv, float2(du, 0.0), dx),
+                                              FL_LocalWakeSlope(localUv, float2(0.0, du), dx));
+                    float2 slopeMirror = float2(FL_LocalWakeSlope(localUv, float2(2.5 * du, 0.0), 2.5 * dx),
+                                                FL_LocalWakeSlope(localUv, float2(0.0, 2.5 * du), 2.5 * dx));
+                    float wide = 1.0 - resolved * blend.x;
+                    bowWeight -= slopeFade * blend.x;
+                    wakeCrest *= wide;
+                    wg = wg * wide + slopeNear * slopeFade;
+                    wgR = wgR * wide + slopeMirror * slopeFade;
+                    float foam = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, localUv, 0.0).a;
+                    wk.b = max(wk.b, saturate(foam) * localFade);
+                }
+                float4 bow = _WakeDebug == 0.0 ? bowWeight * FL_Bow(float2(posWS.x, -posWS.z)) : 0.0;
                 float bowFade = 1.0 - smoothstep(0.06, 0.35, footprint);
                 wg += bow.yz * bowFade;
                 wgR += bow.yz * bowFade;
@@ -718,8 +814,12 @@ Shader "FoilLab/WaterRealistic"
                 float spec = FL_WaterF(dot(V,H)) * lerp(FL_WaterLobe(nh,NdotV,NdotL,a2),
                     FL_WaterLobe(nh,NdotV,NdotL,a2+wide*wide),0.16+0.30*windOpt);
                 spec *= smoothstep(-0.01,0.06,L.y);
-                float3 glint = sunCol * spec * _GlintIntensity;
+                 // Compress bright highlights before applying visibility so a partial sail
+                // shadow still dims a glint that would otherwise saturate the shoulder.
+                float3 glint = mainLight.color * spec * _GlintIntensity;
                 glint /= 1.0 + glint * 0.2;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does (peak 5 sun units)
+
+                glint *= mainLight.shadowAttenuation;
 
                 // ---- foam: Jacobian whitecaps + soft intersection foam, noise broken -----
                 float2 fq = p * 1.7 + float2(_Time.y * 0.18, -_Time.y * 0.12);
@@ -750,22 +850,35 @@ Shader "FoilLab/WaterRealistic"
                     shoreFoam = surf * smoothstep(0.35, 0.85, fn * 0.6 + crestUp * 0.7) * _ShoreFoam * _FoamAmount;
                     shoreFoam *= (1.0 - smoothstep(250.0, 900.0, dist)) * (1.0 - _FlShoreFoamCut);
                 }
-                // the wake (Include/FoilLabWake.hlsl): the trail mask (WakeMaskView) and the GPU field's foam and bubbles near the
-                // boat become one surface: crisp world-space lace that erodes with age (layer B) over an aerated turquoise
-                // trail (layer A). Both already scale with speed and with how much hull is in the water, and thin out in flight.
+                float2 wakePos = float2(posWS.x, -posWS.z);
+                if (_WakeMaskDebug > 0.5)
+                {
+                    float4 mask = uWakeMaskXf.w > 0.5 ? FLW_Mask(wakePos) : 0.0;
+                    float channel = _WakeMaskDebug < 1.5 ? mask.r : _WakeMaskDebug < 2.5 ? mask.g
+                                  : _WakeMaskDebug < 3.5 ? mask.b : (mask.a > 0.0 ? 1.0 - mask.a : 0.0);
+                    return float4(channel.xxx, 1.0);
+                }
                 float aeration = 0;
-                #if defined(_FL_WAKE)
-                // the wave wake makes its own aeration (its bubble trail); the analytic wedge is only for the older field
-                aeration = FL_WaveWakeOn() ? 0.0 : FL_KelvinAir(float2(posWS.x,-posWS.z), wk.a+wk.b);
-                #endif
-                FLWakeLayers wl = FL_WakeEval(float2(posWS.x, -posWS.z), wk.b, wk.a, aeration, uTime, dist, footprint, wakeYouth);
+                aeration = FL_WaveWakeOn() ? 0.0 : FL_KelvinAir(wakePos, wk.a + wk.b);
+                bool fieldOnly = _WakeDebug > 3.5;
+                FLWakeLayers wl = (FLWakeLayers)0;
+                if (_WakeDebug != 1.0)
+                    wl = FL_WakeEval(wakePos, wk.b, wk.a, fieldOnly ? 0.0 : aeration,
+                        uTime, dist, footprint, wakeYouth, !fieldOnly);
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
+                if (wakeYouth >= 0.0 && _WakeDebug == 0.0)
+                {
+                    // Keep fresh entrained water visible between patches of broken foam.
+                    float fresh = smoothstep(0.025, 0.55, wk.b) * saturate(wakeYouth);
+                    wakeAir = max(wakeAir, fresh * (0.16 + 0.48 * smoothstep(0.31, 0.66, fn)) * saturate(_WakeFoam));
+                    wakeFoam = max(wakeFoam, fresh * (0.12 * smoothstep(0.46, 0.72, fn) + 0.18 * wl.foam) * saturate(_WakeFoam));
+                }
                 // without the wake field the driver sends hull and strut contact blobs instead (env.js contactList)
                 // Breaking water is intermittent. Keep the attached ridge out of
                 // the saturated wake texture response so reflections survive in the gaps.
                 float breaker = saturate(bow.w * bowFade);
-                [branch] if (breaker > 0.002)
+                [branch] if (!fieldOnly && breaker > 0.002)
                 {
                     float2 localFoam = float2(posWS.x, -posWS.z);
                     // Include elevation to avoid stretching the foam down steep faces.
@@ -789,6 +902,9 @@ Shader "FoilLab/WaterRealistic"
                     if (c.w > 0.0) contact += c.w * (1.0 - smoothstep(0.25, 1.0, length(float2(posWS.x, -posWS.z) - c.xy) / max(c.z, 1e-3)));
                 }
                 contact = saturate(contact) * smoothstep(0.32, 0.62, fn + 0.35 * saturate(contact)) * _WakeFoam;
+                if (_WakeDebug == 1.0 || _WakeDebug == 2.0) wakeFoam = 0.0;
+                if (_WakeDebug == 1.0 || _WakeDebug == 3.0) wakeAir = 0.0;
+                if (_WakeDebug != 0.0) contact = 0.0;
                 // intersection foam fades out much sooner than the rest (and at grazing angles): along a gently shelving far shore a
                 // long run of shallow water drew it as one bright line at the waterline
                 float interFade = (1.0 - smoothstep(80.0, 400.0, dist)) * smoothstep(0.02, 0.15, NdotV);
@@ -803,6 +919,7 @@ Shader "FoilLab/WaterRealistic"
                     float cutK = 1.0 - _FlShoreFoamCut * (1.0 - saturate(3.0 * wakeAir + 2.0 * contact));   // hulls keep their collar; a bare shallow shelf loses it
                     inter *= 1.0 - _FlShoreFoamCut; collar *= cutK;
                 #endif
+                if (_WakeDebug != 0.0) collar = 0.0;
                 float foam = saturate(max(max(max(cap, inter), max(streak, shoreFoam)), max(max(wakeFoam, contact), collar)))
                            * (1.0 - smoothstep(300.0, 1200.0, dist));
 
@@ -810,8 +927,20 @@ Shader "FoilLab/WaterRealistic"
                 // the opaque texture already holds display-referred colour, so the bed is blended in display space
                 float3 inscTone = ToneMap(inscatter);
                 float3 bodyTone = haveScene ? sceneCol * Tr + inscTone * (1.0 - Tr) : inscTone;
+                // Bubbles scatter local incident light below the interface. Water filters
+                // their contribution before Fresnel reflection and sun glitter are applied.
+                float bubbleCoverage = wakeAir * _WakeAirStrength * (1.0 - smoothstep(160.0, 520.0, dist));
+                float3 bubbleLight = (0.52 * amb + 0.32 * sunCol * lightIn + 0.06 * floorLight)
+                                   * exp(-ext * wl.airDepth / max(0.4, NdotV));
+                bodyTone = lerp(bodyTone, ToneMap(bubbleLight + 0.45 * inscatter), saturate(bubbleCoverage));
                 bodyTone *= 1.0 - 0.18 * saturate(contact + collar);
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));   // the one place _ReflStrength applies (probe and planar alike)
+                if (_WakeDebug == 0.0)
+                {
+                    float3 crestLight = (amb * 0.65 + sunCol * NdotL * 0.35 + 0.09 * floorLight)
+                        * lerp(_ShallowColor.rgb, _FoamColor.rgb, 0.32);
+                    col = lerp(col, ToneMap(crestLight), 0.16 * wakeCrest * (0.65 + 0.7 * fn));
+                }
                 col *= 1.0 - 0.07 * gust;   // a gust patch reads darker: its ripples mirror less of the bright sky
                 col += Disp(ToneMap(glint + 1e-5)) * step(0.0001, spec);
                 float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12 * floorLight);
@@ -821,11 +950,6 @@ Shader "FoilLab/WaterRealistic"
                 float roughSun = FL_WaterF(dot(V, H)) * FL_WaterLobe(nh, NdotV, NdotL, 0.656) * smoothstep(-0.01, 0.06, L.y);
                 foamLit *= lerp(1.0, 0.9 + 0.1 * wl.youth, wakeShare);
                 foamLit += sunCol * roughSun * 0.5 * wakeShare;
-                // aerated water behind the boat: bubbles shift the water toward turquoise under the lace (layer A), lit by the
-                // same sky and sun as the water, so it dims and warms with them and never glows at dusk
-                float3 airLit = wl.airAlb * (amb + sunCol * lightIn * 0.35 + 0.08 * floorLight);
-                float airK = uWakeAirDeep.w > 0.0 ? uWakeAirDeep.w : 0.75;
-                col = lerp(col, ToneMap(airLit), wakeAir * (1.0 - foam) * airK * (1.0 - smoothstep(200.0, 800.0, dist)));
                 // wake lace is opaque where it is (holes show the water); other foam keeps its soft 0.92
                 col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, 1.0, wakeShare));
 

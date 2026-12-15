@@ -109,7 +109,10 @@ Shader "FoilLab/BoatLit"
                     float2 sw = sin(q * 6.2831853);
                     float weave = sw.x * sw.y * weaveFade * (detailOn ? 0.0 : 1.0);                       // crossing tows (the detail map's laminate replaces them)
                     float nb = _ClothB.x;
-                    pocket = nb > 0.5 ? exp(-pow((frac(i.uv.y * nb) - 0.5) / 0.012, 2.0)) : 0.0;          // uv.y: height on the sail
+                    float row = i.uv.y * nb;
+                    float width = max(0.012, fwidth(row) * 0.55);
+                    float offset = (frac(row) - 0.5) / width;
+                    pocket = nb > 0.5 ? exp(-offset * offset) * (0.012 / width) : 0.0;          // uv.y: height on the sail
                     float crease = smoothstep(0.55, 0.95, ClothNoise(i.positionOS.xy * float2(0.45, 1.3) + 7.1)) * _ClothB.y;
                     float h = weave * 0.0004 + pocket * 0.006 + crease * 0.003;                            // relief (m)
                     float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
@@ -224,7 +227,7 @@ Shader "FoilLab/BoatLit"
                     {
                         Light sun = GetMainLight(d.shadowCoord);
                         float back = saturate(-dot(n, sun.direction)) * (0.5 + 0.5 * pow(saturate(dot(d.viewDirectionWS, -sun.direction)), 3.0));
-                        c += sun.color * visibility * sun.shadowAttenuation * back * (albedo * 0.8 + 0.015) * _Cloth.w * (1.0 - 0.7 * pocket);
+                        c += sun.color * visibility * sun.shadowAttenuation * back * (albedo * 0.8 + 0.015) * _Cloth.w * (1.0 - 0.7 * pocket) * (1.0 - 0.65 * reinf);
                     }
                 }
                 float3 hemi = lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5);    // getHemisphereLightIrradiance

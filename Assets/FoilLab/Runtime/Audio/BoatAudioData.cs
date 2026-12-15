@@ -52,6 +52,10 @@ namespace FoilLab.SailingAudio
         public bool FoilCraft;
         /// <summary>True while the helm (first-person) camera is active: plays the close POV foil loop instead of the 15-20 ft chase recording.</summary>
         public bool PovCamera;
+        /// <summary>0..1: foil lift share of weight, plus a short look-ahead on its rise. Starts the foil sound before the hulls are clear.</summary>
+        public float FoilLift;
+        /// <summary>0..1: 0 = foil well under the surface and wetted, 1 = ventilated or about to breach (predicted from ride height and rise rate).</summary>
+        public float FoilBreach;
     }
 
     /// <summary>Implement on a MonoBehaviour next to your boat controller, then drag it into SailingAudioController.</summary>

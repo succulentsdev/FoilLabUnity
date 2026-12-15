@@ -6,8 +6,7 @@
 // +1 and -1 samples by the model's smoothed side (time constant `tau`, measured from boat.js). Not for the Hobie 14 (BoatBakeView).
 // Sail cloth: classBoats.js's sailMat canvases come baked as textures (front and back faces, the back's lettering mirrored); like its setTack,
 // the two faces trade maps when the sail's node flips to the other tack, so the lettering reads right from either side (extra face / swapAt).
-// Differences from classBoats.js: materials are FoilLab/BoatLit from the bake (no refraction pass, no nets' transparency), no first-person
-// helm hide, AC foil flaps and the J-class / IMOCA extras that update(S) drives beyond the five drivers above stay at their rest pose.
+// Materials use FoilLab/BoatLit. AC foil flaps and the J-class / IMOCA extras outside the five drivers stay at their rest pose.
 using System;
 using System.Collections.Generic;
 using FoilLab.Sim;
@@ -46,6 +45,7 @@ namespace FoilLab
             public float Side = 1; public bool Init;
             public ClassJib Jib; public int JibState;   // the procedural furling jib (0 not tried, 1 built, 2 none)
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
+            public readonly List<MeshRenderer> LocalCrew = new List<MeshRenderer>();
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
             public readonly List<SailFaces> Sails = new List<SailFaces>();
             // everything this model created (so releasing it frees exactly its own meshes, materials and textures)
@@ -62,7 +62,7 @@ namespace FoilLab
 
         readonly Dictionary<string, Model> _models = new Dictionary<string, Model>();
         readonly Dictionary<string, TextAsset> _bakeById = new Dictionary<string, TextAsset>();
-        readonly List<MeshRenderer> _fpHidden = new List<MeshRenderer>();
+        readonly List<(MeshRenderer renderer, ShadowCastingMode mode)> _fpHidden = new List<(MeshRenderer, ShadowCastingMode)>();
         Transform _root; Model _active; string _activeId;
 
         /// <summary>True while a class boat's own model is shown (BoatDebugView hides its stand-in then).</summary>
@@ -237,6 +237,12 @@ namespace FoilLab
                 for (int k = 0; k < t.ms.Length; k++) tr.S[k] = Decompose(t.ms[k]);
                 m.Tracks.Add((t.node, tr));
             }
+            // Small-cat crew-mode nodes own the baked sailor meshes. Keep the other moving gear.
+            var crewNodes = new bool[m.Nodes.Length];
+            if (SmallCatBuoyancy.IsSmallCat(id))
+                foreach (var track in m.Tracks)
+                    if (track.t.Driver == 'M') crewNodes[track.node] = true;
+
             var mats = new Material[B.Materials.Count]; var texs = new Texture2D[B.Textures.Count];
             Texture MapOf(int mat)
             {
@@ -260,6 +266,7 @@ namespace FoilLab
                 mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
                 m.BakedRenderers.Add(mr);
+                if (ex != null && crewNodes[ex.node]) m.LocalCrew.Add(mr);
             }
             for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
             SetupSailCloth(m);
@@ -315,28 +322,41 @@ namespace FoilLab
         void RestoreFirstPersonOcclusion()
         {
             for (int i = 0; i < _fpHidden.Count; i++)
-                if (_fpHidden[i] != null) _fpHidden[i].enabled = true;
+                if (_fpHidden[i].renderer != null) _fpHidden[i].renderer.shadowCastingMode = _fpHidden[i].mode;
             _fpHidden.Clear();
         }
 
-        /// <summary>Hides small non-GLB baked meshes right around the helm camera eye so crew head/cap never blocks FPV.</summary>
+        public void SetLocalCrewReplacement(bool active)
+        {
+            if (_active == null) return;
+            foreach (var renderer in _active.LocalCrew)
+                renderer.enabled = !active;
+        }
+
         public void SetFirstPersonOcclusion(bool active, Vector3 eyeWorldU)
         {
             RestoreFirstPersonOcclusion();
             if (!active || _active == null || _active.Bare || _active.Root == null) return;
-            const float maxDistSq = 0.55f * 0.55f;
-            var renderers = _active.BakedRenderers;
-            for (int i = 0; i < renderers.Count; i++)
+            if (_active.LocalCrew.Count > 0)
             {
-                var mr = renderers[i];
-                if (mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy) continue;
-                var b = mr.bounds;
-                if (b.size.magnitude < 1.2f && (b.center - eyeWorldU).sqrMagnitude < maxDistSq)
-                {
-                    mr.enabled = false;
-                    _fpHidden.Add(mr);
-                }
+                foreach (var renderer in _active.LocalCrew)
+                    if (renderer.enabled) HideFromHelm(renderer);
+                return;
             }
+
+            foreach (var renderer in _active.BakedRenderers)
+            {
+                if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                var bounds = renderer.bounds;
+                if (bounds.size.magnitude < 1.2f && bounds.SqrDistance(eyeWorldU) < 0.25f * 0.25f)
+                    HideFromHelm(renderer);
+            }
+        }
+
+        void HideFromHelm(MeshRenderer renderer)
+        {
+            _fpHidden.Add((renderer, renderer.shadowCastingMode));
+            renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
         }
 
         void Refresh()

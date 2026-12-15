@@ -14,9 +14,22 @@ namespace FoilLab
         const double KT = 0.514444;
         public readonly int Max;
         public readonly float[] Pos, Vel, Prm;   // xyz, xyz, (birth t, life, size m, brightness)
+        public readonly float[] BowVolume; // represented water volume (m³), independent of billboard size
+        public double BowAirborneVolume { get; private set; }
+        public double BowCpuLandedVolume { get; private set; }
+        public double BowRetiredVolume { get; private set; }
+        public double BowLaunchEnergy { get; private set; }
+        const float BowParcel = 0.00003f;
+        readonly Dictionary<int, double> _bowPending = new Dictionary<int, double>();
+        public readonly float[] LandingSurface; // base sea height at the current descending bow bead position
         /// <summary>Dirty range since the last upload ([DirtyLo, DirtyHi], DirtyHi &lt; 0: nothing).</summary>
         public int DirtyLo = int.MaxValue, DirtyHi = -1;
         public int Emitted, Live;
+        // Share displaced-surface samples among nearby falling beads for this frame only.
+        // Cell width is smaller than the foam stamp diameter.
+        readonly Dictionary<(int x, int z), double> _landingSurface = new Dictionary<(int, int), double>(512);
+        public readonly V3[] Landings = new V3[4];
+        public int LandingCount { get; private set; }
         public bool Visible = true;
         /// <summary>Apparent-wind air velocity (web frame, m/s, relative to the boat) and how much of it new droplets pick up
         /// (mist more than drops). AirK 0 (default) leaves emission exactly the web build's.</summary>
@@ -40,16 +53,22 @@ namespace FoilLab
             _small = small; _rand = rand; _sprayRate = sprayRate;
             Max = small ? 900 : 5600;
             Pos = new float[Max * 3]; Vel = new float[Max * 3]; Prm = new float[Max * 4];
+            LandingSurface = new float[Max];
+            BowVolume = new float[Max];
             for (int i = 0; i < Max; i++) { Prm[i * 4] = -1e6f; Prm[i * 4 + 1] = 1; }
         }
 
         static double Clamp(double x, double a, double b) => x < a ? a : x > b ? b : x;
         static double Smooth(double a, double b, double x) { double t = Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
-        void Emit(double px, double py, double pz, double vx, double vy, double vz, double t, double life, double size, double bright)
+        void Emit(double px, double py, double pz, double vx, double vy, double vz, double t, double life, double size, double bright, float bowVolume = 0)
         {
-            if (AirK > 0) { double wk = AirK * Clamp(size / 0.03, 0.3, 1.6); vx += AirX * wk; vz += AirZ * wk; }
+            if (AirK > 0 && bowVolume == 0) { double wk = AirK * Clamp(size / 0.03, 0.3, 1.6); vx += AirX * wk; vz += AirZ * wk; }
             int i = _head; _head = (i + 1) % Max;
+            BowRetiredVolume += BowVolume[i];
+            BowAirborneVolume += (double)bowVolume - BowVolume[i];
+            BowVolume[i] = bowVolume;
+            if (bowVolume > 0) LandingSurface[i] = -1e6f;
             Pos[i * 3] = (float)px; Pos[i * 3 + 1] = (float)py; Pos[i * 3 + 2] = (float)pz;
             Vel[i * 3] = (float)vx; Vel[i * 3 + 1] = (float)vy; Vel[i * 3 + 2] = (float)vz;
             Prm[i * 4] = (float)t; Prm[i * 4 + 1] = (float)life; Prm[i * 4 + 2] = (float)size; Prm[i * 4 + 3] = (float)bright;
@@ -108,26 +127,43 @@ namespace FoilLab
         }
 
         // Distribute births over the frame and across the rising and spilling shoulder.
-        public void BowWhisker(int key, V3 front, V3 peak, V3 rear, V3 outward, double strength, double speed)
+        public double BowWhisker(int key, V3 front, V3 peak, V3 rear, V3 outward, double volume, double speed,
+            double impact, double mistDetail)
         {
-            if (!_emit || strength <= 0 || speed <= 0) return;
-            double pulse = 0.85 + 0.22 * Math.Sin(_t * 18 + key) + 0.16 * Math.Sin(_t * 31 + key * 7);
-            double rate = _rateMax * (_small ? 9 : 24) * pulse * strength * Clamp(speed / 2.2, 0, 1.3);
-            int n = Count(key, rate, _dt, _cap / 2);
+            if (!_emit || _sprayRate <= 0 || volume <= 0 || speed <= 0) return 0;
+            _bowPending.TryGetValue(key, out double pending);
+            double available = pending + volume;
+            // Carry only the sub-parcel remainder. Whole parcels rejected by the
+            // per-frame cap are available to the attached wave immediately.
+            double wholeParcels = Math.Floor(available / BowParcel);
+            int n = (int)Math.Min(wholeParcels, _cap / 2);
+            double remainder = available - wholeParcels * BowParcel;
+            _bowPending[key] = remainder;
+            double accepted = n * (double)BowParcel + remainder - pending;
             for (int k = 0; k < n; k++)
             {
                 double age = _dt * (k + _rand.Next()) / n;
                 double f = _rand.Next() + _rand.Next() - 1;
                 var root = peak + ((f < 0 ? front : rear) - peak) * Math.Abs(f) - _vel * age;
                 double r = _rand.Next();
-                double size = 0.0028 + 0.0076 * r * r;
-                double up = speed * (0.30 + 0.84 * _rand.Next()) * (1 - 0.32 * Math.Abs(f));
-                double lateral = speed * (0.36 + 1.16 * _rand.Next());
-                var v = _vel * (0.69 + 0.32 * _rand.Next()) + outward * lateral;
-                double life = Clamp(0.18 * up + 0.045, 0.08, 0.65);
+                bool mist = _rand.Next() < (0.18 + 0.18 * impact) * mistDetail;
+                double size = mist ? 0.043 + 0.042 * r : 0.007 + 0.016 * r * r;
+                double up = speed * (0.26 + 0.88 * _rand.Next()) * (1 - 0.32 * Math.Abs(f));
+                double lateral = speed * (0.38 + 1.08 * _rand.Next());
+                double rearward = speed * (0.32 + 0.93 * _rand.Next());
+                // The caller supplies the pressure-head speed capped by incoming flow.
+                // Keep the combined launch impulse within that energy budget.
+                var kick = outward * lateral - _fwd * rearward + new V3(0, up, 0);
+                kick *= speed / Math.Max(speed, kick.Length);
+                var v = _vel + kick;
+                up = kick.y;
+                double life = Clamp(0.23 * up + 0.25, 0.28, 0.95);
                 // Negative brightness tags water beads for the HDRP spray shader.
-                Emit(root.x, root.y + 0.015, root.z, v.x, up, v.z, _t - age, life, size, -0.34 - _rand.Next() * 0.84);
+                double bright = mist ? 0.13 : 0.48 + 0.72 * _rand.Next();
+                Emit(root.x, root.y + 0.022, root.z, v.x, up, v.z, _t - age, life, size, -bright, BowParcel);
+                BowLaunchEnergy += 0.5 * 1000 * BowParcel * kick.Length * kick.Length;
             }
+            return accepted;
         }
 
         /// <summary>Between Begin and End: a one-off burst of n droplets thrown up from pos (a hull slam, a splash, a foil
@@ -171,17 +207,72 @@ namespace FoilLab
         }
 
         /// <summary>Part 3: the live count (the view uploads [DirtyLo, DirtyHi] and resets it).</summary>
-        public void End()
+        public void End(WaveModel waves = null, double seaTime = 0, bool gpuBowLanding = false)
         {
+            LandingCount = 0;
+            _landingSurface.Clear();
             int live = 0;
-            for (int i = 0; i < Max; i++) { double age = _t - Prm[i * 4]; if (age >= 0 && age <= Prm[i * 4 + 1]) live++; }
+            const double drag = 1.6, gravity = 9.81; // FineSpray ballistic trajectory
+            for (int i = 0; i < Max; i++)
+            {
+                int q = i * 4;
+                double age = _t - Prm[q];
+                if (age < 0) continue;
+                if (age > Prm[q + 1])
+                {
+                    BowRetiredVolume += BowVolume[i];
+                    BowAirborneVolume -= BowVolume[i];
+                    BowVolume[i] = 0;
+                    continue;
+                }
+                if (Prm[q + 3] < 0 && waves != null && age > 0.065)
+                {
+                    int j = i * 3;
+                    double e = Math.Exp(-drag * age);
+                    // Sweep below the moving waterline after the initial launch grace period.
+                    if ((Vel[j + 1] + gravity / drag) * e < gravity / drag + 0.4)
+                    {
+                        double k = (1 - e) / drag;
+                        double x = Pos[j] + Vel[j] * k, z = Pos[j + 2] + Vel[j + 2] * k;
+                        double y = Pos[j + 1] + Vel[j + 1] * k + (gravity / drag) * (k - age);
+                        var cell = ((int)Math.Floor(x * 5), (int)Math.Floor(z * 5));
+                        if (!_landingSurface.TryGetValue(cell, out double surface))
+                        {
+                            surface = waves.HeightAt((cell.Item1 + 0.5) * 0.2, (cell.Item2 + 0.5) * 0.2, seaTime);
+                            _landingSurface.Add(cell, surface);
+                        }
+                        float baseHeight = (float)surface;
+                        if (LandingSurface[i] != baseHeight)
+                        {
+                            LandingSurface[i] = baseHeight;
+                            DirtyLo = Math.Min(DirtyLo, i);
+                            DirtyHi = Math.Max(DirtyHi, i);
+                        }
+                        if (!gpuBowLanding && y < surface)
+                        {
+                            if (LandingCount < Landings.Length && Prm[q + 3] < -0.4f && i % 12 == 0)
+                                Landings[LandingCount++] = new V3(x, y, z);
+                            BowCpuLandedVolume += BowVolume[i];
+                            BowAirborneVolume -= BowVolume[i];
+                            BowVolume[i] = 0;
+                            Prm[q] = -1e6f;
+                            DirtyLo = Math.Min(DirtyLo, i);
+                            DirtyHi = Math.Max(DirtyHi, i);
+                            continue;
+                        }
+                    }
+                }
+                live++;
+            }
             Live = live;
         }
 
         public void Clear()
         {
             for (int i = 0; i < Max; i++) Prm[i * 4] = -1e6f;
-            DirtyLo = 0; DirtyHi = Max - 1; _acc.Clear();
+            Array.Clear(BowVolume, 0, BowVolume.Length);
+            BowAirborneVolume = BowCpuLandedVolume = BowRetiredVolume = BowLaunchEnergy = 0;
+            DirtyLo = 0; DirtyHi = Max - 1; _acc.Clear(); _bowPending.Clear();
         }
     }
 }

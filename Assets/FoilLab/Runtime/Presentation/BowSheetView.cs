@@ -58,8 +58,9 @@ namespace FoilLab
             {
                 var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
                 int side = (w & 1) == 0 ? -1 : 1;
-                double strength = hull.Breaking(side) * hull.Strength * Gain * hull.Pierce;
-                bool live = strength > 0.015 && hull.ThrowSpeed(side) > 0.25;
+                double flow = hull.FilmFlow(side);
+                double strength = Gain * flow / (flow + 0.006);
+                bool live = strength > 0.015 && hull.FilmSpeed(side) > 0.25;
                 if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
                 else if (_uv1[w * PerWing].x > 0)
                 {
@@ -97,9 +98,9 @@ namespace FoilLab
             double halfWidth = radius * System.Math.Cos(angle) * (1 - 0.42 * t);
             double duration = 1.58 * up / G;
             double age = t * duration;
-            double x = across * age * (0.52 + 0.48 * t);
+            double x = across * age;
             double y = age * (up - 0.5 * G * age);
-            double dx = across * (0.52 + 0.96 * t), dy = up - G * age;
+            double dx = across, dy = up - G * age;
             double offset = halfWidth / System.Math.Max(1e-5, System.Math.Sqrt(dx * dx + dy * dy));
             return new Vector2((float)(x - dy * offset), (float)(y + dx * offset));
         }
@@ -107,8 +108,10 @@ namespace FoilLab
         void BuildWing(int w, WaterUniformDriver.HullFx e, int side, double strength, WaveModel waves, double time)
         {
             int b0 = w * PerWing;
-            double speed = e.ThrowSpeed(side);
+            double speed = e.FilmSpeed(side);
             double length = 0.32 * e.Entry.Run;
+            // Qfilm = thickness * active lip length * launch speed.
+            double thickness = e.FilmFlow(side) / System.Math.Max(1e-5, length * speed);
             double seed = w * 2.37;
             var outward = e.Right * side;
             // Eleven sea queries per side, interpolated across the finer film grid.
@@ -132,7 +135,11 @@ namespace FoilLab
                 double envelope = System.Math.Pow(System.Math.Max(0, System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.4))), 0.72);
                 double up = speed * (0.815 + fold) * envelope;
                 double across = speed * (0.43 - 0.21 * fold);
-                double radius = System.Math.Min(0.4 * e.Entry.Width, 0.2 * up * up / G);   // fuller, rounder shoulder
+                double launch = System.Math.Sqrt(up * up + across * across);
+                double launchScale = speed / System.Math.Max(launch, speed);
+                up *= launchScale;
+                across *= launchScale;
+                double radius = System.Math.Min(0.4 * e.Entry.Width, 0.5 * thickness * envelope);
                 for (int j = 0; j < NV; j++)
                 {
                     double angle = System.Math.PI * j / (NV - 1);

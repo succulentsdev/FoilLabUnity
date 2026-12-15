@@ -170,11 +170,15 @@ namespace FoilLab.SailingAudio
         // ───────────────────────── Foiling ─────────────────────────
         [Header("Foil flight loops (Hobie 14 Turbo, Nacra 17) — input: speed01, gated by Airborne")]
         [Tooltip("Recorded ~15-20 ft off the boat: used by chase / free / bow cameras.")]
-        public LoopLayer foilDistant = new LoopLayer { name = "Foil (chase)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.3f, pitchSmooth = 0.4f };
+        public LoopLayer foilDistant = new LoopLayer { name = "Foil (chase)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.06f, pitchSmooth = 0.4f };
         [Tooltip("Close, clear high-pitched recording: used by the helm (POV) camera.")]
-        public LoopLayer foilPov = new LoopLayer { name = "Foil (POV)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.3f, pitchSmooth = 0.4f };
+        public LoopLayer foilPov = new LoopLayer { name = "Foil (POV)", maxVolume = 0.85f, volume = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.4f, 0.8f), new Keyframe(1f, 1f)), pitch = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(1f, 1.2f)), volumeSmooth = 0.06f, pitchSmooth = 0.4f };
         [Tooltip("Seconds to crossfade between the chase and POV foil loops when the camera changes.")]
         public float foilCameraFade = 0.5f;
+        [Tooltip("Foil sound starts as foil lift passes Lift Start and is full by Lift Full (share of boat weight). Starts it before the hulls clear.")]
+        public float foilLiftStart = 0.88f, foilLiftFull = 1.0f;
+        [Tooltip("Foil sound fade-in / fade-out time constants, seconds. Fade-out is slow so a ventilating foil trails off, not cuts.")]
+        public float foilAttackSeconds = 0.08f, foilReleaseSeconds = 0.55f;
 
         // ───────────────────────── Camera distance ─────────────────────────
         [Header("Camera distance (metres from camera to boat on X): POV ≈ 1-2 m, chase/orbit further")]

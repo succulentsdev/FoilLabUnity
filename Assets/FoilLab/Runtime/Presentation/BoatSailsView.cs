@@ -165,9 +165,19 @@ namespace FoilLab
         void DriveCloth()
         {
             var s = _sails; if (s == null || _mainMats == null) return;
-            foreach (var m in _mainMats) { var v = m.GetVector(BoatSailsViewIds._SailMotion); m.SetVector(BoatSailsViewIds._SailMotion, new Vector4((float)s.MainPressure, (float)s.MainFlutter, v.z, 0)); }
-            var j = _jibMat.GetVector(BoatSailsViewIds._SailMotion); _jibMat.SetVector(BoatSailsViewIds._SailMotion, new Vector4((float)s.JibPressure, (float)s.JibFlutter, j.z, 0));
+            foreach (var material in _mainMats)
+                SetClothMotion(material, s.MainPressure, s.MainFlutter, s.Main.LuffV);
+            SetClothMotion(_jibMat, s.JibPressure, s.JibFlutter, s.Jib.LuffV);
             var jb = _jibMat.GetVector(BoatSailsViewIds._SailBand); _jibMat.SetVector(BoatSailsViewIds._SailBand, new Vector4(jb.x, jb.y, jb.z, Mathf.Max((float)s.Jib.Furl, 0.05f)));   // chord scale: the furled jib's seams
+        }
+
+        static void SetClothMotion(Material material, double pressure, double flutter, double luff)
+        {
+            var motion = material.GetVector(BoatSailsViewIds._SailMotion);
+            motion.x = (float)pressure;
+            motion.y = (float)flutter;
+            motion.w = Mathf.Clamp01((float)(luff * flutter));
+            material.SetVector(BoatSailsViewIds._SailMotion, motion);
         }
 
         bool _rollTris;

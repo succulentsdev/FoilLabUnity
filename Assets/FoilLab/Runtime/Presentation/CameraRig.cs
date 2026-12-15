@@ -40,6 +40,10 @@ namespace FoilLab
         [SerializeField] Preset preset = Preset.Follow;
         [SerializeField] bool shake;
         [SerializeField] bool manageFov = true;
+        [Tooltip("Keep helm optics steady and use a longer lens for chase and waterline views. Scroll zoom remains available.")]
+        [SerializeField] bool realisticLenses = true;
+        [SerializeField, Range(42f, 54f)] float chaseVerticalFov = 47f;
+        [SerializeField, Range(48f, 62f)] float waterlineVerticalFov = 55f;
         [Tooltip("Play cameras.js's opening shot on start (app.js plays it on load)")] [SerializeField] bool introOnLoad = true;
         [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
         [SerializeField, Range(0f, 1f)] float surfaceClearance = 0.35f;
@@ -400,7 +404,16 @@ namespace FoilLab
         }
 
         double FovTarget(Preset p, BoatCameraProfile prof, double speedKt)
-            => CameraModel.ComputeTargetFov((int)p, prof, speedKt, cam != null ? cam.aspect : 1.6);
+        {
+            if (realisticLenses)
+            {
+                if (p == Preset.Follow) return chaseVerticalFov;
+                if (p == Preset.LowWater) return waterlineVerticalFov;
+                // Retain the boat-specific horizontal lens and aspect conversion at the helm.
+                if (p == Preset.Fpv) speedKt = 0;
+            }
+            return CameraModel.ComputeTargetFov((int)p, prof, speedKt, cam != null ? cam.aspect : 1.6);
+        }
 
         void SetPreset(Preset p, double dur = DefaultGlide)
         {
@@ -457,6 +470,7 @@ namespace FoilLab
         void ApplyFirstPersonState(bool fpvOn, Vector3 eyeWorldU)
         {
             if (_rigView != null) _rigView.SetFirstPerson(fpvOn);
+            CatamaranCrewController.ActiveInstance?.SetFirstPerson(fpvOn);
             if (_classView != null && (fpvOn || _fpvHiddenActive))
                 _classView.SetFirstPersonOcclusion(fpvOn, eyeWorldU);
             _fpvHiddenActive = fpvOn;
@@ -667,9 +681,6 @@ namespace FoilLab
             float yawDeg = (float)Clamp(-_sideS * hr.LeeDeg + _headYaw, -maxYawTotal, maxYawTotal);
             Quaternion targetRotU = horRotU * Quaternion.LookRotation(Vector3.right, Vector3.up) * Quaternion.Euler(pitchDeg, yawDeg, 0f);
 
-            bool shouldCull = _fromPreset == Preset.Fpv || _transitionT >= 0.12;
-            ApplyFirstPersonState(shouldCull, eyeWorldU);
-
             if (_init && _fromPreset != Preset.Fpv && _transitionT < 0.45)
             {
                 float a = 1f - Mathf.Exp(-14f * (float)dt);
@@ -682,6 +693,8 @@ namespace FoilLab
                 _camWeb = eyeWeb;
                 _camRotU = targetRotU;
             }
+
+            ApplyFirstPersonState(true, ToUnity(_camWeb));
 
             Vector3 lookFwdU = _camRotU * Vector3.forward;
             _curTarget = ToWeb(ToUnity(_camWeb) + lookFwdU * 12f);
@@ -739,7 +752,9 @@ namespace FoilLab
             double s = prof.ChaseScale;
             double flying = Math.Max(0, ride);
             double tanH = Math.Tan(Clamp(_fovS, 20, 100) * D2R / 2) * Clamp(cam != null ? cam.aspect : 1.6, 0.3, 4);
-            double d = Math.Max(FDist * s, (FFitW * s) / (2 * tanH * FFitFrac));
+            double lensScale = manageFov && realisticLenses
+                ? Math.Tan(27 * D2R) / Math.Tan(chaseVerticalFov * 0.5 * D2R) : 1;
+            double d = Math.Max(FDist * s * lensScale, (FFitW * s) / (2 * tanH * FFitFrac));
             double az = Clamp(_windS, -1, 1) * FAz * D2R;
             if (_haveEta) flying = _flyAbove;   // live: foil height over the water; the wave heave goes to the base instead
             double baseY = _haveEta ? _camBaseY : 0;

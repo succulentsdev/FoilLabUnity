@@ -109,7 +109,9 @@ void Step(uint3 id : SV_DispatchThreadID)
         float r2 = al * al + ac * ac;
         if (r2 > 9.0) continue;
         float g = exp(-r2) * (1.0 - smoothstep(6.0, 9.0, r2));
-        force += b.z * g;
+        // The odd transverse derivative removes water on the inboard side
+        // and raises it outboard, with zero integrated volume change.
+        force += (b.z + 2.0 * ac * b.w) * g;
         foamAdd += c.x * g;
         bubAdd += c.y * g;
         inject += g * step(1e-6, c.x + c.y);

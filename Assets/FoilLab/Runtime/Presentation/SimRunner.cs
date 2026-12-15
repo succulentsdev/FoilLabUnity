@@ -18,6 +18,8 @@ namespace FoilLab
         [Tooltip("Apply edits to the settings' controls while playing (Inspector tuning)")]
         [SerializeField] bool liveControls = true;
         [SerializeField] bool paused;
+        [Tooltip("Experimental fixed-step vertical pressure response on realism hulls. Leave off for baseline sailing.")]
+        [SerializeField] bool experimentalHullPressure;
         [Tooltip("Optional live-tuning asset (multipliers on the class baseline). Edit it in Play Mode; changes persist. " +
                  "Empty: the class's own Resources/BoatTuning/{id} asset is used.")]
         [SerializeField] BoatTuningPreset tuning;
@@ -127,6 +129,7 @@ namespace FoilLab
         void FixedStep()
         {
             if (Sim == null || paused) return;
+            Sim.ExperimentalHullPressure = experimentalHullPressure;
             bool wantSmallCat = settings.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
             if (settings.controls.SmallCatRealistic != wantSmallCat)
                 settings.controls.SmallCatRealistic = wantSmallCat;

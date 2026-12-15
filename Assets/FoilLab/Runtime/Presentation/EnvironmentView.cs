@@ -73,6 +73,11 @@ namespace FoilLab
         FoamSprayView _fx;
         WakeMaskView _wakeMask;
         float _waveOffLog;
+        [Tooltip("Resolve the local hull disturbance on a 24 m grid on desktop hardware.")]
+        [SerializeField] bool localHullWater = true;
+        [Tooltip("Display sampled GPU volume and energy, bow flow and fixed-step pressure in Play mode.")]
+        [SerializeField] bool showHullFluidBudget;
+        LocalHullFluid _localFluid;
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
@@ -152,6 +157,7 @@ namespace FoilLab
             _wake = new WakeFieldView(smallDevice, wakeShader != null ? wakeShader : Shader.Find("Hidden/FoilLab/WakeSim"));
             _waveSim = GetComponent<WakeWaveSimulator>();
             if (_waveSim == null) _waveSim = gameObject.AddComponent<WakeWaveSimulator>();
+            if (!smallDevice) _localFluid = new LocalHullFluid();
             _waveSim.Init(smallDevice, Resources.Load<ComputeShader>("FoilLabWakeWave"));
             _driver.WakeOn = _wake.Supported || _waveSim.Supported;
             _driver.WakeW = _wake.Stepper.W;
@@ -524,6 +530,9 @@ namespace FoilLab
             bool waveOn = _waveSim != null && _waveSim.Supported && _water.GetShaderPassEnabled("SRPDefaultUnlit");
             if (!waveOn && Time.unscaledTime > _waveOffLog) { _waveOffLog = Time.unscaledTime + 5f; Debug.Log($"[FoilLab] Wave wake OFF: sim={(_waveSim != null)} supported={(_waveSim != null && _waveSim.Supported)} unlitPass={_water.GetShaderPassEnabled("SRPDefaultUnlit")} (the web 64 m field runs instead)"); }
             _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
+            _driver.GpuBowLanding = waveOn && localHullWater && _localFluid != null && _localFluid.CanLand;
+            _driver.BowFilmEnabled = _sheets != null && _sheets.Gain > 0;
+            if (_localFluid != null) _localFluid.Measure = showHullFluidBudget;
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;
             if (waveOn)
@@ -531,10 +540,13 @@ namespace FoilLab
                 if (d.Reset || !_waveWasOn) _waveSim.Clear();
                 _waveSim.BindWaves(runner.Waves);
                 _waveSim.Step(d);
+                if (localHullWater) _localFluid?.Step(runner.Sim, d);
+                else _localFluid?.Hide();
                 _water.SetFloat(WakeFieldViewIds.uWakeOn, 0);
             }
             else
             {
+                _localFluid?.Hide();
                 _waveSim?.Unpublish();
                 if (d.Reset || _waveWasOn) _wake.Clear();
                 _wake.Step(d);
@@ -596,7 +608,7 @@ namespace FoilLab
                 int j = 3 * count++;
                 _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
                 _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
-                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, (float)hull.Slam, 0);
+                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, (float)hull.Slam, (float)e.Station);
             }
             w.SetFloat("_FLBowCount", count);
             if (count > 0) w.SetVectorArray("_FLBowData", _bowData);
@@ -659,12 +671,35 @@ namespace FoilLab
             else FoilLab.Godrays.Stop();
         }
 
+        void OnGUI()
+        {
+            if (!showHullFluidBudget || _driver == null || runner == null || runner.Sim == null ||
+                Event.current.type != EventType.Repaint) return;
+            var d = _driver;
+            var h = runner.Sim.HullPressureDiagnostics;
+            var sample = _localFluid?.Latest;
+            string field = "GPU sample unavailable or pending";
+            if (sample.HasValue)
+            {
+                var b = sample.Value;
+                field = $"GPU t={b.SimulationTime:F2}s  |  residual {b.FieldVolumeM3:F4} m³  |  {b.WaveEnergyJoules:F0} J\n" +
+                    $"Hull source over {1000*b.IntegratedSeconds:F1} ms  +{b.InjectedVolumeM3:F4}  -{b.RemovedVolumeM3:F4} m³";
+            }
+            GUI.Box(new Rect(14, 70, 540, 116), field +
+                $"\nFlow L/s  in {1000*d.BowIncomingFlow:F2}   film {1000*d.BowFilmFlow:F2}   spray {1000*d.BowDropletFlow:F2}   retained {1000*d.BowRetainedFlow:F2}" +
+                $"\nLanding {(d.GpuBowLanding ? "GPU" : "CPU")}  |  bow input {d.BowIncomingPower:F0} W" +
+                $"\nPressure {(runner.Sim.ExperimentalHullPressure ? "enabled" : "off")}  |  {h.LoadedSections} sections  |  net {h.NetBoatPowerW:F2} W");
+        }
+
+        void OnDisable() => _localFluid?.Hide();
+
         void OnDestroy()
         {
             FoilLab.Godrays.Stop();
             _wake?.Dispose();
             _wakeMask?.Dispose();
             _fx?.Dispose();
+            _localFluid?.Dispose();
             _sheets?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();

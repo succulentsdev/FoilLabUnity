@@ -71,7 +71,7 @@ namespace FoilLab.SailingAudio
         {
             d = default;
             var o = runner != null && runner.Sim != null ? runner.Sim.Out : null;
-            if (o == null || runner.Paused) { _have = false; _vy = _trim = 0f; return false; }   // title screen and pause menu both set runner.Paused
+            if (o == null || runner.Paused) { _have = false; _vy = _trim = 0f; _prevLift = -1f; _liftRate = 0f; return false; }   // title screen and pause menu both set runner.Paused
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
 
             float ride = (float)o.Ride, main = (float)o.MainAngle * Mathf.Rad2Deg;
@@ -104,6 +104,21 @@ namespace FoilLab.SailingAudio
             d.Capsized = o.Capsized;
             d.SheetingIn = ManualHelm.PlayerSheetingIn;
             d.SmallCat = runner.Sim.Boat != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+            // Foil sound: lift share (with look-ahead) starts it early; ventilation and a predicted breach fade it out smoothly.
+            float lift = Mathf.Clamp01((float)(o.LiftPct / 100.0));
+            if (_prevLift < 0f) _prevLift = lift;
+            _liftRate = Mathf.Lerp(_liftRate, (lift - _prevLift) / dt, 0.2f); _prevLift = lift;
+            const float lead = 0.6f;   // seconds of look-ahead for takeoff / breach
+            d.FoilLift = Mathf.Clamp01(lift + Mathf.Max(0f, _liftRate) * lead);
+            int side = Mathf.Abs((float)o.LiftSide[0]) >= Mathf.Abs((float)o.LiftSide[1]) ? 0 : 1;   // the loaded (leeward) foil
+            float wet = 1f - Mathf.Clamp01((float)o.VentK[side]);
+            if (_camProfile != null && _camProfile.FoilTipY < -0.3)
+            {
+                float tipDepth = (float)(-(o.Ride + _camProfile.FoilTipY));      // m of water over the shallowest point of the foil
+                float predicted = tipDepth - _vy * lead;                          // _vy > 0 = rising
+                wet *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.12f, predicted));
+            }
+            d.FoilBreach = 1f - Mathf.Clamp01(wet);
             string id = runner.Sim.Boat != null ? runner.Sim.Boat.Id : null;
             d.FoilCraft = id == "hobie" || id == "nacra17" || id == "persico69f";
             if (_cam == null) _cam = FindFirstObjectByType<CameraRig>();
@@ -111,6 +126,6 @@ namespace FoilLab.SailingAudio
             return true;
         }
 
-        CameraRig _cam;
+        CameraRig _cam; float _prevLift = -1f, _liftRate;
     }
 }

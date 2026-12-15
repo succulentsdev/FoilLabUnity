@@ -23,8 +23,13 @@ float4 FL_Bow(float2 pointXZ)
         float stemBlend = saturate(0.5 + 0.5 * aft / stemHalfWidth);
         float ridgeAft = max(aft - stemHalfWidth, 0.0) + stemHalfWidth * stemBlend * stemBlend;
         float bend = exp(-4.0 * ridgeAft / runM);
-        float ridge = shape.y * (1.0 - bend) + shape.z * ridgeAft;
-        float dr = (4.0 * shape.y * bend / runM + shape.z) * stemBlend;
+        // Divergence begins after the sampled entry, with a continuous derivative.
+        // Match BowEntry.CrestOffset so spray and displacement share the same lip.
+        float station = _FLBowData[3*h+2].w;
+        float freeRun = max(0.0, ridgeAft - station);
+        float ratio = freeRun / max(1e-5, ridgeAft);
+        float ridge = shape.y * (1.0 - bend) + shape.z * freeRun * ratio;
+        float dr = (4.0 * shape.y * bend / runM + shape.z * ratio * (2.0 - ratio)) * stemBlend;
         // Smooth the port/starboard load through the centerline.
         float radius = sqrt(across*across + 0.01*width*width);
         float side = across / radius;

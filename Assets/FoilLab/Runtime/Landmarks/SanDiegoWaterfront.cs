@@ -26,9 +26,10 @@ namespace FoilLab
         public static int Palms { get; private set; }
         public static int Rocks { get; private set; }
 
-        public static void Build(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep, List<VenueSkyline.Building> bs, Action<string, Mesh, float, Material> add)
+        public static void Build(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep, List<VenueSkyline.Building> bs, Action<string, Mesh, float, Material> add, Material baseMat = null)
         {
             var shore = new Dictionary<(int, int), MeshKit>(); var palms = new Dictionary<(int, int), MeshKit>();
+            var walls = new Dictionary<(int, int), MeshKit>(); var wallMat = VenueHeroes.WallMaterial(baseMat, "seawall");   // the seawall's wall faces on the packed colored-concrete PBR (flat colour when it is not packed)
             MeshKit At(Dictionary<(int, int), MeshKit> d, Vector2 p) { var key = (Mathf.FloorToInt(p.x / Chunk), Mathf.FloorToInt(p.y / Chunk)); if (!d.TryGetValue(key, out var k)) d[key] = k = new MeshKit(); return k; }
             var occ = new Occupancy(bs);
             var rng = new System.Random(4117); Palms = Rocks = 0;
@@ -118,7 +119,8 @@ namespace FoilLab
                     for (float y = .3f; y < top; y += .34f)
                         k.Beam(origin - step + Vector3.up * y, origin + step + Vector3.up * y, .032f, Rail);
                 }
-                k.BoxYaw(new Vector3(wc.x, (top - 2.2f) * 0.5f, wc.y), yaw, new Vector3(L * 0.5f + 0.05f, (top + 2.2f) * 0.5f, 0.55f), Seawall * (.51f + .025f * (i % 5)));   // wall face from 2.2 m under the water
+                float wallShade = .9f + .03f * (i % 5);   // PBR wall: the vertex colour is a +-5 % shade per segment (about 1), flat fallback: the old darker grey
+                (wallMat != null ? At(walls, wc) : k).BoxYaw(new Vector3(wc.x, (top - 2.2f) * 0.5f, wc.y), yaw, new Vector3(L * 0.5f + 0.05f, (top + 2.2f) * 0.5f, 0.55f), wallMat != null ? new Color(wallShade, wallShade, wallShade, 1f) : Seawall * (.51f + .025f * (i % 5)));   // wall face from 2.2 m under the water
                 k.BoxYaw(new Vector3(wc.x, top + 0.06f, wc.y), yaw, new Vector3(L * 0.5f + 0.05f, 0.06f, 0.7f), Seawall * 1.05f);                 // coping
                 var rc = mid - bay0 * 0.35f;
                 k.Beam(new Vector3(rc.x - d.x * 0.5f, top + 0.75f, rc.y - d.y * 0.5f), new Vector3(rc.x + d.x * 0.5f, top + 0.75f, rc.y + d.y * 0.5f), 0.03f, Rail);
@@ -164,6 +166,7 @@ namespace FoilLab
             BreakwaterCoast(q, g, keep, occ, edge);
             int c = 0, tris = 0;
             foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
+            foreach (var kv in walls) { var m = kv.Value.ToMesh("sd seawall pbr"); tris += m.triangles.Length / 3; add("sd seawall pbr " + c++, m, 0.004f, wallMat); }
             int pt = 0, pc = 0;
             foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
             if (riprap != null && !riprap.Empty) add("sd riprap", riprap.ToMesh("sd riprap"), 0.004f, ripMat);

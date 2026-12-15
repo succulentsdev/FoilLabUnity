@@ -538,7 +538,8 @@ namespace FoilLab.Sim
             double kSt = hull.WaterplaneStiffness / nX;
             double fyMin = -0.7 * m * G / (nX * nZ), rd = H.RefDraft;
             int nWet = 0, ci = 0;
-            if (_rz) HullRealism(dyn, ref ci, out buoy, out wetArea, out nWet);
+            bool hullPressure = BeginHullPressure(_rz, dt);
+            if (_rz) HullRealism(dyn, hullPressure, ref ci, out buoy, out wetArea, out nWet);
             else
             {
                 _bowImm = 0; _sternImm = 0;

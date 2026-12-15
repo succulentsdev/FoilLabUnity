@@ -136,6 +136,12 @@ namespace FoilLab.Sim
         public double MaSurge, MaHeave, MaSway, MaRoll, MaYaw, MaPitch, MaSwayRoll, OmegaMax, LiftVertPrev;
     }
 
+    /// <summary>Station in web metres. Signed velocities relative to the moving sea, in m/s.</summary>
+    public struct HullSection
+    {
+        public double X, Z, HalfBeam, Area, Down, Surge, Sway, Spacing;
+    }
+
     public struct Contact { public V3 Local; public double Depth; }
 
     /// <summary>One hull or ama as a water-deflection source (bow wave, wake, bow sheet, whisker spray). Boat frame (x bow, y up,
@@ -156,6 +162,7 @@ namespace FoilLab.Sim
         // Local velocity through the water at entry, and depth just behind it.
         public double ShoulderBeam, MidBeam, ExitBeam; // wet half breadths, metres
         public double BowSurge, BowSway, EntryDepth, EntryHalfBeam;
+        public double EntryArea, EntryDown; // submerged cross section (m²), closing velocity into local water (m/s)
         public bool Wet, Ama;
     }
     public struct Piercing { public V3 Local; public FoilSegment Seg; }
@@ -189,6 +196,8 @@ namespace FoilLab.Sim
         public double FoilStrutSpeed;            // m/s through the water while a strut/rudder pierces the surface
         public double FoilStrutImmersion;        // m of the deepest piercing strut below the surface (approx.)
         public double AirFlowX, AirFlowZ;        // apparent-wind air velocity in the boat's heading frame (+x bow, +z starboard), m/s
+        // Hull-major, stern to bow. Dry stations retain their world position.
+        public readonly HullSection[] HullSections = new HullSection[FoilSim.MaxHullEmitters * FoilSim.SectionCount];
         /// <summary>Per hull / ama water-deflection sources (FoilSim.FillHullEmitters), port to starboard; HullCount are valid.</summary>
         public readonly HullEmitter[] Hulls = new HullEmitter[FoilSim.MaxHullEmitters];
         public int HullCount;

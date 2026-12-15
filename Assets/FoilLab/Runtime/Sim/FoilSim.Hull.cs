@@ -36,6 +36,7 @@ namespace FoilLab.Sim
             var h = Boat.Hull; var R = Boat.Realism;
             _nSt = Math.Max(3, R.Stations);
             _nHulls = h.SpringPointsZ == null ? 2 : 1;
+            ResetHullPressure(_nSt * _nHulls);
             int n = _nSt;
             if (_stX.Length != n)
             {
@@ -265,7 +266,7 @@ namespace FoilLab.Sim
 
         // ---------------------------------------------------------------- per step
         /// <summary>Hull buoyancy, damping, lateral grip, friction and deck-wash for every station; fills the station contacts.</summary>
-        void HullRealism(bool dyn, ref int ci, out double buoy, out double wetArea, out int nWet)
+        void HullRealism(bool dyn, bool hullPressure, ref int ci, out double buoy, out double wetArea, out int nWet)
         {
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var R = Boat.Realism;
             double m = Boat.Mass.Total;
@@ -301,7 +302,12 @@ namespace FoilLab.Sim
                 for (int i = 0; i < n; i++)
                 {
                     Lookup(i, st.Ph, _kd[i], out double a, out double cy, out double cz, out double g, out double bwl, out double pmax);
-                    if (a <= 1e-9) continue;
+                    int pressureIndex = hIdx * n + i;
+                    if (a <= 1e-9)
+                    {
+                        if (hullPressure) _hullPressureHead[pressureIndex] = 0;
+                        continue;
+                    }
                     nWet++;
                     var cL = ToLevel(new V3(_stX[i], _stY0[i] + cy, z0 + cz));
                     double fb = RHO_WATER * G * a * dx;
@@ -323,7 +329,11 @@ namespace FoilLab.Sim
                     double gw = dyn ? latK * Math.Max(0.1, 1 + H.HullClrFwd * _stU[i]) * grip : 1;
                     double tGrip = Math.Max(0, (_kd[i] + _stY0[i] - _stKeel[i]) * Math.Abs(cph));   // lateral plane: hull plus its class keel line
                     double cLat = _latDmp * 2.5 * gw * Math.Min(1, tGrip / H.RefDraft);
-                    double fy = Math.Max(fb + fd + fSquat - cI * v.y, -0.7 * m * G / (n * _nHulls));
+                    double fyMin = -0.7 * m * G / (n * _nHulls);
+                    double vertical = fb + fd + fSquat - cI * v.y;
+                    double fy = Math.Max(vertical, fyMin);
+                    if (hullPressure)
+                        fy += HullPressureAt(pressureIndex, cL, v.y, bwl * dx, cI, m * G / (n * _nHulls), vertical - fyMin);
                     ApplyAt(cL, new V3(-fb * Clamp(slope, -0.5, 0.5) * R.SurfK, fy, -cLat * v.z));
                     buoy += fb;
                     _gzM += fb * (cL.z - _cgPos.z); double fz = -cLat * v.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR

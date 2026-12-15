@@ -72,6 +72,9 @@ Shader "FoilLab/Water"
         _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
         _WakeFoam ("Wake, bow wave and foil foam (GPU wake field)", Range(0, 3)) = 1.2
+        _WakeAirStrength ("Wake bubble strength", Range(0, 1)) = 0.35
+        [Enum(Composite,0,Off,1,Bubbles,2,Foam,3,Field,4)] _WakeDebug ("Wake comparison", Float) = 0
+        [Enum(Off,0,Coverage,1,Youth,2,Bubbles,3,Age,4)] _WakeMaskDebug ("Wake mask channel", Float) = 0
         _ContactFoam ("Foam collar where hulls and foils pierce the surface", Range(0, 3)) = 1
         [Toggle] _ToneMap ("Tone-map in shader (project default)", Float) = 1
         _Brightness ("Brightness", Range(0.3, 2)) = 1
