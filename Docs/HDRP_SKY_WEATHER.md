@@ -70,6 +70,28 @@ Physical sky on or off, cloud shadows, time of day (00–24) with Pause / 1× / 
 The tier is picked at start (Steam Deck's "Custom GPU" / "Van Gogh", or under 3 GB VRAM, goes to Mid) and can be
 changed in F3. Bakes are spread over frames (a few rows each frame), so there is no hitch when a bake finishes.
 
+## Default sky: volumetric clouds and light shafts (Dec 15)
+
+The Dec 14 HDRI change made the HDRI library the default sky and switched volumetric clouds off. They're back as the
+default:
+
+- **Volumetric clouds** use HDRP's own Simple presets (Quality mode on High, Performance on Mid), picked from the
+  weather: squall → Stormy, overcast or marine fog → Overcast, a cumulus field → Cloudy, fair weather → Sparse. A new
+  preset waits 8 s of steady weather so a threshold can't flicker. They drift in real time along the wind aloft (at most
+  40 km/h); they aren't sped up with the clock. `cloudSource = WeatherSimMap` brings back the sim's own wind-coupled
+  map, with the matching cloud shadows on the FoilLab water, boat and terrain shaders.
+- **Volumetric lighting**: the volumetric fog keeps a thin sunlit haze (mean free path at most 16 km, up to 1.2 km, forward
+  scattering 0.7), so the sun throws shafts past cloud edges, masts and the shore; HDRP's cloud shadows cut them. The
+  froxel grid reaches 1.5 km on High and 800 m on Mid (same slice count, so the same cost spread further).
+  `volumetricLighting` turns it off.
+- **F2** cycles volumetric clouds → each HDRI sky → back to volumetric clouds.
+- The planar mirror still skips volumetric clouds and volumetric fog (`HdrpCameraSetup.StripForCapture`), so the
+  San Diego mirror saving holds.
+
+Expected cost in the main view, 1080p: about 1–2 ms for the clouds on High (48 primary / 6 light steps) and 0.5–1 ms on
+Mid (32 / 3); the fog pass was already running, so the light shafts add little. `Tests/PlayMode/CloudFrameTime`
+measures clouds off vs on on the machine (Logs/cloudtime.txt).
+
 ## Known limits
 
 - The custom water shader fogs with HDRP's height fog, not the volumetric fog buffer, so it doesn't show fog

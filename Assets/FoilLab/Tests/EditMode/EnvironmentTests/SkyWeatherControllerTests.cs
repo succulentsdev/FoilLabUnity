@@ -38,13 +38,15 @@ namespace FoilLab.Tests
             return w;
         }
 
-        [TestCase(SkyQualityTier.HighPC)]
-        [TestCase(SkyQualityTier.MidPCSteamDeck)]
-        public void FrameAllocatesNothingOnceBuilt(SkyQualityTier tier)
+        [TestCase(SkyQualityTier.HighPC, CloudSource.HdrpPresets)]
+        [TestCase(SkyQualityTier.MidPCSteamDeck, CloudSource.HdrpPresets)]
+        [TestCase(SkyQualityTier.HighPC, CloudSource.WeatherSimMap)]
+        [TestCase(SkyQualityTier.MidPCSteamDeck, CloudSource.WeatherSimMap)]
+        public void FrameAllocatesNothingOnceBuilt(SkyQualityTier tier, CloudSource source)
         {
             var w = MakeSim(WeatherKind.Squall);
             var c = _root.AddComponent<SkyWeatherController>(); c.useHdriSky = false;
-            c.WeatherOverride = w; c.quality = tier; c.physical = true; c.cloudShadows = true;
+            c.WeatherOverride = w; c.quality = tier; c.physical = true; c.cloudShadows = true; c.cloudSource = source;
             // warm up: build the volume and bakes, and finish at least one full cloud-map, shadow and sky-layer bake
             for (int i = 0; i < 400; i++) { w.Tick(1 / 60.0, 12, 250); c.Step(); }
             Assert.IsTrue(c.PhysicalApplied, "physical sky should be engaged");
@@ -83,6 +85,27 @@ namespace FoilLab.Tests
             c.physical = false; c.Step();
             Assert.IsFalse(c.PhysicalApplied);
             Assert.AreEqual(0f, Shader.GetGlobalFloat("_FlPhysical"));
+        }
+
+        [Test]
+        public void VolumetricCloudsAndLightingAreTheDefault()
+        {
+            var c = _root.AddComponent<SkyWeatherController>();
+            Assert.IsTrue(c.enableVolumetricClouds, "volumetric clouds on by default");
+            Assert.IsTrue(c.volumetricLighting, "volumetric light shafts on by default");
+            Assert.IsFalse(c.useHdriSky, "the HDRI skies are one F2 press away, not the default");
+            Assert.AreEqual(CloudSource.HdrpPresets, c.cloudSource);
+        }
+
+        [TestCase(WeatherKind.Clear, "Sparse")]
+        [TestCase(WeatherKind.Overcast, "Overcast")]
+        [TestCase(WeatherKind.MarineFog, "Overcast")]
+        [TestCase(WeatherKind.Squall, "Stormy")]
+        public void WeatherPicksTheHdrpCloudPreset(WeatherKind kind, string expected)
+        {
+            var w = MakeSim(kind);
+            for (int i = 0; i < 600; i++) w.Tick(1 / 30.0, 12, 250);   // let the blend reach the fixed weather
+            Assert.AreEqual(expected, SkyWeatherController.PresetNameFor(w));
         }
     }
 }

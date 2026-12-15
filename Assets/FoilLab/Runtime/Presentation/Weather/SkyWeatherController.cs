@@ -28,17 +28,31 @@ namespace FoilLab
 {
     public enum SkyQualityTier { HighPC = 0, MidPCSteamDeck = 1 }
 
+    /// <summary>Where the volumetric clouds come from: HDRP's own tuned presets (Sparse / Cloudy / Overcast / Stormy, picked
+    /// from the weather), or the weather sim's own cloud map and LUT (wind-coupled, matches the FoilLab cloud shadows).</summary>
+    public enum CloudSource { HdrpPresets = 0, WeatherSimMap = 1 }
+
     [DefaultExecutionOrder(-50)]   // after WeatherDriver (-110), before FoilLabPipelineRunner (0) and EnvironmentView (100) so ExternalSky & PhysicalOverride engage on Frame 1
     public sealed class SkyWeatherController : MonoBehaviour
     {
         [Tooltip("HDRP physical sky, clouds, fog and lux lighting. Off = the legacy three.js look.")]
         public bool physical = true;
-        [Tooltip("Cloud shadows on the water, boat and terrain (and HDRP's own volumetric cloud shadows).")]
+        [Tooltip("Cloud shadows: HDRP's own volumetric cloud shadows (they also cut the light shafts); with the weather-sim map, also on the water, boat and terrain shaders.")]
         public bool cloudShadows = true;
-        [Tooltip("Enable HDRP VolumetricClouds raymarching and cloud-map bakes (off by default for FPS; PhysicallyBasedSky, CloudLayer and Fog remain active).")]
-        public bool enableVolumetricClouds = false;
-        [Tooltip("Sky from the HDRI library (Resources/FoilLabHdriSky) instead of the physical sky + clouds. No volumetric clouds, cloud layer, cloud bakes or cloud shadows are built or run. Falls back to the physical sky when the library is missing.")]
-        public bool useHdriSky = true;
+        [Tooltip("HDRP VolumetricClouds raymarching over the physical sky (the planar mirror still skips them, see HdrpCameraSetup.StripForCapture).")]
+        public bool enableVolumetricClouds = true;
+        [Tooltip("HDRP presets: Unity's tuned cloud shapes, chosen from the weather (the default, the prettiest). Weather sim map: the sim's own wind-coupled cloud field and the matching cloud shadows on the water.")]
+        public CloudSource cloudSource = CloudSource.HdrpPresets;
+        [Tooltip("Sky from the HDRI library (Resources/FoilLabHdriSky) instead of the physical sky + volumetric clouds. F2 cycles volumetric -> each HDRI -> volumetric. Falls back to the physical sky when the library is missing.")]
+        public bool useHdriSky = false;
+        [Tooltip("Volumetric lighting: a thin sunlit haze through the volumetric fog, so the sun throws light shafts past cloud edges, masts and the shore.")]
+        public bool volumetricLighting = true;
+        [Tooltip("Light shafts: the haze is at least this dense (mean free path, m). Lower = stronger shafts and a hazier horizon.")]
+        public float lightShaftMeanFreePathM = 16000f;
+        [Tooltip("Light shafts: the haze reaches at least this high (m), up to the cloud base, so shafts fall from the clouds.")]
+        public float lightShaftTopM = 1200f;
+        [Tooltip("Light shafts: forward scattering of the haze (0 = even, 0.9 = a tight glow around the sun).")]
+        [Range(0f, 0.9f)] public float lightShaftAnisotropy = 0.7f;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
         [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
         public float exposureCompensation = 0f;
@@ -267,7 +281,7 @@ namespace FoilLab
             _rowsPerFrame = hi ? 8 : 6;
             _mapRowsPerFrame = hi ? 4 : 3;
             _shadowExtent = hi ? 4000f : 3000f;
-            if (enableVolumetricClouds)
+            if (SimMapClouds)
             {
                 if (mapRes != _mapRes || _mapTex == null)
                 {
@@ -297,9 +311,10 @@ namespace FoilLab
                 _haveSky = false; _skyRow = -1; _lastSkyKey = double.NaN;
             }
             // HDRP-side quality
-            // HDRP minimum is 32. Reserve extra steps on high for low-sun cloud edges.
-            _vc.numPrimarySteps.Override(hi ? 36 : 32);
-            _vc.numLightSteps.Override(hi ? 4 : 3);
+            // HDRP minimum is 32. High takes a few more primary steps and HDRP's default light steps (the self-shadowed
+            // cores and lit edges are what make the clouds read as volumes); Mid stays at the floor.
+            _vc.numPrimarySteps.Override(hi ? 48 : 32);
+            _vc.numLightSteps.Override(hi ? 6 : 3);
             // micro erosion: the high-frequency wisps on the edges, on both tiers (lighter on Mid)
             _vc.microErosion.Override(true);
             _vc.microErosionScale.Override(hi ? 600f : 450f); _vc.microErosionFactor.Override(hi ? 0.46f : 0.32f);
@@ -311,12 +326,16 @@ namespace FoilLab
             _cl.resolution.Override(hi ? CloudResolution.CloudResolution1024 : CloudResolution.CloudResolution512);
             _cl.layerA.steps.Override(hi ? 8 : 4); _cl.layerB.steps.Override(hi ? 4 : 2);
             _fog.enableVolumetricFog.Override(true);
-            _fog.depthExtent.Override(hi ? 512f : 160f);
+            // the froxel grid's reach: light shafts under the clouds are kilometres long, so the grid reaches 1.5 km on High
+            // (800 m on Mid). HDRP's slice count is fixed by the quality settings, so this spreads the same cost further.
+            _fog.depthExtent.Override(volumetricLighting ? (hi ? 1500f : 800f) : (hi ? 512f : 160f));
             _builtTier = tier;
+            _vcSource = -1; _vcPreset = -1;   // re-apply the cloud preset over the tier's settings
         }
 
         bool _warnedLost;
-        bool BakesLost() => (_skyTex[0] == null || _skyTex[1] == null) || (enableVolumetricClouds && (_mapTex == null || _lutTex == null || _shadowTex == null));
+        bool BakesLost() => (_skyTex[0] == null || _skyTex[1] == null) || (SimMapClouds && (_mapTex == null || _lutTex == null || _shadowTex == null));
+        bool SimMapClouds => enableVolumetricClouds && cloudSource == CloudSource.WeatherSimMap;
 
         static Texture2D NewTex(int w, int h, TextureFormat f, TextureWrapMode wrap, string name)
         {
@@ -331,19 +350,28 @@ namespace FoilLab
             // F2: next sky in the HDRI library (wraps); the preset name shows for two seconds
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.f5Key.wasPressedThisFrame) { physical = !physical; Debug.Log($"[FoilLab] Physical sky: {physical}"); }   // F5: physical sky <-> legacy look
-            if (kb == null || !kb.f2Key.wasPressedThisFrame || !useHdriSky || !HdriReady()) return;
-            _hdriMgr.Next();
+            if (kb == null || !kb.f2Key.wasPressedThisFrame) return;
+            CycleSky();
             _skyLabelUntil = Time.unscaledTime + 2f;
+        }
+
+        /// <summary>F2: volumetric clouds -> each HDRI sky in turn -> back to volumetric clouds.</summary>
+        public void CycleSky()
+        {
+            if (!HdriReady()) { useHdriSky = false; return; }
+            if (!useHdriSky) { useHdriSky = true; _hdriMgr.SetPreset(0); }
+            else if (_hdriMgr.Index >= _hdriMgr.Count - 1) useHdriSky = false;
+            else _hdriMgr.Next();
         }
 
         float _skyLabelUntil; GUIStyle _skyLabelStyle;
         void OnGUI()
         {
-            if (Time.unscaledTime > _skyLabelUntil || _hdriMgr == null || _hdriMgr.Count == 0) return;
+            if (Time.unscaledTime > _skyLabelUntil) return;
             if (_skyLabelStyle == null) _skyLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold };
-            var preset = _hdriMgr.Current;
-            if (preset == null) return;
-            GUI.Label(new Rect(0, 40, Screen.width, 36), $"Sky {_hdriMgr.Index + 1}/{_hdriMgr.Count}: {preset.name}  (F2)", _skyLabelStyle);
+            var preset = useHdriSky && _hdriMgr != null ? _hdriMgr.Current : null;
+            string label = preset != null ? $"Sky {_hdriMgr.Index + 1}/{_hdriMgr.Count}: {preset.name}  (F2)" : "Sky: volumetric clouds  (F2)";
+            GUI.Label(new Rect(0, 40, Screen.width, 36), label, _skyLabelStyle);
         }
 
         void LateUpdate() => Step();
@@ -383,7 +411,7 @@ namespace FoilLab
                 SetOverride(_fog.enableVolumetricFog, w.Atmosphere.Mist > 0.03 || w.Atmosphere.MarineLayer > 0.03);   // only the mist / marine slabs need the froxel pass
                 return;
             }
-            _hdriWas = false;
+            if (_hdriWas) LeaveHdri();
             UpdateLights(w, in s);
             UpdateExposure(w, in s);
             UpdateSky(w, in s);
@@ -394,6 +422,17 @@ namespace FoilLab
 
         // ---- HDRI sky (replaces the physical sky and every cloud pass) ---------------------------------------------------
         bool _hdriWas;
+
+        /// <summary>Back from an HDRI to the physical sky: its sky / cloud types, metered exposure and cloud settings.</summary>
+        void LeaveHdri()
+        {
+            _hdriWas = false;
+            _ve.skyType.Override((int)SkyType.PhysicallyBased);
+            _ve.cloudType.Override((int)CloudType.CloudLayer);
+            _ev = float.NaN;
+            _vcSource = -1; _vcPreset = -1;
+            FoilLabLookSetup.RequestProbeRefresh();
+        }
         public HdriSkyManager Hdri => _hdriMgr;
 
         bool HdriReady()
@@ -696,14 +735,18 @@ namespace FoilLab
             double skyExt = a.AerosolOpticalDepth / System.Math.Max(a.HazeScaleHeightM, 100.0) + 13.5e-6 * a.RayleighScale;
             double ext = System.Math.Max(1.0 / System.Math.Max(s.MeanFreePathM, 1.0) - skyExt, 1.0 / 400000.0);
             var va = VenueAtmosphere.For(FoilLabLaunch.Lake);   // coastal venues: a cooler, denser marine haze (aerial perspective across the bay)
-            SetOverride(_fog.meanFreePath, (float)System.Math.Min(1.0 / ext, 400000.0) / Mathf.Max(look.fogMul * va.HazeMul, 0.01f), 0.1f);
+            bool shafts = volumetricLighting && !_hdriWas;
+            float mfp = (float)System.Math.Min(1.0 / ext, 400000.0);
+            if (shafts) mfp = Mathf.Min(mfp, lightShaftMeanFreePathM);   // enough haze for the sun to show its shafts
+            SetOverride(_fog.meanFreePath, mfp / Mathf.Max(look.fogMul * va.HazeMul, 0.01f), 0.1f);
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
             double top = baseH + System.Math.Max(System.Math.Max(a.HazeScaleHeightM, 150.0), va.MinHazeTop);
             if (a.MarineLayer > 0.05) top = System.Math.Max(top, a.MarineLayerTopM);
             if (a.Rain > 0.05) top = System.Math.Max(top, 1200.0 * a.Rain);
+            if (shafts) top = System.Math.Max(top, lightShaftTopM);
             SetOverride(_fog.baseHeight, (float)baseH, 0.05f);
             SetOverride(_fog.maximumHeight, (float)top, 0.1f);
-            SetOverride(_fog.anisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.8f));
+            SetOverride(_fog.anisotropy, Mathf.Clamp(shafts ? Mathf.Max((float)a.AerosolAnisotropy, lightShaftAnisotropy) : (float)a.AerosolAnisotropy, 0f, 0.9f));
             SetOverride(_fog.albedo, a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : va.Albedo);
             SetOverride(_fog.globalLightProbeDimmer, 1f);
 
@@ -747,8 +790,10 @@ namespace FoilLab
                 SetOverride(_vc.enable, false);
                 SetOverride(_vc.shadows, false);
             }
+            else if (cloudSource == CloudSource.HdrpPresets) UpdatePresetClouds(w);
             else
             {
+                if (_vcSource != 1) UseSimMapClouds();
                 double mapKey = (int)w.Kind * 1000.0 + cu.Coverage * 101.0 + cu.Density * 37.0 + cu.OffsetX * 0.013 + cu.OffsetZ * 0.017
                     + st.Coverage * 53.0 + st.Density * 19.0 + cl.Squall.Intensity * 71.0;
                 // cloud map: start a bake from the current slab when unbaked, running, or paused settings changed
@@ -848,6 +893,80 @@ namespace FoilLab
             SetOverride(_cl.layerB.opacityG, Mathf.Clamp01((float)(ci.MaxOpacity * ci.Density * 3.0)));
         }
 
+        // ---- HDRP preset clouds -----------------------------------------------------------------------------------------
+        int _vcSource = -1, _vcPreset = -1, _vcCandidate = -1; float _vcCandidateSince;
+
+        /// <summary>The weather's sky as one of HDRP's presets: squall -> Stormy, a stratus deck -> Overcast, a cumulus field
+        /// -> Cloudy, fair weather -> Sparse.</summary>
+        public static VolumetricClouds.CloudPresets PresetFor(WeatherSim w)
+        {
+            var cl = w.Clouds;
+            if (w.Kind == WeatherKind.Squall || cl.Squall.Intensity > 0.3) return VolumetricClouds.CloudPresets.Stormy;
+            if (w.Kind == WeatherKind.Overcast || w.Kind == WeatherKind.MarineFog || cl.Stratus.Coverage > 0.6) return VolumetricClouds.CloudPresets.Overcast;
+            if (cl.Cumulus.Coverage > 0.45) return VolumetricClouds.CloudPresets.Cloudy;
+            return VolumetricClouds.CloudPresets.Sparse;
+        }
+
+        /// <summary>PresetFor's name (tests and readouts; allocates).</summary>
+        public static string PresetNameFor(WeatherSim w) => PresetFor(w).ToString();
+
+        void UpdatePresetClouds(WeatherSim w)
+        {
+            bool hi = quality == SkyQualityTier.HighPC;
+            if (_vcSource != 0)
+            {
+                _vc.cloudControl.Override(VolumetricClouds.CloudControl.Simple);
+                _vc.cloudTiling.Override(Vector2.one); _vc.cloudOffset.Override(Vector2.zero);
+                _vc.cloudMapSpeedMultiplier.Override(0.5f);   // HDRP's preset map drifts slowly with the cloud wind
+                _vc.shapeSpeedMultiplier.Override(1f); _vc.erosionSpeedMultiplier.Override(0.25f);
+                _vcSource = 0; _vcPreset = -1;
+            }
+            // a new preset only after the weather has asked for it for 8 s (no flicker at a threshold); a preset swap
+            // rewrites HDRP's shape settings and curves, so it allocates, but only then
+            var want = (int)PresetFor(w);
+            if (want != _vcCandidate) { _vcCandidate = want; _vcCandidateSince = Time.unscaledTime; }
+            if (_vcPreset < 0 || (want != _vcPreset && Time.unscaledTime - _vcCandidateSince > 8f))
+            {
+                _vc.cloudSimpleMode.Override(hi ? VolumetricClouds.CloudSimpleMode.Quality : VolumetricClouds.CloudSimpleMode.Performance);
+                _vc.cloudPreset = (VolumetricClouds.CloudPresets)want;   // sets the shape, erosion, curves and the deck's altitudes
+                _vcPreset = want;
+            }
+            SetOverride(_vc.enable, true);
+            SetOverride(_vc.shadows, cloudShadows);
+
+            // a gentle, real-time drift along the wind aloft (not sped up with the clock), at most 40 km/h
+            var cu = w.Clouds.Cumulus;
+            float vx = (float)cu.DriftX, vz = (float)-cu.DriftZ;
+            float ori = Mathf.Atan2(vz, vx) * Mathf.Rad2Deg; ori -= 360f * Mathf.Floor(ori / 360f);
+            float kmh = Mathf.Min(Mathf.Sqrt(vx * vx + vz * vz) * 3.6f, 40f);
+            if (float.IsNaN(_lastVcWindKmh) || Mathf.Abs(kmh - _lastVcWindKmh) > 0.5f)
+            {
+                _vc.globalWindSpeed.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = kmh, multiplyValue = 1f });
+                _lastVcWindKmh = kmh;
+            }
+            if (float.IsNaN(_lastVcWindOri) || Mathf.Abs(ori - _lastVcWindOri) > 1f)
+            {
+                _vc.orientation.Override(new WindParameter.WindParamaterValue { mode = WindParameter.WindOverrideMode.Custom, customValue = ori, multiplyValue = 1f });
+                _lastVcWindOri = ori;
+            }
+        }
+
+        /// <summary>Back to the sim's own cloud map: Manual control and the shape settings tuned for it.</summary>
+        void UseSimMapClouds()
+        {
+            _vc.cloudControl.Override(VolumetricClouds.CloudControl.Manual);
+            _vc.cloudMapSpeedMultiplier.Override(0f);   // the map is placed by tiling / offset, never scrolled by HDRP
+            _vc.shapeSpeedMultiplier.Override(1f); _vc.erosionSpeedMultiplier.Override(1f);
+            _vc.shapeFactor.Override(0.94f); _vc.shapeScale.Override(32f);
+            _vc.erosionFactor.Override(0.76f); _vc.erosionScale.Override(172f);
+            bool hi = quality == SkyQualityTier.HighPC;
+            _vc.microErosion.Override(true);
+            _vc.microErosionScale.Override(hi ? 600f : 450f); _vc.microErosionFactor.Override(hi ? 0.46f : 0.32f);
+            _lastVcWindKmh = float.NaN; _lastVcWindOri = float.NaN;
+            if (_mapTex == null) BuildBakes(quality);
+            _vcSource = 1; _vcPreset = -1;
+        }
+
         void Slab(CloudSystemState cl, out double bottom, out double top)
         {
             var cu = cl.Cumulus; var st = cl.Stratus;
@@ -897,7 +1016,7 @@ namespace FoilLab
         void UpdateCloudShadow(WeatherSim w, in WeatherSnapshot s, Vector3 cam)
         {
             var cu = w.Clouds.Cumulus;
-            if (!enableVolumetricClouds || !cloudShadows || s.SunY < -0.02)
+            if (!SimMapClouds || !cloudShadows || s.SunY < -0.02)
             {
                 if (_lastShadowActive)
                 {
