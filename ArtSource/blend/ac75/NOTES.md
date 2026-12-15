@@ -141,3 +141,31 @@ bake owns animated spars/sails.
   round-trip PASS. Gate fails only pre-existing waived detached
   FoilFlap_*/FoilPockets, drawing_plan, drawing IoU 0.647.
   No register/commit/push.
+
+## Lifting foil wing fix (2026-12-15, Grant reference)
+
+- Grant: fix the actual lifting foil. Traced raised foil in
+  `workspace/ac75/refs/grant-ac75-arm.jpg` (pointed upturned tips,
+  bulb near wing junction, slender edge-on profile) plus
+  `refs/foil_arm_wing.jpg` planform (strong taper, flattened torpedo
+  bulb with pointed nose forward, wing aft on bulb, tip fences) and
+  Class Rule Fig 10.1/10.2 (bulb s=0.78, tip y3.911, draft 5.210).
+- Old wing: straight diagonal slab chord 0.95->0.65, t/c 0.14, blunt
+  capped tips, round bulb r0.155 centred on chord, flap knuckles
+  protruding as fins. New wing via `fix_foil_wing_2026_12_15.py`
+  (master direct, builders frozen): chord 0.16 tip / 0.78 bulb /
+  0.15 tip, t/c ~0.085-0.115, LE sweep to bulb, gentle gull deviation,
+  upturned tip bends last 12% span, flattened bulb 1.62 long x 0.35
+  wide x 0.27 high, nose x+0.88 forward of wing LE, one flap rear 30%
+  full span incl. tip bends, hinge gap 12 mm, small hinge fairings.
+- Preserved: cant pivots exact, tip y0.85/3.91, draft 5.209,
+  arm/trunnion islands incl. exact-trace crest (beam 8.4341 state,
+  dimension warn vs spec 7.822 unchanged), PBR material indices, UV0.
+- Screenshots `workspace/ac75/progress/05-foil/` (trace-overlay,
+  trace-planform, before-after front/top/side/iso/close-iso).
+  Inspect dims PASS fails=0 warns=2, symmetry RMS 0.0003, normals
+  inverted [], pivots/waterline PASS, non-manifold 160 (baseline),
+  zero-area 4 (stem cap). Hull-only export round-trip PASS 31,246
+  tris, Draco, zero rig meshes, candidate in progress/05-foil/.
+  Gate fails only pre-existing waived detached FoilFlap_*/FoilPockets,
+  drawing_plan coverage, drawing IoU 0.647. No register/commit/push.

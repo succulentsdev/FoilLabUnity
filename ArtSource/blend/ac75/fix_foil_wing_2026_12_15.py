@@ -75,19 +75,21 @@ class Builder:
         return len(self.verts)-1
     def face(self, idx, mat):
         self.faces.append(tuple(idx)); self.mats.append(mat)
-    def loft(self, rings, ring_uv, mat_fn, cap=True):
+    def loft(self, rings, ring_uv, mat_fn, cap=True, flip_winding=False):
         ids=[[self.v(p,uv) for p,uv in zip(ring,uvs)] for ring,uvs in zip(rings,ring_uv)]
         for i in range(len(rings)-1):
             for j in range(len(rings[i])):
                 j2=(j+1)%len(rings[i])
-                self.face((ids[i][j],ids[i+1][j],ids[i+1][j2],ids[i][j2]), mat_fn(i,j))
+                f=(ids[i][j],ids[i+1][j],ids[i+1][j2],ids[i][j2])
+                self.face(f[::-1] if flip_winding else f, mat_fn(i,j))
         if cap:
             for ring,ids_r,flip in ((rings[0],ids[0],True),(rings[-1],ids[-1],False)):
                 c=tuple(sum(p[k] for p in ring)/len(ring) for k in range(3))
                 ci=self.v(c,(0.5,0.5))
                 for j in range(len(ring)):
                     j2=(j+1)%len(ring)
-                    self.face((ci,ids_r[j2],ids_r[j]) if flip else (ci,ids_r[j],ids_r[j2]),
+                    f=(ci,ids_r[j2],ids_r[j]) if flip else (ci,ids_r[j],ids_r[j2])
+                    self.face(f[::-1] if flip_winding else f,
                               mat_fn(0 if flip else len(rings)-2,j))
         return ids
 
@@ -156,16 +158,17 @@ def rebuild(ob, sign, with_arm):
             for li in p.loop_indices:
                 v=me.loops[li].vertex_index
                 uv=tuple(uv_layer[li].uv) if uv_layer else (0,0)
-                # unique per loop to preserve UV seams
-                idx.append(b.v(tuple(ob.matrix_world@me.vertices[v].co), uv))
+                key=(tuple(round(c,6) for c in ob.matrix_world@me.vertices[v].co),uv)
+                if key not in remap: remap[key]=b.v(key[0],uv)
+                idx.append(remap[key])
             b.face(idx, p.material_index)
         rings,uvs=bulb_rings(sign)
-        b.loft(rings,uvs,lambda i,j:1)
+        b.loft(rings,uvs,lambda i,j:1,flip_winding=sign<0)
         rings,uvs,ss=wing_rings(sign,flap=False)
-        b.loft(rings,uvs,lambda i,j:2 if (ss[i]<0.05 or ss[i]>0.94) else 1)
+        b.loft(rings,uvs,lambda i,j:2 if (ss[i]<0.05 or ss[i]>0.94) else 1,flip_winding=sign<0)
     else:
         rings,uvs,ss=wing_rings(sign,flap=True)
-        b.loft(rings,uvs,lambda i,j:0)
+        b.loft(rings,uvs,lambda i,j:0,flip_winding=sign<0)
         # small streamlined hinge fairings, seated in the hinge gap
         for s in (0.12,0.32,0.52,0.72,0.90):
             y,z,ny,nz=centre(s); chord=interp(CHORD,s)
@@ -175,7 +178,7 @@ def rebuild(ob, sign, with_arm):
                 ring=[(xh+dx, sign*(y+r*math.cos(2*math.pi*j/12)),
                        z+r*math.sin(2*math.pi*j/12)) for j in range(12)]
                 rings2.append(ring);uvs2.append([(s*4,j/12) for j in range(12)])
-            b.loft(rings2,uvs2,lambda i,j:0)
+            b.loft(rings2,uvs2,lambda i,j:0,flip_winding=sign<0)
     me=bpy.data.meshes.new(ob.name+"_Mesh")
     me.from_pydata(b.verts,[],b.faces); me.update()
     for m in ob.data.materials: me.materials.append(m)
