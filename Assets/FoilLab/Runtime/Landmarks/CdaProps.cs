@@ -3,10 +3,13 @@
 //  - buildings: North Idaho houses in cedar / timber / slate / off-white siding under pitched shingle roofs (vertex colour), downtown and
 //    NIC in red brick and cream stucco, condo towers and the resort in warm precast with dark low-metal glass (CityFacades sets with a CDA
 //    palette: one material per set, never per building). Walls start 1.5 m below the lowest ground sample (no floating on slopes).
-//  - the Coeur d'Alene Resort: the OSM tower footprint (65.8 m, 18 floors) stepped into five tiers with copper hip crowns, on a lakeside
-//    podium / conference wing;
+//  - the Coeur d'Alene Resort: the Blender hero (Tools/VenueBake/blender_cda_resort.py: cream stucco bays stepping up to the 18-storey
+//    core, white balcony stacks, terracotta gables, dormers and chimneys) on the OSM tower footprint, on a lakeside podium / conference
+//    wing under a terracotta mansard; downtown storefronts (dark glass, canvas awnings) on the street walls;
 //  - docks: OSM piers (the floating boardwalk round the resort marina, its slip rows with finger slips and moored boats, the city, NIC and
-//    Silver Beach docks) on dark pilings, and T / straight private docks off the homes east of Tubbs Hill, square to the shore;
+//    Silver Beach docks) on dark pilings, and T / straight private docks off the homes east of Tubbs Hill, square to the shore; the resort
+//    marina kit (Tools/VenueBake/blender_cda_marina.py): blue peaked canvas covers down the inner slip rows, terracotta-roofed kiosks at
+//    the boardwalk corners, two-deck tour boats at the plaza dock;
 //  - the floating green east of Tubbs Hill (turf island, white sand bunkers, flagstick), Kid Island and other islets the DEM leaves as water;
 //  - North Idaho conifers (ponderosa pine, Douglas fir) in the OSM woods, on Tubbs Hill and the islands, only where the bake's forest has no
 //    tree, never in water, on beaches, docks or buildings; dark granite outcrops along Tubbs Hill's water edge; light sand on the OSM beaches
@@ -24,7 +27,7 @@ namespace FoilLab
         const float S = (float)TerrainQueries.S, Chunk = 500f, Skirt = 1.5f;
         public delegate void Adder(string name, Mesh mesh, float lodThreshold, Material mat, bool castShadows);
         static SurfaceMesh _planks;
-        public static int BuildingCount, DockCount, PrivateDockCount, SlipCount, BoatCount, TreeCount, IsletCount;
+        public static int BuildingCount, DockCount, PrivateDockCount, SlipCount, BoatCount, TreeCount, IsletCount, CoverCount, KioskCount, TourBoatCount, StorefrontCount;
 
         // ---- palette (linear) ------------------------------------------------------------------------------------------------------------
         static readonly Color[] Siding = { new Color(.16f, .09f, .05f), new Color(.25f, .16f, .09f), new Color(.20f, .21f, .22f), new Color(.60f, .58f, .53f),
@@ -48,7 +51,7 @@ namespace FoilLab
             {
                 case "brick": set = CityFacades.Brick; stone = new Color(0, 0, 0, 0); glass = new Color(.0103f, .0185f, .0296f, .85f); pbr = new Vector4(.18f, .84f, .12f, 1); break;
                 case "stucco": set = CityFacades.Concrete; stone = new Color(.60f, .51f, .34f, .72f); glass = new Color(.0103f, .0185f, .0296f, .85f); pbr = new Vector4(.20f, .84f, .12f, 1); break;
-                case "resort": set = CityFacades.Concrete; stone = new Color(.41f, .37f, .31f, .85f); glass = new Color(.0103f, .0185f, .0296f, .92f); refl = 0.45f; pbr = new Vector4(.18f, .86f, .16f, 1); break;
+                case "resort": set = CityFacades.Concrete; stone = new Color(.64f, .57f, .44f, .85f); glass = new Color(.0103f, .0185f, .0296f, .92f); refl = 0.45f; pbr = new Vector4(.18f, .86f, .16f, 1); break;
                 case "glass": set = CityFacades.Glass5; stone = new Color(.50f, .41f, .31f, .85f); glass = new Color(.0090f, .0150f, .0230f, .95f); refl = 0.4f; pbr = new Vector4(.20f, .85f, .2f, 1); break;   // lakefront condo: dark glass, warm precast
                 default: set = CityFacades.Brick; stone = new Color(0, 0, 0, 0); glass = new Color(.0103f, .0185f, .0296f, .9f); refl = 0.45f; pbr = new Vector4(.22f, .85f, .2f, 1); break;   // condo
             }
@@ -135,7 +138,8 @@ namespace FoilLab
         // ==================================================================================================================================
         public static void Build(TerrainQueries q, GeoFrame g, Material baseMat, Adder add)
         {
-            BuildingCount = DockCount = PrivateDockCount = SlipCount = BoatCount = TreeCount = IsletCount = 0;
+            BuildingCount = DockCount = PrivateDockCount = SlipCount = BoatCount = TreeCount = IsletCount = CoverCount = KioskCount = TourBoatCount = StorefrontCount = 0;
+            Kits.Clear();
             var city = CdaCity.Load(); if (city == null) return;
             var t0 = Time.realtimeSinceStartup;
             Buildings(q, city, baseMat, add);
@@ -146,7 +150,8 @@ namespace FoilLab
             var mounds = Islets(q, city, add);
             Conifers(q, city, mounds, baseMat, add);
             Shoreline(q, city, add);
-            Debug.Log($"CdaProps: {BuildingCount} buildings, {DockCount} OSM docks + {PrivateDockCount} private docks, {SlipCount} finger slips, {BoatCount} moored boats, " +
+            Debug.Log($"CdaProps: {BuildingCount} buildings ({StorefrontCount} storefronts), {DockCount} OSM docks + {PrivateDockCount} private docks, {SlipCount} finger slips ({CoverCount} covered), " +
+                      $"{BoatCount} moored boats, {KioskCount} kiosks, {TourBoatCount} tour boats, " +
                       $"{TreeCount} conifers, {IsletCount} islets in {(Time.realtimeSinceStartup - t0) * 1000:F0} ms");
         }
 
@@ -194,8 +199,38 @@ namespace FoilLab
                     for (int i = 0; i + 2 < tri.Count; i += 3) buf.Tri(W(f[tri[i]], eave), W(f[tri[i + 1]], eave), W(f[tri[i + 2]], eave), Vector3.up, rc);
                     if (b.Cat == CdaCity.Cat.Downtown || b.Cat == CdaCity.Cat.Campus) Parapet(buf, f, eave, 0.6f, tinted ? wall : wall * 0.85f);
                 }
+                if (b.Cat == CdaCity.Cat.Downtown && b.Eave >= 6f && water == 0) Storefronts(city, ch.At(b.Centre, "house"), f, gMean, h0);
             }
             ch.Emit("cda buildings", k => k == "house" ? null : Facade(baseMat, k), 0.0025f, true, add);
+        }
+
+        static readonly Color[] Awning = { new Color(.02f, .07f, .03f), new Color(.17f, .02f, .02f), new Color(.01f, .02f, .07f), new Color(.02f, .02f, .02f), new Color(.30f, .22f, .12f), new Color(.25f, .05f, .02f) };
+
+        /// <summary>Downtown street fronts: a dark glass shop window with a pale sill and a canvas awning along each wall over 4.5 m whose
+        /// outside is open (no neighbour footprint 3.5 m out: party walls stay blank).</summary>
+        static void Storefronts(CdaCity city, Buf buf, Vector2[] f, float g, uint h0)
+        {
+            float ar = 0; for (int i = 0; i < f.Length; i++) { var a = f[i]; var c = f[(i + 1) % f.Length]; ar += a.x * c.y - c.x * a.y; }
+            float sgn = ar > 0 ? -1f : 1f;   // the outward side of each edge
+            var aw = Awning[(int)(h0 >> 11) % Awning.Length]; bool any = false;
+            for (int i = 0; i < f.Length; i++)
+            {
+                var a = f[i]; var c = f[(i + 1) % f.Length]; var d = c - a; float len = d.magnitude; if (len < 4.5f) continue; d /= len;
+                var o = new Vector2(d.y, -d.x) * sgn; var mid = (a + c) * 0.5f;
+                if (city.Occupied(mid.x + o.x * 3.5f, mid.y + o.y * 3.5f)) continue;
+                var n = new Vector3(o.x, 0, o.y);
+                var p0 = a + d * 0.6f + o * 0.04f; var p1 = c - d * 0.6f + o * 0.04f;
+                float y0 = g + 0.25f, y1 = g + 2.6f;
+                buf.Quad(W(p0, y0), W(p1, y0), W(p1, y1), W(p0, y1), n, new Color(.012f, .016f, .02f));          // shop glass
+                buf.Quad(W(p0, y0 - 0.25f), W(p1, y0 - 0.25f), W(p1, y0), W(p0, y0), n, new Color(.42f, .40f, .36f));   // stone sill / kick plate
+                for (float t = 0.6f + 3.2f; t < len - 0.8f; t += 3.2f)   // mullions
+                { var m = a + d * t + o * 0.06f; buf.Quad(W(m - d * 0.08f, y0), W(m + d * 0.08f, y0), W(m + d * 0.08f, y1), W(m - d * 0.08f, y1), n, new Color(.06f, .06f, .06f)); }
+                var e0 = a + d * 0.4f; var e1 = c - d * 0.4f; var q0 = e0 + o * 1.3f; var q1 = e1 + o * 1.3f;
+                buf.Quad(W(e0, y1 + 0.75f), W(e1, y1 + 0.75f), W(q1, y1 + 0.2f), W(q0, y1 + 0.2f), Vector3.zero, aw);   // the awning slope
+                buf.Quad(W(q0, y1 + 0.2f), W(q1, y1 + 0.2f), W(q1, y1 - 0.12f), W(q0, y1 - 0.12f), n, aw * 0.8f);        // valance
+                any = true;
+            }
+            if (any) StorefrontCount++;
         }
 
         static void Parapet(Buf buf, Vector2[] f, float y, float h, Color c)
@@ -255,7 +290,7 @@ namespace FoilLab
             float g0 = float.MaxValue, gs = 0; foreach (var p in b.Foot) { float h = (float)q.HeightAt(p.x, p.y); g0 = Mathf.Min(g0, h); gs += h; }
             float baseY = gs / b.Foot.Length, H = b.Eave * S, bot = g0 - Skirt;
             var wallBuf = ch.At(c, facades ? "resort" : "house"); var roofBuf = ch.At(c, "house"); wallBuf.Items++;
-            var stone = facades ? CityFacades.Tint(77) : new Color(.41f, .37f, .31f);
+            var stone = facades ? CityFacades.Tint(77) : HeroStone;
             if (HeroResort(b, c, u, v, a, w, baseY, wallBuf, roofBuf)) goto podium;
             // tiers along the long axis: [u0, u1] in units of a, width factor, height factor
             var tiers = new[] { (-1f, -.62f, .78f, .64f), (-.62f, -.24f, .92f, .84f), (-.24f, .30f, 1f, 1f), (.30f, .66f, .9f, .86f), (.66f, 1f, .74f, .70f) };
@@ -299,7 +334,20 @@ namespace FoilLab
                     if (Vector3.Dot(n, W(p0 - c, 0)) < 0) n = -n;
                     wallBuf.Quad(W(p0, bot), W(p1, bot), W(p1, top), W(p0, top), n, stone);
                 }
-                roofBuf.Quad(W(ring[0], top), W(ring[1], top), W(ring[2], top), W(ring[3], top), Vector3.up, new Color(.13f, .13f, .12f));
+                // a terracotta mansard round the podium roof (the photos' red tiled eaves), the flat roof inside it, a dark glass lobby band
+                float m0 = top - 1.1f, m1 = top + 1.0f;
+                var outer = new[] { L(-pa - 0.5f, -pb - 0.5f), L(pa + 0.5f, -pb - 0.5f), L(pa + 0.5f, pb + 0.5f), L(-pa - 0.5f, pb + 0.5f) };
+                var inner = new[] { L(-pa + 1.4f, -pb + 1.4f), L(pa - 1.4f, -pb + 1.4f), L(pa - 1.4f, pb - 1.4f), L(-pa + 1.4f, pb - 1.4f) };
+                for (int i = 0; i < 4; i++)
+                {
+                    int j = (i + 1) % 4;
+                    roofBuf.Quad(W(outer[i], m0), W(outer[j], m0), W(inner[j], m1), W(inner[i], m1), Vector3.zero, HeroRoof * 0.75f, HeroRoof * 0.75f, HeroRoof, HeroRoof);
+                    var d = ring[j] - ring[i]; var n = new Vector3(d.y, 0, -d.x).normalized; if (Vector3.Dot(n, W(ring[i] - c, 0)) < 0) n = -n;
+                    var o = new Vector2(n.x, n.z);
+                    roofBuf.Quad(W(ring[i] + o * 0.05f, baseY + 0.3f), W(ring[j] + o * 0.05f, baseY + 0.3f), W(ring[j] + o * 0.05f, baseY + 3.0f), W(ring[i] + o * 0.05f, baseY + 3.0f), n, HeroDark);
+                    roofBuf.Quad(W(ring[i] + o * 0.08f, baseY + 3.0f), W(ring[j] + o * 0.08f, baseY + 3.0f), W(ring[j] + o * 0.08f, baseY + 3.4f), W(ring[i] + o * 0.08f, baseY + 3.4f), n, HeroTrim);
+                }
+                roofBuf.Quad(W(inner[0], m1), W(inner[1], m1), W(inner[2], m1), W(inner[3], m1), Vector3.up, new Color(.13f, .13f, .12f));
                 city.StampPoly(ring, 1.5f);
                 break;
             }
@@ -307,31 +355,83 @@ namespace FoilLab
 
         // The Blender hero model (Tools/VenueBake/blender_cda_resort.py -> landmarks/cda-resort.bytes, "FLHM"): local metres, x along
         // the long axis, y across, z up, symmetric, 50 x 20 m; stretched to the OSM footprint. Window wall -> the resort facade
-        // material, precast / copper / dark glass -> vertex colours on the shared matte material. False when the file is missing.
-        static readonly Color HeroStone = new Color(.46f, .42f, .37f), HeroCopper = new Color(.40f, .19f, .085f), HeroDark = new Color(.018f, .022f, .027f);
+        // material; stucco / white trim / terracotta / dark glass -> vertex colours on the shared matte material. False when the file is missing.
+        static readonly Color HeroStone = new Color(.62f, .55f, .42f), HeroTrim = new Color(.74f, .73f, .70f), HeroRoof = new Color(.42f, .11f, .045f),
+            HeroDark = new Color(.018f, .022f, .027f);
         static bool HeroResort(CdaCity.Building b, Vector2 c, Vector2 u, Vector2 v, float a, float w, float baseY, Buf wallBuf, Buf roofBuf)
         {
-            byte[] d = FoilLabBakedStream.LoadSync("landmarks/cda-resort.bytes");
-            if (d == null || d.Length < 9 || d[0] != (byte)'F' || d[1] != (byte)'L' || d[2] != (byte)'H' || d[3] != (byte)'M') return false;
-            using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(d));
-            r.ReadBytes(4); r.ReadUInt32(); int ng = r.ReadByte();
-            float sx = a / 25f, sy = w / 10f, sz = S;   // footprint half-dims (web units) over the model's 25 x 10 m
-            for (int gi = 0; gi < ng; gi++)
+            var kit = Kit("landmarks/cda-resort.bytes"); if (kit == null) return false;
+            float sx = a / 25f, sy = w / 10f;   // footprint half-dims (web units) over the model's 25 x 10 m
+            foreach (var kv in kit)
             {
-                string name = System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
-                int nv = (int)r.ReadUInt32(); var P = new Vector3[nv]; var N = new Vector3[nv];
-                for (int i = 0; i < nv; i++)
-                {
-                    float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle(), nx = r.ReadSingle(), ny = r.ReadSingle(), nz = r.ReadSingle();
-                    var h = c + u * (x * sx) + v * (y * sy); P[i] = new Vector3(h.x, baseY + z * sz, h.y);
-                    var nh = u * (nx / sx) + v * (ny / sy); N[i] = new Vector3(nh.x, nz / sz, nh.y).normalized;
-                }
-                int ni = (int)r.ReadUInt32(); var I = new int[ni]; for (int i = 0; i < ni; i++) I[i] = (int)r.ReadUInt32();
-                var buf = name == "facade" ? wallBuf : roofBuf;
-                var col = name == "facade" ? CityFacades.Tint(77) : name == "copper" ? HeroCopper : name == "dark" ? HeroDark : HeroStone;
-                for (int i = 0; i < ni; i += 3) buf.Tri(P[I[i]], P[I[i + 1]], P[I[i + 2]], N[I[i]], col);
+                bool facade = kv.Key == "facade";
+                var col = facade ? CityFacades.Tint(77) : kv.Key == "trim" ? HeroTrim : kv.Key == "roof" || kv.Key == "copper" ? HeroRoof : kv.Key == "dark" ? HeroDark : HeroStone;
+                Stamp(facade ? wallBuf : roofBuf, kv.Value, c, u, v, sx, sy, S, baseY, col);
             }
             return true;
+        }
+
+        // ---- Blender kits ("FLHM": named groups of positions, normals, triangles; local metres, z up) ----------------------------------------
+        sealed class Part { public Vector3[] P, N; public int[] I; }
+        static readonly Dictionary<string, Dictionary<string, Part>> Kits = new Dictionary<string, Dictionary<string, Part>>();
+        static Dictionary<string, Part> Kit(string path)
+        {
+            if (Kits.TryGetValue(path, out var have)) return have;
+            Dictionary<string, Part> kit = null;
+            byte[] d = FoilLabBakedStream.LoadSync(path);
+            if (d != null && d.Length >= 9 && d[0] == (byte)'F' && d[1] == (byte)'L' && d[2] == (byte)'H' && d[3] == (byte)'M')
+            {
+                kit = new Dictionary<string, Part>();
+                using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(d));
+                r.ReadBytes(4); r.ReadUInt32(); int ng = r.ReadByte();
+                for (int gi = 0; gi < ng; gi++)
+                {
+                    string name = System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
+                    int nv = (int)r.ReadUInt32(); var pt = new Part { P = new Vector3[nv], N = new Vector3[nv] };
+                    for (int i = 0; i < nv; i++) { pt.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); pt.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
+                    int ni = (int)r.ReadUInt32(); pt.I = new int[ni]; for (int i = 0; i < ni; i++) pt.I[i] = (int)r.ReadUInt32();
+                    kit[name] = pt;
+                }
+            }
+            else Debug.LogWarning("CdaProps: no " + path + " (run its Tools/VenueBake Blender script)");
+            return Kits[path] = kit;
+        }
+
+        /// <summary>A kit part into a web-frame buffer: local x along ax, y along ay (web units, scaled sx / sy), z up (scaled sz) from baseY.</summary>
+        static void Stamp(Buf buf, Part pt, Vector2 o, Vector2 ax, Vector2 ay, float sx, float sy, float sz, float baseY, Color col)
+        {
+            var P = new Vector3[pt.P.Length]; var N = new Vector3[pt.N.Length];
+            for (int i = 0; i < P.Length; i++)
+            {
+                var l = pt.P[i]; var h = o + ax * (l.x * sx) + ay * (l.y * sy); P[i] = new Vector3(h.x, baseY + l.z * sz, h.y);
+                var m = pt.N[i]; var nh = ax * (m.x / sx) + ay * (m.y / sy); N[i] = new Vector3(nh.x, m.z / sz, nh.y).normalized;
+            }
+            for (int i = 0; i + 2 < pt.I.Length; i += 3) buf.Tri(P[pt.I[i]], P[pt.I[i + 1]], P[pt.I[i + 2]], N[pt.I[i]], col);
+        }
+
+        /// <summary>Every part of a kit piece ("cover", "kiosk", "tour"), coloured by its surface name.</summary>
+        static void StampPiece(Buf buf, string piece, Vector2 o, Vector2 ax, float sx, float sy, float sz, float baseY)
+        {
+            var kit = Kit(MarinaKit); if (kit == null) return;
+            var ay = new Vector2(-ax.y, ax.x);
+            foreach (var kv in kit) if (kv.Key.StartsWith(piece + ".")) Stamp(buf, kv.Value, o, ax, ay, sx, sy, sz, baseY, KitColour(kv.Key.Substring(piece.Length + 1)));
+        }
+        const string MarinaKit = "landmarks/cda-marina-kit.bytes";
+        static Color KitColour(string surface)
+        {
+            switch (surface)
+            {
+                case "canvas": return new Color(.012f, .11f, .48f);   // the marina's blue covers
+                case "under": return new Color(.006f, .045f, .18f);
+                case "frame": return new Color(.55f, .55f, .54f);
+                case "stucco": return HeroStone;
+                case "roof": return HeroRoof;
+                case "trim": case "white": case "hull": return HeroTrim;
+                case "stripe": return new Color(.008f, .015f, .06f);
+                case "canopy": return new Color(.01f, .025f, .08f);
+                case "deck": return new Color(.20f, .19f, .17f);
+                default: return HeroDark;
+            }
         }
 
         // ---- docks -----------------------------------------------------------------------------------------------------------------------
@@ -354,8 +454,40 @@ namespace FoilLab
                     if (CdaBakeFilter.ResortZone.Contains(p.Pts[0]) && !p.Closed) Slips(q, city, ch, p, w);
                 }
             }
+            ResortKit(q, city, ch);
             PrivateDocks(q, city, ch);
             ch.Emit("cda docks", _ => null, 0.0035f, true, add);
+        }
+
+        /// <summary>Terracotta kiosks where the long slip piers leave the boardwalk (first and last row), and a two-deck tour boat alongside each
+        /// short floating pier of the resort zone (the plaza dock), on the water side.</summary>
+        static void ResortKit(TerrainQueries q, CdaCity city, Chunks ch)
+        {
+            if (Kit(MarinaKit) == null) return;
+            CdaCity.Pier lo = null, hi = null;
+            foreach (var p in city.Piers)
+            {
+                if (!CdaBakeFilter.ResortZone.Contains(p.Pts[0]) || p.Closed || p.Kind != CdaCity.PierKind.Fixed) continue;
+                if ((p.Pts[p.Pts.Length - 1] - p.Pts[0]).magnitude < 90f) continue;
+                if (lo == null || p.Pts[0].y < lo.Pts[0].y) lo = p; if (hi == null || p.Pts[0].y > hi.Pts[0].y) hi = p;
+            }
+            foreach (var p in new[] { lo, hi })
+            {
+                if (p == null) continue;
+                var d = (p.Pts[1] - p.Pts[0]).normalized; var at = p.Pts[0] + d * 3.2f; var buf = ch.At(at, "dock");
+                StampPiece(buf, "kiosk", at, d, S, S, S, 0.5f); KioskCount++; city.StampPoly(new[] { at + new Vector2(-1.5f, -1.5f), at + new Vector2(1.5f, -1.5f), at + new Vector2(1.5f, 1.5f), at + new Vector2(-1.5f, 1.5f) }, 0.5f);
+            }
+            foreach (var p in city.Piers)
+            {
+                if (!CdaBakeFilter.ResortZone.Contains(p.Pts[0]) || p.Closed || p.Kind != CdaCity.PierKind.Floating || p.Pts.Length < 3) continue;
+                var a = p.Pts[0]; var b = p.Pts[p.Pts.Length - 1]; var d = (b - a).normalized; var side = new Vector2(-d.y, d.x); var m = (a + b) * 0.5f;
+                for (int sgn = -1; sgn <= 1; sgn += 2)
+                {
+                    var o = m + side * (sgn * 6.5f); var bow = o + d * 9f; var stern = o - d * 9f;
+                    if (!q.IsWater(o.x, o.y) || !q.IsWater(bow.x, bow.y) || !q.IsWater(stern.x, stern.y) || city.Occupied(o.x, o.y)) continue;
+                    StampPiece(ch.At(o, "dock"), "tour", o, d, S, S, S, 0.0f); TourBoatCount++; city.StampSeg(stern, bow, 4f); break;
+                }
+            }
         }
 
         /// <summary>A dock walk from a to b: deck (ground + 0.35 m on land), dark fascia, pilings every 3 m (fixed) or a pontoon skirt and
@@ -432,10 +564,14 @@ namespace FoilLab
                         buf.Box(W((root + tip) * 0.5f, 0.27f), Mathf.Atan2(side.y, side.x), new Vector3(finger * 0.5f, 0.08f, fw * 0.5f), DeckTone(root), DeckSide);
                         _planks?.Deck((root + tip) * 0.5f, Mathf.Atan2(side.y, side.x), finger * 0.5f, fw * 0.5f, 0.355f);
                         buf.Box(W(tip, -0.3f), 0, new Vector3(0.12f, 1.3f, 0.12f), Piling, Piling);
-                        if (rng.NextDouble() < 0.72)
+                        bool covered = rng.NextDouble() < 0.6 && Kit(MarinaKit) != null;
+                        if (covered) { StampPiece(buf, "cover", root + d * (pitch * 0.5f), side * s, S, S * 0.99f, S, 0.36f); CoverCount++; }   // the blue peaked canvas, bow-in over the slip
+                        if (rng.NextDouble() < (covered ? 0.9 : 0.72))
                         {
-                            var bp = root + d * (pitch * 0.5f) + side * (finger * 0.52f * s); float by = Mathf.Atan2(side.y * s, side.x * s), bl = 4.0f + (float)rng.NextDouble() * 2.5f; bool sailing = rng.NextDouble() < 0.18;
-                            if (cruiser != null) { VenueProps.PlaceMoored(inst, cruiser, bp, by, bl, rng); BoatCount++; }   // authored sailboat on the shared HDRP material, at the waterline
+                            var bp = root + d * (pitch * 0.5f) + side * (finger * 0.52f * s); float by = Mathf.Atan2(side.y * s, side.x * s), bl = 4.0f + (float)rng.NextDouble() * 2.5f; bool sailing = !covered && rng.NextDouble() < 0.18;
+                            var mot = covered ? inst?.Find("motor_yacht_small") : null; if (mot != null && (mot.Venues == null || System.Array.IndexOf(mot.Venues, "cda") < 0)) mot = null;
+                            if (mot != null) { VenueProps.PlaceMoored(inst, mot, bp, by, 5.0f + (float)rng.NextDouble() * 1.5f, rng); BoatCount++; }   // a cruiser under the cover: no mast through the canvas
+                            else if (cruiser != null && !covered) { VenueProps.PlaceMoored(inst, cruiser, bp, by, bl, rng); BoatCount++; }   // authored sailboat on the shared HDRP material, at the waterline
                             else Boat(buf, bp, by, bl, sailing, rng);
                         }
                     }

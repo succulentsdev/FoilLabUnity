@@ -26,13 +26,13 @@ namespace FoilLab.Tests
         }
 
         [Test]
-        public void ResortHeroMeshHasItsFourGroups()
+        public void ResortHeroMeshHasItsFiveGroups()
         {
             var d = Bytes("landmarks/cda-resort.bytes");
             Assert.That(System.Text.Encoding.ASCII.GetString(d, 0, 4), Is.EqualTo("FLHM"));
             using var r = new BinaryReader(new MemoryStream(d));
             r.ReadBytes(4); Assert.That(r.ReadUInt32(), Is.EqualTo(1u));
-            int ng = r.ReadByte(); Assert.That(ng, Is.EqualTo(4));
+            int ng = r.ReadByte(); Assert.That(ng, Is.EqualTo(5));   // facade, stone, trim, roof, dark
             for (int g = 0; g < ng; g++)
             {
                 r.ReadBytes(r.ReadUInt16());
