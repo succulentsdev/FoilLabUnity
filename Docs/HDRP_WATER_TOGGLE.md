@@ -15,10 +15,14 @@ Shader Graph file). **Nothing here has been compiled or run in Unity yet.** The 
 - Custom WaterRealistic stays the default. With the box off nothing in the old path runs differently.
 
 ## How it is built (no hand wiring)
-- On the first editor open after pulling, `FoilLabHdrpWaterGraph` copies HDRP's own `Water.shadergraph` from the HDRP
-  17.3 package, rewires it in code (`FoilLabShaderGraphPatch`), and writes
-  `Assets/FoilLab/Shaders/HdrpWater/FoilLabSeaWater.shadergraph` + `Assets/FoilLab/Resources/FoilLabHdrpOcean.mat`.
-  It also turns on `supportWater` in the HDRP asset. Manual rerun: **FoilLab > HDRP > HDRP Water > Build**.
+- `Assets/FoilLab/Resources/FoilLabSeaWater.shadergraph` ships in the repo: HDRP 17.3's own `Water.shadergraph`, rewired in
+  code (`FoilLabShaderGraphPatch`). On editor open `FoilLabHdrpWaterGraph` makes `Resources/FoilLabHdrpOcean.mat` from it and
+  turns on `supportWater` in the HDRP asset; it copies HDRP's graph again only if the shipped one is missing or from an older
+  patch. After an HDRP upgrade, **FoilLab > HDRP > HDRP Water > Build** makes a fresh copy from the package.
+- If the material is missing, F12 makes one from the graph at runtime (HDRP's Water graphs need no material set-up).
+- Dec 15 fix: the first version expected "Compute/Pack Water Vertex Data" nodes that the real 17.3 graph doesn't have, so the
+  build failed and F12 said "no material". The patch is now checked against the real 17.3 graph file (every edge and slot),
+  and the custom-function HLSL compiles (vertex and fragment) in glslang. Still not compiled in Unity.
 - The patch swaps HDRP's simulated displacement and normals for two custom-function nodes in
   `Shaders/HdrpWater/FoilLabSeaWaterSG.hlsl`: `FoilLabSeaDisplacement` (vertex) and `FoilLabSeaNormal` (fragment).
   They read the same uniforms WaterRealistic reads (FFT textures or SeaField waves, wave-equation wake, bow ridge).
@@ -28,7 +32,7 @@ Shader Graph file). **Nothing here has been compiled or run in Unity yet.** The 
   HDRP material each frame (`OceanTwin`).
 
 ## Play-mode checklist
-1. Open the editor; Console should log `[FoilLab] HDRP Water built: ...`. If it reports an import error, copy it to Claude.
+1. Open the editor; Console should log `[FoilLab] HDRP Water built: ...`. If it shows shader errors for FoilLabSeaWater, copy them to Claude.
 2. Play, check the custom sea looks exactly as before.
 3. Press F12: the sea switches; the boat should still sit on the drawn waves (no float or sink), wake and bow ridge visible.
 4. Press F12 again: the custom sea comes back unchanged.

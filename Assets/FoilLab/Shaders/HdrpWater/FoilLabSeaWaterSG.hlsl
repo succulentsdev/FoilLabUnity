@@ -1,7 +1,7 @@
 // FoilLabSeaWaterSG.hlsl: Shader Graph Custom Function file for the HDRP Water ocean (HdrpOceanSwitch, Docs/HDRP_WATER_TOGGLE.md).
-// FoilLabHdrpWaterGraph (Editor) copies HDRP's default Water.shadergraph and rewires it to these two functions, so nobody
+// Resources/FoilLabSeaWater.shadergraph is HDRP's default Water graph rewired to these two functions, so nobody
 // wires anything by hand:
-//   vertex:   FoilLabSeaDisplacement replaces "Evaluate Simulation Displacement" (feeds Pack Water Vertex Data);
+//   vertex:   FoilLabSeaDisplacement replaces "Evaluate Simulation Displacement" (feeds the Displacement and LowFrequencyHeight blocks);
 //   fragment: FoilLabSeaNormal replaces the two normals from "Evaluate Simulation Additional Data".
 // The waves are the ones the boat rides: SpectralOcean's FFT grids (FoilLabFft.hlsl) when that ocean is on, else SeaField's
 // wave array (FoilLabGerstner.hlsl), the same terms WaterRealistic draws. On top: the wave-equation wake (WakeWaveSimulator's
@@ -62,7 +62,7 @@ void FLSG_SeaNormal(float2 local, float fw, float fs, float footprint, out float
 float3 FLSG_Tilt(float3 n, float2 g) { return normalize(float3(n.x - g.x * n.y, n.y, n.z - g.y * n.y)); }
 #endif
 
-// Vertex. PositionOS: the undisplaced vertex ("Compute Water Vertex Data"). Displacement in Unity axes.
+// Vertex. PositionOS: the undisplaced vertex (a Position node, object space). Displacement in Unity axes.
 // LowFrequencyHeight: the swell height, 0..1 over the sea's Hs (HDRP's scattering uses it for crests).
 void FoilLabSeaDisplacement_float(float3 PositionOS, out float3 Displacement, out float LowFrequencyHeight)
 {
@@ -100,7 +100,7 @@ void FoilLabSeaDisplacement_float(float3 PositionOS, out float3 Displacement, ou
 }
 
 // Fragment. UV0 / UV1: HDRP's packed water data; uv0.xy is the undisplaced object-space xz, (uv0.w, uv1.w) the horizontal
-// displacement (Pack Water Vertex Data). NormalWS: waves with the normal-only detail, plus wake and bow slopes.
+// displacement (the water target packs them: PackWaterVertexData). NormalWS: waves with the normal-only detail, plus wake and bow slopes.
 // LowFrequencyNormalWS: the ridden waves alone (HDRP uses it for refraction and scattering).
 void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out float3 LowFrequencyNormalWS)
 {

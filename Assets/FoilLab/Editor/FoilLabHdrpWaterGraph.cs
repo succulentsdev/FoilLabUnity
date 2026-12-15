@@ -1,9 +1,10 @@
-// FoilLabHdrpWaterGraph.cs: builds the HDRP Water material that HdrpOceanSwitch (F12) draws the ocean with, so nobody wires
-// Shader Graph by hand. FoilLab > HDRP > HDRP Water > Build; it also runs by itself after a script reload when the graph or the
-// material is missing or out of date. Docs/HDRP_WATER_TOGGLE.md.
-//   1. Copies HDRP's default Water.shadergraph (from the HDRP package) to Shaders/HdrpWater/FoilLabSeaWater.shadergraph and
-//      rewires it to FoilLabSeaWaterSG.hlsl (FoilLabShaderGraphPatch): our waves, wake and bow ridge in place of HDRP's simulation.
-//   2. Makes Resources/FoilLabHdrpOcean.mat from it (HdrpOceanSwitch loads it by name).
+// FoilLabHdrpWaterGraph.cs: keeps the HDRP Water material that HdrpOceanSwitch (F12) draws the ocean with, so nobody wires
+// Shader Graph by hand. It runs by itself after a script reload when the graph or the material is missing or out of date;
+// FoilLab > HDRP > HDRP Water > Build forces a fresh copy (after an HDRP upgrade). Docs/HDRP_WATER_TOGGLE.md.
+//   1. Resources/FoilLabSeaWater.shadergraph is HDRP 17.3's default Water.shadergraph rewired to FoilLabSeaWaterSG.hlsl
+//      (FoilLabShaderGraphPatch): our waves, wake and bow ridge in place of HDRP's simulation. It ships in the repo; if it is
+//      missing or from an older patch, it is made again from the Water.shadergraph in the HDRP package.
+//   2. Makes Resources/FoilLabHdrpOcean.mat from it (HdrpOceanSwitch loads it by name, or makes one from the graph if missing).
 //   3. Turns Water on in the HDRP asset (Water support; Exclusion, Decals and Horizontal Deformation stay off).
 // The custom FoilLab water is not touched and stays the default.
 using System;
@@ -18,16 +19,17 @@ namespace FoilLab
     public static class FoilLabHdrpWaterGraph
     {
         public const string Folder = "Assets/FoilLab/Shaders/HdrpWater";
-        public const string GraphPath = Folder + "/FoilLabSeaWater.shadergraph";
+        public const string GraphPath = "Assets/FoilLab/Resources/" + HdrpOceanSwitch.ShaderResource + ".shadergraph";
         public const string HlslPath = Folder + "/FoilLabSeaWaterSG.hlsl";
         public const string MaterialPath = "Assets/FoilLab/Resources/" + HdrpOceanSwitch.MaterialResource + ".mat";
         const string HdrpPackage = "Packages/com.unity.render-pipelines.high-definition";
-        const string AutoFailedKey = "FoilLab.HdrpWaterGraph.AutoFailed";
+        // keyed by patch version, so a fixed patch retries in an editor session where an older one failed
+        static readonly string AutoFailedKey = "FoilLab.HdrpWaterGraph.AutoFailed." + FoilLabShaderGraphPatch.Version;
 
         [MenuItem("FoilLab/HDRP/HDRP Water/Build")]
         public static void BuildMenu()
         {
-            if (Build(out var msg)) EditorUtility.DisplayDialog("HDRP Water", msg + "\n\nPress F12 in Play mode to switch the ocean.", "OK");
+            if (Build(true, out var msg)) EditorUtility.DisplayDialog("HDRP Water", msg + "\n\nPress F12 in Play mode to switch the ocean.", "OK");
             else EditorUtility.DisplayDialog("HDRP Water", "Not built: " + msg + "\n\nThe FoilLab water is unchanged.", "OK");
         }
 
@@ -41,7 +43,7 @@ namespace FoilLab
             {
                 if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (UpToDate() || SessionState.GetBool(AutoFailedKey, false)) return;
-                if (!Build(out var msg)) { SessionState.SetBool(AutoFailedKey, true); Debug.LogWarning("[FoilLab] HDRP Water not built: " + msg + " (FoilLab > HDRP > HDRP Water > Build to retry)"); }
+                if (!Build(false, out var msg)) { SessionState.SetBool(AutoFailedKey, true); Debug.LogWarning("[FoilLab] HDRP Water not built: " + msg + " (FoilLab > HDRP > HDRP Water > Build to retry)"); }
             };
         }
 
@@ -53,18 +55,25 @@ namespace FoilLab
             return hd == null || hd.currentPlatformRenderPipelineSettings.supportWater;
         }
 
-        public static bool Build(out string message)
+        /// <summary>freshGraph: copy HDRP's Water.shadergraph again even if the shipped graph is current (the menu does).</summary>
+        public static bool Build(bool freshGraph, out string message)
         {
             try
             {
-                string hlslGuid = AssetDatabase.AssetPathToGUID(HlslPath);
-                if (string.IsNullOrEmpty(hlslGuid)) { message = HlslPath + " is missing"; return false; }
-                string src = FindHdrpWaterGraph();
-                if (src == null) { message = "HDRP's Water.shadergraph was not found in " + HdrpPackage; return false; }
-                string text = File.ReadAllText(Path.GetFullPath(src));
-                string patched = FoilLabShaderGraphPatch.Patch(text, hlslGuid, out var report);
-                File.WriteAllText(GraphPath, patched);
-                AssetDatabase.ImportAsset(GraphPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                string report = "graph already current";
+                string src = null;
+                if (freshGraph || !File.Exists(GraphPath) || !FoilLabShaderGraphPatch.IsCurrent(File.ReadAllText(GraphPath)))
+                {
+                    string hlslGuid = AssetDatabase.AssetPathToGUID(HlslPath);
+                    if (string.IsNullOrEmpty(hlslGuid)) { message = HlslPath + " is missing"; return false; }
+                    src = FindHdrpWaterGraph();
+                    if (src == null) { message = "HDRP's Water.shadergraph was not found in " + HdrpPackage; return false; }
+                    string text = File.ReadAllText(PhysicalPath(src));
+                    string patched = FoilLabShaderGraphPatch.Patch(text, hlslGuid, out report);
+                    if (!File.Exists(GraphPath) || File.ReadAllText(GraphPath).Replace("\r\n", "\n") != patched)
+                        File.WriteAllText(GraphPath, patched);
+                    AssetDatabase.ImportAsset(GraphPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                }
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(GraphPath);
                 if (shader == null) { message = "the patched graph did not import as a shader (see the Console)"; return false; }
                 string errors = ShaderErrors(shader);
@@ -77,7 +86,7 @@ namespace FoilLab
 
                 bool waterWasOff = EnableHdrpWater();
                 AssetDatabase.SaveAssets();
-                message = "copied " + src + " -> " + GraphPath + "; " + report + "; material " + MaterialPath
+                message = (src != null ? "copied " + src + " -> " : "") + GraphPath + "; " + report + "; material " + MaterialPath
                     + (waterWasOff ? "; turned Water on in the HDRP asset" : "")
                     + (errors != null ? "\nSHADER ERRORS (the F12 switch will refuse until fixed):\n" + errors : "");
                 if (errors != null) Debug.LogError("[FoilLab] HDRP Water built with shader errors: " + message, shader);
@@ -106,6 +115,15 @@ namespace FoilLab
             return best;
         }
 
+        /// <summary>Disk path of a package asset (packages live in Library/PackageCache, not under Packages/).</summary>
+        static string PhysicalPath(string assetPath)
+        {
+            var pi = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(assetPath);
+            if (pi != null && !string.IsNullOrEmpty(pi.resolvedPath) && assetPath.StartsWith(pi.assetPath, StringComparison.Ordinal))
+                return Path.Combine(pi.resolvedPath, assetPath.Substring(pi.assetPath.Length).TrimStart('/'));
+            return Path.GetFullPath(assetPath);
+        }
+
         static string ShaderErrors(Shader shader)
         {
             if (!ShaderUtil.ShaderHasError(shader)) return null;
@@ -116,14 +134,11 @@ namespace FoilLab
             return sb.Length > 0 ? sb.ToString() : "  (errors: open " + GraphPath + " in the Inspector)";
         }
 
-        /// <summary>HDRP's own material set-up for a Shader Graph material (keywords and passes), called by reflection so this file
-        /// needs no reference to the HDRP editor assembly.</summary>
+        /// <summary>HDRP's own material set-up (keywords and passes). For a Water graph HDRP 17.3 has nothing to set, so this
+        /// is a no-op today; it is kept for later HDRP versions.</summary>
         static void ValidateHdrpMaterial(Material mat)
         {
-            var t = Type.GetType("UnityEditor.Rendering.HighDefinition.HDMaterial, Unity.RenderPipelines.HighDefinition.Editor");
-            var m = t?.GetMethod("ValidateMaterial", new[] { typeof(Material) });
-            if (m == null) return;
-            try { m.Invoke(null, new object[] { mat }); }
+            try { HDMaterial.ValidateMaterial(mat); }
             catch (Exception e) { Debug.LogWarning("[FoilLab] HDMaterial.ValidateMaterial: " + e.Message); }
         }
 

@@ -1,8 +1,8 @@
 // HdrpOceanSwitch.cs: one key (F12) and one setting flip the ocean between FoilLab's own water (FoilLab/Water + WaterRealistic,
 // the default) and HDRP's Water system. Docs/HDRP_WATER_TOGGLE.md.
 //  * Physics never changes: the boat rides the C# wave core (SeaField / SpectralOcean) either way. The HDRP side draws those same
-//    waves: its material is FoilLabSeaWater.shadergraph, a copy of HDRP's default Water graph that FoilLabHdrpWaterGraph (Editor)
-//    rewires to FoilLabSeaWaterSG.hlsl. EnvironmentView sets the wave uniforms on it each frame (EnvironmentView.OceanTwin).
+//    waves: its material uses Resources/FoilLabSeaWater.shadergraph, HDRP's default Water graph rewired (FoilLabHdrpWaterGraph,
+//    Editor) to FoilLabSeaWaterSG.hlsl. EnvironmentView sets the wave uniforms on it each frame (EnvironmentView.OceanTwin).
 //  * HDRP mode: an infinite WaterSurface at the origin (HDRP's own waves, ripples, foam and caustics off), a global Volume with
 //    Water Rendering on, the main camera's Water frame setting on, and the custom water mesh hidden (its planar mirror skipped).
 //    Off: all of it goes and the custom water comes back exactly as it was.
@@ -25,6 +25,8 @@ namespace FoilLab
         public const string PrefKey = "FoilLab.HdrpOcean";
         /// <summary>Resources/FoilLabHdrpOcean.mat, made by FoilLab > HDRP > HDRP Water > Build (runs by itself in the editor).</summary>
         public const string MaterialResource = "FoilLabHdrpOcean";
+        /// <summary>Resources/FoilLabSeaWater.shadergraph: used directly when the material above is missing.</summary>
+        public const string ShaderResource = "FoilLabSeaWater";
 
         [Tooltip("On: HDRP's Water system draws the ocean (the same waves the boat rides). Off: FoilLab's own water. F12 flips it; kept between runs.")]
         public bool hdrpWater;
@@ -96,10 +98,16 @@ namespace FoilLab
             if (!hd.currentPlatformRenderPipelineSettings.supportWater)
                 return Fail("HDRP water: Water is off in the HDRP asset (FoilLab > HDRP > HDRP Water > Build turns it on)");
             var template = Resources.Load<Material>(MaterialResource);
-            if (template == null || template.shader == null || !template.shader.isSupported)
-                return Fail("HDRP water: no FoilLabHdrpOcean material yet (FoilLab > HDRP > HDRP Water > Build)");
-
-            _mat = new Material(template) { name = "FoilLab HDRP Ocean (runtime)" };
+            if (template != null && template.shader != null && template.shader.isSupported)
+                _mat = new Material(template);
+            else
+            {   // no material asset yet: the graph alone is enough (HDRP's Water graphs need no material set-up)
+                var shader = Resources.Load<Shader>(ShaderResource);
+                if (shader == null) return Fail("HDRP water: Resources/FoilLabSeaWater.shadergraph is missing (FoilLab > HDRP > HDRP Water > Build)");
+                if (!shader.isSupported) return Fail("HDRP water: the FoilLabSeaWater graph has shader errors (see the Console)");
+                _mat = new Material(shader);
+            }
+            _mat.name = "FoilLab HDRP Ocean (runtime)";
             _env.OceanTwin = _mat;   // the wave uniforms from the next EnvironmentView frame on
 
             _go = new GameObject("FoilLab HDRP Ocean");

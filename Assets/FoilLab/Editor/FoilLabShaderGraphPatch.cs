@@ -4,12 +4,15 @@
 //
 // A .shadergraph file is "multi-JSON": JSON objects separated by a blank line; the first is the graph (m_Nodes, m_Edges), the rest
 // are its nodes and slots, each with an m_ObjectId. The patch:
-//   vertex:   a Custom Function "FoilLabSeaDisplacement" (PositionOS from Compute Water Vertex Data) takes over every edge
-//             that left Evaluate Simulation Displacement's Displacement (slot 1) and LowFrequencyHeight (slot 2);
+//   vertex:   a Custom Function "FoilLabSeaDisplacement" (PositionOS from a Position node in object space, which is what HDRP's
+//             own node reads when its input is left empty) takes over every edge that left Evaluate Simulation Displacement's
+//             Displacement (slot 1) and LowFrequencyHeight (slot 2);
 //   fragment: UV0 and UV1 nodes feed a Custom Function "FoilLabSeaNormal", which takes over every edge that left Evaluate
 //             Simulation Additional Data's NormalWS (slot 1) and LowFrequencyNormalWS (slot 2).
 // HDRP's own nodes stay in the graph, unconnected on those outputs (Shader Graph does not generate them).
-// Slot ids are HDRP 17.3's (EvaluateDisplacement_Water.cs, EvaluateSimulationAdditionalData_Water.cs, ComputeVertexPosition_Water.cs).
+// Slot ids are HDRP 17.3's (EvaluateDisplacement_Water.cs, EvaluateSimulationAdditionalData_Water.cs). Checked against the real
+// HDRP 17.3 Water.shadergraph (Runtime/RenderPipelineResources/ShaderGraph), which has no Compute/Pack Vertex Data nodes:
+// the water target packs uv0/uv1 itself (Vertex.template.hlsl PackWaterVertexData).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,11 +23,12 @@ namespace FoilLab
     public static class FoilLabShaderGraphPatch
     {
         /// <summary>Written into the displacement node's (unused) body: a graph that carries it is up to date.</summary>
-        public const string Version = "FoilLab FLSG-v1";
+        public const string Version = "FoilLab FLSG-v2";
         public const string DisplacementFunction = "FoilLabSeaDisplacement", NormalFunction = "FoilLabSeaNormal";
 
         const string TypeCustomFunction = "UnityEditor.ShaderGraph.CustomFunctionNode";
         const string TypeUV = "UnityEditor.ShaderGraph.UVNode";
+        const string TypePosition = "UnityEditor.ShaderGraph.PositionNode";
         const string TypeV1 = "UnityEditor.ShaderGraph.Vector1MaterialSlot";
         const string TypeV3 = "UnityEditor.ShaderGraph.Vector3MaterialSlot";
         const string TypeV4 = "UnityEditor.ShaderGraph.Vector4MaterialSlot";
@@ -48,14 +52,12 @@ namespace FoilLab
                 if (o.Str("m_Type") == TypeCustomFunction && (o.Str("m_FunctionName") == DisplacementFunction || o.Str("m_FunctionName") == NormalFunction))
                     throw new InvalidOperationException("this graph is already patched (copy HDRP's Water.shadergraph again)");
 
-            var vertexData = Find(objs, "ComputeVertexData_Water");
             var disp = FindAll(objs, "EvaluateDisplacement_Water");
             var addl = FindAll(objs, "EvaluateSimulationAdditionalData_Water");
-            if (vertexData == null) throw new InvalidOperationException("no Compute Water Vertex Data node");
             if (disp.Count == 0) throw new InvalidOperationException("no Evaluate Simulation Displacement node");
             if (addl.Count == 0) throw new InvalidOperationException("no Evaluate Simulation Additional Data node");
 
-            string idDisp = NewId(1), idNorm = NewId(2), idUv0 = NewId(3), idUv1 = NewId(4);
+            string idDisp = NewId(1), idNorm = NewId(2), idUv0 = NewId(3), idUv1 = NewId(4), idPos = NewId(5);
             var dispIds = new HashSet<string>(); foreach (var n in disp) dispIds.Add(n.Str("m_ObjectId"));
             var addlIds = new HashSet<string>(); foreach (var n in addl) addlIds.Add(n.Str("m_ObjectId"));
 
@@ -78,8 +80,7 @@ namespace FoilLab
             if (nDisp == 0) throw new InvalidOperationException("Evaluate Simulation Displacement's Displacement / LowFrequencyHeight feed nothing (HDRP changed the graph?)");
             if (nNorm == 0) throw new InvalidOperationException("Evaluate Simulation Additional Data's normals feed nothing (HDRP changed the graph?)");
 
-            string vdId = vertexData.Str("m_ObjectId");
-            edges.Items.Add(Edge(vdId, 0, idDisp, 0));    // PositionOS
+            edges.Items.Add(Edge(idPos, 0, idDisp, 0));   // PositionOS
             edges.Items.Add(Edge(idUv0, 0, idNorm, 0));   // UV0
             edges.Items.Add(Edge(idUv1, 0, idNorm, 1));   // UV1
 
@@ -92,15 +93,16 @@ namespace FoilLab
             add.Add(CustomFunction(idNorm, "FoilLab Sea Normal (Custom Function)", NormalFunction, hlslGuid,
                 Version + ": analytic / FFT normals + wake + bow slopes (FoilLabHdrpWaterGraph)", nx, ny,
                 new[] { Slot(NewId(21), TypeV4, 0, "UV0", 0), Slot(NewId(22), TypeV4, 1, "UV1", 0), Slot(NewId(23), TypeV3, 2, "NormalWS", 1), Slot(NewId(24), TypeV3, 3, "LowFrequencyNormalWS", 1) }, add));
+            add.Add(PositionNode(idPos, NewId(33), dx - 220, dy, add));
             add.Add(UvNode(idUv0, 0, NewId(31), nx - 260, ny, add));
             add.Add(UvNode(idUv1, 1, NewId(32), nx - 260, ny + 150, add));
             foreach (var o in add)
-                if (o.Str("m_Type") == TypeCustomFunction || o.Str("m_Type") == TypeUV) nodes.Items.Add(new SgJObj().Set("m_Id", SgJson.Str(o.Str("m_ObjectId"))));
+                if (o.Str("m_Type") == TypeCustomFunction || o.Str("m_Type") == TypeUV || o.Str("m_Type") == TypePosition) nodes.Items.Add(new SgJObj().Set("m_Id", SgJson.Str(o.Str("m_ObjectId"))));
 
             var sb = new StringBuilder();
             foreach (var o in objs) { SgJson.Write(o, sb, 0); sb.Append("\n\n"); }
             foreach (var o in add) { SgJson.Write(o, sb, 0); sb.Append("\n\n"); }
-            report = $"rewired {nDisp} displacement and {nNorm} normal edges (from {disp.Count} + {addl.Count} HDRP nodes); added 2 custom functions and 2 UV nodes";
+            report = $"rewired {nDisp} displacement and {nNorm} normal edges (from {disp.Count} + {addl.Count} HDRP nodes); added 2 custom functions, 2 UV nodes and a Position node";
             return sb.ToString().TrimEnd('\n') + "\n";
         }
 
@@ -166,6 +168,15 @@ namespace FoilLab
             var outSlot = Slot(slotId, TypeV4, 0, "Out", 1);
             sink.Add(outSlot);
             return NodeHead(TypeUV, 0, id, "UV", x, y, 145, 130, new[] { outSlot }).Set("m_OutputChannel", SgJson.Num(channel));
+        }
+
+        /// <summary>Position node, Object space, default source: the vertex position HDRP's water mesh gives the graph.</summary>
+        static SgJObj PositionNode(string id, string slotId, double x, double y, List<SgJObj> sink)
+        {
+            var outSlot = Slot(slotId, TypeV3, 0, "Out", 1);
+            sink.Add(outSlot);
+            return NodeHead(TypePosition, 1, id, "Position", x, y, 206, 130, new[] { outSlot })
+                .Set("m_Space", SgJson.Num(0)).Set("m_PositionSource", SgJson.Num(0));
         }
 
         // slotType 0 = input, 1 = output; stage capability 3 = vertex and fragment
