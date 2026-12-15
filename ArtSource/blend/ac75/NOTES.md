@@ -169,3 +169,26 @@ bake owns animated spars/sails.
   tris, Draco, zero rig meshes, candidate in progress/05-foil/.
   Gate fails only pre-existing waived detached FoilFlap_*/FoilPockets,
   drawing_plan coverage, drawing IoU 0.647. No register/commit/push.
+
+## Foil symmetry fix (2026-12-15, Grant correction)
+
+- Grant: lifting foil must be symmetrical about attachment; one side
+  way longer. Measured previous bulb s=0.78: inboard diagonal ~2.86 m
+  vs outboard ~0.81 m from bulb centre.
+- Rebuilt wing/flap/bulb symmetric about s=0.50 via
+  `fix_foil_symmetry_2026_12_15.py` (master direct, builders frozen):
+  equal chord (0.15 tip / 0.78 centre / 0.15 tip), LE, deviation and
+  winglet both halves; bulb centred y2.335 z-4.257; span inboard
+  1.835 m = outboard 1.835 m (tip centres y0.848/z-3.180 and
+  y3.909/z-5.200). Arm lower leg deformed smoothly (z<-2.6) to new
+  bulb; crest/root/trunnion untouched.
+- Impact: total diagonal span, tips, draft 5.210, beam 8.4341
+  (exact-trace arm crest state), cant pivots, PBR indices, UV0 all
+  preserved. Bulb/arm junction moved inboard 0.889 m and up 0.488 m
+  from Fig 10.2 s=0.78 station per Grant symmetry instruction.
+- Screenshots `workspace/ac75/progress/06-foil-symmetry/`
+  (before-after front/top/close with span measurements). Inspect dims
+  PASS fails=0 warns=2, symmetry RMS 0.0003, pivots/waterline PASS,
+  draft 5.2101. Hull-only export round-trip PASS 31,054 tris, Draco,
+  zero rig meshes. Gate fails only pre-existing waived detached
+  FoilFlap_*/FoilPockets, drawing_plan, drawing IoU 0.647.
