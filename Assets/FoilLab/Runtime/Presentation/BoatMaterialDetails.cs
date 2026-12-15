@@ -115,9 +115,9 @@ namespace FoilLab
             new PbrRule("f27_brushedmetal", "mattemetal", new Color(0.74f, 0.76f, 0.78f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.9f, 0.2f),       // Corsair F27: natural mill-finish alloy mast, boom, diamonds
             new PbrRule("anodized_spar", "mattemetal", new Color(0.70f, 0.72f, 0.75f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.88f, 0.2f),         // Laser / ILCA: silver anodised alloy
             // catamaran trampolines (Hobie 14 "tramp" mesh, GLB "Trampoline_Mesh" / "Trampoline_Net" / F27_TrampolineMesh): the scanned woven fabric, scan colour kept
-            new PbrRule("trampoline_mesh", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
-            new PbrRule("trampoline_net", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
-            new PbrRule(" tramp", "weavepatterntrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
+            new PbrRule("trampoline_mesh", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
+            new PbrRule("trampoline_net", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
+            new PbrRule(" tramp", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
             new PbrRule("lifeline", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("shroud", "steelcable", Keep, 0.55f, 0.6f, 40f, 2f, 0.9f, 0.3f),
             new PbrRule("stanchion", "polishedaluminum", Keep, 0.8f, 0.15f, 14f, 2f, 0.95f, 0.2f),

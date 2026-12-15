@@ -29,7 +29,8 @@ namespace FoilLab
         readonly Dictionary<string, Transform> _rods = new Dictionary<string, Transform>(), _fit = new Dictionary<string, Transform>();   // by name, at build only
         static readonly string[] Tell = { "tell0", "tell1", "tell2" };
         // resolved once after Build: LateUpdate moves these without any name lookups
-        Transform _rTrapW0, _rTrapW1, _rExtension, _rShroudS, _rShroudP, _rAdjS, _rAdjP, _rForestay, _rJibHalyard, _rTillerBar,
+        Transform[] _shroudS, _shroudP;
+        Transform _rTrapW0, _rTrapW1, _rExtension, _rAdjS, _rAdjP, _rForestay, _rJibHalyard, _rTillerBar,
             _travellerTrack;
         readonly Transform[][] _mainSheets = new Transform[4][];
         readonly Transform[][] _jibSheets = new Transform[2][];
@@ -132,7 +133,7 @@ namespace FoilLab
             BoatMaterialDetails.Set(wire, BoatMaterialDetails.Kind.Metal); BoatMaterialDetails.Set(fitting, BoatMaterialDetails.Kind.Metal); BoatMaterialDetails.Set(light, BoatMaterialDetails.Kind.Metal);
             BoatMaterialDetails.Set(rope, BoatMaterialDetails.Kind.Rope);
             void Rod(string n, Material m) { var go = new GameObject(n); go.transform.SetParent(_root, false); go.AddComponent<MeshFilter>().sharedMesh = _cyl; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off; _rods[n] = go.transform; }
-            foreach (var n in new[] { "shroudS", "shroudP", "forestay", "jibHalyard" }) Rod(n, wire);
+            foreach (var n in new[] { "forestay", "jibHalyard" }) Rod(n, wire);
             foreach (var n in new[] { "adjS", "adjP" }) Rod(n, fitting);
             var tell = Mat(sh, 0xd63a2f, 0.7f, 0f);
             foreach (var n in Tell) Rod(n, tell);
@@ -148,6 +149,7 @@ namespace FoilLab
                 return segments;
             }
 
+            _shroudS = Line("shroudS", wire); _shroudP = Line("shroudP", wire);   // segmented so the slack leeward shroud can sag
             var mainRope = Mat(sh, 0xe2ddd2, 0.88f, 0f); BoatMaterialDetails.Set(mainRope, BoatMaterialDetails.Kind.Rope);
             for (int i = 0; i < _mainSheets.Length; i++) _mainSheets[i] = Line("mainsheet" + i, mainRope);
             for (int i = 0; i < _jibSheets.Length; i++) _jibSheets[i] = Line("jibSheet" + i, rope);
@@ -182,7 +184,7 @@ namespace FoilLab
         void Resolve()
         {
             _rTrapW0 = _rods["trapW0"]; _rTrapW1 = _rods["trapW1"]; _rExtension = _rods["extension"];
-            _rShroudS = _rods["shroudS"]; _rShroudP = _rods["shroudP"]; _rAdjS = _rods["adjS"]; _rAdjP = _rods["adjP"];
+            _rAdjS = _rods["adjS"]; _rAdjP = _rods["adjP"];
             _rForestay = _rods["forestay"]; _rJibHalyard = _rods["jibHalyard"]; _rTillerBar = _rods["tillerBar"];
             for (int i = 0; i < Tell.Length; i++) _rTell[i] = _rods[Tell[i]];
             _fExtKnob = _fit["extKnob"]; _fTrapR0 = _fit["trapR0"]; _fTrapR1 = _fit["trapR1"]; _fHoundsRing = _fit["houndsRing"]; _fMastCap = _fit["mastCap"];
@@ -273,7 +275,13 @@ namespace FoilLab
             _crewDraw.Apply(_crewSim);
             PutRod(_rTrapW0, _rig.TrapWire[0]); PutRod(_rTrapW1, _rig.TrapWire[1]); PutRod(_rExtension, _rig.Extension);
             _fExtKnob.localPosition = P(_rig.ExtKnob); _fTrapR0.localPosition = P(_rig.TrapRing[0]); _fTrapR1.localPosition = P(_rig.TrapRing[1]);
-            PutRod(_rShroudS, _rig.ShroudS); PutRod(_rShroudP, _rig.ShroudP); PutRod(_rAdjS, _rig.AdjusterS); PutRod(_rAdjP, _rig.AdjusterP);
+            {   // the leeward shroud goes slack and sags into a shallow catenary; the windward one is loaded bar-taut
+                float lee = Mathf.Lerp(0.14f, 0.02f, Mathf.Clamp01((float)sails.Main.Load * 2f));
+                bool starboardLee = sails.JibLeeSign > 0;
+                PutSheet(_shroudS, _rig.ShroudS, starboardLee ? lee : 0.004f, 0.004f);
+                PutSheet(_shroudP, _rig.ShroudP, starboardLee ? 0.004f : lee, 0.004f);
+            }
+            PutRod(_rAdjS, _rig.AdjusterS); PutRod(_rAdjP, _rig.AdjusterP);
             PutRod(_rForestay, _rig.Forestay); PutRod(_rJibHalyard, _rig.JibHalyard); PutRod(_rTillerBar, _rig.TillerBar);
             float mainSlack = Mathf.Lerp(0.035f, 0f, Mathf.Clamp01((float)sails.Main.Load * 2f));
             float jibSlack = Mathf.Lerp(0.12f, 0f, Mathf.Clamp01((float)sails.Jib.Load * 2f));
