@@ -41,8 +41,8 @@ namespace FoilLab
         [SerializeField] FirewatchView firewatch;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
-        /// <summary>Test / Look-Dev: the water is one 150 m x 150 m patch (same material, same live waves) with no horizon rings.</summary>
-        public const float TestPatchHalfExtent = 75f;
+        /// <summary>Test / Look-Dev: the water is one 3 km x 3 km patch (was 150 m: a boat that really sails left it after ~40 s) (same material, same live waves) with no horizon rings.</summary>
+        public const float TestPatchHalfExtent = 1500f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader, bowSheetShader;
         [Tooltip("FoilLab/Underwater: fog and waterline when the camera dips under the surface (found by name when empty).")]
         [SerializeField] Shader underwaterShader;

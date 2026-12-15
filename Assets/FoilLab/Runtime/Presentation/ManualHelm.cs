@@ -20,6 +20,8 @@ namespace FoilLab
         public static bool PlayerSheetingIn;
         /// <summary>Set while you're walking the deck: the helm keys don't sail her (A/D, Shift/Ctrl are yours to walk with).</summary>
         public static bool InputBlocked;
+        /// <summary>HelmSequenceCapture: a scripted steer in -1..1 (+1 port) and power 0..1 in place of the keys; NaN = off.</summary>
+        public static float ScriptedSteer = float.NaN, ScriptedPower = float.NaN;
         public enum Assist { Full, Sport, Sim }
         [SerializeField] SimRunner runner;
         [SerializeField] bool manual = true;
@@ -97,7 +99,8 @@ namespace FoilLab
             int side = st.TackSide < 0 ? -1 : 1;
             bool left = Down(kb, Key.LeftArrow) || (!crewKeys && Down(kb, Key.A)) || ls.x < -0.4f;
             bool right = Down(kb, Key.RightArrow) || (!crewKeys && Down(kb, Key.D)) || ls.x > 0.4f;
-            int steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
+            float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
+            if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)
             {
                 double lim = TillerLimit(kt);
@@ -119,6 +122,7 @@ namespace FoilLab
             bool up = Down(kb, Key.LeftShift) || Down(kb, Key.RightShift) || Down(kb, Key.UpArrow) || ls.y > 0.4f;
             bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow) || ls.y < -0.4f;
             int pw = (up ? 1 : 0) - (down ? 1 : 0);
+            if (!float.IsNaN(ScriptedPower)) { power = ScriptedPower; _autoTrim = true; pw = 0; }
             PlayerSheetingIn = pw > 0 && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
