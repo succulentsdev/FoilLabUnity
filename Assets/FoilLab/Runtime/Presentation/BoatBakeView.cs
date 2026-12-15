@@ -27,6 +27,19 @@ namespace FoilLab
         Transform _windex;                                                                             // the windex pivot: BoatRigView puts it at the masthead and turns it to the apparent wind
         /// <summary>The windex's pivot (parent of its baked meshes), in the boat's frame under the baked root.</summary>
         public Transform Windex => _windex;
+        /// <summary>The baked Hobie root (null until built): GlbBoatView hangs the Hobie 14 glb hull on it.</summary>
+        public Transform Root => _root;
+
+        /// <summary>Hide baked meshes the glb replaces (hullStbd/hullPort/tramp), leaving foils/rudders/windex.</summary>
+        public void HideMeshes(string[] names)
+        {
+            if (_root == null || names == null) return;
+            foreach (var r in _root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool inGlb = false; for (var t = r.transform.parent; t != null && t != _root; t = t.parent) if (t.name.StartsWith("glb-")) inGlb = true;
+                if (!inGlb && System.Array.IndexOf(names, r.gameObject.name) >= 0) r.enabled = false;
+            }
+        }
         readonly Transform[] _pivots = new Transform[2];                                              // rudder pivots: starboard, port
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly List<Material> _mats = new List<Material>();

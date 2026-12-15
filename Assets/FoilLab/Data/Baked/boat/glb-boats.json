@@ -2,7 +2,7 @@
  "boats": [
   {
    "slug": "laser-dinghy",
-   "name": "Laser Dinghy",
+   "name": "ILCA 7 (Laser)",
    "classId": "ilca",
    "model": "models/boats/laser-dinghy/model.glb",
    "replace": [
@@ -14,7 +14,7 @@
     {
      "name": "Pivot_Mast",
      "p": [
-      0.75,
+      0.8,
       0.28,
       0
      ]
@@ -38,7 +38,7 @@
     {
      "name": "Pivot_Boom",
      "p": [
-      0.7,
+      0.75,
       0.78,
       0
      ]
@@ -56,13 +56,13 @@
     "stripe_ac75",
     "pad_ac75"
    ],
-   "waterlineY": 0.55,
+   "waterlineY": 0.7,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
       1.8009,
-      1.25,
+      1.32,
       0
      ]
     },
@@ -78,16 +78,16 @@
      "name": "Pivot_Foil_Port",
      "p": [
       0.4968,
-      0.7,
-      -2.2
+      0.52,
+      -2.05
      ]
     },
     {
      "name": "Pivot_Foil_Stbd",
      "p": [
       0.4968,
-      0.7,
-      2.2
+      0.52,
+      2.05
      ]
     }
    ]
@@ -124,25 +124,41 @@
     {
      "name": "Mast_Flap_1",
      "p": [
-      1.005,
-      1.25,
+      -1.13,
+      5.19,
       0
      ]
     },
     {
      "name": "Mast_Flap_2",
      "p": [
-      1.005,
-      1.25,
+      -0.82,
+      12.98,
       0
      ]
     },
     {
      "name": "Mast_Flap_3",
      "p": [
-      1.005,
-      1.25,
+      -0.5,
+      20.89,
       0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      0.795,
+      0.25,
+      -3.5489
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      0.795,
+      0.25,
+      3.5489
      ]
     },
     {
@@ -168,22 +184,6 @@
       -0.05,
       3.803
      ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      0.795,
-      0.25,
-      -3.5489
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      0.795,
-      0.25,
-      3.5489
-     ]
     }
    ]
   },
@@ -199,18 +199,10 @@
    "waterlineY": 0.14,
    "pivots": [
     {
-     "name": "Pivot_Mast",
+     "name": "Pivot_Boom",
      "p": [
-      0.5988,
-      0.33,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -2.495,
-      0.16,
+      0.55,
+      0.86,
       0
      ]
     },
@@ -223,10 +215,18 @@
      ]
     },
     {
-     "name": "Pivot_Boom",
+     "name": "Pivot_Mast",
      "p": [
-      0.55,
-      0.86,
+      0.5988,
+      0.33,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -2.495,
+      0.16,
       0
      ]
     }
@@ -248,7 +248,7 @@
      "name": "Pivot_Mast",
      "p": [
       0.49,
-      0.5683,
+      0.655,
       0
      ]
     },
@@ -256,7 +256,7 @@
      "name": "Pivot_Boom",
      "p": [
       0.4551,
-      1.0671,
+      1.1538,
       0
      ]
     },
@@ -264,7 +264,7 @@
      "name": "Pivot_Rudder_Port",
      "p": [
       -2.59,
-      0.255,
+      0.29,
       -1.005
      ]
     },
@@ -272,7 +272,7 @@
      "name": "Pivot_Rudder_Stbd",
      "p": [
       -2.59,
-      0.255,
+      0.29,
       1.005
      ]
     }
@@ -283,14 +283,16 @@
    "name": "J-Class",
    "classId": "jclass",
    "model": "models/boats/j-class/model.glb",
-   "replace": [],
-   "waterlineY": 1.3,
+   "replace": [
+    "hull_jclass"
+   ],
+   "waterlineY": 4.9,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
       2.4,
-      1.63,
+      1.95,
       0
      ]
     },
@@ -298,14 +300,14 @@
      "name": "Pivot_Boom",
      "p": [
       2.4,
-      2.95,
+      3.15,
       0
      ]
     },
     {
      "name": "Pivot_Rudder",
      "p": [
-      -9.8,
+      -11.2,
       -0.55,
       0
      ]
@@ -327,15 +329,15 @@
      "name": "Pivot_Mast",
      "p": [
       0.3,
-      0.4688,
+      0.4468,
       0
      ]
     },
     {
      "name": "Pivot_Boom",
      "p": [
-      0.2712,
-      1.0181,
+      0.2492,
+      1.4155,
       0
      ]
     },
@@ -362,7 +364,11 @@
    "name": "Nacra 17",
    "classId": "nacra17",
    "model": "models/boats/nacra-17/model.glb",
-   "replace": [],
+   "replace": [
+    "hull_nacra17",
+    "frame_nacra17",
+    "tramp_nacra17"
+   ],
    "waterlineY": 0.12,
    "pivots": [
     {
@@ -386,7 +392,7 @@
      "p": [
       -2.685,
       0.2,
-      -1.115
+      -1.095
      ]
     },
     {
@@ -394,7 +400,7 @@
      "p": [
       -2.685,
       0.2,
-      1.115
+      1.095
      ]
     },
     {
@@ -402,7 +408,7 @@
      "p": [
       -0.62,
       0.412,
-      -1.132
+      -1.095
      ]
     },
     {
@@ -410,7 +416,7 @@
      "p": [
       -0.62,
       0.412,
-      1.132
+      1.095
      ]
     }
    ]
@@ -420,9 +426,27 @@
    "name": "IMOCA 60 (foiling)",
    "classId": "imoca",
    "model": "models/boats/imoca/model.glb",
-   "replace": [],
+   "replace": [
+    "hull_imoca"
+   ],
    "waterlineY": 0.4,
    "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      -0.75,
+      1.6398,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      -0.8058,
+      2.4379,
+      0
+     ]
+    },
     {
      "name": "Pivot_Keel",
      "p": [
@@ -432,58 +456,42 @@
      ]
     },
     {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -9.3,
-      0.55,
-      -1.55
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -9.3,
-      0.55,
-      1.55
-     ]
-    },
-    {
      "name": "Pivot_Foil_Port",
      "p": [
       -0.1,
-      0.7126,
-      -2.7737
+      0.6179,
+      -2.3763
      ]
     },
     {
      "name": "Pivot_Foil_Stbd",
      "p": [
       -0.1,
-      0.7126,
-      2.7737
+      0.6179,
+      2.3763
      ]
     },
     {
-     "name": "Pivot_Mast",
+     "name": "Pivot_Rudder_Port",
      "p": [
-      -0.75,
-      1.9925,
-      0
+      -9.22,
+      0.55,
+      -0.8
      ]
     },
     {
-     "name": "Pivot_Boom",
+     "name": "Pivot_Rudder_Stbd",
      "p": [
-      -0.8058,
-      2.7906,
-      0
+      -9.22,
+      0.55,
+      0.8
      ]
     }
    ]
   },
   {
    "slug": "ac72",
-   "name": "AC72",
+   "name": "AC72 ETNZ 2013",
    "classId": "ac72",
    "model": "models/boats/ac72/model.glb",
    "replace": [
@@ -503,34 +511,42 @@
      ]
     },
     {
+     "name": "Pivot_Boom",
+     "p": [
+      -3.7,
+      2.26,
+      0
+     ]
+    },
+    {
      "name": "Mast_Flap_1",
      "p": [
-      -4.01,
-      2.0956,
+      -3.8117,
+      6.9599,
       0
      ]
     },
     {
      "name": "Mast_Flap_2",
      "p": [
-      -3.6118,
-      11.5905,
+      -3.4138,
+      16.4163,
       0
      ]
     },
     {
      "name": "Mast_Flap_3",
      "p": [
-      -3.2151,
-      21.0476,
+      -3.0167,
+      25.8538,
       0
      ]
     },
     {
      "name": "Mast_Flap_4",
      "p": [
-      -2.8185,
-      30.5047,
+      -2.6307,
+      35.027,
       0
      ]
     },
@@ -538,7 +554,7 @@
      "name": "Pivot_Foil_Port",
      "p": [
       -0.75,
-      1.378,
+      1.4326,
       -6.02
      ]
     },
@@ -546,7 +562,7 @@
      "name": "Pivot_Foil_Stbd",
      "p": [
       -0.75,
-      1.378,
+      1.4326,
       6.02
      ]
     },
@@ -579,8 +595,32 @@
     "stripe_ac40",
     "pad_ac40"
    ],
-   "waterlineY": 0,
+   "waterlineY": 0.357,
    "pivots": [
+    {
+     "name": "Pivot_JibCar",
+     "p": [
+      1.62,
+      0.9711,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Wheel_Port",
+     "p": [
+      -2.73,
+      0.6439,
+      -0.7075
+     ]
+    },
+    {
+     "name": "Pivot_Wheel_Stbd",
+     "p": [
+      -2.73,
+      0.644,
+      0.7075
+     ]
+    },
     {
      "name": "Pivot_Rudder",
      "p": [
@@ -612,30 +652,6 @@
       0.9426,
       0
      ]
-    },
-    {
-     "name": "Pivot_Wheel_Port",
-     "p": [
-      -2.73,
-      0.644,
-      -0.7075
-     ]
-    },
-    {
-     "name": "Pivot_Wheel_Stbd",
-     "p": [
-      -2.73,
-      0.644,
-      0.7075
-     ]
-    },
-    {
-     "name": "Pivot_JibCar",
-     "p": [
-      1.62,
-      0.9711,
-      0
-     ]
     }
    ]
   },
@@ -651,10 +667,18 @@
    "waterlineY": 0.15,
    "pivots": [
     {
-     "name": "Pivot_Centerboard",
+     "name": "Pivot_Mast",
      "p": [
-      -0.22,
-      -0.1496,
+      0.27,
+      0.49,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.1243,
+      1.54,
       0
      ]
     },
@@ -662,7 +686,7 @@
      "name": "Pivot_Rudder",
      "p": [
       -3.48,
-      0.39,
+      0.48,
       0
      ]
     },
@@ -683,18 +707,10 @@
      ]
     },
     {
-     "name": "Pivot_Mast",
+     "name": "Pivot_Centerboard",
      "p": [
-      0.27,
-      0.406,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      0.1243,
-      1.4506,
+      -0.22,
+      -0.1496,
       0
      ]
     }
@@ -706,23 +722,18 @@
    "classId": "gitana17",
    "model": "models/boats/gitana-17/model.glb",
    "replace": [
-    "hull_gitana17"
+    "hull_gitana17",
+    "beam_gitana17",
+    "net_gitana17",
+    "pod_gitana17"
    ],
    "waterlineY": 0.78,
    "pivots": [
     {
-     "name": "Pivot_Mast",
-     "p": [
-      4.2,
-      2.7388,
-      0
-     ]
-    },
-    {
      "name": "Pivot_Boom",
      "p": [
-      4.1128,
-      4.7369,
+      4.1405,
+      4.1005,
       0
      ]
     },
@@ -739,7 +750,7 @@
      "p": [
       2.9,
       2.743,
-      -10.1
+      -10.4
      ]
     },
     {
@@ -747,7 +758,15 @@
      "p": [
       2.9,
       2.743,
-      10.1
+      10.4
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      4.2,
+      2.7388,
+      0
      ]
     },
     {
@@ -763,7 +782,7 @@
      "p": [
       -14.5,
       0.2417,
-      -10.35
+      -10.4
      ]
     },
     {
@@ -771,7 +790,7 @@
      "p": [
       -14.5,
       0.2417,
-      10.35
+      10.4
      ]
     }
    ]
@@ -786,7 +805,7 @@
     "beam_f50",
     "net_f50"
    ],
-   "waterlineY": 0,
+   "waterlineY": 0.28,
    "pivots": [
     {
      "name": "Pivot_Mast",
@@ -807,16 +826,16 @@
     {
      "name": "Mast_Flap_2",
      "p": [
-      -1.526,
-      9.6266,
+      -1.5307,
+      9.7603,
       0
      ]
     },
     {
      "name": "Mast_Flap_3",
      "p": [
-      -1.3484,
-      17.4964,
+      -1.3577,
+      17.7632,
       0
      ]
     },
@@ -829,19 +848,19 @@
      ]
     },
     {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      1.55,
-      1.1466,
-      3.84
-     ]
-    },
-    {
      "name": "Pivot_Rudder_Port",
      "p": [
       -7.7,
       0,
       -3.94
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      1.55,
+      1.1466,
+      3.84
      ]
     },
     {
@@ -868,7 +887,7 @@
      "name": "Pivot_Boom",
      "p": [
       0.958,
-      1.835,
+      1.8348,
       0
      ]
     },
@@ -876,14 +895,14 @@
      "name": "Pivot_Centerboard",
      "p": [
       0.47,
-      1.417,
+      1.4169,
       0
      ]
     },
     {
      "name": "Pivot_Fold_Port",
      "p": [
-      2,
+      2.0,
       0.97,
       -2.085
      ]
@@ -891,7 +910,7 @@
     {
      "name": "Pivot_Fold_Stbd",
      "p": [
-      2,
+      2.0,
       0.97,
       2.085
      ]
@@ -900,7 +919,7 @@
      "name": "Pivot_Mast",
      "p": [
       1.07,
-      1.378,
+      1.3775,
       0
      ]
     },
@@ -917,6 +936,118 @@
      "p": [
       -4.17,
       0.53,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hobie-14-turbo",
+   "name": "Hobie 14 Turbo",
+   "classId": "hobie",
+   "model": "models/boats/hobie-14-turbo/model.glb",
+   "replace": [
+    "hullStbd",
+    "hullPort",
+    "tramp"
+   ],
+   "waterlineY": 0.22,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.55,
+      0.35,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.5,
+      0.86,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -2.2,
+      0.18,
+      -0.995
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -2.2,
+      0.18,
+      0.995
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "international-moth",
+   "name": "International Moth",
+   "classId": "moth",
+   "model": "models/boats/international-moth/model.glb",
+   "replace": [],
+   "waterlineY": 0.08,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.45,
+      0.27,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.42,
+      0.42,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.1,
+      0.27,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -2.02,
+      0.18,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Wand",
+     "p": [
+      2.02,
+      0.38,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Flap_Main",
+     "p": [
+      0.105,
+      -1.05,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Flap_Rudder",
+     "p": [
+      -2.085,
+      -0.98,
       0
      ]
     }

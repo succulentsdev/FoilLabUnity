@@ -59,8 +59,10 @@ namespace FoilLab
             try
             {
                 if (Loader == null) { Debug.Log("GlbBoatView: glTFast is not installed; keeping the procedural " + cls + " hull"); _failed.Add(e.slug); return; }
-                var root = classView.ActiveRoot;
-                if (root == null || root.name != cls) return;   // that class's model is not shown (no bake for it): keep the stand-in
+                // Hobie 14 has no class bake: its baked hull lives on BoatBakeView's root, posed the same way.
+                var bakeView = cls == "hobie" ? GetComponent<BoatBakeView>() ?? FindFirstObjectByType<BoatBakeView>() : null;
+                var root = bakeView != null ? bakeView.Root : classView.ActiveRoot;
+                if (root == null || (bakeView == null && root.name != cls)) return;   // that class's model is not shown: keep the stand-in
 #if UNITY_WEBGL && !UNITY_EDITOR
                 string path = $"{Application.streamingAssetsPath.TrimEnd('/')}/{streamingFolder}/{e.slug}/model.glb";
 #else
@@ -70,14 +72,14 @@ namespace FoilLab
                 holder.SetActive(false);
                 if (!await Loader(path, holder.transform)) { Debug.LogWarning("GlbBoatView: could not load " + path); Destroy(holder); _failed.Add(e.slug); return; }
                 if (this == null) return;
-                classView.HideMeshes(e.replace);   // before the glb joins the model (a bare root has none to hide)
+                if (bakeView != null) bakeView.HideMeshes(e.replace); else classView.HideMeshes(e.replace);
                 holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);   // class frame: keel line at y 0, the glb's waterline at its y 0
                 holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
                 SwapMaterials(holder, cls == "hobie16"); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
                 GlbHardwareDriver.Attach(holder, runner, cls);
                 holder.SetActive(runner.Sim.Boat.Id == cls);
                 _loaded[e.slug] = holder;
-                if (holder.activeSelf) classView.GlbLoaded();
+                if (holder.activeSelf && bakeView == null) classView.GlbLoaded();
             }
             catch (Exception ex) { Debug.LogWarning("GlbBoatView: " + e.slug + ": " + ex.Message); _failed.Add(e.slug); }
             finally { _loading.Remove(e.slug); }
