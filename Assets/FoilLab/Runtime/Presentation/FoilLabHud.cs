@@ -8,8 +8,22 @@ using UnityEngine.UIElements;
 
 namespace FoilLab
 {
+    /// <summary>H cycles these: Minimal (default, corner telemetry only), Cinematic (nothing on screen) and Full (the tuning readout too).</summary>
+    public enum SailingHudMode { Minimal = 0, Cinematic = 1, Full = 2 }
+
     public sealed class FoilLabHud : MonoBehaviour
     {
+        public static SailingHudMode Mode
+        {
+            get => (SailingHudMode)Mathf.Clamp(PlayerPrefs.GetInt("foillab.hudMode", 0), 0, 2);
+            set { PlayerPrefs.SetInt("foillab.hudMode", (int)value); FoilLabSettings.ShowHud = value != SailingHudMode.Cinematic; }
+        }
+        /// <summary>World-space prompts (the [E] wire / jib prompts) only show in Full mode: the sightline stays clear otherwise.</summary>
+        public static bool PromptsAllowed => Mode == SailingHudMode.Full;
+
+        VisualElement _mini; Label _miniSpeed, _miniAws, _miniFoil; VisualElement _awaDial; float _awaDeg;
+        const float MiniRefreshSeconds = 0.1f;
+
         [SerializeField] SimRunner runner;
         [SerializeField] ManualHelm helm;
         [SerializeField] CameraRig rig;
@@ -38,8 +52,8 @@ namespace FoilLab
                 if (kb.digit2Key.wasPressedThisFrame) helm.Level = ManualHelm.Assist.Sport;
                 if (kb.digit3Key.wasPressedThisFrame) helm.Level = ManualHelm.Assist.Sim;
             }
-            if (kb != null && kb.hKey.wasPressedThisFrame) { FoilLabSettings.ShowHud = !FoilLabSettings.ShowHud; PlayerPrefs.Save(); }
-            visible = FoilLabSettings.ShowHud;
+            if (kb != null && kb.hKey.wasPressedThisFrame) { Mode = (SailingHudMode)(((int)Mode + 1) % 3); PlayerPrefs.Save(); }
+            visible = Mode == SailingHudMode.Full;
         }
 
         void RefreshLabel()
@@ -59,6 +73,7 @@ namespace FoilLab
                 var st = _label.style; st.position = Position.Absolute; st.left = 16; st.top = 60;   // below the menu button st.fontSize = 16; st.color = Color.white;
             }
             if (_label.panel == null) root.Add(_label);   // re-attach after the document rebuilt its tree
+            RefreshMini(root);
             bool show = visible && _o != null && runner != null && runner.Settings != null;
             _label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show || Time.unscaledTime < _nextRefresh) return;
@@ -96,6 +111,64 @@ namespace FoilLab
                 : "";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
                 + $"{helmLine}\nCamera: {(rig != null ? CameraRig.Label(rig.Current) : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu{catLine}";
+        }
+
+        // ---- compact corner telemetry (Minimal and Full modes): speed, apparent wind angle dial + speed, foil state only when airborne ----
+        float _nextMini;
+
+        void RefreshMini(VisualElement root)
+        {
+            if (_mini == null)
+            {
+                _mini = new VisualElement { pickingMode = PickingMode.Ignore };
+                var st = _mini.style; st.position = Position.Absolute; st.left = 22; st.bottom = 18; st.flexDirection = FlexDirection.Row; st.alignItems = Align.Center;
+                st.paddingLeft = 12; st.paddingRight = 14; st.paddingTop = 6; st.paddingBottom = 6;
+                st.backgroundColor = new Color(0f, 0f, 0f, 0.34f);
+                st.borderTopLeftRadius = st.borderTopRightRadius = st.borderBottomLeftRadius = st.borderBottomRightRadius = 10;
+                _awaDial = new VisualElement { pickingMode = PickingMode.Ignore };
+                _awaDial.style.width = 54; _awaDial.style.height = 54; _awaDial.style.marginRight = 12;
+                _awaDial.generateVisualContent += DrawDial;
+                var col = new VisualElement { pickingMode = PickingMode.Ignore };
+                _miniSpeed = Mini(26, FontStyle.Bold); _miniAws = Mini(14, FontStyle.Normal); _miniFoil = Mini(12, FontStyle.Normal);
+                col.Add(_miniSpeed); col.Add(_miniAws); col.Add(_miniFoil);
+                _mini.Add(_awaDial); _mini.Add(col);
+            }
+            if (_mini.panel == null) root.Add(_mini);
+            bool show = Mode != SailingHudMode.Cinematic && _o != null;
+            _mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show || Time.unscaledTime < _nextMini) return;
+            _nextMini = Time.unscaledTime + MiniRefreshSeconds;
+            var o = _o;
+            _miniSpeed.text = $"{o.SpeedKt:0.0} kt";
+            _miniAws.text = $"AWS {o.Aws / SimMath.KT:0.0} kt   AWA {Mathf.Abs(Mathf.DeltaAngle(0f, (float)(o.Awa * SimMath.R2D))):0}°";
+            bool foiling = o.Ride > 0.05;
+            _miniFoil.style.display = foiling ? DisplayStyle.Flex : DisplayStyle.None;
+            if (foiling) _miniFoil.text = $"foiling · ride {o.Ride:0.00} m";
+            float awa = Mathf.DeltaAngle(0f, (float)(o.Awa * SimMath.R2D));
+            if (Mathf.Abs(awa - _awaDeg) > 0.4f) { _awaDeg = awa; _awaDial.MarkDirtyRepaint(); }
+        }
+
+        static Label Mini(int size, FontStyle fs)
+        {
+            var l = new Label { pickingMode = PickingMode.Ignore };
+            l.style.fontSize = size; l.style.unityFontStyleAndWeight = fs; l.style.color = new Color(1f, 1f, 1f, 0.95f);
+            l.style.marginTop = 0; l.style.marginBottom = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+            return l;
+        }
+
+        // Compass-style dial, bow up: a ring, a tick at the bow and a needle toward where the apparent wind comes from.
+        void DrawDial(MeshGenerationContext mgc)
+        {
+            var p = mgc.painter2D; Vector2 c = new Vector2(27, 27); const float R = 23f;
+            p.lineWidth = 2f; p.strokeColor = new Color(1f, 1f, 1f, 0.55f);
+            p.BeginPath(); p.Arc(c, R, 0f, 360f); p.Stroke();
+            p.strokeColor = new Color(1f, 1f, 1f, 0.9f); p.lineWidth = 2.5f;
+            p.BeginPath(); p.MoveTo(c + new Vector2(0, -R - 2)); p.LineTo(c + new Vector2(0, -R + 5)); p.Stroke();   // bow
+            float a = _awaDeg * Mathf.Deg2Rad;   // + = wind from starboard
+            var dir = new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
+            p.strokeColor = new Color(0.45f, 0.85f, 1f, 1f); p.lineWidth = 3f;
+            p.BeginPath(); p.MoveTo(c + dir * R); p.LineTo(c + dir * 6f); p.Stroke();
+            p.fillColor = new Color(0.45f, 0.85f, 1f, 1f); p.BeginPath(); p.Arc(c + dir * R, 3.2f, 0f, 360f); p.Fill();
         }
     }
 }

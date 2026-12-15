@@ -305,7 +305,7 @@ namespace FoilLab
             bool hobie14 = string.Equals(runner.Sim.Boat.Id, "hobie", System.StringComparison.OrdinalIgnoreCase);
 
             // World-anchored [E] interact prompt on the active/nearest trapeze wire for all small cats
-            if (showWirePrompt && LiveGameplayActive && !_model.IsCrossing && _model.WirePromptVisible)
+            if (showWirePrompt && FoilLabHud.PromptsAllowed && LiveGameplayActive && !_model.IsCrossing && _model.WirePromptVisible)
             {
                 int side = _model.PromptWireSide;
                 Vector3 anchorWeb;
@@ -321,7 +321,7 @@ namespace FoilLab
                 _promptIsJib = false;
                 _promptVisibleThisFrame = true;
             }
-            else if (showWirePrompt && LiveGameplayActive && JibPromptAvailable())
+            else if (showWirePrompt && FoilLabHud.PromptsAllowed && LiveGameplayActive && JibPromptAvailable())
             {
                 var ce = runner.Sim.Boat.Rig.JibCE;
                 _promptWorldPosU = boatPos + boatRot * SimToUnity.Point(ce.x, ce.y, 0);
