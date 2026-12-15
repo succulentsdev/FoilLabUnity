@@ -301,7 +301,7 @@ namespace FoilLab.EditorTools
                 double fx = ch, fz = -sh, sx = sh, sz = ch;
                 double px = o.Px + (fx * Math.Cos(b) + sx * Math.Sin(b)) * v[0], pz = o.Pz + (fz * Math.Cos(b) + sz * Math.Sin(b)) * v[0];
                 cam.transform.position = SimToUnity.Point(px, v[1], pz);
-                cam.transform.LookAt(SimToUnity.Point(o.Px + fx * aim, 0.3, o.Pz + fz * aim));
+                cam.transform.LookAt(SimToUnity.Point(o.Px + fx * aim, v.Length > 4 ? v[4] : 0.3, o.Pz + fz * aim));   // optional 5th value: aim height (m), e.g. 4 for the sail
                 FollowCamera(cam);
                 Shoot(cam, $"bowcam{_next}_{k}.png");
             }

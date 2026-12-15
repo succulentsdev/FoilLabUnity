@@ -128,6 +128,9 @@ namespace FoilLab
             var wire = Mat(sh, 0x374151, 0.3f, 0.85f); var fitting = Mat(sh, 0x2a2f35, 0.45f, 0.45f); var light = Mat(sh, 0x8a939c, 0.35f, 0.8f);
             var cross = Mat(sh, 0x6b7280, 0.3f, 0.8f); var rope = Mat(sh, 0xd9d4c6, 0.85f, 0f);
             BoatMaterialDetails.Set(cross, BoatMaterialDetails.Kind.Anodized);   // alloy tiller bar (Docs/HDRP_BOAT_MATERIALS.md)
+            // standing rigging: braided stainless cable (metallic ~0.9, smoothness ~0.66); hardware: polished stainless; running rigging: matte braid (below)
+            BoatMaterialDetails.Set(wire, BoatMaterialDetails.Kind.Metal); BoatMaterialDetails.Set(fitting, BoatMaterialDetails.Kind.Metal); BoatMaterialDetails.Set(light, BoatMaterialDetails.Kind.Metal);
+            BoatMaterialDetails.Set(rope, BoatMaterialDetails.Kind.Rope);
             void Rod(string n, Material m) { var go = new GameObject(n); go.transform.SetParent(_root, false); go.AddComponent<MeshFilter>().sharedMesh = _cyl; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off; _rods[n] = go.transform; }
             foreach (var n in new[] { "shroudS", "shroudP", "forestay", "jibHalyard" }) Rod(n, wire);
             foreach (var n in new[] { "adjS", "adjP" }) Rod(n, fitting);
@@ -145,12 +148,13 @@ namespace FoilLab
                 return segments;
             }
 
-            var mainRope = Mat(sh, 0xe2ddd2, 0.88f, 0f);
+            var mainRope = Mat(sh, 0xe2ddd2, 0.88f, 0f); BoatMaterialDetails.Set(mainRope, BoatMaterialDetails.Kind.Rope);
             for (int i = 0; i < _mainSheets.Length; i++) _mainSheets[i] = Line("mainsheet" + i, mainRope);
             for (int i = 0; i < _jibSheets.Length; i++) _jibSheets[i] = Line("jibSheet" + i, rope);
             _sheetTail = Line("sheetTail", mainRope);
             var portYarn = Mat(sh, 0xbe262f, 0.9f, 0f);
             var starboardYarn = Mat(sh, 0x087c48, 0.9f, 0f);
+            BoatMaterialDetails.Set(portYarn, BoatMaterialDetails.Kind.Rope); BoatMaterialDetails.Set(starboardYarn, BoatMaterialDetails.Kind.Rope);
             for (int i = 0; i < _jibTelltales.Length; i++)
                 _jibTelltales[i] = Line("jibTelltale" + i, i % 2 == 0 ? starboardYarn : portYarn);
 

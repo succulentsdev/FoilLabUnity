@@ -20,6 +20,8 @@ Shader "FoilLab/BoatSail"
         _SailTrans ("Transmission (RIG.cloth.trans, scaled by daylight)", Float) = 0.30
         _SailLobe ("Forward scatter (RIG.cloth.transLobe)", Float) = 1.6
         _SailBack ("Back-light strength, power", Vector) = (1.35, 2.5, 0, 0)
+        _SailFilm ("Film / scrim panel (0 woven Dacron, 1 monofilm: smoother, diagonal scrim grid)", Range(0, 1)) = 0
+        _SailTension ("Sheet tension 0..1, wrinkle strength, battens on (1 mainsail), twist strength", Vector) = (0.5, 1, 0, 1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
     }
     SubShader
@@ -30,8 +32,8 @@ Shader "FoilLab/BoatSail"
         HLSLINCLUDE
         #include "Include/FoilLabSun.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack;
-            float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull;
+            float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack, _SailTension;
+            float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull, _SailFilm;
         CBUFFER_END
         float _FlSailTime;
 
@@ -48,7 +50,11 @@ Shader "FoilLab/BoatSail"
             // The luff stays attached while wind spills into a traveling ripple in the forward panel.
             float luffEnvelope = smoothstep(0.02, 0.16, sf) * (1.0 - smoothstep(0.16, 0.45, sf));
             float luff = _SailMotion.w * luffEnvelope * sin(tt * 13.0 - sv * 21.0 - sf * 12.0);
-            float displacement = ch * 0.011 * belly * br + 0.016 * fl + ch * 0.014 * luff;
+            // Sheet tension flattens the belly; an eased sheet lets the upper leech twist off to leeward (shared by every pass).
+            float T = _SailTension.x;
+            belly *= lerp(1.0, 0.72, T);
+            float twist = _SailTension.w * (1.0 - T) * smoothstep(0.4, 1.0, sv) * smoothstep(0.45, 1.0, sf) * ch * 0.03;
+            float displacement = ch * 0.011 * belly * br + 0.016 * fl + ch * 0.014 * luff + twist;
             return positionOS + sn * displacement * smoothstep(0.0, 0.15, sf);
         }
         ENDHLSL
@@ -70,6 +76,7 @@ Shader "FoilLab/BoatSail"
 
             float3 _FlHemiSky, _FlHemiGround, _FlSailSun;
             float _FlSailDay;
+            static const float BattenV[8] = { 0.12, 0.25, 0.38, 0.51, 0.63, 0.75, 0.86, 0.94 };   // HobieSails.BattenV (luff fraction)
 
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float3 sail : TEXCOORD2; };
@@ -106,18 +113,71 @@ Shader "FoilLab/BoatSail"
                                  1.0 - smoothstep(_SailTape.z - aF, _SailTape.z + aF, dF));
                 float seamT = (1.0 - 0.68 * seam) * (1.0 - 0.78 * tape);
                 albedo *= 1.0 - 0.055 * seam - 0.075 * tape;
+                // ---- construction detail (metres from the corners): batten pockets, reinforced corner patches with cringles, zig-zag stitching
+                float H = _SailGeo.x;
+                float dHead = (1.0 - sv) * H;
+                float pocket = 0.0, pocketEdge = 0.0;
+                if (_SailTension.z > 0.5)
+                {
+                    [unroll] for (int bi = 0; bi < 8; bi++)
+                    {
+                        float dv = abs(sv - BattenV[bi]) * H, a = max(fwidth(dv), 1e-4);
+                        float inLen = 1.0 - smoothstep(0.55 - a, 0.55 + a, dE);
+                        pocket = max(pocket, (1.0 - smoothstep(0.034 - a, 0.034 + a, dv)) * inLen);
+                        pocketEdge = max(pocketEdge, saturate(1.0 - abs(dv - 0.04) / (a + 0.0012)) * inLen);
+                    }
+                }
+                float rTack = length(float2(dF, dL)), rClew = length(float2(dF, dE)), rHead = length(float2(dHead, dL));
+                float rP = min(min(rTack, rClew), rHead * 1.35);
+                float aP = max(fwidth(rP), 1e-4);
+                float cpatch = 1.0 - smoothstep(0.20 - aP, 0.20 + aP, rP);
+                float patchEdge = saturate(1.0 - abs(rP - 0.185) / (aP + 0.0012));
+                float gT = length(float2(dF - 0.055, dL - 0.055)), gC = length(float2(dF - 0.055, dE - 0.055)), gH = length(float2(dHead - 0.05, dL - 0.045));
+                float gr = min(min(gT, gC), gH), gA = max(fwidth(gr), 1e-4);
+                float hole = 1.0 - smoothstep(0.0125 - gA, 0.0125 + gA, gr);
+                float ring = (1.0 - smoothstep(0.024 - gA, 0.024 + gA, gr)) - hole;
+                // zig-zag thread: a seam-centred sine of stitches runs along the chord (w), fading out when the stitches fall under a pixel
+                float w = dL, sm = (frac(s + 0.5) - 0.5) * panelM;
+                float zz = 0.0055 * (abs(frac(w / 0.018) * 2.0 - 1.0) * 2.0 - 1.0);
+                float stFade = 1.0 - smoothstep(0.25, 0.6, fwidth(w) / 0.018);
+                float thread = stFade * (1.0 - smoothstep(0.0009, 0.0017 + fwidth(sm), abs(sm - zz)));
+                float dashA = stFade * step(frac(rP / 0.0105), 0.55);
+                thread = max(thread, max(patchEdge * dashA, pocketEdge * step(frac(dL / 0.012), 0.55) * stFade));
+                albedo *= 1.0 - 0.18 * cpatch - 0.07 * pocket;
+                albedo = lerp(albedo, float3(0.78, 0.76, 0.70) * (0.35 + 0.65 * saturate(dot(albedo, 0.33))), 0.55 * thread);
+                albedo = lerp(albedo, float3(0.55, 0.53, 0.5), ring);   // stainless cringle
+                albedo = lerp(albedo, 0.0, hole * 0.9);
+                seamT *= (1.0 - 0.88 * pocket) * (1.0 - 0.85 * cpatch) * (1.0 - 0.95 * saturate(ring + hole));
                 // ---- woven cloth: warp along the chord, weft up the luff (2.8 cm) as a pillow bump on the shading normal, faded below a pixel
                 {
                     float wu = dL / 0.028, wv = dF / 0.028;
                     float fw = 1.0 - smoothstep(0.18, 0.45, max(max(fwidth(wu), fwidth(wv)), 1e-5));
                     float pil = sin(6.2831853 * wu) * sin(6.2831853 * wv);
-                    float hgt = fw * 0.00028 * pil + 0.0010 * seam + 0.0007 * tape;
+                    float hgt = fw * 0.00028 * pil + 0.0010 * seam + 0.0007 * tape + 0.0009 * pocket + 0.0006 * cpatch + 0.0004 * thread + 0.0011 * ring;
+                    // film panels: a fine diagonal scrim grid instead of the woven pillow
+                    float gu = (dL + dF) / 0.014, gv = (dL - dF) / 0.014;
+                    float gfw = 1.0 - smoothstep(0.25, 0.6, max(fwidth(gu), fwidth(gv)));
+                    float scrim = gfw * _SailFilm * (smoothstep(0.42, 0.5, abs(frac(gu) - 0.5)) + smoothstep(0.42, 0.5, abs(frac(gv) - 0.5)));
+                    hgt += 0.00022 * scrim;
+                    // tension wrinkles: creases fan out of the tack and clew when sheeted hard, relaxed when eased
+                    {
+                        float aC = atan2(dF, max(dE, 1e-3)), aT = atan2(dF, max(dL, 1e-3));
+                        float phC = aC * 16.0 + sin(aC * 5.0) * 1.4, phT = aT * 13.0 + sin(aT * 4.0 + 1.0) * 1.2;
+                        float wf = 1.0 - smoothstep(0.8, 2.0, max(fwidth(phC), fwidth(phT)));
+                        float fanC = (1.0 - smoothstep(0.3, 1.9, rClew)) * smoothstep(0.1, 0.35, rClew);
+                        float fanT = (1.0 - smoothstep(0.3, 1.5, rTack)) * smoothstep(0.1, 0.35, rTack);
+                        hgt += wf * _SailTension.x * _SailTension.y * 0.0020 * (fanC * sin(phC) + fanT * sin(phT));
+                    }
                     float3 dpx = ddx(i.positionWS), dpy = ddy(i.positionWS);
                     float3 r1 = cross(dpy, n), r2 = cross(n, dpx);
                     float det = dot(dpx, r1);
                     float3 grad = sign(det) * (ddx(hgt) * r1 + ddy(hgt) * r2);
                     n = normalize(abs(det) * n - grad);
                     rough = clamp(rough + fw * 0.07 * pil + 0.05 * seam, 0.04, 1.0);
+                    // film panels are glossy plastic (smoothness 0.65-0.8), Dacron and the luff sleeve stay matte (0.2-0.35); patches, pockets and tapes are rougher still
+                    rough = lerp(rough, 0.28, _SailFilm * (1.0 - saturate(tape + cpatch + pocket)));
+                    rough = lerp(rough, 0.74, saturate(0.8 * tape + 0.7 * cpatch + 0.4 * pocket));
+                    rough = lerp(rough, 0.34, saturate(ring));
                 }
                 float3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 InputData dd = (InputData)0;

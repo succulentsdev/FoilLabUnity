@@ -84,6 +84,8 @@ namespace FoilLab
                 SimToUnity.FlipWinding(tri);
                 _main.SetTriangles(tri, b);
                 mats[b] = SailMat(Hex(bandHex[b]), s.MainBands[b].Item3, s.MainBands[b].Item4, HobieSails.MainLuffH, 0.03f, 0f);   // RIG.cloth.seamSlopeMain
+                mats[b].SetVector(BoatSailsViewIds._SailTension, new Vector4(0.5f, 1f, 1f, 1f));   // battens on
+                if (b == 2 || b == 3) { mats[b].SetFloat(BoatSailsViewIds._SailFilm, 1f); mats[b].SetFloat(BoatSailsViewIds._Roughness, 0.3f); }   // the orange and yellow panels are tinted monofilm with a scrim grid
             }
             _mainMats = mats; SetCoords(_main, s.MainCoord);
             var mgo = Part("mainsail", _main, mats[0]); mgo.GetComponent<MeshRenderer>().sharedMaterials = mats;
@@ -167,8 +169,20 @@ namespace FoilLab
             var s = _sails; if (s == null || _mainMats == null) return;
             foreach (var material in _mainMats)
                 SetClothMotion(material, s.MainPressure, s.MainFlutter, s.Main.LuffV);
+            SetTension(_mainMats, (float)(s.Main.Load * (1.0 - s.Main.LuffV)));
+            SetTension(new[] { _jibMat }, (float)(s.Jib.Load * (1.0 - s.Jib.LuffV)));
             SetClothMotion(_jibMat, s.JibPressure, s.JibFlutter, s.Jib.LuffV);
             var jb = _jibMat.GetVector(BoatSailsViewIds._SailBand); _jibMat.SetVector(BoatSailsViewIds._SailBand, new Vector4(jb.x, jb.y, jb.z, Mathf.Max((float)s.Jib.Furl, 0.05f)));   // chord scale: the furled jib's seams
+        }
+
+        /// <summary>Sheet tension (0 eased, 1 hard) from the sail's load and luffing: flattens the belly, fans creases out of the tack and clew, untwists the leech.</summary>
+        static void SetTension(Material[] mats, float tension)
+        {
+            foreach (var m in mats)
+            {
+                var t = m.GetVector(BoatSailsViewIds._SailTension); t.x = Mathf.Clamp01(tension);
+                m.SetVector(BoatSailsViewIds._SailTension, t);
+            }
         }
 
         static void SetClothMotion(Material material, double pressure, double flutter, double luff)
@@ -220,6 +234,8 @@ namespace FoilLab
         public static readonly int _SailGeo = Shader.PropertyToID("_SailGeo");
         public static readonly int _SailLobe = Shader.PropertyToID("_SailLobe");
         public static readonly int _SailMotion = Shader.PropertyToID("_SailMotion");
+        public static readonly int _SailFilm = Shader.PropertyToID("_SailFilm");
+        public static readonly int _SailTension = Shader.PropertyToID("_SailTension");
         public static readonly int _SailTape = Shader.PropertyToID("_SailTape");
         public static readonly int _SailTrans = Shader.PropertyToID("_SailTrans");
         public static readonly int _VertexColors = Shader.PropertyToID("_VertexColors");
