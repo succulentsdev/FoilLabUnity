@@ -104,6 +104,7 @@ namespace FoilLab
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
         // Helm glance without auto-return (clamped to anatomical head range)
         double _headYaw, _headPitch;
+        float _recenterLeft;
         float _trapLook;                                     // 0 = free head, 1 = trapeze neck limits
         const float TrapLookBlendSeconds = 0.6f, TrapNeckYawDeg = 75f, TrapNeckMinPitchDeg = -35f, TrapNeckMaxPitchDeg = 30f;
         bool _fpvHiddenActive;
@@ -616,7 +617,13 @@ namespace FoilLab
             SetHelmCursorLock(false);
             var mp = Mouse.current != null ? Mouse.current.position.ReadValue() : new Vector2(-1, -1);
             bool onView = mp.x >= 0 && mp.y >= 0 && mp.x <= Screen.width && mp.y <= Screen.height && !OverUI;
-            if (liveLook && onView && Screen.width > 0 && Screen.height > 0)
+            if (kb != null && kb[UnityEngine.InputSystem.Key.T].wasPressedThisFrame) _recenterLeft = 0.7f;   // quick-recenter: eyes front for a moment, then the cursor takes the gaze again
+            if (_recenterLeft > 0f)
+            {
+                _recenterLeft -= (float)dt;
+                _helmYawT = 0; _helmPitchT = 0;
+            }
+            else if (liveLook && onView && Screen.width > 0 && Screen.height > 0)
             {
                 double nx = Clamp(mp.x / Screen.width * 2 - 1, -1, 1), nyUp = Clamp(mp.y / Screen.height * 2 - 1, -1, 1);
                 _helmYawT = nx * 1.25 * SimMath.R2D;
