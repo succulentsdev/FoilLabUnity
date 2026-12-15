@@ -27,7 +27,7 @@ QUALITY_PRESETS = {
     "showcase": {"res_x": 1600, "res_y": 1066, "samples": 64, "bounces": 6},
 }
 
-DEFAULT_VIEWS = ["side", "top", "bow", "stern", "bottom", "iso_bow", "iso_stern", "full_rig_iso"]
+DEFAULT_VIEWS = ["side", "top", "side_full", "top_full", "bow", "stern", "bottom", "iso_bow", "iso_stern", "full_rig_iso"]
 BLUEPRINT_VIEWS = ["side", "top", "bow", "stern", "iso_bow"]
 SHOWCASE_VIEWS = ["iso_bow", "iso_stern", "full_rig_iso"]
 
@@ -42,6 +42,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--clay", action="store_true", help="Use neutral clay + AO shading to expose curvature")
     ap.add_argument("--transparent", action="store_true", help="Render RGBA with transparent background")
     ap.add_argument("--cameras", default=None, help="Optional JSON list of custom perspective cameras")
+    ap.add_argument("--ortho-scale", type=float, default=None,
+                    help="Fixed ortho width in metres for every ortho view (before/after comparable)")
+    ap.add_argument("--px-per-m", type=float, default=None,
+                    help="Fixed ortho resolution in px/m (alternative to --ortho-scale)")
     return ap.parse_args(argv)
 
 
@@ -249,6 +253,24 @@ def main() -> None:
             "ortho_scale": _ortho_scale(hull_size.x, hull_size.y, 1.16),
             "framing": "hull_appendages",
         },
+        "side_full": {
+            "type": "ORTHO",
+            "center": full_center,
+            "offset": Vector((0.0, -1.0, 0.0)),
+            "up": Vector((0.0, 0.0, 1.0)),
+            "dist": full_dist,
+            "ortho_scale": _ortho_scale(full_size.x, full_size.z, 1.08),
+            "framing": "full",
+        },
+        "top_full": {
+            "type": "ORTHO",
+            "center": full_center,
+            "offset": Vector((0.0, 0.0, 1.0)),
+            "up": Vector((0.0, 1.0, 0.0)),
+            "dist": full_dist,
+            "ortho_scale": _ortho_scale(full_size.x, full_size.y, 1.08),
+            "framing": "full",
+        },
         "bottom": {
             "type": "ORTHO",
             "center": hull_center,
@@ -328,11 +350,28 @@ def main() -> None:
             if cname not in views:
                 views.append(cname)
 
+    fixed_ortho_scale = None
+    if args.ortho_scale and args.px_per_m:
+        if abs(args.ortho_scale - res_x / args.px_per_m) > 1e-3:
+            raise SystemExit("--ortho-scale and --px-per-m disagree")
+    if args.ortho_scale:
+        fixed_ortho_scale = float(args.ortho_scale)
+    elif args.px_per_m:
+        fixed_ortho_scale = res_x / float(args.px_per_m)
+    if fixed_ortho_scale:
+        if fixed_ortho_scale <= 0:
+            raise SystemExit("--ortho-scale/--px-per-m must be positive")
+        for vd in view_defs.values():
+            if vd["type"] == "ORTHO":
+                vd["ortho_scale"] = fixed_ortho_scale
+
     meta: dict[str, Any] = {
         "quality": args.quality,
         "res_x": res_x,
         "res_y": res_y,
         "clay": bool(args.clay),
+        "fixed_ortho_scale": fixed_ortho_scale,
+        "fixed_px_per_m": round(res_x / fixed_ortho_scale, 5) if fixed_ortho_scale else None,
         "transparent": bool(args.transparent),
         "hull_center": [round(float(v), 4) for v in hull_center],
         "hull_size": [round(float(v), 4) for v in hull_size],

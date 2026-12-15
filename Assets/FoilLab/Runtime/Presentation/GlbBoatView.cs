@@ -111,17 +111,22 @@ namespace FoilLab
             return true;
         }
 
-        /// <summary>Some glbs (ILCA, 49er, AC75, Gitana 17, Corsair F27) carry their own static Mast and Boom, but the class bake already has an
-        /// animated mast, boom and sails: with both drawn the boat shows two masts. The bake's rig stays (it swings with the sheet); the glb's twin is hidden.</summary>
+        /// <summary>Glbs carry their own static spars (Mast/Boom, Pivot_Mast/Pivot_Boom spar meshes, Mast_Pivot,
+        /// Wingsail_Main, Jib, Mast_Flap_*) and standing rigging (Rig_Stays, Rig_Wires, Mast_Spreaders, Boom_Vang),
+        /// but the class bake already has an animated mast, boom and sails: with both drawn the boat shows two masts.
+        /// The bake's rig stays (it swings with the sheet); the glb's twin is hidden. Pivot-named spars hide only
+        /// their own mesh, so hardware parented under the pivot (furler, step fittings) stays.</summary>
         static void HideGlbSpars(Transform glb)
         {
-            bool imoca = false;
-            foreach (var t in glb.GetComponentsInChildren<Transform>(true)) if (t.name == "IMOCA60") imoca = true;
             foreach (var t in glb.GetComponentsInChildren<Transform>(true))
-                if (t.name == "Mast" || t.name == "Boom")
+            {
+                string n = t.name;
+                if (n == "Mast" || n == "Boom" || n == "Wingsail_Main" || n == "Jib" || n.StartsWith("Mast_Flap_")
+                    || n == "Rig_Stays" || n == "Rig_Wires" || n == "Mast_Spreaders" || n == "Boom_Vang")
                     foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
-                else if (imoca && (t.name == "Pivot_Mast" || t.name == "Pivot_Boom"))   // the IMOCA glb names its spar nodes this way; only the node's own mesh, so the rigging parented under the mast stays
+                else if (n == "Pivot_Mast" || n == "Pivot_Boom" || n == "Mast_Pivot")
                     foreach (var r in t.GetComponents<Renderer>()) r.enabled = false;
+            }
         }
 
         /// <summary>Clear acrylic and lit screens (the AC40 cockpit): BoatLit has no alpha of its own, so these two switch on its glass blend / map emission by material name.</summary>

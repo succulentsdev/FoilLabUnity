@@ -83,8 +83,28 @@ namespace FoilLab
         {
             if (_active == null) return;
             _active.HasGlb = true;
+            // The glb's rudders replace the bake's only when the glb carries stock pivots for GlbHardwareDriver to steer
+            // (Attach runs before this call and registers ownership). No pivots: the bake's R-track rudder stays drawn.
+            if (GlbHardwareDriver.Owns(_activeId, "Pivot_Rudder")) HideBakedTrackMeshes('R');
             if (_activeId == "imoca") HideBakedAppendages(2.0f);
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
+        }
+
+        /// <summary>Hide the bake meshes hanging off nodes animated by one driver track (node-index based, so unnamed meshes
+        /// are covered). Used for 'R': the glb's driven rudders stand in for the bake's swinging rudder/tiller.</summary>
+        void HideBakedTrackMeshes(char driver)
+        {
+            if (_active.Bare || _active.Nodes == null) return;
+            var nodes = new HashSet<Transform>();
+            foreach (var (node, t) in _active.Tracks)
+                if (t.Driver == driver && node >= 0 && node < _active.Nodes.Length && _active.Nodes[node] != null) nodes.Add(_active.Nodes[node]);
+            if (nodes.Count == 0) return;
+            foreach (var r in _active.BakedRenderers)
+            {
+                if (r == null) continue;
+                for (var t = r.transform; t != null && t != _active.Root; t = t.parent)
+                    if (nodes.Contains(t)) { r.enabled = false; break; }
+            }
         }
 
         /// <summary>The glb carries its own foils, rudders and keel: hide the bake's blocky stand-ins, i.e. its renderers that lie wholly below the deck line

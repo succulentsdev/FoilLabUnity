@@ -20,7 +20,12 @@ DEFAULT_TOLERANCES = {
     "draft_pct": 6.0,
     "mast_pct": 5.0,
     "symmetry_rms_m": 0.03,
+    "pivot_m": 0.02,
+    "waterline_m": 0.02,
+    "drawing_iou_min": 0.70,
 }
+
+DRAWING_ROLES = {"drawing_side", "drawing_plan"}
 
 _UNITS = {"Q11573": 1.0, "Q174728": 0.01, "Q174789": 0.001, "Q3710": 0.3048, "Q218593": 0.0254}
 _WD_PROPS = {"loa": "P2043", "beam": "P2261", "draft": "P2262", "height": "P2048"}
@@ -213,6 +218,17 @@ def resolve_spec(
     spec.setdefault("sailType", "soft_main")
     spec.setdefault("hasJib", True)
     spec.setdefault("replace", [])
+    # Explicit dimension bases: inspection must never pick whichever candidate
+    # happens to sit closest to the spec. Specs may override these fields:
+    #   loaIncludes:  hull | hull_deck | sprit/non_rig/overall | full
+    #   beamIncludes: hull | hull_deck/racks/platform | appendages/non_rig/overall | full
+    # A declared hullLength shorter than LOA (18ft Skiff) means LOA is the
+    # sprit-inclusive overall length; otherwise LOA is hull length. Beam is
+    # hull+deck/platform (racks, trampoline frame) unless declared otherwise.
+    if not spec.get("loaIncludes"):
+        hull_len = float(spec.get("hullLength") or 0.0)
+        spec["loaIncludes"] = "sprit" if hull_len and float(spec["loa"]) > hull_len * 1.05 else "hull"
+    spec.setdefault("beamIncludes", "hull_deck")
 
     for k, v in overrides.items():
         spec[k] = v
@@ -228,10 +244,19 @@ def resolve_spec(
 
 
 def infer_ref_role(filename: str) -> str:
-    low = filename.lower()
-    if any(k in low for k in ("bowquarter", "bow_quarter", "bow-quarter", "3q_bow", "frontquarter", "hero")):
+    low = filename.lower().replace("-", "_")
+    is_drawing = any(k in low for k in ("drawing", "diagram", "blueprint", "line_drawing", "lines_plan", "sailplan", "sail_plan", "ga_"))
+    if is_drawing:
+        # A combined side+plan sheet is tagged by its first/primary panel;
+        # calibration.crop_px in the manifest selects the panel to overlay.
+        if any(k in low for k in ("plan", "top", "overhead")) and not any(
+            k in low for k in ("side", "profile", "elevation", "sailplan", "sail_plan")
+        ):
+            return "drawing_plan"
+        return "drawing_side"
+    if any(k in low for k in ("bowquarter", "bow_quarter", "3q_bow", "frontquarter", "front_quarter", "hero")):
         return "bow_quarter"
-    if any(k in low for k in ("sternquarter", "stern_quarter", "stern-quarter", "aftquarter", "3q_stern")):
+    if any(k in low for k in ("sternquarter", "stern_quarter", "aftquarter", "3q_stern")):
         return "stern_quarter"
     if any(k in low for k in ("side", "profile", "beam_on", "elevation")):
         return "side"
@@ -246,42 +271,123 @@ def infer_ref_role(filename: str) -> str:
     return "iso_bow"
 
 
+def _cal_point(cal: dict[str, Any], *keys: str) -> list[float] | None:
+    for k in keys:
+        v = cal.get(k)
+        if isinstance(v, (list, tuple)) and len(v) >= 2:
+            return [float(v[0]), float(v[1])]
+    return None
+
+
+def drawing_calibration(entry: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize/validate a drawing ref's calibration block.
+
+    Manifest schema (pixels are in the original drawing image):
+      "calibration": {
+        "p1_px": [x, y], "p2_px": [x, y], "distance_m": 5.04,
+        "origin_px": [x, y],          # world origin projection (x=0, waterline/centreline)
+        # or, instead of origin_px:
+        "bow_x_px": x, "bow_world_x_m": 2.52,
+        "waterline_y_px": y,          # drawing_side
+        "centerline_y_px": y,         # drawing_plan
+        "bow_direction": "right"|"left",
+        "port_direction": "up"|"down",  # drawing_plan only
+        "view": "side_full"|"side"|"top_full"|"top",
+        "crop_px": [x0, y0, x1, y1],
+        "silhouette_polygon_px": [[x, y], ...]
+      }
+    Returns None when no calibration block exists; raises ValueError when a
+    block exists but cannot define a true scale.
+    """
+    cal = entry.get("calibration")
+    if not isinstance(cal, dict) or not cal:
+        return None
+    p1 = _cal_point(cal, "p1_px", "point1_px", "scale_p1_px")
+    p2 = _cal_point(cal, "p2_px", "point2_px", "scale_p2_px")
+    dist_m = cal.get("distance_m", cal.get("scale_distance_m"))
+    px_per_m = cal.get("px_per_m")
+    if px_per_m:
+        px_per_m = float(px_per_m)
+    elif p1 and p2 and dist_m:
+        px = ((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2) ** 0.5
+        if px <= 0 or float(dist_m) <= 0:
+            raise ValueError("drawing calibration distance must be positive")
+        px_per_m = px / float(dist_m)
+    else:
+        raise ValueError(
+            "drawing calibration needs px_per_m or p1_px/p2_px/distance_m; "
+            "refusing to auto-fit a drawing overlay"
+        )
+    out = dict(cal)
+    out["px_per_m"] = float(px_per_m)
+    out["p1_px"] = p1
+    out["p2_px"] = p2
+    out["origin_px"] = _cal_point(cal, "origin_px", "origin")
+    return out
+
+
 def build_refs_manifest(refs_dir: Path) -> dict[str, Any]:
+    """Merge on-disk images with the existing manifest without losing metadata.
+
+    Accepts both manifest shapes in use ("references" with filename/source and
+    the audit agents' "refs" with file/source_url/...), preserves every
+    existing field (calibration, license, title, ...), and writes both keys
+    so older and newer readers keep working.
+    """
+    refs_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = refs_dir / "refs_manifest.json"
-    existing: dict[str, Any] = {}
+    existing: dict[str, dict[str, Any]] = {}
+    top_meta: dict[str, Any] = {}
     if manifest_path.is_file():
         try:
-            existing = {r["filename"]: r for r in read_json(manifest_path).get("references", [])}
+            raw = read_json(manifest_path)
+            if isinstance(raw, dict):
+                top_meta = {k: v for k, v in raw.items() if k not in ("references", "refs")}
+                for r in raw.get("references") or raw.get("refs") or []:
+                    if isinstance(r, dict):
+                        name = r.get("filename") or r.get("file")
+                        if name:
+                            existing[str(name)] = r
         except Exception:
             existing = {}
 
     refs: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for p in sorted(refs_dir.iterdir()):
         if p.is_file() and p.suffix.lower() in _IMAGE_EXTS:
-            prev = existing.get(p.name, {})
-            role = prev.get("role") or infer_ref_role(p.name)
-            refs.append(
-                {
-                    "filename": p.name,
-                    "role": role,
-                    "source": prev.get("source", "local"),
-                    "notes": prev.get("notes", ""),
-                }
-            )
-    payload = {"references": refs}
+            prev = dict(existing.get(p.name, {}))
+            prev.setdefault("filename", p.name)
+            prev.setdefault("file", p.name)
+            prev["role"] = prev.get("role") or infer_ref_role(p.name)
+            prev.setdefault("source", prev.get("source_url", "local"))
+            prev.setdefault("notes", "")
+            refs.append(prev)
+            seen.add(p.name)
+    # Keep manifest entries that point into subfolders (e.g. grant-personal/)
+    # or at not-yet-downloaded files instead of silently dropping them.
+    for name, prev in existing.items():
+        if name not in seen and "/" in name:
+            entry = dict(prev)
+            entry.setdefault("filename", name)
+            entry.setdefault("file", name)
+            refs.append(entry)
+
+    payload = dict(top_meta)
+    payload["references"] = refs
+    payload["refs"] = refs
     write_json(manifest_path, payload)
     return payload
 
 
 _BAD_REF_RE = re.compile(
-    r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|trophy|portrait|"
-    r"poster|painting|kit|toy|blueprint|sail.?number|badge|stamp|coat_of_arms|"
+    r"logo|flag|map|svg|icon|chart|crest|emblem|trophy|portrait|"
+    r"poster|painting|kit|toy|sail.?number|badge|stamp|coat_of_arms|"
     r"space|colony|bernal|gigabit|laser.?link|optics|diode|mansion|rowboat|artwork|"
     r"statelibqld|18-footer-vessels|garden-island",
     re.I,
 )
 _GOOD_REF_RE = re.compile(
-    r"side|profile|sailing|underway|racing|regatta|foiling|hull|catamaran|skiff|dinghy|yacht|boat",
+    r"side|profile|drawing|diagram|blueprint|lines|sailplan|sailing|underway|racing|regatta|foiling|hull|catamaran|skiff|dinghy|yacht|boat",
     re.I,
 )
 CLASS_REF_QUERIES = {

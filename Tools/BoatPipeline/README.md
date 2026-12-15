@@ -8,10 +8,12 @@ Hybrid Blender modeling, lines-plan blueprint generation, reference-comparison, 
 - **Two-Stage Naval Blueprint System**:
   1. **Target Specification Blueprint (`spec_envelope_blueprint.png`)**: Exact-scale side, plan, and transverse dimensional envelopes + pivot stations before modeling.
   2. **Measured 3D Blueprint (`model_blueprint.png`)**: Blender orthographic renders overlaid with pixel-accurate meter grids, `Z=0` waterline, pivot crosshairs, a vector **9-station Body Plan** sliced via `bmesh.ops.bisect_plane`, and color-coded Target-vs-Actual tolerance badges.
-- **Reference Comparison & Silhouette Diffs**: Generates `comparison_board.png` and `overlay_*.png` (green match, red overhang, cyan missing silhouette + IoU metrics).
+- **Reference Comparison & Silhouette Diffs**: Generates `comparison_board.png` and `overlay_*.png` (green match, red overhang, cyan missing silhouette + IoU metrics). Official drawings tagged `drawing_side`/`drawing_plan` with a manifest calibration block overlay at calibrated true scale (no bbox auto-fit) against rig-inclusive `side_full`/`top_full` ortho renders; see SKILL.md for the calibration schema.
+- **Reviewer Gate**: `gate <slug>` aggregates inspection, drawing-overlay IoU, export GLB round-trip validation, and `review.md` sign-off into `gate.json` + the boat's section in `BOAT_AUDIT_STATUS.md`. Registration refuses waterline/`replace`/pivot drift unless `--accept-drift`.
 - **Dual Driver**:
   - **Interactive Antigravity Skill** (`boat-modeling-pipeline`): zero external API keys needed — inspect blueprints & comparison boards visually in chat and iterate directly.
   - **Standalone Automated Vision-LLM CLI** (`auto-fix` / `auto-create`): pure-stdlib support for Gemini (`GEMINI_API_KEY`), Anthropic (`ANTHROPIC_API_KEY`), or OpenAI (`OPENAI_API_KEY`) with automatic checkpoint rollback.
+- **Master-First**: Every boat's source of truth is a `.blend` master (workspace `master.blend` or tracked `ArtSource/blend/<slug>/*master*.blend`); inspect/render/overlay/gate run from the master and the GLB is baked from it, hull-only by default (class bake owns spars/sails), with GLB round-trip validation before manifest registration.
 - **Two-Tier Output**: High-detail `master.blend` + game-ready `.glb` in FoilLab's coordinate frame (`+X` bow, `+Y` up, `+Z` starboard, `Y=0` static waterline, `Pivot_*` empties) registered into `Assets/StreamingAssets/boats/<slug>/model.glb` and `Assets/FoilLab/Data/Baked/boat/glb-boats.json`.
 
 ## Quick Start
@@ -41,7 +43,7 @@ python3 Tools/BoatPipeline/boat_pipeline.py init "AC40" --refs path/to/refs/
 python3 Tools/BoatPipeline/boat_pipeline.py build ac40 --script path/to/build_ac40.py
 python3 Tools/BoatPipeline/boat_pipeline.py inspect ac40
 python3 Tools/BoatPipeline/boat_pipeline.py render ac40 --quality showcase
-python3 Tools/BoatPipeline/boat_pipeline.py export ac40 --tri-budget 45000 --register-unity
+python3 Tools/BoatPipeline/boat_pipeline.py export ac40 --tri-budget 50000 --register-unity
 ```
 
 ### 4. Standalone Vision-LLM Auto Loop (Optional)

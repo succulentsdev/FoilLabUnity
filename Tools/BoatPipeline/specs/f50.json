@@ -1,28 +1,71 @@
 {
   "slug": "f50",
   "name": "SailGP F50",
-  "aliases": ["f50", "sailgp f50", "sailgp"],
+  "aliases": [
+    "f50",
+    "sailgp f50",
+    "sailgp"
+  ],
   "classId": "f50",
-  "replace": ["hull_f50", "beam_f50", "net_f50"],
+  "replace": [
+    "hull_f50",
+    "beam_f50",
+    "net_f50"
+  ],
   "type": "foiling_catamaran",
   "loa": 15.0,
   "beam": 8.8,
-  "hullDepth": 1.38,
+  "hullDepth": 1.48,
   "hullBeam": 0.92,
   "mastHeight": 24.0,
   "draft": 2.64,
-  "waterlineOffsetY": 0.0,
+  "waterlineOffsetY": 0.28,
   "hasFoils": true,
   "foilType": "T-foil",
   "rudderCount": 2,
   "sailType": "wing",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [0.55, 1.72, 0.0],
-    "Pivot_Rudder_Port": [-7.7, 0.0, -3.94],
-    "Pivot_Rudder_Stbd": [-7.7, 0.0, 3.94],
-    "Pivot_Foil_Port": [1.55, 1.1466, -3.84],
-    "Pivot_Foil_Stbd": [1.55, 1.1466, 3.84]
+    "Pivot_Mast": [
+      0.55,
+      1.72,
+      0.0
+    ],
+    "Pivot_Rudder_Port": [
+      -7.7,
+      0.0,
+      -3.94
+    ],
+    "Pivot_Rudder_Stbd": [
+      -7.7,
+      0.0,
+      3.94
+    ],
+    "Pivot_Foil_Port": [
+      1.55,
+      1.1466,
+      -3.84
+    ],
+    "Pivot_Foil_Stbd": [
+      1.55,
+      1.1466,
+      3.84
+    ],
+    "Mast_Flap_1": [
+      -1.623,
+      1.7242,
+      0.0
+    ],
+    "Mast_Flap_2": [
+      -1.5307,
+      9.7603,
+      0.0
+    ],
+    "Mast_Flap_3": [
+      -1.3577,
+      17.7632,
+      0.0
+    ]
   },
   "tolerances": {
     "loa_pct": 3.0,
@@ -35,7 +78,15 @@
   "designNotes": {
     "bow": "Wave-piercing plumb/reverse twin catamaran bows.",
     "sheerAndDeck": "Twin sleek carbon hulls with recessed cockpits, heavy aero crossbeams, central spine pod, and mesh trampolines.",
-    "appendages": "Two L/T-shaped main daggerboard hydrofoils and twin transom T-rudders.",
-    "rig": "Modular slotted rigid wingsail (18 m / 24 m / 29 m) + jib."
-  }
+    "appendages": "Current titanium T-foils only (2025+): asymmetric wing, long inboard arm, tips inside 8.8 m overall beam; twin raked transom T-rudders with inboard elevator arms.",
+    "rig": "Modular slotted rigid wingsail, 24 m wing span foot->tip (air draft 25.80 m) + jib. Rig is RIG_REFERENCE in master; hull-only GLB export. mastHeight 24.0 gated on explicit spar basis (wing/flap mesh z-length incl. root fairing below foot, ~24.34 m); wingSpan field records the foot->tip span. Pipeline has no wing_span basis; spar is the explicit non-legacy equivalent, not legacy_closest.",
+    "cockpits": "Three separate wells per hull: helm oval aft, grinder oval + pedestals mid, rectangular flight-control well fwd. Recessed below deck, flush lips."
+  },
+  "loaIncludes": "hull",
+  "loaOverall": 15.78,
+  "beamIncludes": "appendages",
+  "mastHeightBasis": "spar",
+  "wingSpan": 24.0,
+  "airDraft": 25.8,
+  "triBudget": 50000
 }

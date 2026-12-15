@@ -1,15 +1,24 @@
 {
   "slug": "ac72",
-  "name": "AC72",
-  "aliases": ["ac72", "ac 72", "america's cup 72"],
+  "name": "AC72 ETNZ 2013",
+  "aliases": [
+    "ac72",
+    "ac 72",
+    "america's cup 72"
+  ],
   "classId": "ac72",
-  "replace": ["hull_ac72", "beam_ac72", "net_ac72", "pod_ac72"],
+  "replace": [
+    "hull_ac72",
+    "beam_ac72",
+    "net_ac72",
+    "pod_ac72"
+  ],
   "type": "foiling_catamaran",
   "loa": 22.0,
   "beam": 14.0,
-  "hullDepth": 2.06,
+  "hullDepth": 2.07,
   "hullBeam": 1.4,
-  "mastHeight": 40.0,
+  "mastHeight": 37.75,
   "draft": 4.4,
   "waterlineOffsetY": 0.42,
   "hasFoils": true,
@@ -18,11 +27,56 @@
   "sailType": "rigid_wingsail",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [0.7, 2.16, 0.0],
-    "Pivot_Rudder_Port": [-11.3, 0.0, -6.3],
-    "Pivot_Rudder_Stbd": [-11.3, 0.0, 6.3],
-    "Pivot_Foil_Port": [-0.75, 1.378, -6.02],
-    "Pivot_Foil_Stbd": [-0.75, 1.378, 6.02]
+    "Pivot_Mast": [
+      0.7,
+      2.16,
+      0.0
+    ],
+    "Pivot_Rudder_Port": [
+      -11.3,
+      0.0,
+      -6.3
+    ],
+    "Pivot_Rudder_Stbd": [
+      -11.3,
+      0.0,
+      6.3
+    ],
+    "Pivot_Foil_Port": [
+      -0.75,
+      1.433,
+      -6.02
+    ],
+    "Pivot_Foil_Stbd": [
+      -0.75,
+      1.433,
+      6.02
+    ],
+    "Mast_Flap_1": [
+      -3.812,
+      6.96,
+      0.0
+    ],
+    "Mast_Flap_2": [
+      -3.414,
+      16.416,
+      0.0
+    ],
+    "Mast_Flap_3": [
+      -3.017,
+      25.854,
+      0.0
+    ],
+    "Mast_Flap_4": [
+      -2.631,
+      35.027,
+      0.0
+    ],
+    "Pivot_Boom": [
+      -3.7,
+      2.26,
+      0.0
+    ]
   },
   "tolerances": {
     "loa_pct": 3.0,
@@ -33,9 +87,18 @@
     "symmetry_rms_m": 0.04
   },
   "designNotes": {
-    "bow": "Reverse-raked wave-piercing twin bows.",
-    "sheerAndDeck": "Twin sleek catamaran hulls, twin massive carbon crossbeams, central spine pod, long bowsprit, and trampoline netting.",
-    "appendages": "Two deep curved L-shaped main daggerboard foils and twin transom T-foil rudders.",
-    "rig": "40 m monumental multi-element rigid slotted wingsail + jib."
-  }
+    "identity": "ETNZ 2013 final (D3 default): red wing/flaps/jib with Fly Emirates, black hulls, Nespresso/New Zealand hull text, Camper + Omega bow, NZ ensign + fern, Skyy lower wing panel.",
+    "bow": "Fuller wave-piercing bows, swept sheer, red bow panels.",
+    "sheerAndDeck": "Twin hulls, twin crossbeams, wing-base fairing, centre pod, fuller trampoline fore/aft, working pits/pedestals/helm wheels.",
+    "appendages": "Curved L daggerboard foils, twin transom T-foil rudders, parented under pivot empties.",
+    "rig": "37.75 m wing span (spar basis; foot 0.10 m, pivot z 2.16, rake 2deg gives tip/air draft 40.0 m; inspect mast_length_z 38.29 includes boom underside) + 4 flaps + jib in RIG_REFERENCE only; hull-only GLB export.",
+    "drawingWaiver": "Appendix C is profile minima + body plan only, no plan view; drawing_plan waived. Appendix D wing girth has no dimensions; wing chord photo-inferred."
+  },
+  "loaIncludes": "hull",
+  "loaOverall": 26.94,
+  "beamIncludes": "hull_deck",
+  "beamOverall": 14.5,
+  "mastHeightBasis": "spar",
+  "airDraft": 40.0,
+  "draftBasis": "foil_tip_below_waterline"
 }

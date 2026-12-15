@@ -39,3 +39,5 @@ Assets/ThirdParty/BotD.meta
 Assets/ThirdParty.meta
 sandiegogaussianreferences/
 __pycache__/
+
+*.blend1

@@ -83,8 +83,8 @@ def classify_object(obj: bpy.types.Object) -> str:
         return "studio"
     if any(t in ("rig", "rigging") for t in tokens) or any(sub in t for t in tokens for sub in RIG_SUBSTRINGS):
         return "rig"
-    if "rig" in col_names.split():
-        return "rig"
+    if "rig" in col_names.split() or "rig_reference" in col_names:
+        return "rig"  # master contract collection is authoritative
     if (
         "wingtramp" in low
         or "tramp" in low
@@ -500,15 +500,29 @@ def audit_dimensions(measured: dict[str, Any], spec: dict[str, Any] | None) -> d
         }
 
     _check("loa", measured.get("loa"), spec.get("loa"), float(tols.get("loa_pct", 3.0)))
+    if spec.get("hullLength"):
+        _check("hullLength", measured.get("hull_only_loa"), spec.get("hullLength"), float(tols.get("loa_pct", 3.0)))
     _check("beam", measured.get("beam"), spec.get("beam"), float(tols.get("beam_pct", 4.0)))
     _check("hullDepth", measured.get("hull_depth"), spec.get("hullDepth"), float(tols.get("depth_pct", 8.0)))
     _check("draft", measured.get("draft"), spec.get("draft"), float(tols.get("draft_pct", 6.0)))
     if measured.get("mast_height") and measured["mast_height"] > 1.0:
-        t_mast = float(spec.get("mastHeight") or 0.0)
+        # Explicit basis, never closest-to-spec: spec.mastHeightBasis is
+        # "spar" (spar length) or "air_draft"/"tip" (tip above waterline).
+        # Undeclared specs keep the legacy heuristic but record it.
         m_top = float(measured["mast_height"])
         m_len = float(measured.get("mast_length_z") or m_top)
-        m_use = m_len if (t_mast > 0 and measured.get("mast_min_z", measured.get("rig_min_z", 0.0)) > 0.4 and abs(m_len - t_mast) < abs(m_top - t_mast)) else m_top
+        basis = str(spec.get("mastHeightBasis") or "").lower()
+        if basis == "spar":
+            m_use = m_len
+        elif basis in ("air_draft", "tip", "height"):
+            m_use = m_top
+        else:
+            t_mast = float(spec.get("mastHeight") or 0.0)
+            m_use = m_len if (t_mast > 0 and measured.get("mast_min_z", measured.get("rig_min_z", 0.0)) > 0.4 and abs(m_len - t_mast) < abs(m_top - t_mast)) else m_top
+            basis = "legacy_closest"
         _check("mastHeight", m_use, spec.get("mastHeight"), float(tols.get("mast_pct", 5.0)))
+        if "mastHeight" in checks:
+            checks["mastHeight"]["basis"] = basis
     if spec.get("foilSpan"):
         _check("foilSpan", measured.get("single_foil_span") or measured.get("foil_span"), spec.get("foilSpan"), 6.0)
 
@@ -538,7 +552,41 @@ def audit_pivots(spec: dict[str, Any] | None) -> dict[str, Any]:
                 g = found[pname]["gltf"]
                 dist = math.sqrt(sum((g[i] - float(target_gltf[i])) ** 2 for i in range(3)))
                 diffs[pname] = round(dist, 4)
-    return {"found": found, "missing": missing, "diffs_m": diffs, "passed": len(missing) == 0}
+    tol = float(((spec or {}).get("tolerances") or {}).get("pivot_m", 0.02))
+    failed = sorted(k for k, v in diffs.items() if v > tol)
+    return {
+        "found": found,
+        "missing": missing,
+        "diffs_m": diffs,
+        "tolerance_m": tol,
+        "max_diff_m": round(max(diffs.values()), 4) if diffs else 0.0,
+        "failed": failed,
+        "passed": len(missing) == 0 and not failed,
+    }
+
+
+def audit_waterline(measured: dict[str, Any], spec: dict[str, Any] | None) -> dict[str, Any]:
+    """Hull bottom must sit at z=-waterlineOffsetY (static waterline z=0)."""
+    if not spec or spec.get("waterlineOffsetY") is None:
+        return {"passed": True, "status": "SKIP", "note": "no spec waterlineOffsetY"}
+    tol = float((spec.get("tolerances") or {}).get("waterline_m", 0.02))
+    target = float(spec["waterlineOffsetY"])
+    actual = float(measured.get("waterline_offset_est") or 0.0)
+    delta = actual - target
+    return {
+        "target_offset_m": round(target, 4),
+        "actual_offset_m": round(actual, 4),
+        "delta_m": round(delta, 4),
+        "tolerance_m": tol,
+        "status": "PASS" if abs(delta) <= tol else "FAIL",
+        "passed": abs(delta) <= tol,
+    }
+
+
+def audit_orientation(orient: dict[str, Any]) -> dict[str, Any]:
+    passed = orient.get("bow_axis") == "+x"
+    return {"bow_axis": orient.get("bow_axis"), "expected": "+x",
+            "status": "PASS" if passed else "FAIL", "passed": passed}
 
 
 def main() -> None:
@@ -558,6 +606,7 @@ def main() -> None:
     hull_pts = world_verts(hull_objs)
     deck_no_sprit_objs = [ob for ob in deck_objs if not is_sprit(ob)]
     hull_deck_pts = world_verts(hull_objs + deck_no_sprit_objs)
+    hull_sprit_pts = world_verts(hull_objs + [ob for ob in deck_objs if is_sprit(ob)])  # hull+sprit only, excl. gantry/appendages
     non_rig_pts = world_verts(hull_objs + deck_objs + app_objs)
     all_pts = world_verts(mesh_objs)
     app_pts = world_verts(app_objs)
@@ -573,23 +622,48 @@ def main() -> None:
     hull_loa = hull_bb["size"][0] if hull_bb else 0.0
     hull_beam = hull_bb["size"][1] if hull_bb else 0.0
     hd_loa = hull_deck_bb["size"][0] if hull_deck_bb else hull_loa
+    hull_sprit_bb = bbox_summary(hull_sprit_pts)
+    hull_sprit_loa = hull_sprit_bb["size"][0] if hull_sprit_bb else hd_loa
     hd_beam = hull_deck_bb["size"][1] if hull_deck_bb else hull_beam
 
-    # Choose best beam & LOA metrics accounting for catamarans/trimarans/wing-racks/bowsprits
-    spec_loa = float(spec["loa"]) if spec and spec.get("loa") else 0.0
-    spec_beam = float(spec["beam"]) if spec and spec.get("beam") else 0.0
+    # Explicit LOA/beam bases (spec.loaIncludes / spec.beamIncludes).
+    # Never pick the candidate closest to spec: that hides sprit/rack errors.
+    non_rig_loa = non_rig_bb["size"][0] if non_rig_bb else hd_loa
+    non_rig_beam = non_rig_bb["size"][1] if non_rig_bb else hd_beam
     full_loa = full_bb["size"][0] if full_bb else hull_loa
+    full_beam = full_bb["size"][1] if full_bb else hull_beam
+    loa_candidates = {
+        "hull": hull_loa,
+        "hull_deck": hd_loa,
+        "hull_sprit": hull_sprit_loa,
+        "non_rig": non_rig_loa,
+        "full": full_loa,
+    }
+    beam_candidates = {
+        "hull": hull_beam,
+        "hull_deck": hd_beam,
+        "non_rig": non_rig_beam,
+        "full": full_beam,
+    }
+    _LOA_ALIASES = {"deck": "hull_deck", "platform": "hull_deck", "sprit": "hull_sprit",  # hull+prod, gantry rudder excluded (18ft review P0-2)
+                    "appendages": "non_rig", "overall": "non_rig", "rig": "full"}
+    _BEAM_ALIASES = {"deck": "hull_deck", "racks": "hull_deck", "platform": "hull_deck",
+                     "appendages": "non_rig", "foils": "non_rig", "overall": "non_rig", "rig": "full"}
+    loa_basis_raw = str((spec or {}).get("loaIncludes") or "").lower()
+    if not loa_basis_raw:
+        hull_len = float((spec or {}).get("hullLength") or 0.0)
+        spec_loa_v = float((spec or {}).get("loa") or 0.0)
+        loa_basis_raw = "sprit" if hull_len and spec_loa_v > hull_len * 1.05 else "hull"
+    beam_basis_raw = str((spec or {}).get("beamIncludes") or "hull_deck").lower()
+    loa_basis = _LOA_ALIASES.get(loa_basis_raw, loa_basis_raw)
+    beam_basis = _BEAM_ALIASES.get(beam_basis_raw, beam_basis_raw)
+    if loa_basis not in loa_candidates:
+        loa_basis = "hull"
+    if beam_basis not in beam_candidates:
+        beam_basis = "hull_deck"
+    measured_loa = loa_candidates[loa_basis]
+    measured_beam = beam_candidates[beam_basis]
 
-    measured_loa = hull_loa
-    if spec_loa > 0 and abs(full_loa - spec_loa) < abs(hull_loa - spec_loa) * 0.5 and (spec and (spec.get("hullLength") or "skiff" in spec.get("slug", ""))):
-        measured_loa = full_loa
-    elif hd_loa > hull_loa * 1.02 and spec_loa > 0 and abs(hd_loa - spec_loa) < abs(hull_loa - spec_loa):
-        measured_loa = hd_loa
-
-    if spec_beam > 0:
-        measured_beam = hd_beam if abs(hd_beam - spec_beam) <= abs(hull_beam - spec_beam) else hull_beam
-    else:
-        measured_beam = hd_beam if hd_beam > hull_beam * 1.05 else hull_beam
     hull_depth = hull_bb["size"][2] if hull_bb else 0.0
     draft = max(0.0, -non_rig_bb["min"][2]) if non_rig_bb else 0.0
     waterline_offset_est = max(0.0, -hull_bb["min"][2]) if hull_bb else 0.0
@@ -637,6 +711,10 @@ def main() -> None:
         "rig_min_z": round(float(rig_min_z), 4),
         "foil_span": round(float(foil_span), 4),
         "single_foil_span": round(float(single_foil_span), 4),
+        "loa_basis": loa_basis,
+        "beam_basis": beam_basis,
+        "loa_candidates_m": {k: round(float(v), 4) for k, v in loa_candidates.items()},
+        "beam_candidates_m": {k: round(float(v), 4) for k, v in beam_candidates.items()},
     }
 
     topo_objects = [analyze_object_topology(ob) for ob in mesh_objs]
@@ -662,6 +740,8 @@ def main() -> None:
     )
     dim_audit = audit_dimensions(measured, spec)
     pivot_audit = audit_pivots(spec)
+    waterline_audit = audit_waterline(measured, spec)
+    orientation_audit = audit_orientation(orient)
 
     report = {
         "input": str(args.input),
@@ -696,6 +776,11 @@ def main() -> None:
         "cross_sections": slices,
         "clearances": clearances,
         "pivots": pivot_audit,
+        "nodes": [{"name": ob.name, "type": ob.type,
+                   "category": classify_object(ob) if ob.type == "MESH" else None}
+                  for ob in bpy.context.scene.objects],
+        "waterline_audit": waterline_audit,
+        "orientation_audit": orientation_audit,
     }
 
     out_p = Path(args.output)
@@ -712,6 +797,17 @@ def main() -> None:
         "symmetry_rms_m": symmetry["rms_m"],
         "inverted_objects": inverted_objs,
         "missing_pivots": pivot_audit["missing"],
+        "pivot_passed": pivot_audit["passed"],
+        "pivot_max_diff_m": pivot_audit["max_diff_m"],
+        "pivot_failed": pivot_audit["failed"],
+        "waterline_passed": waterline_audit["passed"],
+        "waterline_delta_m": waterline_audit.get("delta_m"),
+        "orientation_passed": orientation_audit["passed"],
+        "bow_axis": orientation_audit["bow_axis"],
+        "non_manifold_edges": total_non_manifold,
+        "zero_area_faces": total_zero_area,
+        "missing_uv_objects": no_uv_objs,
+        "detached_warnings": sum(1 for c in clearances if c.get("detached_warning")),
     }
     print("@@JSON " + json.dumps(summary), flush=True)
 

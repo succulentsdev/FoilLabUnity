@@ -15,10 +15,16 @@ Use this skill whenever the user asks to:
 - CAD/PBR library for procedural builder scripts: `Tools/BoatPipeline/blender/boat_cad.py`.
 - All working files go inside `Tools/BoatPipeline/workspace/<slug>/` (gitignored).
 
+## Architecture: .blend Master -> Baked GLB (every boat)
+
+The `.blend` master is the source of truth for every boat (workspace `master.blend` from a builder, or tracked `ArtSource/blend/<slug>/*master*.blend` like the F27). Inspect/render/blueprint/compare/gate run from the master; the shipped GLB is baked from it. **Hull-only export is the default**: the class bake owns animated mast/boom/sails/crew, so the GLB carries hull/platform/appendages/hardware only (`--no-hull-only` only for studio or a class with no bake). Pivot-named spar meshes become pivot empties in the GLB so manifest pivots and parented hardware (`Tiller`, `Furler_Drum`) survive. Export re-imports the GLB and validates tris/bounds/pivots/no-rig-meshes/driven nodes before registration; registration refuses waterline/`replace`/pivot drift without `--accept-drift`. `replace` names **bake** meshes to hide, not GLB nodes. Manifest pivots are a QA/register contract, not read at runtime.
+
 ## Coordinate & Pivot Contract (Enforce Strictly)
 - **Blender (`.blend`)**: `1 unit = 1 m`, `+X` Bow, `-X` Stern, `+Y` Port, `-Y` Starboard, `+Z` Up, `Z = 0` Static Waterline (hull bottom rests at `Z = -waterlineOffsetY`).
 - **glTF / FoilLabUnity (`.glb`)**: `+X` Bow, `+Y` Up, `+Z` Starboard (`z_gltf = -y_blender`, `y_gltf = z_blender`), `Y = 0` Static Waterline.
-- **Pivots**: `Pivot_Mast`, `Pivot_Boom`, `Pivot_Rudder` (or `_Port`/`_Stbd`), `Pivot_Foil_Port`/`_Stbd`, `Pivot_Centerboard`, `Pivot_Keel`, `Daggerboard_Port`/`_Stbd`. Always author `pivots` in `spec.json` in glTF `[x, y_up, z_stbd]` and place Blender empties via `boat_cad.place_pivots()`.
+- **Pivots**: `Pivot_Mast`, `Pivot_Boom`, `Pivot_Rudder` (or `_Port`/`_Stbd`), `Pivot_Foil_Port`/`_Stbd`, `Pivot_Centerboard`, `Pivot_Keel`, `Daggerboard_Port`/`_Stbd`. Always author `pivots` in `spec.json` in glTF `[x, y_up, z_stbd]` and place Blender empties via `boat_cad.place_pivots()`. Inspection gates pivot diffs at `tolerances.pivot_m` (default 0.02 m) and waterline offset at `tolerances.waterline_m` (default 0.02 m); bow must be `+X`.
+- **Driven node names**: Unity drives GLB nodes named exactly `Tiller` (child of `Pivot_Rudder`) and `Furler_Drum`; preserve name + hierarchy or hardware silently reverts to procedural stand-ins.
+- **Dimension bases**: declare `loaIncludes` (`hull`|`hull_deck`|`sprit`|`full`) and `beamIncludes` (`hull`|`hull_deck`/`racks`|`appendages`|`full`) in spec when LOA/beam are not plain hull/hull+deck. Inspection reports every candidate and gates only the declared basis, never the closest to spec. `mastHeightBasis` is `spar` or `air_draft`.
 
 ---
 
@@ -38,7 +44,7 @@ Use this skill whenever the user asks to:
 2. **Baseline inspection, multi-view renders, blueprint & comparison**:
    ```bash
    python3 Tools/BoatPipeline/boat_pipeline.py inspect <slug>
-   python3 Tools/BoatPipeline/boat_pipeline.py render <slug> --views all --quality fast --transparent
+   python3 Tools/BoatPipeline/boat_pipeline.py render <slug> --views all --quality fast --transparent --px-per-m 120
    python3 Tools/BoatPipeline/boat_pipeline.py blueprint <slug> --iteration 0
    python3 Tools/BoatPipeline/boat_pipeline.py compare <slug>
    ```
@@ -77,11 +83,32 @@ Use this skill whenever the user asks to:
    - Render a high-detail studio showcase (`--quality showcase --views showcase`) and inspect `iso_bow.png` / `full_rig_iso.png`.
    - Export game-ready `.glb` (and optionally register into FoilLabUnity if requested):
      ```bash
-     python3 Tools/BoatPipeline/boat_pipeline.py export <slug> --tri-budget 45000 --register-unity
+     python3 Tools/BoatPipeline/boat_pipeline.py export <slug> --tri-budget 50000 --register-unity
      ```
-     *(Use `--hull-only` when exporting a hull replacement for a FoilLab procedural class that animates its own sails.)*
+     *(Hull-only is the default; `--no-hull-only` only for studio/full-rig GLBs or a class with no bake.)*
 
 ---
+
+## Official-Drawing Overlay + Reviewer Gate
+
+Tag official drawings `drawing_side` / `drawing_plan` in `refs/refs_manifest.json` and add a calibration block (pixels in the original image). Drawing overlays are calibrated true scale, never bbox auto-fit; uncalibrated drawings report `calibration_missing`.
+
+```json
+{"file": "drawing_side.png", "role": "drawing_side",
+ "calibration": {"p1_px": [250, 320], "p2_px": [750, 320], "distance_m": 5.04,
+                 "origin_px": [500, 300], "waterline_y_px": 300,
+                 "bow_direction": "right", "view": "side_full"}}
+```
+
+`origin_px` is the world-origin projection (x=0 at waterline for side, x=0 at centreline for plan; plan uses `centerline_y_px` + `port_direction`). Instead of `origin_px`, `bow_x_px` + `bow_world_x_m` + `waterline_y_px`/`centerline_y_px` works. Optional `silhouette_polygon_px` overrides line-art silhouette extraction. Render `side_full`/`top_full` (rig-inclusive ortho, in `--views all`) at a fixed `--px-per-m`/`--ortho-scale` so before/after and drawing overlays share scale; `compare` reports per-drawing IoU, length error %, and station top/bottom errors in metres.
+
+Reviewer gate (independent sign-off in `workspace/<slug>/review.md` with a `Verdict: PASS` line):
+
+```bash
+python3 Tools/BoatPipeline/boat_pipeline.py gate <slug> --require-drawings both --require-export
+```
+
+Aggregates dimensions/symmetry/normals/detached/pivots/waterline/orientation, drawing IoU (default min `tolerances.drawing_iou_min` = 0.70), export round-trip validation, and review verdict; writes `workspace/<slug>/gate.json` and updates the boat's managed section in `BOAT_AUDIT_STATUS.md`. `--no-review` is provisional only. Export re-imports and validates the GLB by default (`--skip-round-trip` to bypass); registration refuses waterline/`replace`/pivot drift vs the Unity manifest unless `--accept-drift` is passed. Default tri budget is 50000.
 
 ## Workflow B: Modeling a Boat From Scratch (e.g. `"model me an AC40"`)
 
@@ -111,7 +138,7 @@ Use this skill whenever the user asks to:
    - **Phase 3 (Iteration 4+)**: Upgrade PBR shaders (carbon weave, metallic/clearcoat paint, deck non-skid, UV livery textures), render `--quality clay` to verify flawless surface shading, then render `--quality showcase` and run final `export`.
 
 ## Critical Render & Critique Safeguards
-- **Hull-Only vs. Full-Rig Framing**: `render_views.py` automatically excludes tall masts/sails when computing bounding boxes for `side`, `top`, `bow`, `stern`, `bottom`, and `iso_bow` so the hull always fills the frame; `full_rig_iso` frames the entire rig.
+- **Hull-Only vs. Full-Rig Framing**: `render_views.py` excludes tall masts/sails from bounding boxes for `side`, `top`, `bow`, `stern`, `bottom`, and `iso_bow` so the hull fills the frame; `side_full`/`top_full` are rig-inclusive ortho for drawing overlays and `full_rig_iso` frames the entire rig. Pass `--px-per-m`/`--ortho-scale` for fixed-scale before/after renders.
 - **No Unintended Flat Decks**: Explicitly verify `longitudinal_curves.sheer_drop_m` and `rocker_bow_m` against real side photos.
 - **No Backwards Foils**: Verify rounded NACA leading edges face `+X` (bow) and sharp trailing edges face `-X` (stern).
 - **Standalone Automated Mode**: If the user has `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY`, `auto-fix` / `auto-create` can also run the loop autonomously.

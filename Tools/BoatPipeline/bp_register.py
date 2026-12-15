@@ -9,6 +9,62 @@ from typing import Any
 from bp_common import UNITY_MANIFEST, UNITY_STREAMING_BOATS, log, read_json, write_json
 
 
+class RegisterDriftError(ValueError):
+    """Raised when registration would silently change manifest contract fields."""
+
+    def __init__(self, slug: str, drift: list[dict[str, Any]]):
+        self.slug = slug
+        self.drift = drift
+        lines = "; ".join(f"{d['field']}: {d['previous']!r} -> {d['new']!r}" for d in drift)
+        super().__init__(
+            f"register drift for '{slug}' ({lines}). "
+            "Re-run with accept_drift=True / --accept-drift if intentional."
+        )
+
+
+def _pivot_map(entry_or_map: Any) -> dict[str, list[float]]:
+    if isinstance(entry_or_map, dict):
+        return {k: [float(x) for x in v] for k, v in entry_or_map.items()}
+    out: dict[str, list[float]] = {}
+    for item in entry_or_map or []:
+        if isinstance(item, dict) and item.get("name") and item.get("p"):
+            out[str(item["name"])] = [float(x) for x in item["p"]]
+    return out
+
+
+def register_drift(
+    prev_entry: dict[str, Any],
+    *,
+    waterline_y: float,
+    replace_list: list[str],
+    pivots: dict[str, list[float]],
+    pivot_tol_m: float = 0.02,
+) -> list[dict[str, Any]]:
+    """Contract drift between the existing manifest entry and the new one."""
+    drift: list[dict[str, Any]] = []
+    if not prev_entry:
+        return drift
+    prev_wy = prev_entry.get("waterlineY")
+    if isinstance(prev_wy, (int, float)) and abs(float(prev_wy) - float(waterline_y)) > 1e-4:
+        drift.append({"field": "waterlineY", "previous": float(prev_wy), "new": float(waterline_y)})
+    prev_replace = list(prev_entry.get("replace") or [])
+    if prev_replace != list(replace_list):
+        drift.append({"field": "replace", "previous": prev_replace, "new": list(replace_list)})
+    prev_piv = _pivot_map(prev_entry.get("pivots"))
+    new_piv = _pivot_map(pivots)
+    for name in sorted(set(prev_piv) | set(new_piv)):
+        if name not in prev_piv:
+            drift.append({"field": f"pivots.{name}", "previous": None, "new": new_piv[name]})
+        elif name not in new_piv:
+            drift.append({"field": f"pivots.{name}", "previous": prev_piv[name], "new": None})
+        else:
+            dist = sum((a - b) ** 2 for a, b in zip(prev_piv[name], new_piv[name])) ** 0.5
+            if dist > pivot_tol_m:
+                drift.append({"field": f"pivots.{name}", "previous": prev_piv[name],
+                              "new": new_piv[name], "diff_m": round(dist, 4)})
+    return drift
+
+
 def register_unity(
     spec: dict[str, Any],
     glb_path: Path,
@@ -16,39 +72,40 @@ def register_unity(
     streaming_dir: Path | None = None,
     manifest_path: Path | None = None,
     waterline_y: float | None = None,
+    accept_drift: bool = False,
 ) -> dict[str, Any]:
     slug = spec["slug"]
     s_dir = streaming_dir or UNITY_STREAMING_BOATS
     m_path = manifest_path or UNITY_MANIFEST
-
     dest_glb = s_dir / slug / "model.glb"
-    dest_glb.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(glb_path, dest_glb)
 
     if m_path.is_file():
         manifest = read_json(m_path)
     else:
         manifest = {"boats": []}
-
     boats_list = list(manifest.get("boats") or [])
     prev_entry = next((b for b in boats_list if b.get("slug") == slug), None) or {}
+
     piv_map = pivots_gltf or spec.get("pivots") or {}
     pivots_arr = [
         {"name": k, "p": [round(float(v[0]), 4), round(float(v[1]), 4), round(float(v[2]), 4)]}
         for k, v in piv_map.items()
     ]
+    # Spec is the contract: an empty spec replace list no longer silently
+    # inherits the manifest's, and spec waterline wins over the manifest.
+    # Any change vs the previous entry is drift and must be accepted.
     replace_list = list(spec.get("replace") or [])
-    if not replace_list and isinstance(prev_entry.get("replace"), list) and prev_entry["replace"]:
-        replace_list = list(prev_entry["replace"])
     if waterline_y is not None:
         wy = round(float(waterline_y), 4)
     else:
-        spec_wy = round(float(spec.get("waterlineOffsetY", 0.0)), 4)
-        prev_wy = prev_entry.get("waterlineY")
-        if isinstance(prev_wy, (int, float)) and prev_wy > 0 and (spec_wy <= 0 or abs(float(prev_wy) - spec_wy) > 1e-4):
-            wy = round(float(prev_wy), 4)
-        else:
-            wy = spec_wy
+        wy = round(float(spec.get("waterlineOffsetY", 0.0)), 4)
+    drift = register_drift(prev_entry, waterline_y=wy, replace_list=replace_list, pivots=piv_map)
+    warnings = [f"drift {d['field']}: {d['previous']!r} -> {d['new']!r}" for d in drift]
+    for w in warnings:
+        log(f"WARNING register {slug}: {w}")
+    if drift and not accept_drift:
+        raise RegisterDriftError(slug, drift)
+
     entry = {
         "slug": slug,
         "name": spec.get("name", slug),
@@ -58,6 +115,9 @@ def register_unity(
         "waterlineY": wy,
         "pivots": pivots_arr,
     }
+
+    dest_glb.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(glb_path, dest_glb)
 
     replaced = False
     for idx, b in enumerate(boats_list):
@@ -71,7 +131,8 @@ def register_unity(
     manifest["boats"] = boats_list
     write_json(m_path, manifest)
     log(f"registered '{slug}' -> {dest_glb} & {m_path}")
-    return {"dest_glb": str(dest_glb), "manifest": str(m_path), "entry": entry}
+    return {"dest_glb": str(dest_glb), "manifest": str(m_path), "entry": entry,
+            "drift": drift, "warnings": warnings, "drift_accepted": bool(drift and accept_drift)}
 
 
 def register_foillab(
@@ -80,25 +141,35 @@ def register_foillab(
     master_blend: Path | None,
     export_info: dict[str, Any],
     foil_lab_dir: Path,
+    accept_drift: bool = False,
 ) -> dict[str, Any]:
     slug = spec["slug"]
     boat_dir = foil_lab_dir / "assets" / "models" / "boats" / slug
-    boat_dir.mkdir(parents=True, exist_ok=True)
     dest_glb = boat_dir / "model.glb"
+    man_path = foil_lab_dir / "assets" / "models" / "boats" / "manifest.json"
+    man = read_json(man_path) if man_path.is_file() else {"boats": {}}
+    boats = man.setdefault("boats", {})
+    prev = boats.get(slug) if isinstance(boats.get(slug), dict) else {}
+    replace_list = list(spec.get("replace") or [])
+    pivots_new = export_info.get("pivots_gltf") or spec.get("pivots") or {}
+    drift = register_drift(
+        {"replace": prev.get("replace"), "pivots": prev.get("pivots")},
+        waterline_y=float(prev.get("waterlineY", spec.get("waterlineOffsetY", 0.0))),
+        replace_list=replace_list, pivots=pivots_new,
+    ) if prev else []
+    warnings = [f"drift {d['field']}: {d['previous']!r} -> {d['new']!r}" for d in drift]
+    for w in warnings:
+        log(f"WARNING register {slug} (foil-lab): {w}")
+    if drift and not accept_drift:
+        raise RegisterDriftError(slug, drift)
+
+    boat_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(glb_path, dest_glb)
     legacy_glb = foil_lab_dir / "assets" / f"{slug}.glb"
     if legacy_glb.is_file():
         shutil.copy2(glb_path, legacy_glb)
     if master_blend and master_blend.is_file():
         shutil.copy2(master_blend, boat_dir / "master.blend")
-
-    man_path = foil_lab_dir / "assets" / "models" / "boats" / "manifest.json"
-    man = read_json(man_path) if man_path.is_file() else {"boats": {}}
-    boats = man.setdefault("boats", {})
-    prev = boats.get(slug) if isinstance(boats.get(slug), dict) else {}
-    replace_list = list(spec.get("replace") or [])
-    if not replace_list and isinstance(prev.get("replace"), list) and prev["replace"]:
-        replace_list = list(prev["replace"])
     entry = {
         "slug": slug,
         "name": spec.get("name", slug),
@@ -108,7 +179,7 @@ def register_foillab(
         "meshSource": "parametric",
         "spec": {k: v for k, v in spec.items() if k not in ("tolerances", "designNotes", "_lookup", "pivots", "replace")},
         "replace": replace_list,
-        "pivots": export_info.get("pivots_gltf") or spec.get("pivots") or {},
+        "pivots": pivots_new,
         "bytes": int(dest_glb.stat().st_size),
         "tris": int(export_info.get("tris_out", 0)),
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -127,4 +198,6 @@ def register_foillab(
     boats[slug] = entry
     write_json(man_path, man)
     log(f"registered '{slug}' in foil-lab -> {dest_glb}")
-    return {"dest_glb": str(dest_glb), "manifest": str(man_path)}
+    return {"dest_glb": str(dest_glb), "manifest": str(man_path),
+            "drift": drift, "warnings": warnings,
+            "drift_accepted": bool(drift and accept_drift)}

@@ -25,7 +25,9 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--output-master", default=None, help="Optional cleaned master .blend path")
     ap.add_argument("--spec", default=None, help="Optional spec.json path")
     ap.add_argument("--tri-budget", type=int, default=50000, help="Target triangle budget for GLB (0 = no decimation)")
-    ap.add_argument("--hull-only", action="store_true", help="Exclude Rig objects (mast/sails) from GLB export")
+    ap.add_argument("--hull-only", action=argparse.BooleanOptionalAction, default=True,
+                    help="Exclude rig meshes from GLB (class bake owns spars/sails); "
+                         "--no-hull-only exports the full rig for studio/no-bake use")
     ap.add_argument("--bake-textures", type=int, default=0, help="Optional bake size (e.g. 2048) for procedural shaders")
     ap.add_argument("--no-draco", action="store_true", help="Disable Draco mesh compression")
     return ap.parse_args(argv)
@@ -99,11 +101,60 @@ def main() -> None:
             pass
         bpy.ops.wm.save_as_mainfile(filepath=str(out_m), compress=True)
 
-    # Optionally strip Rig collection/objects for FoilLab procedural-sail replacement classes
+    # Hull-only is the shipping contract: the class bake owns animated
+    # mast/boom/sails, so the baked GLB carries hull/platform/appendages/
+    # hardware only. Master .blend keeps the full rig for renders/overlays.
+    # Pivot-named spar meshes become pivot empties (manifest pivots and
+    # hardware parented under them survive); surviving descendants of
+    # stripped rig meshes are reparented with world transforms preserved.
+    stripped_rig: list[str] = []
+    preserved_pivots: list[str] = []
     if args.hull_only:
-        for ob in list(scene.objects):
-            if ob.type == "MESH" and inspect_model.classify_object(ob) == "rig":
-                bpy.data.objects.remove(ob, do_unlink=True)
+        rig_meshes = [ob for ob in scene.objects
+                      if ob.type == "MESH" and inspect_model.classify_object(ob) == "rig"]
+        rig_set = set(rig_meshes)
+        # Capture names up front and key replacements by name string:
+        # bpy.data.objects.remove() invalidates the Python wrappers, so
+        # ob.name raises ReferenceError afterwards and dict lookup by the
+        # removed object raises KeyError.
+        rig_names = [ob.name for ob in rig_meshes]
+        replacement: dict[str, Any] = {}
+        for ob, name in zip(rig_meshes, rig_names):
+            if name.startswith(("Pivot_", "Daggerboard_", "Mast_Flap_")) or name == "Mast_Pivot":
+                empty = bpy.data.objects.new(name + "__pivot_empty", None)
+                scene.collection.objects.link(empty)
+                empty.matrix_world = ob.matrix_world.copy()
+                empty.empty_display_type = "PLAIN_AXES"
+                empty.empty_display_size = 0.15
+                replacement[name] = empty
+                preserved_pivots.append(name)
+        for ob, name in zip(rig_meshes, rig_names):
+            # Reparent surviving children (hardware/rigging kept by design).
+            for child in list(ob.children):
+                if child in rig_set:
+                    continue
+                world = child.matrix_world.copy()
+                child.parent = replacement.get(name)
+                child.matrix_world = world
+            # Parent pivot empties under the nearest surviving/replaced ancestor.
+            empty = replacement.get(name)
+            if empty is not None:
+                world = empty.matrix_world.copy()
+                anc = ob.parent
+                while anc is not None and anc in rig_set and anc.name not in replacement:
+                    anc = anc.parent
+                if anc is None:
+                    empty.parent = None
+                elif anc in rig_set:
+                    empty.parent = replacement[anc.name]
+                else:
+                    empty.parent = anc
+                empty.matrix_world = world
+        for ob, name in zip(rig_meshes, rig_names):
+            stripped_rig.append(name)
+            bpy.data.objects.remove(ob, do_unlink=True)
+        for name, empty in replacement.items():
+            empty.name = name
 
     mesh_objs = [ob for ob in scene.objects if ob.type == "MESH"]
     tris_in = sum(max(1, len(p.vertices) - 2) for ob in mesh_objs for p in ob.data.polygons)
@@ -115,7 +166,9 @@ def main() -> None:
     if args.tri_budget > 0 and tris_in > args.tri_budget:
         ratio = max(0.05, args.tri_budget / float(tris_in))
         for ob in mesh_objs:
-            if len(ob.data.polygons) < 40:
+            # Small hardware (castings, furler, tiller) keeps its topology;
+            # only large meshes absorb the decimation ratio.
+            if sum(max(1, len(p.vertices) - 2) for p in ob.data.polygons) < 500:
                 continue
             bpy.ops.object.select_all(action="DESELECT")
             ob.select_set(True)
@@ -167,6 +220,11 @@ def main() -> None:
         "draco_requested": not args.no_draco,
         "draco_used": draco_ok,
         "hull_only": bool(args.hull_only),
+        "stripped_rig_objects": stripped_rig,
+        "preserved_pivots": preserved_pivots,
+        "driven_nodes": [n for n in ("Tiller", "Furler_Drum")
+                         if any(ob.name == n for ob in scene.objects)],
+        "node_names": sorted(ob.name for ob in scene.objects),
         "tris_in": tris_in,
         "tris_out": tris_out,
         "size_gltf": size_gltf,

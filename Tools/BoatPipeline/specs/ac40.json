@@ -1,41 +1,94 @@
 {
-  "slug": "ac40",
-  "name": "AC40",
-  "aliases": ["ac40", "ac 40", "america's cup 40", "ac40 one-design"],
-  "classId": "ac40",
-  "replace": ["hull_ac40", "hull_bustle", "stripe_ac40", "pad_ac40"],
-  "type": "foiling_monohull",
-  "loa": 11.8,
-  "beam": 3.38,
-  "hullDepth": 1.56,
-  "mastHeight": 17.92,
-  "draft": 3.5,
-  "waterlineOffsetY": 0.0,
-  "hasFoils": true,
-  "foilType": "T-foil",
-  "rudderCount": 1,
-  "sailType": "twin_skin",
-  "hasJib": true,
-  "pivots": {
-    "Pivot_Mast": [0.4, 1.22, 0.0],
-    "Pivot_Foil_Port": [-0.05, 0.56, -1.172],
-    "Pivot_Foil_Stbd": [-0.05, 0.56, 1.172],
-    "Pivot_Rudder": [-6.02, 0.692, 0.0]
-  },
-  "tolerances": {
-    "loa_pct": 3.0,
-    "beam_pct": 4.0,
-    "depth_pct": 8.0,
-    "draft_pct": 6.0,
-    "mast_pct": 5.0,
-    "symmetry_rms_m": 0.03
-  },
-  "designNotes": {
-    "bow": "Tall, sharp, nearly plumb V-bow with slight reverse/vertical stem and fine entry.",
-    "sheerAndDeck": "Sheer curves smoothly down aft to a low aft deck; flush foredeck with twin rounded crew pod recesses either side of a smooth central spine.",
-    "chineAndBustle": "High hard chine with pronounced undercut flanks sweeping into a sharp full-length centreline bustle from knife forefoot to a thin overhanging ducktail shelf.",
-    "appendages": "Curved canting foil arms exiting high near deck edge with slender torpedo bulbs and swept high-aspect T-wings; slim raked T-rudder through aft shelf with tripod/A-frame fairing.",
-    "rig": "17.92 m D-section rotating carbon wing mast, slim bowsprit, twin-skin soft mainsail + self-tacking jib.",
-    "livery": "White hull & bustle with triangle halftone fade to gloss black aft topsides, cyan/team accents, or carbon clearcoat deck."
-  }
+ "slug": "ac40",
+ "name": "AC40",
+ "aliases": [
+  "ac40",
+  "ac 40",
+  "america's cup 40",
+  "ac40 one-design"
+ ],
+ "classId": "ac40",
+ "replace": [
+  "hull_ac40",
+  "hull_bustle",
+  "stripe_ac40",
+  "pad_ac40"
+ ],
+ "type": "foiling_monohull",
+ "loa": 11.8,
+ "beam": 3.38,
+ "hullDepth": 1.42,
+ "mastHeight": 17.92,
+ "draft": 3.5,
+ "waterlineOffsetY": 0.357,
+ "hasFoils": true,
+ "foilType": "T-foil",
+ "rudderCount": 1,
+ "sailType": "twin_skin",
+ "hasJib": true,
+ "pivots": {
+  "Pivot_Mast": [
+   0.4,
+   0.9426,
+   0.0
+  ],
+  "Pivot_Foil_Port": [
+   -0.05,
+   0.4445,
+   -0.7162
+  ],
+  "Pivot_Foil_Stbd": [
+   -0.05,
+   0.4445,
+   0.7162
+  ],
+  "Pivot_Rudder": [
+   -6.02,
+   0.3999,
+   0.0
+  ],
+  "Pivot_Wheel_Port": [
+   -2.73,
+   0.644,
+   -0.7075
+  ],
+  "Pivot_Wheel_Stbd": [
+   -2.73,
+   0.644,
+   0.7075
+  ],
+  "Pivot_JibCar": [
+   1.62,
+   0.9711,
+   0.0
+  ]
+ },
+ "tolerances": {
+  "loa_pct": 3.0,
+  "beam_pct": 4.0,
+  "depth_pct": 8.0,
+  "draft_pct": 6.0,
+  "mast_pct": 5.0,
+  "symmetry_rms_m": 0.03,
+  "waterline_m": 0.02,
+  "pivot_m": 0.02
+ },
+ "designNotes": {
+  "bow": "Tall, sharp, nearly plumb V-bow with slight reverse/vertical stem and fine entry.",
+  "sheerAndDeck": "Sheer curves smoothly down aft to a low aft deck; flush foredeck with twin rounded crew pod recesses either side of a smooth central spine.",
+  "chineAndBustle": "High hard chine with pronounced undercut flanks sweeping into a sharp full-length centreline bustle from knife forefoot to a thin overhanging ducktail shelf.",
+  "appendages": "Curved canting foil arms exiting high near deck edge with slender torpedo bulbs and swept high-aspect T-wings; slim raked T-rudder through aft shelf with tripod/A-frame fairing.",
+  "rig": "17.92 m D-section rotating carbon wing mast, slim bowsprit, twin-skin soft mainsail + self-tacking jib.",
+  "livery": "White hull & bustle with triangle halftone fade to gloss black aft topsides, cyan/team accents, or carbon clearcoat deck.",
+  "integrator20261215": "Spec pivots synced to builder/catalog (geometry did not move); dimension bases declared; hullDepth 1.36/waterlineOffsetY 0.357 measured from master (keel -0.357, deck 1.00), replacing unverified 1.56/0.0. Generic launch livery kept deliberately (one-design hull, team paint variant later).",
+  "round2_20261215": "Foil arm thickness ratio 0.17 (root ~145mm) per front studio rendering; catalog waterlineY 0 vs spec 0.357 drift named for Grant at registration, not accepted here. No public lines plan: drawing overlay waiver + photo overlay in workspace/ac40/progress/02-round2/.",
+  "round3_20261215": "Topology clean: non-manifold 0, zero-area 0 fleet-wide in master (wire seam edges deleted, Hull bevel applied before cleanup, collinear transom seam fill collapsed). Hull-basis photo overlay: side_alinghi hull polygon (stern x92 to bow x638 = LOA 11.808 m) vs hull-only side_hull render, IoU 0.780, length err -0.25%, station bottom median err 0.043 m, top median err 0.195 m (model deck/pods read high forward vs foiling photo; heave/heel/perspective unknown). drawing_plan waived: no public AC40 lines plan/plan drawing exists; side hull evidence above is the substitute.",
+  "round4_20261215": "Grant photo fixes: foil arm S-curve deepened (max y 2.68 at 52% drop -> 2.816 at ~75%, elbow + inward diagonal to bulb 2.518; pivot/wing/flap/draft unchanged); top plan indents removed (pocket depth 0.05->0.012, housing ymax 1.737->1.677 inside hull 1.688 outline). Export round-trip 46,504 tris."
+ },
+ "hullBeam": 3.38,
+ "loaOverall": 12.12,
+ "airDraft": 18.84,
+ "loaIncludes": "hull",
+ "beamIncludes": "hull_deck",
+ "mastHeightBasis": "spar"
 }

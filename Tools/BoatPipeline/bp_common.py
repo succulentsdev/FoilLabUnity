@@ -21,6 +21,7 @@ TESTS_DIR = PIPE_DIR / "tests"
 
 UNITY_STREAMING_BOATS = REPO_ROOT / "Assets" / "StreamingAssets" / "boats"
 UNITY_MANIFEST = REPO_ROOT / "Assets" / "FoilLab" / "Data" / "Baked" / "boat" / "glb-boats.json"
+ART_SOURCE_BLEND = REPO_ROOT / "ArtSource" / "blend"
 
 DEFAULT_BLENDER_CANDIDATES = [
     r"D:\Blender\blender.exe",
@@ -118,6 +119,32 @@ def boat_workspace(slug_or_name: str) -> dict[str, Path]:
         "comparison_path": root / "comparison.json",
     }
     return paths  # type: ignore[return-value]
+
+
+def find_master_blend(slug_or_name: str, ws: dict[str, Path] | None = None,
+                      repo_root: Path | None = None) -> Path | None:
+    """Master-first source discovery: workspace master, then tracked ArtSource.
+
+    Every boat's source of truth is a .blend master; the GLB is baked from it.
+    Tracked masters live at ArtSource/blend/<slug>/*master*.blend (F27);
+    builder-generated masters live at workspace/<slug>/master.blend.
+    """
+    ws = ws or boat_workspace(slug_or_name)
+    if ws["master_blend"].is_file():
+        return ws["master_blend"]
+    slug = ws["slug"]
+    art = (repo_root / "ArtSource" / "blend" / slug) if repo_root else (ART_SOURCE_BLEND / slug)
+    if art.is_dir():
+        masters = sorted(art.glob("*master*.blend")) or sorted(art.glob("*.blend"))
+        # Ignore Blender backup files (*.blend1 etc. never match *.blend).
+        if masters:
+            return masters[0]
+    src = ws["source"]
+    if src.is_dir():
+        blends = sorted(src.glob("*.blend"))
+        if blends:
+            return blends[0]
+    return None
 
 
 def ensure_workspace(slug_or_name: str) -> dict[str, Path]:

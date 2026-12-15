@@ -1,0 +1,92 @@
+{
+  "aliases": [
+    "hobie 14",
+    "hobie14",
+    "hobie-14",
+    "hobie"
+  ],
+  "beam": 2.34,
+  "beamIncludes": "hull_deck",
+  "classId": "hobie",
+  "designNotes": {
+    "appendages": "Twin white kick-up transom rudders, black castings, tiller crossbar + extension named Tiller, no daggerboards. Game foil sets J/Z/T stay in the Unity bake, not this export.",
+    "bow": "Banana-rocker asymmetric hulls, upturned bows, moulded deck flange/lip, bridle tangs. Asymmetry direction unverified (see unverifiedFields).",
+    "livery": "White hulls, single blue stripe outboard only below deck edge tapering at bow, white deck/keel/caps.",
+    "rig": "6.78 m black mast, black boom, rainbow main (blue/yellow/orange/red/blue head-to-foot, Hobie 14 insignia, sail number 39010), yellow roller-furling jib with window. Rig lives in RIG_REFERENCE: sails/rigging stay procedural in Unity (HobieSails/HobieRig), export set is hull/platform/appendages only to avoid double rig.",
+    "sheerAndDeck": "Arched front crossbar, silver sidebars with black padding sleeves, cast corner fittings, solid orange vinyl trampoline with centre + rear lacing gaps (Grant's boat, photos 02/06/08/09). No hiking straps. Round-2: tramp lowered to z=0.32 (was 0.36) vs Grant afloat photo 07.",
+    "drawingWaiver": "drawing_plan waived 2026-12-15: no public dimensioned Hobie 14 plan exists (IHCA profile plans held by ISAF/IHCA, not public). drawing_side calibrated on hull LOA 4.27 m with estimated waterline; illustration is marketing art, IoU indicative. Plan evidenced by Grant top photos 02/08/09 and beam 2.34 m. Side IoU 0.569 vs 0.70 min: illustration main fuller/taller than class sail (top err median 1.18 m, length err -3.09%); IoU waiver requested, hull/waterline alignment is the meaningful evidence.",
+    "asymmetryRisk": "UNRESOLVED, Grant risk acceptance needed before registration: model keeps legacy flat-inboard/rounded-outboard. Refs search 2026-12-15 found no section drawing/photo that settles it; secondary sources conflict both ways (flat-inboard/curved-outboard vs flat-outboard/curved-inboard, the latter matching Hobie 16 audit + generic asymmetric-cat patent description). Do not flip on a guess; settle with a bow-on section photo of Grant's boat or IHCA source, or Grant accepts the risk in writing. One-line builder flip if wrong."
+  },
+  "draft": 0.55,
+  "excludedCollections": [
+    "RIG_REFERENCE",
+    "REFS",
+    "SCRATCH"
+  ],
+  "exportCollections": [
+    "EXPORT_HULL",
+    "PIVOTS"
+  ],
+  "foilType": "none",
+  "hasFoils": false,
+  "hasJib": true,
+  "hullBeam": 0.34,
+  "hullDepth": 0.6,
+  "loa": 4.27,
+  "loaIncludes": "hull",
+  "mastHeight": 6.78,
+  "mastHeightBasis": "spar",
+  "masterBlend": "ArtSource/blend/hobie-14-turbo/H14_master.blend",
+  "name": "Hobie 14 Turbo",
+  "pivots": {
+    "Pivot_Boom": [
+      0.5,
+      0.86,
+      0.0
+    ],
+    "Pivot_Mast": [
+      0.55,
+      0.35,
+      0.0
+    ],
+    "Pivot_Rudder_Port": [
+      -2.2,
+      0.18,
+      -0.995
+    ],
+    "Pivot_Rudder_Stbd": [
+      -2.2,
+      0.18,
+      0.995
+    ]
+  },
+  "replace": [
+    "hullStbd",
+    "hullPort",
+    "tramp"
+  ],
+  "rudderCount": 2,
+  "sailType": "soft_main",
+  "slug": "hobie-14-turbo",
+  "tolerances": {
+    "beam_pct": 4.0,
+    "depth_pct": 8.0,
+    "draft_pct": 8.0,
+    "loa_pct": 3.0,
+    "mast_pct": 5.0,
+    "pivot_m": 0.02,
+    "symmetry_rms_m": 0.025,
+    "waterline_m": 0.02
+  },
+  "type": "catamaran",
+  "unverifiedFields": [
+    "hullDepth: max hull depth (bow sheer to keel) from blockout geometry ~0.61 m; midships depth ~0.44 m; no published figure found",
+    "hullBeam: code-derived estimate (legacy code hull width 0.337 m)",
+    "draft: rudder-down tip depth estimate; no authoritative stock figure in refs (audit draft 0.25 was hull/rudder-up scale, not blade-down)",
+    "waterlineOffsetY: estimated static draft at rest, verify against Grant afloat photo 07 / measurement",
+    "pivots.Pivot_Rudder_*: height and aft offset estimated from photos/code",
+    "replace: bake mesh names unconfirmed against boat-hobie.bytes (LFS)",
+    "hull asymmetry direction: UNRESOLVED, Grant risk acceptance needed (see designNotes.asymmetryRisk); conflicting secondary sources, no section evidence in refs, Grant photo 04 does not settle it"
+  ],
+  "waterlineOffsetY": 0.22
+}
