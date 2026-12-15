@@ -109,7 +109,7 @@ namespace FoilLab
         static Vector2 Section(double v, double cosine, double up, double across, double radius)
         {
             double halfWidth = radius * cosine * (1 - 0.42 * v);
-            double duration = 1.58 * up / G;
+            double duration = 1.85 * up / G;
             double age = v * duration;
             double x = across * age;
             double y = age * (up - 0.5 * G * age);
@@ -131,7 +131,7 @@ namespace FoilLab
             const int step = 6;
             var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
-            double climb = 0.95 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
+            double climb = 1.45 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
             {
                 if (i % step == 0 && i + step < NU)
@@ -151,19 +151,19 @@ namespace FoilLab
                 // The climbing film redirects more of the available launch velocity
                 // upward as the shoulder steepens or a crest meets the bow.
                 double up = speed * (climb + 1.35 * fold) * envelope;
-                double across = speed * (0.49 - 0.26 * fold);
+                double across = speed * (0.72 - 0.26 * fold);
                 double launch = System.Math.Sqrt(up * up + across * across);
                 double launchScale = speed / System.Math.Max(launch, speed);
                 up *= launchScale;
                 across *= launchScale;
-                double radius = System.Math.Min(0.4 * e.Entry.Width, 0.5 * thickness * envelope);
+                double radius = System.Math.Min(0.4 * e.Entry.Width, 1.0 * thickness * envelope);
                 for (int j = 0; j < NV; j++)
                 {
                     var (v, cosine) = SectionBasis[j];
                     var cross = Section(v, cosine, up, across, radius);
                     // The inner face starts just inside the pressure crest. The outer face
                     // returns deeper so it stays buried where the shoulder falls away.
-                    double sink = j <= (NV - 1) / 2 ? 0.055 : 0.19;
+                    double sink = j <= (NV - 1) / 2 ? 0.04 : 0.07;
                     double lift = cross.y - (0.014 + 0.45 * radius) * (1 - v) - sink * (1 - v) * (1 - v);
                     // Sweep trailing water aft without pinching the returning face.
                     double aft = System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it

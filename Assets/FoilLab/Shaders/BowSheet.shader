@@ -143,14 +143,14 @@ Shader "FoilLab/BowSheet"
                 // still reflects the sky. Keep this narrow so the face stays clear.
                 float edgeReflection = (0.18 + 0.22 * rim) * fresnel * smoothstep(0.48, 0.92, v);
                 // Thin continuous white line on the rolled lip, and a streaky whitewash where the outer face re-enters.
-                float lipLine = smoothstep(0.80, 0.965, v) * (0.62 + 0.38 * cell) * (1 - smoothstep(0.55, 1.0, folds) * 0.25);
+                float lipLine = smoothstep(0.74, 0.93, v) * (0.62 + 0.38 * cell) * (1 - smoothstep(0.55, 1.0, folds) * 0.25);
                 float reentry = (1 - smoothstep(0.0, 0.26, v)) * step(i.uv0.w, 0) * smoothstep(0.30, 0.62, cell + 0.35 * folds);
                 float rootWash = (1 - smoothstep(0.0, 0.12, v)) * (0.5 + 0.5 * cell);
                 froth = saturate(max(froth, max(lipLine, max(reentry * 0.9, rootWash * 0.6))) * _FoamAmount);
                 glass = lerp(glass, light * float3(0.20, 0.52, 0.55), 0.35 * (1 - fresnel) * smoothstep(0.1, 0.6, v));   // deeper green-blue body
                 float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
                 float body = 1 - smoothstep(0.24, 0.74, v);
-                float alpha = edge * saturate(amp) * lerp(coverage, 1, body) * _Opacity
+                float alpha = edge * saturate(amp) * lerp(max(coverage, lipLine * 0.95), 1, body) * _Opacity * lerp(1, saturate(smoothstep(0.0, 0.3, v) + reentry), step(i.uv0.w, 0) * 0.85)
                             * saturate(0.30 + 0.50*(1-transmission) + 0.22*body + 0.5*fresnel + 0.9*froth + 0.27*shine);
                 alpha = max(alpha, edge * sqrt(saturate(amp)) * coverage * edgeReflection * _Opacity);
                 float3 outC = ToneMap(col);
