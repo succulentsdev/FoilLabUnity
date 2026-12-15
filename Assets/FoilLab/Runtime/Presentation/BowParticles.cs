@@ -117,25 +117,25 @@ namespace FoilLab
 
                     // droplets thrown off the lip: nothing at light-air speed, building from ~3.5 kt
                     float over = Mathf.Max(0f, (kt - 3.2f) / 10f);
-                    _acc[k + 1] += dt * 520f * strength * Mathf.Pow(over, 1.7f) * (0.5f + breaking);
+                    _acc[k + 1] += dt * 1500f * strength * Mathf.Pow(over, 1.5f) * (0.5f + breaking);
                     while (_acc[k + 1] >= 1f)
                     {
                         _acc[k + 1] -= 1f;
                         double f = R(0.02f, 0.38f);
                         var lip = hull.Lip(side, f, waves, t);
-                        float up = Mathf.Clamp(0.28f * spd * R(0.25f, 1.2f) * (0.7f + breaking), 0.25f, 5f);
+                        float up = Mathf.Clamp(0.4f * spd * R(0.25f, 1.2f) * (0.7f + breaking), 0.25f, 6f);
                         var v = Vector3.up * up + outward * (spd * 0.22f * R(0.2f, 1f)) + fwd * (spd * 0.25f * R(0.3f, 1f)) + new Vector3(R(-.2f, .2f), 0, R(-.2f, .2f));
                         var ep = new ParticleSystem.EmitParams
                         {
                             position = SimToUnity.Point(lip) + outward * R(0, 0.05f), velocity = v,
-                            startSize = R(0.006f, 0.02f), startLifetime = Mathf.Clamp(2f * up / 9.81f, 0.15f, 1.4f),
+                            startSize = R(0.006f, 0.024f), startLifetime = Mathf.Clamp(2f * up / 9.81f, 0.15f, 1.4f),
                             startColor = new Color(1, 1, 1, R(0.55f, 1f))
                         };
                         _drops.Emit(ep, 1);
                     }
                     // mist: aerated haze once the sheet is really working
-                    float mover = Mathf.Max(0f, (kt - 7f) / 8f);
-                    _acc[k + 2] += dt * 110f * strength * Mathf.Pow(mover, 1.4f) * (0.5f + breaking);
+                    float mover = Mathf.Max(0f, (kt - 6f) / 8f);
+                    _acc[k + 2] += dt * 320f * strength * Mathf.Pow(mover, 1.2f) * (0.5f + breaking);
                     while (_acc[k + 2] >= 1f)
                     {
                         _acc[k + 2] -= 1f;
@@ -144,7 +144,7 @@ namespace FoilLab
                         var ep = new ParticleSystem.EmitParams
                         {
                             position = SimToUnity.Point(lip), velocity = Vector3.up * up + outward * (spd * 0.15f * R()) + fwd * (spd * 0.2f * R()),
-                            startSize = R(0.10f, 0.28f), startLifetime = R(0.8f, 1.6f), startColor = new Color(1, 1, 1, R(0.05f, 0.14f))
+                            startSize = R(0.12f, 0.34f), startLifetime = R(0.9f, 1.8f), startColor = new Color(1, 1, 1, R(0.08f, 0.2f))
                         };
                         _mist.Emit(ep, 1);
                     }
