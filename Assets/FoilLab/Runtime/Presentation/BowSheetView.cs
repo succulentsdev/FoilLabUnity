@@ -91,6 +91,9 @@ namespace FoilLab
             _mesh.SetUVs(2, _root, 0, _root.Length, Quiet);
             _mesh.bounds = Huge;
             var m = Material;
+            m.SetFloat("_Opacity", BowTune.Get("opacity", 0.85f)); m.SetFloat("_FoamAmount", BowTune.Get("foam", 1f));
+            m.SetFloat("_LipGain", BowTune.Get("lipGain", 1f)); m.SetFloat("_WashGain", BowTune.Get("washGain", 1f));
+            m.SetFloat("_BodyAlpha", BowTune.Get("bodyAlpha", 0.30f)); m.SetFloat("_BodyDark", BowTune.Get("bodyDark", 0.35f)); m.SetFloat("_LipWidth", BowTune.Get("lipWidth", 0.74f));
             m.SetFloat(BowSheetIds.uTime, (float)d.SeaTime);
             if (water != null)
             {
@@ -106,10 +109,10 @@ namespace FoilLab
         // Follow the pressure-driven arc on both sides of its centreline.
         // The envelope narrows the base towards each end of the breaker.
         // At the tip the two offsets join with a common tangent.
-        static Vector2 Section(double v, double cosine, double up, double across, double radius)
+        static Vector2 Section(double v, double cosine, double up, double across, double radius, double durK)
         {
             double halfWidth = radius * cosine * (1 - 0.42 * v);
-            double duration = 1.85 * up / G;
+            double duration = durK * up / G;
             double age = v * duration;
             double x = across * age;
             double y = age * (up - 0.5 * G * age);
@@ -122,16 +125,17 @@ namespace FoilLab
         {
             int b0 = w * PerWing;
             double speed = e.FilmSpeed(side);
-            double length = 0.32 * e.Entry.Run;
+            double length = 0.32 * e.Entry.Run * BowTune.Get("length", 1.0f);
             // Qfilm = thickness * active lip length * launch speed.
             double thickness = e.FilmFlow(side) / System.Math.Max(1e-5, length * speed);
             double seed = w * 2.37;
+            double acrossK = BowTune.Get("across", 1.0f), durK = BowTune.Get("curl", 1.85f), radK = BowTune.Get("radius", 1.0f), sinkIn = BowTune.Get("sinkIn", 0.04f), sinkOut = BowTune.Get("sinkOut", 0.07f), aftK = BowTune.Get("aft", 1.0f), foldK = BowTune.Get("fold", 1.0f), lenK = BowTune.Get("length", 1.0f);
             var outward = e.Right * side;
             // Eleven sea queries per side, interpolated across the finer film grid.
             const int step = 6;
             var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
-            double climb = 1.45 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
+            double climb = BowTune.Get("climb", 1.15f) + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
             {
                 if (i % step == 0 && i + step < NU)
@@ -150,23 +154,24 @@ namespace FoilLab
                 double envelope = System.Math.Pow(System.Math.Max(0, System.Math.Sin(System.Math.PI * System.Math.Pow(u, 0.4))), 0.72);
                 // The climbing film redirects more of the available launch velocity
                 // upward as the shoulder steepens or a crest meets the bow.
+                fold *= foldK;
                 double up = speed * (climb + 1.35 * fold) * envelope;
-                double across = speed * (0.72 - 0.26 * fold);
+                double across = speed * (acrossK - 0.26 * fold);
                 double launch = System.Math.Sqrt(up * up + across * across);
                 double launchScale = speed / System.Math.Max(launch, speed);
                 up *= launchScale;
                 across *= launchScale;
-                double radius = System.Math.Min(0.4 * e.Entry.Width, 1.0 * thickness * envelope);
+                double radius = System.Math.Min(0.4 * e.Entry.Width, 1.0 * thickness * envelope * radK);
                 for (int j = 0; j < NV; j++)
                 {
                     var (v, cosine) = SectionBasis[j];
-                    var cross = Section(v, cosine, up, across, radius);
+                    var cross = Section(v, cosine, up, across, radius, durK);
                     // The inner face starts just inside the pressure crest. The outer face
                     // returns deeper so it stays buried where the shoulder falls away.
-                    double sink = j <= (NV - 1) / 2 ? 0.04 : 0.07;
+                    double sink = j <= (NV - 1) / 2 ? sinkIn : sinkOut;
                     double lift = cross.y - (0.014 + 0.45 * radius) * (1 - v) - sink * (1 - v) * (1 - v);
                     // Sweep trailing water aft without pinching the returning face.
-                    double aft = System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it
+                    double aft = aftK * System.Math.Min(0.36 * length, 0.18 * e.Speed * speed / G) * v * (0.25 + 0.75 * u);   // sweep aft from the stem, not before it
                     lift += radius * v * v * (0.29 * System.Math.Sin(49 * phase + seed + 6 * v)
                                              + 0.18 * System.Math.Sin(74 * phase - 8 * v));
                     var p = root + outward * cross.x - e.Fwd * aft + new V3(0, lift, 0);

@@ -9,6 +9,11 @@ Shader "FoilLab/BowSheet"
         _Brightness ("Brightness", Range(0.3, 2)) = 1
         _Opacity ("Opacity", Range(0, 1)) = 0.85
         _FoamAmount ("Foam", Range(0, 2)) = 1
+        _LipGain ("Lip", Float) = 1
+        _WashGain ("Wash", Float) = 1
+        _BodyAlpha ("BodyAlpha", Float) = 0.30
+        _BodyDark ("BodyDark", Float) = 0.35
+        _LipWidth ("LipWidth", Float) = 0.74
     }
     SubShader
     {
@@ -32,7 +37,7 @@ Shader "FoilLab/BowSheet"
             #include "Include/FoilLabWaterPressure.hlsl"
 
             float4 _ShallowColor, _FoamColor;
-            float _Brightness, _Opacity, _FoamAmount;
+            float _Brightness, _Opacity, _FoamAmount, _LipGain, _WashGain, _BodyAlpha, _BodyDark, _LipWidth;
             uniform float uTime, uTM, uAtmExposure;
             float _FLUseRealisticPressure, _WakeDebug;
 
@@ -143,15 +148,15 @@ Shader "FoilLab/BowSheet"
                 // still reflects the sky. Keep this narrow so the face stays clear.
                 float edgeReflection = (0.18 + 0.22 * rim) * fresnel * smoothstep(0.48, 0.92, v);
                 // Thin continuous white line on the rolled lip, and a streaky whitewash where the outer face re-enters.
-                float lipLine = smoothstep(0.74, 0.93, v) * (0.62 + 0.38 * cell) * (1 - smoothstep(0.55, 1.0, folds) * 0.25);
-                float reentry = (1 - smoothstep(0.0, 0.26, v)) * step(i.uv0.w, 0) * smoothstep(0.30, 0.62, cell + 0.35 * folds);
-                float rootWash = (1 - smoothstep(0.0, 0.12, v)) * (0.5 + 0.5 * cell);
+                float lipLine = smoothstep(_LipWidth, _LipWidth + 0.19, v) * _LipGain * (0.62 + 0.38 * cell) * (1 - smoothstep(0.55, 1.0, folds) * 0.25);
+                float reentry = _WashGain * (1 - smoothstep(0.0, 0.26, v)) * step(i.uv0.w, 0) * smoothstep(0.30, 0.62, cell + 0.35 * folds);
+                float rootWash = _WashGain * (1 - smoothstep(0.0, 0.12, v)) * (0.5 + 0.5 * cell);
                 froth = saturate(max(froth, max(lipLine, max(reentry * 0.9, rootWash * 0.6))) * _FoamAmount);
-                glass = lerp(glass, light * float3(0.20, 0.52, 0.55), 0.35 * (1 - fresnel) * smoothstep(0.1, 0.6, v));   // deeper green-blue body
+                glass = lerp(glass, light * float3(0.20, 0.52, 0.55), _BodyDark * (1 - fresnel) * smoothstep(0.1, 0.6, v));   // deeper green-blue body
                 float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
                 float body = 1 - smoothstep(0.24, 0.74, v);
                 float alpha = edge * saturate(amp) * lerp(max(coverage, lipLine * 0.95), 1, body) * _Opacity * lerp(1, saturate(smoothstep(0.0, 0.3, v) + reentry), step(i.uv0.w, 0) * 0.85)
-                            * saturate(0.30 + 0.50*(1-transmission) + 0.22*body + 0.5*fresnel + 0.9*froth + 0.27*shine);
+                            * saturate(_BodyAlpha + 0.50*(1-transmission) + 0.22*body + 0.5*fresnel + 0.9*froth + 0.27*shine);
                 alpha = max(alpha, edge * sqrt(saturate(amp)) * coverage * edgeReflection * _Opacity);
                 float3 outC = ToneMap(col);
                 outC = MixFog(outC, i.fog);

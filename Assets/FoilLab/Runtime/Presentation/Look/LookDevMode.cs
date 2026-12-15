@@ -178,6 +178,17 @@ namespace FoilLab
         }
 
         // ------------------------------------------------------------------ sea state
+        public static (Vector3 eye, Vector3 aim, float fov) QuadView(int i, float L)
+        {
+            switch (i)
+            {
+                case 0: return (new Vector3(0.66f * L, 0.35f, 0.30f * L), new Vector3(0.47f * L, 0.05f, 0.08f * L), 58f);
+                case 1: return (new Vector3(-1.5f * L, 2.0f, 0.5f * L), new Vector3(-0.4f * L, 0f, 0f), 60f);
+                case 2: return (new Vector3(0f, 1.0f, 1.45f * L), new Vector3(0f, 0.6f, 0f), 52f);
+                default: return (new Vector3(-0.55f * L, 2.4f * L, 0f), new Vector3(-0.25f * L, 0f, 0f), 62f);
+            }
+        }
+
         static float WindKt(float t) => t < 0.5f ? Mathf.Lerp(0.8f, 15f, t * 2f) : Mathf.Lerp(15f, 25f, (t - 0.5f) * 2f);
         static float WaveM(float t) => t < 0.5f ? Mathf.Lerp(0.04f, 0.6f, t * 2f) : Mathf.Lerp(0.6f, 1.5f, (t - 0.5f) * 2f);
 
