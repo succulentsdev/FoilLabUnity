@@ -1,4 +1,7 @@
 """
+LEGACY: the F27 source of truth is now ArtSource/blend/corsair-f27/F27_master.blend (edit it in Blender, export with
+export_glb.py). This script only produced the first bake of that file; do not use it for further changes.
+
 Corsair F-27 detail upgrade (HDRP branch).
 
 The original procedural source for this boat was never checked in, so this builder starts from the shipped base glb
