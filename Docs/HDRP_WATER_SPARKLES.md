@@ -32,4 +32,20 @@ New material property, declared in both `WaterRealistic.shader` and `Water.shade
 6. Check the wake and bow wave: their highlights should soften, not vanish.
 7. Recheck Coeur d'Alene (calm water should still mirror cleanly).
 
+## Second pass: hidden ripple facets (Dec 14)
+
+Grant's San Diego sunset shot still had white and pale pink-blue dots, also on the side away from the sun. Their colour is the sky's, not the sun's. From a low camera the ripple normal often tilts away from the viewer (N.V at or below 0). That facet sits behind its own crest and can't really be seen, but the shader still gave it Fresnel 1 (a full sky mirror) and a glint whose view term blows up as N.V goes to 0. Specular AA can't catch that, because the pixel isn't bright from a narrow lobe but from the Fresnel and visibility terms.
+
+`WaterRealistic` now blends any pixel whose ripple normal faces away or edge-on (N.V below 0.15, or half the flat sea's N.V near the horizon) toward the reflection normal it already uses for the planar mirror (resolved waves plus a share of the ripples), then keeps N.V at 0.05 or more (less near the horizon, where the flat sea is edge-on itself). Pixels facing the camera are unchanged.
+
+New material property, in both shaders: **Hidden ripple facets** (`_HiddenFacetFix`, 0 to 1, default 1). 0 is the previous look.
+
+Tonemapping: ACES is already on in physical mode. `SkyWeatherController`'s runtime volume (priority 100) sets it, over the legacy FoilLabHDRPVolume's None. ACES rolls bright pixels off to white rather than clipping their colour, but it can't remove a pixel that is too bright to begin with.
+
+### Extra Play-mode checks
+
+1. Same San Diego sunset view, low chase camera. Dots on the dark side away from the sun should be gone.
+2. Set **Hidden ripple facets** to 0 and back to 1 to compare. Then try **Specular AA** at 0 and 1 for the sun-side dots.
+3. Far water near the horizon should still read as a bright sky sheen, not a dark band.
+
 Not compiled or rendered in the cloud; checked by reading only.

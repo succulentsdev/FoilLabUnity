@@ -44,6 +44,7 @@ Shader "FoilLab/WaterRealistic"
         _CapillaryStrength ("Capillary ripples (grow with the wind)", Range(0, 2)) = 1
         _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
         _SpecularAA ("Specular AA: ripple normal variance widens the sun glint (0 = off)", Range(0, 2)) = 1
+        _HiddenFacetFix ("Hidden ripple facets: no full-mirror pixels where a ripple faces away (0 = off)", Range(0, 1)) = 1
         _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
         _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
@@ -100,7 +101,7 @@ Shader "FoilLab/WaterRealistic"
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
             float _SSSPower, _FresnelF0, _FresnelPower, _DistRough, _GrazeReflect;
-            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade, _SpecularAA;
+            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade, _SpecularAA, _HiddenFacetFix;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
             float _FlShoreFoamCut;   // global, per lake (ShoreBoulders): thins shore-side foam so the shoreline rock reads; 0 = unchanged
@@ -675,6 +676,19 @@ Shader "FoilLab/WaterRealistic"
                 nWeb = normalize(nWeb + float3(-slope.x - capSlope.x - wg.x, 0, -slope.y - capSlope.y - wg.y));
                 float3 N = float3(nWeb.x, nWeb.y, -nWeb.z);          // to Unity world
                 if (uCamUnder > 0.5) N = -N;
+                // hidden facets: at a low camera the ripple normal often tilts away from the viewer (N.V <= 0). Such a facet is behind its
+                // own crest and can't be seen, but it still drew Fresnel 1 (full sky mirror) and a glint with a near-zero view term, a
+                // lone bright pixel on dark water. Hand those pixels to the gentler reflection normal (resolved waves + a share of the
+                // ripples), then keep any normal from facing away. Facets turned toward the camera are unchanged.
+                {
+                    float3 nSoft = float3(nReflWeb.x, nReflWeb.y, -nReflWeb.z);
+                    if (uCamUnder > 0.5) nSoft = -nSoft;
+                    // thresholds follow the flat sea's own N.V (|V.y|), so the far water at the horizon, edge-on by nature, keeps its sheen
+                    float flatNV = abs(V.y);
+                    float hidden = (1.0 - smoothstep(0.0, max(min(0.15, 0.5 * flatNV), 0.005), dot(N, V))) * saturate(_HiddenFacetFix);
+                    N = normalize(lerp(N, nSoft, hidden));
+                    N = normalize(N + V * (max(0.0, min(0.05, 0.25 * flatNV) - dot(N, V)) * saturate(_HiddenFacetFix)));
+                }
                 // specular anti-aliasing: the ripple, capillary and wake slopes can swing the normal a long way inside one pixel, so a
                 // single pixel that lands on the sun's exact mirror angle spiked to the glint's peak and read as a white dot on dark
                 // water. The normal's screen-space variance widens the glint and probe lobes (Kaplanyan 2016, Tokuyoshi and
