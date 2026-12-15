@@ -56,13 +56,13 @@
     "stripe_ac75",
     "pad_ac75"
    ],
-   "waterlineY": 0.55,
+   "waterlineY": 0.7,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
       1.8009,
-      1.25,
+      1.32,
       0
      ]
     },
@@ -78,16 +78,16 @@
      "name": "Pivot_Foil_Port",
      "p": [
       0.4968,
-      0.7,
-      -2.2
+      0.52,
+      -2.05
      ]
     },
     {
      "name": "Pivot_Foil_Stbd",
      "p": [
       0.4968,
-      0.7,
-      2.2
+      0.52,
+      2.05
      ]
     }
    ]
@@ -963,6 +963,72 @@
      "p": [
       -4.17,
       0.53,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "international-moth",
+   "name": "International Moth",
+   "classId": "moth",
+   "model": "models/boats/international-moth/model.glb",
+   "replace": [],
+   "waterlineY": 0.08,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.45,
+      0.27,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.42,
+      0.42,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.1,
+      0.27,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -2.02,
+      0.18,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Wand",
+     "p": [
+      2.02,
+      0.38,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Flap_Main",
+     "p": [
+      0.105,
+      -1.05,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Flap_Rudder",
+     "p": [
+      -2.085,
+      -0.98,
       0
      ]
     }
