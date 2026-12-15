@@ -120,7 +120,7 @@ namespace FoilLab
             v = new Vector3[n]; nrm = new Vector3[n];
             m.vertices = v;
             if (index != null) { var t = (int[])index.Clone(); SimToUnity.FlipWinding(t); m.triangles = t; }
-            m.bounds = new Bounds(new Vector3(0, 4, 0), new Vector3(8, 10, 8));
+            m.bounds = ClothBounds;
             return m;
         }
 
@@ -210,7 +210,12 @@ namespace FoilLab
                 nv[i] = new Vector3(n[i * 3], n[i * 3 + 1], -n[i * 3 + 2]);
             }
             m.SetVertices(v); m.SetNormals(nv);
+            // Keep the generous hand-set bounds: the mainsail's per-band submeshes were given their triangles while every vertex sat at the
+            // origin, and its culling bounds stayed a point there, so the whole sail was culled whenever the boat's origin left the frame
+            // (a close camera aimed at the rig).
+            m.bounds = ClothBounds;
         }
+        static readonly Bounds ClothBounds = new Bounds(new Vector3(0, 4, 0), new Vector3(8, 10, 8));
 
         void LateUpdate()
         {
