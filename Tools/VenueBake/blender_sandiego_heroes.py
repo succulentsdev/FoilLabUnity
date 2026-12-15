@@ -547,6 +547,191 @@ def seaport_village():
     # G: a second small dark-timber building at the marina end
     h.box("wood", 76, 92, -5, 3, SKs, 3.8); gable(h, 76, 92, -5, 3, 3.8, 7.0, "x", "wood", "roof", 0.6); shopfront(h, 76, 92, -5, 0.6, 2.8, 3, 1.2, 1.4)
 
+# ---- 14. Maritime Museum of San Diego fleet and the North Embarcadero timber piers ------------------------------------------------------------
+# The tallest silhouettes on the waterfront north of B Street Pier, and missing until now. Footprints are the OSM ship ways (building=ship,
+# OpenFreeMap z14 tile 2859/6614): Star of India alongside the seawall bow south, HMS Surprise, Berkeley, USS Dolphin and Medea off the museum
+# float, San Salvador and Californian along the outer float. Heights from the museum's published particulars (Star of India 62.5 m on deck,
+# main truck ~39 m; Surprise 41 m, main ~40 m; Californian 28.5 m, ~30 m; Berkeley 85 m double-ended ferry). The DEM shore here is ~-117.1734,
+# so each keep-out stops ~5 m short of it: the seawall, rail and palms in SanDiegoWaterfront stay. Rigging is a few 10-12 cm square beams per
+# mast (shrouds, stays, backstays), sized to survive at 300 m rather than to scale; sails are furled (fabric beams on the yards).
+def _local(lat0, lon0):
+    """lat / lon -> this hero's local (x west, y south) for heading 270."""
+    mlat = R * math.pi / 180; mlon = mlat * math.cos(math.radians(lat0))
+    return lambda lat, lon: (-(lon - lon0) * mlon, -(lat - lat0) * mlat)
+
+def _face(h, g, pts, hint):
+    """Polygon facing along hint (any vector pointing out of the solid)."""
+    n = (0.0, 0.0, 0.0)
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        n = (n[0] + (a[1] - b[1]) * (a[2] + b[2]), n[1] + (a[2] - b[2]) * (a[0] + b[0]), n[2] + (a[0] - b[0]) * (a[1] + b[1]))
+    h.poly(g, pts if n[0] * hint[0] + n[1] * hint[1] + n[2] * hint[2] >= 0 else list(reversed(pts)))
+
+class _Ship:
+    """A hull frame: s along the keel toward the bow, t to port, z up from the waterline."""
+    def __init__(self, h, c, bow, L, B, fb, sheer=0.8, blunt=False):
+        self.h, self.c, self.L, self.B, self.fb, self.sheer, self.blunt = h, c, L, B, fb, sheer, blunt
+        l = math.hypot(*bow); self.a = (bow[0] / l, bow[1] / l)
+    def P(self, s, t, z):
+        ax, ay = self.a; return (self.c[0] + ax * s - ay * t, self.c[1] + ay * s + ax * t, z)
+    def ang(self): return math.atan2(self.a[1], self.a[0])
+    def half(self, s):
+        u = max(-1.0, min(1.0, 2 * s / self.L))
+        if self.blunt: return self.B / 2 * math.sqrt(max(0.0, 1 - u ** 8))
+        return self.B / 2 * (1 - max(0.0, u) ** 2.2) * (1 - 0.3 * max(0.0, -u) ** 4)
+    def top(self, s): u = 2 * s / self.L; return self.fb + self.sheer * u * u
+    def hull(self, bands, n=12):
+        """bands: [(z at midships, group)] bottom-up, the last boundary is the sheer. Sides, transom, deck."""
+        h = self.h; zs = [b[0] for b in bands] + [None]
+        ss = [-self.L / 2 + self.L * k / n for k in range(n + 1)]
+        def Z(i, s): return self.top(s) if zs[i] is None else zs[i] + (self.top(s) - self.fb) * max(0.0, zs[i]) / self.fb
+        def W(z, s): return self.half(s) * (0.8 + 0.2 * min(1.0, (z + 0.9) / 1.4))
+        for i, (_, g) in enumerate(bands):
+            for sa, sb in zip(ss, ss[1:]):
+                for side in (-1, 1):
+                    za0, za1, zb0, zb1 = Z(i, sa), Z(i + 1, sa), Z(i, sb), Z(i + 1, sb)
+                    q = [self.P(sa, side * W(za0, sa), za0), self.P(sb, side * W(zb0, sb), zb0), self.P(sb, side * W(zb1, sb), zb1), self.P(sa, side * W(za1, sa), za1)]
+                    m = self.P((sa + sb) / 2, side * 50, 0); cc = self.P((sa + sb) / 2, 0, 0)
+                    _face(h, g, q, (m[0] - cc[0], m[1] - cc[1], 0))
+            if not self.blunt:   # transom
+                s0 = -self.L / 2; z0, z1 = Z(i, s0), Z(i + 1, s0); b = self.P(-1, 0, 0); c = self.P(0, 0, 0)
+                _face(h, g, [self.P(s0, -W(z0, s0), z0), self.P(s0, W(z0, s0), z0), self.P(s0, W(z1, s0), z1), self.P(s0, -W(z1, s0), z1)], (b[0] - c[0], b[1] - c[1], 0))
+        ring = [self.P(s, -self.half(s) * 0.98, self.top(s) - 0.15) for s in ss] + [self.P(s, self.half(s) * 0.98, self.top(s) - 0.15) for s in reversed(ss)]
+        _face(h, "roof", ring, (0, 0, 1))
+    def house(self, g, s0, s1, hw, z0, z1, top_g=None):
+        c = self.P((s0 + s1) / 2, 0, 0); h = self.h
+        h.obox(g, c[0], c[1], self.ang(), (s1 - s0) / 2, hw, z0, z1)
+        if top_g: h.obox(top_g, c[0], c[1], self.ang(), (s1 - s0) / 2 + 0.2, hw + 0.2, z1, z1 + 0.25)
+    def beam(self, g, a, b, r): self.h.beam(g, self.P(*a), self.P(*b), r)
+    def mast(self, s, z_low, z_top, yards=(), lower="metal", upper="metal", gaff=None, shrouds=3, brace=0.0):
+        """A mast at s: lower mast to z_low (a top there), topmasts to z_top, square yards [(z, half span)] with furled sails,
+        a fore-and-aft gaff / boom (gaff = (length, boom length)), shrouds and a topmast backstay each side. brace: yard angle off square (deg)."""
+        fb = self.top(s); hw = self.half(s)
+        self.beam(lower, (s, 0, fb - 1), (s, 0, z_low + 1.5), 0.32)
+        self.beam(upper, (s, 0, z_low - 1.0), (s, 0, z_top), 0.17)
+        self.h.obox("roof", *self.P(s, 0, 0)[:2], self.ang(), 1.4, 2.0, z_low, z_low + 0.3)
+        for z, sp in yards:
+            bs, bc = math.sin(math.radians(brace)), math.cos(math.radians(brace))   # braced round about the mast
+            self.beam("metal", (s + 0.35 - sp * bs, -sp * bc, z), (s + 0.35 + sp * bs, sp * bc, z), 0.13)
+            self.beam("fabric", (s + 0.15 - sp * 0.9 * bs, -sp * 0.9 * bc, z + 0.32), (s + 0.15 + sp * 0.9 * bs, sp * 0.9 * bc, z + 0.32), 0.27)
+        if gaff:
+            gl, bl = gaff
+            self.beam("metal", (s - 0.4, 0, z_low - 1.5), (s - 0.4 - gl, 0, z_low - 1.5 + gl * 0.45), 0.11)
+            self.beam("fabric", (s - 0.6, 0, fb + 1.9), (s - 0.6 - bl, 0, fb + 2.1), 0.3)
+        for side in (-1, 1):
+            for k in range(shrouds):
+                ds = (k - (shrouds - 1) / 2) * 1.3 - 0.6
+                self.beam("metal", (s + ds, side * hw * 1.02, fb + 0.4), (s, side * 0.6, z_low), 0.055)
+            self.beam("metal", (s - 4.5, side * hw * 0.95, fb + 0.4), (s, side * 0.25, z_top - 1.5), 0.045)
+    def stay(self, a, b): self.beam("metal", a, b, 0.05)
+
+def maritime_museum():
+    lat0, lon0 = 32.720475, -117.174443
+    h = Hero("Maritime Museum of San Diego", lat0, lon0, 270.0, 93.5, 72.0, on_water=True)
+    L = _local(lat0, lon0)
+    W_, E_, S_, N_ = (1, 0), (-1, 0), (0, 1), (0, -1)   # bow directions in the local frame
+    # floats: the museum's float between Surprise and Berkeley, the outer float that San Salvador and Californian lie along
+    for (la0, la1, lo0, lo1) in ((32.72079, 32.72083, -117.17357, -117.17440), (32.72088, 32.72099, -117.17453, -117.17536)):
+        a, b = L(la0, lo0), L(la1, lo1)
+        h.box("concrete", min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), -0.6, 0.55, top=False)
+        h.box("wood", min(a[0], b[0]) + 0.2, max(a[0], b[0]) - 0.2, min(a[1], b[1]) + 0.2, max(a[1], b[1]) - 0.2, 0.55, 0.7)
+    # Star of India (1863 iron barque): black hull, buff band, red boot top; fore and main square (5 yards), mizzen gaff
+    st = _Ship(h, L(32.72027, -117.17356), S_, 62.5, 10.6, 4.6, 1.0)
+    st.hull([(-0.9, "terracotta"), (0.35, "metal"), (2.9, "sand"), (3.6, "metal")])
+    st.house("stucco", -24, -14, 3.0, 4.4, 6.4, "roof"); st.house("stucco", 2, 8, 2.5, 4.4, 6.2, "roof"); st.house("wood", 18, 22, 2.0, 4.4, 5.6)
+    st.beam("sand", (28, 0, 5.6), (48, 0, 9.4), 0.3)                                          # bowsprit and jibboom
+    for s, zl, zt, ys in ((17, 19, 37, ((11, 11.5), (16, 10), (22, 8.6), (27, 7), (31.5, 5.6))), (-1, 20, 39, ((11.5, 12), (17, 10.5), (23, 9), (28.5, 7.4), (33, 5.8)))):
+        st.mast(s, zl, zt, ys, lower="sand", brace=35)   # braced: her yards stay clear of the promenade
+    st.mast(-19, 17, 33, (), lower="sand", gaff=(11, 13))
+    st.stay((17, 0, 19), (46, 0, 9)); st.stay((17, 0, 30), (48, 0, 9.3)); st.stay((-1, 0, 20), (17, 0, 7)); st.stay((-1, 0, 31), (17, 0, 21)); st.stay((-19, 0, 17), (-1, 0, 8))
+    # HMS Surprise (the 1970 Rose replica): full-rigged ship, black and yellow-ochre gunport strake, raised quarterdeck
+    su = _Ship(h, L(32.720745, -117.173775), W_, 40.5, 9.6, 4.2, 1.4)
+    su.hull([(-0.9, "wood"), (2.0, "sand"), (2.9, "wood")])
+    su.house("wood", -20.2, -13, 4.6, 4.4, 6.0, "roof")
+    su.beam("wood", (17, 0, 5.2), (31, 0, 11.5), 0.3)
+    for s, zl, zt, ys in ((12, 17, 35, ((12, 9.0), (19, 7.4), (26, 5.6))), (0, 18.5, 40, ((13, 10.0), (21, 8.0), (28.5, 6.0))), (-12, 15, 31, ((17, 5.0), (23, 3.8)))):
+        su.mast(s, zl, zt, ys, gaff=(8, 10) if s < 0 else None)
+    su.stay((12, 0, 17), (29, 0, 10.6)); su.stay((12, 0, 27), (31, 0, 11.4)); su.stay((0, 0, 18.5), (12, 0, 6)); su.stay((-12, 0, 15), (0, 0, 7))
+    # Californian (1984 replica revenue cutter): topsail schooner, black hull over a red bottom, two raked gaff masts
+    ca = _Ship(h, L(32.721025, -117.175195), W_, 28.5, 7.4, 2.6, 0.7)
+    ca.hull([(-0.9, "terracotta"), (0.3, "wood")])
+    ca.house("wood", -6, -1, 1.8, 2.6, 4.0)
+    ca.beam("wood", (12, 0, 3.4), (22, 0, 5.4), 0.22)
+    ca.mast(7, 20, 28, ((15, 6.0), (20.5, 4.6)), gaff=(8, 9), shrouds=2)
+    ca.mast(-3, 21, 30, (), gaff=(9, 13), shrouds=2)
+    ca.stay((7, 0, 20), (21, 0, 5.2)); ca.stay((-3, 0, 21), (7, 0, 15))
+    # San Salvador (2015 replica galleon): brown timber, high aftercastle, square fore and main, a lateen mizzen
+    sv = _Ship(h, L(32.721025, -117.174685), W_, 30.0, 7.4, 3.0, 1.6)
+    sv.hull([(-0.9, "wood"), (2.2, "terracotta"), (2.6, "wood")])
+    sv.house("wood", -15, -8, 3.4, 3.6, 7.2, "roof"); sv.house("wood", 9, 13.5, 2.8, 3.8, 5.8, "roof")
+    sv.beam("wood", (12, 0, 5.0), (21, 0, 10.0), 0.22)
+    sv.mast(8, 13, 19, ((10, 6.6), (16, 4.6)), shrouds=2)
+    sv.mast(-1, 15, 24, ((12, 8.0), (19, 5.6)), shrouds=2)
+    sv.beam("wood", (-9.5, 0, 3.4), (-9.5, 0, 14), 0.18); sv.beam("metal", (-5, 0, 8), (-15, 0, 16), 0.1); sv.beam("fabric", (-5.2, 0, 8.4), (-14.8, 0, 16.2), 0.24)
+    sv.stay((8, 0, 13), (20, 0, 9.6)); sv.stay((-1, 0, 15), (8, 0, 5))
+    # Berkeley (1898 double-ended steam ferry): dark hull, two white saloon decks with window bands, pilothouses at both ends, a tall stack
+    be = _Ship(h, L(32.72095, -117.17400), W_, 84.0, 16.0, 2.4, 0.3, blunt=True)
+    be.hull([(-0.9, "metal"), (0.4, "wood")])
+    for (z0, z1, kl, kw, w0, w1) in ((2.4, 6.0, 0.47, 0.47, 3.5, 5.2), (6.0, 9.2, 0.40, 0.40, 6.9, 8.5)):
+        ring = [be.P(be.L * kl * math.cos(a), be.B * kw * math.sin(a) * (1 - 0.15 * math.cos(a) ** 8), 0)[:2] for a in [2 * math.pi * k / 28 for k in range(28)]]
+        h.prism("stucco", ring, z0, z1, top=True, top_g="roof")
+        hw = be.B * kw; cc = be.P(0, 0, 0)
+        for side in (-1, 1):
+            n = int(be.L * kl * 1.2 / 3.2)
+            for k in range(n):
+                s = -be.L * kl * 0.6 + (k + 0.15) * 3.2
+                t = side * hw * (1 - 0.15 * (s / (be.L * kl)) ** 8) * math.sqrt(max(0.0, 1 - (s / (be.L * kl)) ** 2)) + side * 0.15
+                q = [be.P(s, t, w0), be.P(s + 2.2, t, w0), be.P(s + 2.2, t, w1), be.P(s, t, w1)]
+                m = be.P(s, side * 50, 0); _face(h, "darkglass", q, (m[0] - cc[0], m[1] - cc[1], 0))
+    for s in (-27, 27):
+        be.house("stucco", s - 2.5, s + 2.5, 3.2, 9.2, 12.0, "roof")
+        c = be.P(s, 0, 0); h.obox("darkglass", c[0], c[1], be.ang(), 2.55, 3.25, 10.4, 11.5, top=False)
+    c = be.P(0, 0, 0)
+    h.prism("sand", ngon(c[0], c[1], 1.3, 10), 9.2, 19.5, top=False); h.prism("metal", ngon(c[0], c[1], 1.35, 10), 19.5, 21.0)
+    be.house("wood", -4, 4, 1.2, 9.2, 13.5)                                                    # the walking-beam housing
+    # USS Dolphin (AGSS-555): low black research submarine alongside, sail forward
+    do = _Ship(h, L(32.72107, -117.173765), W_, 46.0, 5.8, 1.3, 0.2, blunt=True)
+    do.hull([(-0.9, "steel")]); do.house("steel", 4, 11, 0.9, 1.3, 6.5)
+    # Medea (1904 steam yacht): black hull, white deckhouse, buff funnel, two masts
+    me = _Ship(h, L(32.72106, -117.17423), E_, 37.0, 5.2, 2.4, 0.6)
+    me.hull([(-0.9, "terracotta"), (0.3, "metal")])
+    me.house("stucco", -9, 7, 1.7, 2.4, 4.6, "roof"); c = me.P(1, 0, 0); h.prism("sand", ngon(c[0], c[1], 0.7, 8), 4.6, 9.5, top=True, top_g="metal")
+    me.beam("wood", (10, 0, 2.4), (10, 0, 17), 0.14); me.beam("wood", (-11, 0, 2.4), (-11, 0, 15), 0.13)
+    me.stay((10, 0, 16), (18, 0, 3.0)); me.stay((10, 0, 16), (-11, 0, 14))
+
+def embarcadero_piers():
+    """The three long timber piers north of the museum (OSM pier ways at 32.7232-32.7247): planked decks on bents of three or four piles,
+    T-heads at the two northern ones, and two white excursion yachts on the southern pier."""
+    lat0, lon0 = 32.72393, -117.174415
+    h = Hero("North Embarcadero Piers", lat0, lon0, 270.0, 91.0, 95.0, on_water=True)
+    L = _local(lat0, lon0)
+    def pier(a, b, w, z=2.7, bent=6.0):
+        a, b = L(*a), L(*b); dx, dy = b[0] - a[0], b[1] - a[1]; ln = math.hypot(dx, dy); ux, uy = dx / ln, dy / ln
+        h.obox("roof", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, math.atan2(uy, ux), ln / 2, w / 2, z - 0.45, z)   # deck, side fascia included
+        n = max(1, int(ln / bent)); k = 3 if w < 7 else 4
+        for i in range(n + 1):
+            px, py = a[0] + ux * ln * i / n, a[1] + uy * ln * i / n
+            for j in range(k):
+                t = (j / (k - 1) - 0.5) * (w - 0.8)
+                h.obox("wood", px - uy * t, py + ux * t, math.atan2(uy, ux), 0.2, 0.2, -2.5, z - 0.45, top=False)
+        for side in (-1, 1):   # a low timber curb each side
+            o = side * (w / 2 - 0.15); h.obox("wood", (a[0] + b[0]) / 2 - uy * o, (a[1] + b[1]) / 2 + ux * o, math.atan2(uy, ux), ln / 2, 0.15, z, z + 0.3)
+        return (a, b, ux, uy)
+    p1 = pier((32.723475, -117.17346), (32.72328, -117.17502), 8.0)
+    pier((32.72355, -117.17346), (32.72355, -117.17352), 23.0)                                   # its wide root
+    pier((32.724095, -117.17346), (32.72391, -117.17491), 5.5); pier((32.72389, -117.17491), (32.72389, -117.17525), 12.0)
+    pier((32.724685, -117.17346), (32.72452, -117.17505), 6.0); pier((32.72449, -117.17505), (32.72449, -117.17537), 12.0)
+    a, b, ux, uy = p1
+    for frac, side, Ln, B in ((0.45, 1, 38.0, 9.0), (0.62, -1, 30.0, 8.0)):
+        off = side * (4.0 + B / 2 + 1.0); c = (a[0] + (b[0] - a[0]) * frac - uy * off, a[1] + (b[1] - a[1]) * frac + ux * off)
+        y = _Ship(h, c, (ux, uy), Ln, B, 2.3, 0.5)
+        y.hull([(-0.9, "metal"), (0.5, "stucco")])
+        y.house("stucco", -Ln * 0.42, Ln * 0.22, B * 0.44, 2.3, 4.8, "roof"); y.house("stucco", -Ln * 0.36, Ln * 0.12, B * 0.40, 4.8, 7.2, "roof")
+        y.house("stucco", -Ln * 0.05, Ln * 0.08, B * 0.25, 7.2, 8.8, "roof")
+        for z0, z1, k in ((3.2, 4.3, 0.445), (5.6, 6.7, 0.405)):
+            c0 = y.P(-Ln * 0.38, 0, 0); c1 = y.P(Ln * 0.18 if k > 0.43 else Ln * 0.08, 0, 0)
+            h.obox("darkglass", (c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2, y.ang(), math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / 2, B * k + 0.03, z0, z1, top=False)
+
 midway()
 broadway()
 hyatt_tower("Manchester Grand Hyatt Harbor Tower", 32.709632, -117.167941, 33.0, 69.0, 29.0, 152.0)
@@ -560,6 +745,8 @@ harbor_club("Harbor Club West", 32.709055, -117.162932, 34.0, 33.0, 21.0, 130.0)
 harbor_club("Harbor Club East", 32.708742, -117.162373, 33.0, 29.0, 25.0, 130.0)
 symphony()
 seaport_village()
+maritime_museum()
+embarcadero_piers()
 
 # ---- write -------------------------------------------------------------------------------------------------------------------------------
 stats = {}
