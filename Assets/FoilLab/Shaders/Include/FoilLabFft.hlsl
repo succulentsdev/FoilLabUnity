@@ -88,6 +88,24 @@ void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d
     slopeVar += f * f * uFft[4 + c].w * lost;
 }
 
+// fold-safe wave normal. The displaced surface's normal is cross(B, T), and its height component is the Jacobian, so where a
+// choppy crest folds over itself (Jacobian <= 0) the normal turned upside down, and just short of the fold it lay nearly flat.
+// Those pixels drew Fresnel 1 (a full sky mirror) and a broken glint: single cool-white dots on open water, even looking
+// straight down. Near a fold, hand over to the slope normal (-Sx, 1, -Sz), which always points up; elsewhere unchanged.
+// FL_FOLD_SAFE_K: 0 = the old normal, 1 = fold-safe. WaterRealistic defines it as its "Folding crests" slider before this include.
+#ifndef FL_FOLD_SAFE_K
+#define FL_FOLD_SAFE_K 1.0
+#endif
+float3 FL_FoldSafeNormal(float3 T, float3 Bv, float k)
+{
+    float3 n = cross(Bv, T);                         // n.y is the Jacobian
+    float3 ns = float3(-T.y, 1.0, -Bv.y);            // slopes alone: up-facing by construction
+    float w = smoothstep(0.05, 0.35, n.y);           // full choppy normal from a Jacobian of 0.35 up
+    w = lerp(1.0, w, saturate(k));
+    float3 nc = n * rsqrt(max(dot(n, n), 1e-12));
+    return normalize(lerp(ns * rsqrt(dot(ns, ns)), nc, w));
+}
+
 // normal (web frame), Jacobian and unresolved slope variance at mesh-local lm; detailK scales the normal-only cascade
 // (with the cascade-1 factor). dpx / dpy: ddx / ddy of the position.
 void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float3 nRes, out float jac, out float slopeVar)
@@ -101,7 +119,7 @@ void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float 
     // the wave normal before the normal-only detail cascade: what a planar mirror should follow (nRes)
     {
         float3 Tr = float3(1 + acc.z, acc.x, jxz), Br = float3(jxz, acc.y, 1 + acc.w);
-        nRes = normalize(cross(Br, Tr));
+        nRes = FL_FoldSafeNormal(Tr, Br, FL_FOLD_SAFE_K);
     }
     if (uFft[6].y > 0.5)
     {
@@ -117,7 +135,7 @@ void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float 
     // SpectralOcean.Sample: tangents (1 + Jxx, Sx, Jxz) and (Jxz, Sz, 1 + Jzz)
     float3 T = float3(1 + acc.z, acc.x, jxz);
     float3 Bv = float3(jxz, acc.y, 1 + acc.w);
-    nWeb = normalize(cross(Bv, T));
+    nWeb = FL_FoldSafeNormal(T, Bv, FL_FOLD_SAFE_K);
     jac = (1 + acc.z) * (1 + acc.w) - jxz * jxz;
 }
 

@@ -45,6 +45,7 @@ Shader "FoilLab/WaterRealistic"
         _SubPixelRough ("Sub-pixel wave roughness", Range(0, 2)) = 1
         _SpecularAA ("Specular AA: ripple normal variance widens the sun glint (0 = off)", Range(0, 2)) = 1
         _HiddenFacetFix ("Hidden ripple facets: no full-mirror pixels where a ripple faces away (0 = off)", Range(0, 1)) = 1
+        _FoldSafe ("Folding crests: no upside-down normals where a choppy crest folds over (0 = off)", Range(0, 1)) = 1
         _DistRough ("Distance roughness: far water diffuses into wind-swept sheen", Range(0, 2)) = 1
         _GrazeReflect ("Grazing-angle Fresnel scale (1 = textbook Schlick)", Range(0.2, 1)) = 0.6
         _TroughShade ("Trough body shade", Range(0.4, 1)) = 0.78
@@ -101,7 +102,7 @@ Shader "FoilLab/WaterRealistic"
             float4 _ShallowColor, _DeepColor, _AbsorbRGB, _SSSColor, _FoamColor;
             float _Clarity, _RefractStrength, _ReflStrength, _GlintSharpness, _GlintIntensity, _SSSIntensity;
             float _SSSPower, _FresnelF0, _FresnelPower, _DistRough, _GrazeReflect;
-            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade, _SpecularAA, _HiddenFacetFix;
+            float _DetailStrength, _DetailScale, _DetailFadeDist, _SubPixelRough, _TroughShade, _SpecularAA, _HiddenFacetFix, _FoldSafe;
             float _FoamThreshold, _FoamSoftness, _FoamAmount, _FoamDepth, _ToneMap, _Brightness;
             float _WhitecapOnsetKt, _ShoreFoam, _StreakAmount, _CatsPaws, _SeaDetail;
             float _FlShoreFoamCut;   // global, per lake (ShoreBoulders): thins shore-side foam so the shoreline rock reads; 0 = unchanged
@@ -110,6 +111,7 @@ Shader "FoilLab/WaterRealistic"
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
             #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
+            #define FL_FOLD_SAFE_K _FoldSafe              // the "Folding crests" slider (FL_FoldSafeNormal)
             #include "Include/FoilLabFft.hlsl"        // uFft, the spectral ocean's grids (FftOceanUpload), FL_FftDisp / FL_FftShade
             #include "Include/FoilLabWake.hlsl"       // the trailing wake's two layers: world-space foam over submerged bubbles
             uniform float2 uWindDir;
@@ -353,7 +355,7 @@ Shader "FoilLab/WaterRealistic"
                 }
                 float3 T = float3(1 + dxx, dyx, dzx);
                 float3 Bv = float3(dxz, dyz, 1 + dzz);
-                nWeb = normalize(cross(Bv, T));
+                nWeb = FL_FoldSafeNormal(T, Bv, _FoldSafe);   // FoilLabFft.hlsl: no upside-down normal on a folding crest
                 jac = (1 + dxx) * (1 + dzz) - dxz * dzx;
             }
 
@@ -393,7 +395,7 @@ Shader "FoilLab/WaterRealistic"
                 }
                 float3 T = float3(1 + dxx, dyx, dzx);
                 float3 Bv = float3(dxz, dyz, 1 + dzz);
-                nWeb = normalize(cross(Bv, T));
+                nWeb = FL_FoldSafeNormal(T, Bv, _FoldSafe);   // FoilLabFft.hlsl: no upside-down normal on a folding crest
                 jac = (1 + dxx) * (1 + dzz) - dxz * dzx;
             }
 

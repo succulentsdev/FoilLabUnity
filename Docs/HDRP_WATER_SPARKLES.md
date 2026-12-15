@@ -49,3 +49,21 @@ Tonemapping: ACES is already on in physical mode. `SkyWeatherController`'s runti
 3. Far water near the horizon should still read as a bright sky sheen, not a dark band.
 
 Not compiled or rendered in the cloud; checked by reading only.
+
+## Third pass: folding crests (Dec 14, 8 PM)
+
+Grant's top-down shot (Nacra on open water) still showed single cool-white pixels, about one per 4,000 pixels, with no sun in the reflection and the camera looking almost straight down. Hidden facets can't explain that, since from above every facet faces the camera.
+
+The wave normal is `cross(B, T)` of the displaced surface, and its height component is the Jacobian. Where a choppy crest folds over itself (Jacobian at or below 0, the same spots that make whitecaps) the normal pointed down, and just short of the fold it lay nearly flat. Those pixels drew Fresnel 1 (a full sky mirror) and a broken glint. All three wave paths had it: the spectral ocean (`FL_FftShadeEx`, both the shading and the mirror normal), the Sea bands (`seaShade`) and the Gerstner fallback (`waveShade`).
+
+`FL_FoldSafeNormal` in `Include/FoilLabFft.hlsl` now hands over to the slope normal `(-Sx, 1, -Sz)`, which always points up, as the Jacobian drops from 0.35 to 0.05. Above 0.35 the normal is exactly as before. A CPU check over 20,000 random choppy samples: normals with N.y under 0.2 went from 2,572 to 1, and none changed where the Jacobian is above 0.35.
+
+New material property, in both shaders: **Folding crests** (`_FoldSafe`, 0 to 1, default 1). 0 is the previous look.
+
+### Extra Play-mode checks
+
+1. Top-down camera over open water in San Diego at 15 kt: the scattered single white pixels should be gone. Set **Folding crests** to 0 and back to 1 to compare.
+2. Whitecaps should still appear on the same crests (the foam reads the Jacobian, which is unchanged).
+3. The swell should keep its shape and crest highlights; only the folding tips change.
+
+Not compiled or rendered in the cloud; checked by reading and the CPU sample only.
