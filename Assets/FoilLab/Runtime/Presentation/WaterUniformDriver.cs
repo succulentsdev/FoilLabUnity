@@ -725,14 +725,19 @@ namespace FoilLab
                     double film = BowFilmEnabled && !CamUnder && speed > 0.25
                         ? Math.Min(0.55 * incoming * breaking, 0.8 * e.Entry.Width * 0.32 * e.Entry.Run * speed) : 0;
                     double droplets = 0;
-                    if (Spray != null && !CamUnder && dt > 0 && speed > 0 && breaking > 0 && BowSprayGain > 0)
+                    // Whisker spray tears off the thin sheet climbing the stem, so a fine entry throws it at speed even
+                    // when its shoulder crest is too low to break. It launches from the stem's incoming flow, not from
+                    // the shoulder crest height, and stays inside that flow's energy budget.
+                    double tear = Math.Max(breaking, 0.5 * e.Pierce * Smooth(1.5, 5, incomingSpeed));
+                    double dropletSpeed = Math.Max(speed, Math.Min(incomingSpeed, 0.75 * incomingSpeed * (1 + 0.5 * impact)));
+                    if (Spray != null && !CamUnder && dt > 0 && dropletSpeed > 0 && tear > 0 && BowSprayGain > 0)
                     {
-                        double requested = (incoming - film) * breaking
+                        double requested = (incoming - film) * tear
                             * Math.Min(0.20, BowSprayGain * (0.025 + 0.075 * impact)) * (0.25 + 0.75 * detail);
                         int key = (2 << 24) | (h << 1) | (side > 0 ? 1 : 0);
                         droplets = Spray.BowWhisker(key, e.Lip(side, 0.045, _evWaves, SeaTime),
                             e.Lip(side, 0.16, _evWaves, SeaTime), e.Lip(side, 0.34, _evWaves, SeaTime),
-                            e.Right * side, requested * dt, speed, impact, detail) / dt;
+                            e.Right * side, requested * dt, dropletSpeed, impact, detail, FoilSpray.BowParcelFor(requested)) / dt;
                     }
 
                     double retained = incoming - film - droplets;

@@ -20,6 +20,11 @@ namespace FoilLab
         public double BowRetiredVolume { get; private set; }
         public double BowLaunchEnergy { get; private set; }
         const float BowParcel = 0.00003f;
+        /// <summary>m³ per bow bead. A small flow is split into drop-sized beads (about 2 mL, a 16 mm drop) so a dinghy's
+        /// whisker spray reads at all; past about 4 L/s per side beads grow back to the 30 mL parcel.</summary>
+        public static float BowParcelFor(double flowPerSecond) =>
+            (float)Clamp(flowPerSecond / BowBeadsPerSecond, MinBowParcel, BowParcel);
+        const double MinBowParcel = 0.000002, BowBeadsPerSecond = 140;
         readonly Dictionary<int, double> _bowPending = new Dictionary<int, double>();
         public readonly float[] LandingSurface; // base sea height at the current descending bow bead position
         /// <summary>Dirty range since the last upload ([DirtyLo, DirtyHi], DirtyHi &lt; 0: nothing).</summary>
@@ -128,18 +133,18 @@ namespace FoilLab
 
         // Distribute births over the frame and across the rising and spilling shoulder.
         public double BowWhisker(int key, V3 front, V3 peak, V3 rear, V3 outward, double volume, double speed,
-            double impact, double mistDetail)
+            double impact, double mistDetail, float parcel = BowParcel)
         {
-            if (!_emit || _sprayRate <= 0 || volume <= 0 || speed <= 0) return 0;
+            if (!_emit || _sprayRate <= 0 || volume <= 0 || speed <= 0 || !(parcel > 0)) return 0;
             _bowPending.TryGetValue(key, out double pending);
             double available = pending + volume;
             // Carry only the sub-parcel remainder. Whole parcels rejected by the
             // per-frame cap are available to the attached wave immediately.
-            double wholeParcels = Math.Floor(available / BowParcel);
+            double wholeParcels = Math.Floor(available / parcel);
             int n = (int)Math.Min(wholeParcels, _cap / 2);
-            double remainder = available - wholeParcels * BowParcel;
+            double remainder = available - wholeParcels * parcel;
             _bowPending[key] = remainder;
-            double accepted = n * (double)BowParcel + remainder - pending;
+            double accepted = n * (double)parcel + remainder - pending;
             for (int k = 0; k < n; k++)
             {
                 double age = _dt * (k + _rand.Next()) / n;
@@ -160,8 +165,8 @@ namespace FoilLab
                 double life = Clamp(0.23 * up + 0.25, 0.28, 0.95);
                 // Negative brightness tags water beads for the HDRP spray shader.
                 double bright = mist ? 0.13 : 0.48 + 0.72 * _rand.Next();
-                Emit(root.x, root.y + 0.022, root.z, v.x, up, v.z, _t - age, life, size, -bright, BowParcel);
-                BowLaunchEnergy += 0.5 * 1000 * BowParcel * kick.Length * kick.Length;
+                Emit(root.x, root.y + 0.022, root.z, v.x, up, v.z, _t - age, life, size, -bright, parcel);
+                BowLaunchEnergy += 0.5 * 1000 * parcel * kick.Length * kick.Length;
             }
             return accepted;
         }
