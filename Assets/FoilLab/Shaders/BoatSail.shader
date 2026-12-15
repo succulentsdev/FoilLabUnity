@@ -158,7 +158,8 @@ Shader "FoilLab/BoatSail"
                     float gu = (dL + dF) / 0.014, gv = (dL - dF) / 0.014;
                     float gfw = 1.0 - smoothstep(0.25, 0.6, max(fwidth(gu), fwidth(gv)));
                     float scrim = gfw * _SailFilm * (smoothstep(0.42, 0.5, abs(frac(gu) - 0.5)) + smoothstep(0.42, 0.5, abs(frac(gv) - 0.5)));
-                    hgt += 0.00022 * scrim;
+                    hgt += 0.00045 * scrim;
+                    albedo *= 1.0 - 0.05 * scrim;   // monofilm scrim grid reads at distance, not just close up
                     // tension wrinkles: creases fan out of the tack and clew when sheeted hard, relaxed when eased
                     {
                         float aC = atan2(dF, max(dE, 1e-3)), aT = atan2(dF, max(dL, 1e-3));

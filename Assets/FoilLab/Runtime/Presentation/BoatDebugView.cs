@@ -39,6 +39,13 @@ namespace FoilLab
             return mat;
         }
 
+        Material SailMat()
+        {
+            var m = Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f));
+            if (m.HasProperty("_Cloth")) m.SetVector("_Cloth", new Vector4(1f, 36f, 0.6f, 0.25f));   // stand-in sails get the same readable weave
+            return m;
+        }
+
         Transform Part(string name, Mesh mesh, Material mat)
         {
             var go = new GameObject(name);
@@ -71,7 +78,7 @@ namespace FoilLab
 
             _sailVerts = new Vector3[16];
             _sails = QuadMesh("Sails", 2);   // each sail a quad with its leech corner doubled (a triangle)
-            Part("Sails", _sails, Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f))).gameObject.SetActive(glbOnly || (!realRig && !cls));
+            Part("Sails", _sails, SailMat()).gameObject.SetActive(glbOnly || (!realRig && !cls));
 
             var crew = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(crew.GetComponent<Collider>());

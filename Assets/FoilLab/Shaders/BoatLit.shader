@@ -127,20 +127,20 @@ Shader "FoilLab/BoatLit"
                     float2 q = i.positionOS.xy * _Cloth.y;
                     float weaveFade = 1.0 - smoothstep(0.18, 0.48, max(length(ddx(q)), length(ddy(q))));   // gone once a pixel spans a tow
                     float2 sw = sin(q * 6.2831853);
-                    float weave = sw.x * sw.y * weaveFade * (detailOn ? 0.0 : 1.0);                       // crossing tows (the detail map's laminate replaces them)
+                    float weave = sw.x * sw.y * weaveFade * (detailOn ? 0.5 : 1.0);                       // crossing tows (the detail map's laminate replaces them)
                     float nb = _ClothB.x;
                     float row = i.uv.y * nb;
                     float width = max(0.012, fwidth(row) * 0.55);
                     float offset = (frac(row) - 0.5) / width;
                     pocket = nb > 0.5 ? exp(-offset * offset) * (0.012 / width) : 0.0;          // uv.y: height on the sail
                     float crease = smoothstep(0.55, 0.95, ClothNoise(i.positionOS.xy * float2(0.45, 1.3) + 7.1)) * _ClothB.y;
-                    float h = weave * 0.0004 + pocket * 0.006 + crease * 0.003;                            // relief (m)
+                    float h = weave * 0.0008 + pocket * 0.006 + crease * 0.003;                            // relief (m)
                     float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
                     float3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
                     float det = dot(dpdx, r1);
                     n = normalize(abs(det) * n - sign(det) * (ddx(h) * r1 + ddy(h) * r2));                  // bump from the relief
-                    rough = saturate(max(_Roughness, _Cloth.z) + 0.07 * weave + 0.12 * pocket + 0.05 * crease);
-                    albedo *= 1.0 - 0.14 * pocket - 0.07 * crease;
+                    rough = saturate(max(_Roughness, _Cloth.z) + 0.12 * weave + 0.12 * pocket + 0.05 * crease);
+                    albedo *= 1.0 + 0.04 * weave - 0.14 * pocket - 0.07 * crease;
                     // reinforcement: luff / leech / foot tapes and the corner patches (the bake's u runs luff 0 -> leech 1, v foot 0 -> head 1)
                     float2 ruv = (i.uv - _BaseMap_ST.zw) / max(abs(_BaseMap_ST.xy), 1e-4);
                     float tape = max(max(1.0 - smoothstep(0.015, 0.03, ruv.x), smoothstep(0.97, 0.985, ruv.x)), 1.0 - smoothstep(0.008, 0.02, ruv.y));

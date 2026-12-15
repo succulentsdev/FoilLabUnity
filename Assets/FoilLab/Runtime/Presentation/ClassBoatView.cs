@@ -310,7 +310,7 @@ namespace FoilLab
             {
                 if (sf.A != null) sf.A.wrapModeU = TextureWrapMode.Clamp;
                 if (sf.B != null) sf.B.wrapModeU = TextureWrapMode.Clamp;
-                var cloth = new Vector4(1f, sailCloth.x, sailCloth.y, sailCloth.z);
+                var cloth = new Vector4(1f, Mathf.Min(sailCloth.x, 36f), sailCloth.y, sailCloth.z);   // 36 cycles/m max: 90/m weave mips to flat before trapezed-out distance
                 var clothB = new Vector4(sf.Height >= tallest - 0.01f ? mainBattens : 0f, 1f, 0f, 0f);
                 foreach (var mat in new[] { sf.Front, sf.Back })
                 {

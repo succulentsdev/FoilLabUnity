@@ -17,12 +17,12 @@ namespace FoilLab
 {
     public static class BoatMaterialDetails
     {
-        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple, Pebble, Braid }
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple, Pebble, Braid, SailWeave }
         public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil, Rope }
 
         public const int Size = 256;
 
-        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid;
+        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid, _sailWeave;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int _Macro = Shader.PropertyToID("_Macro");
@@ -47,6 +47,7 @@ namespace FoilLab
                 case Pattern.Stipple: return _stipple != null ? _stipple : (_stipple = Build(p));
                 case Pattern.Pebble: return _pebble != null ? _pebble : (_pebble = Build(p));
                 case Pattern.Braid: return _braid != null ? _braid : (_braid = Build(p));
+                case Pattern.SailWeave: return _sailWeave != null ? _sailWeave : (_sailWeave = Build(p));
                 default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
             }
         }
@@ -308,9 +309,9 @@ namespace FoilLab
                     m.SetFloat(_Roughness, 0.12f); m.SetFloat(_Metalness, 0f);
                     m.SetVector(_Coat, new Vector4(1f, 0.95f, 1f, 0.5f));
                     break;
-                case Kind.Sail:      // laminate: scrim weave under film, rougher floor than film alone, light through it with the sun behind
+                case Kind.Sail:      // sail cloth (Dacron / laminate / mylar): plain weave, not carbon checker, readable at trapezed-out distance
                 {
-                    m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
+                    m.SetTexture(_DetailMap, Get(Pattern.SailWeave));
                     m.SetVector(_Detail, new Vector4(0.20f, 14f, 0.32f, 0.40f));
                     var cloth = m.GetVector(_Cloth); cloth.z = Mathf.Min(cloth.z, 0.42f); m.SetVector(_Cloth, cloth);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
@@ -332,7 +333,7 @@ namespace FoilLab
             var levels = GenerateMips(p, Size);
             var t = new Texture2D(Size, Size, TextureFormat.RGBA32, levels.Count, true)
             {
-                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : p == Pattern.CarbonWeave ? -0.4f : 0f,
+                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : p == Pattern.CarbonWeave || p == Pattern.SailWeave ? -0.4f : 0f,
                 hideFlags = HideFlags.DontSave
             };
             for (int i = 0; i < levels.Count; i++) t.SetPixels32(levels[i], i);
@@ -395,6 +396,7 @@ namespace FoilLab
                         case Pattern.Stipple: StippleAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Pebble: PebbleAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Braid: BraidAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.SailWeave: SailWeaveAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
                     }
                 }
@@ -490,6 +492,22 @@ namespace FoilLab
             int k = Mathf.FloorToInt(x); float f = x - k;
             float a = Hash(k % Size, tow & 7, 41), b = Hash((k + 1) % Size, tow & 7, 41);
             return 2f * Mathf.Lerp(a, b, f * f * (3f - 2f * f)) - 1f;
+        }
+
+        // plain weave for sail cloth: warp/weft alternate every tow (no carbon twill diagonal), soft pillow, moderate cavity
+        static void SailWeaveAt(float u, float v, out float h, out float r, out float c)
+        {
+            const int T = 8;
+            float tu = u * T, tv = v * T;
+            int i = Mathf.FloorToInt(tu), j = Mathf.FloorToInt(tv);
+            float fu = tu - i, fv = tv - j;
+            bool warp = ((i + j) & 1) == 0;
+            float across = warp ? fv : fu, along = warp ? fu : fv;
+            float bulge = Mathf.Sqrt(Mathf.Max(0f, Mathf.Sin(Mathf.PI * across)));
+            float dip = 0.88f + 0.12f * Mathf.Sin(Mathf.PI * along);
+            h = 0.35f + 0.65f * bulge * dip;
+            r = Mathf.Clamp((warp ? -0.25f : 0.25f) + 0.5f * (1f - bulge), -1f, 1f);
+            c = Mathf.Clamp01(0.5f + 0.5f * bulge);
         }
 
         // orange peel: very low, broad undulation; roughness varies in separate, larger blotches
