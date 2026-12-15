@@ -20,7 +20,7 @@ namespace FoilLab
 
         [System.Serializable] sealed class Extra { public string foil; public int rudder; public int windex; }
         [System.Serializable] sealed class Pivot { public int side; public float[] pos; }
-        [System.Serializable] sealed class Root { public Pivot[] pivots; }
+        [System.Serializable] sealed class RootInfo { public Pivot[] pivots; }
 
         Transform _root;
         readonly Dictionary<string, Transform> _foilSets = new Dictionary<string, Transform>();   // "J" / "Z" / "T" / "N": shown for the sim's foil
@@ -107,7 +107,7 @@ namespace FoilLab
             _root = new GameObject("BoatBake").transform;
             _root.SetParent(transform, false);
             var mats = new Material[B.Materials.Count];
-            var rootInfo = JsonUtility.FromJson<Root>(B.Root);
+            var rootInfo = JsonUtility.FromJson<RootInfo>(B.Root);
             if (rootInfo?.pivots != null)
                 foreach (var pv in rootInfo.pivots)
                 {

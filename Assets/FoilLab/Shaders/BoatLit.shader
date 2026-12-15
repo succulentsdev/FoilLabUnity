@@ -156,14 +156,23 @@ Shader "FoilLab/BoatLit"
                     else dt = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), i.positionOS * sc, normalize(i.normalOS), _Detail.y);
                     // matte surfaces (non-skid pads, satin paint): a second, 4x coarser and 37-degree-rotated sample takes over from the fine grit with distance and
                     // at grazing angles, so the roughness / cavity breakup survives the mips instead of averaging to a flat sheet (the fine grit alone is gone by ~3 m)
-                    matteMask = saturate((_Roughness - 0.70) / 0.12);
-                    if (matteMask > 0.001 && _Cloth.x < 0.5)
+                    matteMask = _Cloth.x > 0.5 ? 1.0 : saturate((_Roughness - 0.70) / 0.12);   // sail cloth takes the macro blend too: weave must read at trapezed-out distance (~2 m), not just arm's length
+                    if (matteMask > 0.001)
                     {
                         float3 vdir = normalize(_WorldSpaceCameraPos - i.positionWS);
                         float camDist = distance(_WorldSpaceCameraPos, i.positionWS);
                         float wMacro = matteMask * saturate(max(saturate((camDist - 1.5) / 6.0), 0.65 * (1.0 - saturate(dot(nGeo, vdir)))));
-                        float3 pm = i.positionOS * sc; pm = float3(0.7986 * pm.x - 0.6018 * pm.z, pm.y, 0.6018 * pm.x + 0.7986 * pm.z);   // 37 degrees about the deck normal
-                        FLDetail dm = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), pm, normalize(i.normalOS), _Detail.y * 0.24);
+                        FLDetail dm;
+                        if (_Cloth.x > 0.5)
+                        {
+                            float2 pm2 = i.positionOS.xy * sc.xy; pm2 = float2(0.7986 * pm2.x - 0.6018 * pm2.y, 0.6018 * pm2.x + 0.7986 * pm2.y);   // 37 degrees in the sail plane
+                            dm = FL_DetailPlanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), pm2, _Detail.y * 0.24);
+                        }
+                        else
+                        {
+                            float3 pm = i.positionOS * sc; pm = float3(0.7986 * pm.x - 0.6018 * pm.z, pm.y, 0.6018 * pm.x + 0.7986 * pm.z);   // 37 degrees about the deck normal
+                            dm = FL_DetailTriplanar(TEXTURE2D_ARGS(_DetailMap, sampler_DetailMap), pm, normalize(i.normalOS), _Detail.y * 0.24);
+                        }
                         dt.slopeOS = lerp(dt.slopeOS, dm.slopeOS * 0.8, wMacro);
                         dt.rough = lerp(dt.rough, dm.rough * 1.25, wMacro);
                         dt.cavity = lerp(dt.cavity, saturate(0.5 + (dm.cavity - 0.5) * 1.4), wMacro);

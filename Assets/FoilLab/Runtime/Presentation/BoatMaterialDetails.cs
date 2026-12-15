@@ -311,7 +311,7 @@ namespace FoilLab
                 case Kind.Sail:      // laminate: scrim weave under film, rougher floor than film alone, light through it with the sun behind
                 {
                     m.SetTexture(_DetailMap, Get(Pattern.CarbonWeave));
-                    m.SetVector(_Detail, new Vector4(0.08f, 40f, 0.18f, 0.25f));
+                    m.SetVector(_Detail, new Vector4(0.20f, 14f, 0.32f, 0.40f));
                     var cloth = m.GetVector(_Cloth); cloth.z = Mathf.Min(cloth.z, 0.42f); m.SetVector(_Cloth, cloth);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     m.SetVector(_Transmit, new Vector4(0.06f, 0.045f, 0.03f, 0.6f));

@@ -153,7 +153,7 @@ Shader "FoilLab/BoatSail"
                     float wu = dL / 0.028, wv = dF / 0.028;
                     float fw = 1.0 - smoothstep(0.18, 0.45, max(max(fwidth(wu), fwidth(wv)), 1e-5));
                     float pil = sin(6.2831853 * wu) * sin(6.2831853 * wv);
-                    float hgt = fw * 0.00028 * pil + 0.0010 * seam + 0.0007 * tape + 0.0009 * pocket + 0.0006 * cpatch + 0.0004 * thread + 0.0011 * ring;
+                    float hgt = fw * 0.0006 * pil + 0.0010 * seam + 0.0007 * tape + 0.0009 * pocket + 0.0006 * cpatch + 0.0004 * thread + 0.0011 * ring;
                     // film panels: a fine diagonal scrim grid instead of the woven pillow
                     float gu = (dL + dF) / 0.014, gv = (dL - dF) / 0.014;
                     float gfw = 1.0 - smoothstep(0.25, 0.6, max(fwidth(gu), fwidth(gv)));
@@ -173,7 +173,8 @@ Shader "FoilLab/BoatSail"
                     float det = dot(dpx, r1);
                     float3 grad = sign(det) * (ddx(hgt) * r1 + ddy(hgt) * r2);
                     n = normalize(abs(det) * n - grad);
-                    rough = clamp(rough + fw * 0.07 * pil + 0.05 * seam, 0.04, 1.0);
+                    albedo *= 1.0 + fw * 0.055 * pil;   // weave contrast survives to trapezed-out distance
+                    rough = clamp(rough + fw * 0.14 * pil + 0.05 * seam, 0.04, 1.0);
                     // film panels are glossy plastic (smoothness 0.65-0.8), Dacron and the luff sleeve stay matte (0.2-0.35); patches, pockets and tapes are rougher still
                     rough = lerp(rough, 0.28, _SailFilm * (1.0 - saturate(tape + cpatch + pocket)));
                     rough = lerp(rough, 0.74, saturate(0.8 * tape + 0.7 * cpatch + 0.4 * pocket));
