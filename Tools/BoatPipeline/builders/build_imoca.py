@@ -1,7 +1,4 @@
-"""IMOCA 60 blockout generator (bpy) — Charal 2 (2022) identity, fictional black/red livery.
-
-Master-first: this seeds ArtSource/blend/imoca/IMOCA_master.blend; hand-finish there.
-Collections EXPORT_HULL / RIG_REFERENCE / PIVOTS / REFS / SCRATCH; pivots are empties.
+"""Procedural foiling IMOCA 60 (bpy), upgraded for FoilLabUnity BoatPipeline.
 
 Supports CLI: blender --background --python build_imoca.py -- <out_blend>
 
@@ -47,36 +44,34 @@ SLUG = "imoca"
 # ---------------------------------------------------------------- principal dimensions
 LOA = 18.28
 X_STERN, X_BOW = -LOA / 2, LOA / 2
-N_STATIONS = 72
+N_STATIONS = 120
 BOW_ROUND = 0.55
 BOW_SQ = 2.6
-CROWN = 0.06  # Charal 2 deck is near-flush flat
+CROWN = 0.28
 
 KEEL = [(-9.14, -0.12), (-6.0, -0.30), (-2.5, -0.40), (0.5, -0.38), (3.0, -0.26), (5.0, -0.05),
         (6.5, 0.12), (7.7, 0.36), (8.5, 0.60), (8.8, 0.78), (9.0, 1.00), (9.14, 1.32)]
-SHEER = [(-9.14, 1.38), (-6.0, 1.46), (-2.0, 1.55), (2.0, 1.65), (5.0, 1.74), (7.5, 1.82), (9.14, 1.88)]
-# Charal 2 stations: 5.0 m max beam (narrowest IMOCA), max beam aft of midships,
-# fine tapered foredeck, broad scow forefoot. Re-authored, not Y-scaled.
-HB = [(-9.14, 2.12), (-7.5, 2.34), (-5.0, 2.46), (-3.0, 2.50), (-1.0, 2.44), (1.0, 2.30),
-      (3.0, 2.06), (4.5, 1.80), (6.0, 1.48), (7.2, 1.16), (8.2, 0.86), (8.8, 0.66), (9.14, 0.55)]  # round-2: less parallel amidships, finer bow plan (top_launch_aerial)
-TUMBLE = [(-9.14, 0.10), (-3.0, 0.16), (4.0, 0.18), (9.14, 0.10)]
-Z_CHINE = [(-9.14, 0.10), (-5.0, 0.16), (0.0, 0.24), (4.0, 0.42), (6.5, 0.72), (8.0, 1.02), (8.8, 1.28), (9.14, 1.48)]
-P_BOTTOM = [(-9.14, 3.2), (-3.0, 3.0), (2.0, 2.5), (5.5, 1.6), (8.0, 1.25), (9.14, 1.15)]  # round-2: more V in bow section, less flat/full
+SHEER = [(-9.14, 1.43), (-6.0, 1.55), (-2.0, 1.68), (2.0, 1.78), (5.0, 1.87), (7.5, 1.97), (9.14, 2.05)]
+HB = [(-9.14, 2.45), (-6.5, 2.78), (-3.0, 2.85), (0.0, 2.80), (2.5, 2.58), (4.5, 2.20), (6.5, 1.72),
+      (7.8, 1.30), (8.6, 0.98), (9.14, 0.80)]
+TUMBLE = [(-9.14, 0.18), (-3.0, 0.30), (4.0, 0.30), (9.14, 0.15)]
+Z_CHINE = [(-9.14, 0.20), (-5.0, 0.24), (0.0, 0.32), (4.0, 0.48), (6.5, 0.70), (8.0, 0.98), (8.8, 1.24), (9.14, 1.52)]
+P_BOTTOM = [(-9.14, 3.2), (-3.0, 3.0), (2.0, 2.5), (5.5, 1.8), (8.0, 1.4), (9.14, 1.3)]
 
 X_ROOF_AFT = -6.9
 X_COCKPIT = -5.1
 Z_BOOT = 0.08
-COCKPIT_DEPTH = 0.52
-COCKPIT_HALF = 1.34
+COCKPIT_DEPTH = 0.45
+COCKPIT_HALF = 1.58
 X_ROOF_TOE = -1.25
 
 X_FOIL = -0.10
 X_MAST = -0.75
 X_KEEL = -1.60
-X_PINTLE = -9.22
-Y_RUDDER = 0.80  # near-centreline V-tail stocks (stern refs)
+X_PINTLE = -9.30
+Y_RUDDER = 1.55
 Z_PINTLE = 0.55
-RUDDER_SPLAY = math.radians(30)  # inverted-V cant
+RUDDER_SPLAY = math.radians(12)
 MAST_LEN = 27.3
 MAST_RAKE = math.radians(4.0)
 DRAFT = 4.50
@@ -348,7 +343,7 @@ def merge(parts):
 
 # ---------------------------------------------------------------- livery
 
-BLACK, RED, DARKRED, WHITE, GREY = (12, 12, 14), (205, 18, 28), (120, 10, 18), (240, 240, 242), (70, 72, 76)
+NAVY, CYAN, YELLOW, WHITE, ORANGE = (17, 28, 45), (0, 180, 229), (245, 183, 0), (246, 247, 248), (255, 69, 0)
 NT, NB, K1 = 7, 18, 8
 
 
@@ -367,25 +362,23 @@ def livery_v(n):
 
 
 def livery_rgb(X, Z, H):
-    """Fictional black/red graphics (no sponsor text): black topsides, red
-    diagonal slash bands aft and at the bow, white pinstripe, grey boot-top."""
-    H = np.broadcast_to(H, X.shape)
+    d = X + 1.3 * Z
     img = np.empty(X.shape + (3,), np.uint8)
-    img[:] = BLACK
+    img[:] = WHITE
 
     def paint(mask, c):
         img[mask] = c
 
-    d = X + 1.15 * Z
-    # red slash bands sweeping up toward the stern quarters and bow
-    for lo, hi in ((-8.6, -7.9), (-7.55, -7.15), (6.9, 7.7), (8.05, 8.45)):
-        paint((d >= lo) & (d < hi) & (H > 0.12), RED)
-    paint((d >= -7.9) & (d < -7.55) & (H > 0.12), DARKRED)
-    # white pinstripe along the sheer, red sheer stripe below it
-    paint(H > 0.94, WHITE)
-    paint((H > 0.86) & (H <= 0.94), RED)
-    # boot-top / antifouling
-    paint(H < 0.10, GREY)
+    paint(d < 4.2, NAVY)
+    paint((d >= 4.2) & (d < 6.45), CYAN)
+    paint((d >= 6.70) & (d < 7.60), YELLOW)
+    e = X - 2.2 * Z
+    paint((d < 4.2) & (e > -3.6) & (H > 0.55) & (d > 1.4), WHITE)
+    paint((d < 1.4) & (d >= 0.95) & (H > 0.30), CYAN)
+    paint((d < 0.75) & (d >= 0.55) & (H > 0.30), YELLOW)
+    paint((d < -4.6) & (d >= -5.3) & (H > 0.20), CYAN)
+    paint((H < 0.13) & (d < 9.6), NAVY)
+    paint(d > 10.25, ORANGE)
     return img
 
 
@@ -406,7 +399,7 @@ def _hull_text(text, h_m, px_per_m=220):
     return np.asarray(im, np.float32) / 255.0, im.width / px_per_m, h_m
 
 
-def make_livery(path, n, W=2048, H=1024, ss=1):
+def make_livery(path, n, W=4096, H=2048, ss=2):
     """Hull livery, W along the hull x H round the sections (v), supersampled ss x and LANCZOS-reduced. 4096 x 2048
     (was 2048 square): ~4.5 mm per pixel along the 18.3 m hull. Built in row blocks to keep memory down."""
     from PIL import Image
@@ -415,6 +408,8 @@ def make_livery(path, n, W=2048, H=1024, ss=1):
     xs = X_STERN + (np.arange(NC) + 0.5) / NC * LOA
     zs = np.array([interp(SHEER, x) for x in xs])
     zc = np.array([interp(Z_CHINE, x) for x in xs])
+    name, nw, nh = _hull_text("FOIL LAB", 0.62)        # sponsor name on the navy topsides, aft of the cockpit
+    num, uw, uh = _hull_text("FRA 60", 0.42)            # sail number forward, on the white
     out = np.empty((NR, NC, 3), np.uint8)
     for r0 in range(0, NR, 1024):
         rr = np.arange(r0, min(NR, r0 + 1024))
@@ -430,11 +425,21 @@ def make_livery(path, n, W=2048, H=1024, ss=1):
         Z = zs[None, :] + (zc - zs)[None, :] * T
         X = np.broadcast_to(xs[None, :], Z.shape)
         img = livery_rgb(X, Z, 1 - T)
-        # no lettering: fictional livery, no sponsor text
+        # lettering: reads bow-right on starboard, bow-left on port; tops 0.25 m / 0.3 m under the sheer
+        side = (t >= 0)[:, None]
+        pt = port[:, None]
+        for mask, mw, mh, x0, drop, col in ((name, nw, nh, -7.6, 0.25, WHITE), (num, uw, uh, 4.6, 0.30, NAVY)):
+            lx = np.where(pt, (x0 + mw) - X, X - x0)
+            ly = (zs[None, :] - drop) - Z
+            inside = side & (lx >= 0) & (lx < mw) & (ly >= 0) & (ly < mh)
+            ci = np.clip((lx / mw * mask.shape[1]).astype(int), 0, mask.shape[1] - 1)
+            ri = np.clip((ly / mh * mask.shape[0]).astype(int), 0, mask.shape[0] - 1)
+            a = np.where(inside, mask[ri, ci], 0.0)[..., None]
+            img = (img * (1 - a) + np.array(col, np.float32) * a).astype(np.uint8)
         boot = (jf > 9 + NT) & (jf < n - 9 - NT)
-        img[boot] = GREY
+        img[boot] = NAVY
         other = (t < 0) & ~boot
-        img[other] = BLACK  # deck band of texture; deck faces use deck material
+        img[other] = WHITE
         out[r0:r0 + len(rr)] = img
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     Image.fromarray(out, "RGB").resize((W, H), Image.LANCZOS).save(path, optimize=True)
@@ -511,10 +516,7 @@ def half_section(x):
         deck.append(True)
     for i in range(NT):
         t = i / NT
-        # Redan/hull step: sharp inset ledge partway down the topsides (Charal 2),
-        # fading out toward the bow where the step merges into the scow forefoot.
-        step = 0.085 * min(max((6.5 - x) / 4.0, 0.0), 1.0) * (1.0 if t > 0.52 else 0.0)
-        pts.append((x, yc - tumble * (1 - t) ** 1.6 - step, zs + (zc - zs) * t))
+        pts.append((x, yc - tumble * (1 - t) ** 1.6, zs + (zc - zs) * t))
         deck.append(False)
     s_wl = ((Z_BOOT - zk) / (zc - zk)) ** (1 / p) if zk < Z_BOOT < zc else 0.55
     for i in range(K1):
@@ -539,7 +541,7 @@ def full_section(x):
 def build_hull(mats, parent):
     xb = X_BOW - 1.6
     xs = [X_STERN + (xb - X_STERN) * (0.6 * t + 0.4 * (1 - (1 - t) ** 1.8)) for t in np.linspace(0, 1, N_STATIONS)]
-    xs += [xb + 1.6 * math.sin(0.5 * math.pi * t) ** 0.7 for t in np.linspace(0, 1, 22)[1:]]
+    xs += [xb + 1.6 * math.sin(0.5 * math.pi * t) ** 0.7 for t in np.linspace(0, 1, 34)[1:]]
     rings, flags = [], None
     for x in xs:
         r, flags = full_section(x)
@@ -572,7 +574,7 @@ def build_hull(mats, parent):
 
     ob = new_obj(
         "Hull", v, f, uv,
-        [mats["livery"], mats["deck"], mats["grip"], mats["antifoul"], mats["black"], mats["red"]],
+        [mats["livery"], mats["deck"], mats["grip"], mats["antifoul"], mats["navy"], mats["hivis"]],
         mi, parent=parent, sharp_deg=62, finalize=False,
     )
     me = ob.data
@@ -590,7 +592,7 @@ def build_hull(mats, parent):
 def build_coachroof(mats, parent):
     """Coachroof built as two closed watertight manifold solid islands (forward cabin + aft shelter)."""
     x0, x1 = X_ROOF_AFT, X_ROOF_TOE
-    n_up, e_side, e_top = 25, 0.22, 0.10  # flat roof, near-vertical sides
+    n_up, e_side, e_top = 25, 0.30, 0.22
     xs_all = np.linspace(x0, x1, 48)
     angs = np.linspace(0, math.pi, n_up)
 
@@ -598,12 +600,12 @@ def build_coachroof(mats, parent):
         s_ = (x - x0) / (x1 - x0)
         if s_ < 0.50:
             q = min(s_ / 0.38, 1.0)
-            h = 0.40 + 0.08 * q * q * (3 - 2 * q)  # low doghouse, roof ~0.48 m
-            wb = 1.42 - 0.16 * (s_ / 0.50)
+            h = 0.65 + 0.12 * q * q * (3 - 2 * q)
+            wb = 1.88 - 0.22 * (s_ / 0.50)
         else:
             k = (s_ - 0.50) / 0.50
-            h = 0.48 * 0.5 * (1 + math.cos(math.pi * k))
-            wb = 0.45 + 0.81 * 0.5 * (1 + math.cos(math.pi * k))
+            h = 0.77 * 0.5 * (1 + math.cos(math.pi * k))
+            wb = 0.60 + 1.06 * 0.5 * (1 + math.cos(math.pi * k))
         return s_, h, min(wb, sheer_hb(x) - 0.45)
 
     def pt(x, a, h, wb, inner):
@@ -681,7 +683,7 @@ def build_coachroof(mats, parent):
     uv = uva + uvb
     f = fa + [tuple(idx + off for idx in fc) for fc in fb]
     mi = mia + mib
-    return new_obj("Doghouse", v, f, uv, [mats["deck"], mats["window"], mats["hardware"], mats["shelter"]], mi, parent=parent)
+    return new_obj("Coachroof", v, f, uv, [mats["deck"], mats["window"], mats["hardware"], mats["shelter"]], mi, parent=parent)
 
 
 def cockpit_floor_z(x):
@@ -706,16 +708,6 @@ def build_cockpit_gear(mats, parent):
             c = (xw, sd * (y_in - 0.22), zf)
             parts.append((tube(c, (c[0], c[1], zf + 0.20), 0.15, 0.12, n=18), 1))
             parts.append((tube((c[0], c[1], zf + 0.20), (c[0], c[1], zf + 0.27), 0.09, 0.08, n=14), 1))
-    # hero detail: twin screens on doghouse aft face, satellite domes, clutch bank
-    for sd in (1, -1):
-        parts.append((tube((X_COCKPIT - 0.06, sd * 0.55, cockpit_floor_z(X_COCKPIT) + 0.55),
-                           (X_COCKPIT - 0.06, sd * 0.55, cockpit_floor_z(X_COCKPIT) + 0.95), 0.16, 0.16, n=4), 0))
-        parts.append((tube((-8.55, sd * 1.05, deck_z(-8.55, sd * 1.05)),
-                           (-8.55, sd * 1.05, deck_z(-8.55, sd * 1.05) + 0.34), 0.21, 0.05, n=14), 0))
-    for k in range(6):
-        yy = -0.75 + 0.30 * k
-        parts.append((tube((X_ROOF_AFT - 0.32, yy, cockpit_floor_z(X_ROOF_AFT - 0.32) + 0.30),
-                           (X_ROOF_AFT - 0.32, yy, cockpit_floor_z(X_ROOF_AFT - 0.32) + 0.42), 0.045, 0.045, n=8), 1))
     v, f, uv, mi = merge(parts)
     return new_obj("CockpitGear", v, f, uv, [mats["hardware"], mats["winch"]], mi, parent=parent, sharp_deg=50)
 
@@ -741,8 +733,8 @@ def build_keel(mats, parent):
     L = 3.4
     nose_x = -0.14 + 0.35 * 0.65 + 1.05
     rings = []
-    for k in range(1, 32):
-        s_ = k / 32
+    for k in range(1, 48):
+        s_ = k / 48
         if s_ < 0.28:
             r = R * math.sqrt(1 - (1 - s_ / 0.28) ** 2)
         else:
@@ -753,14 +745,14 @@ def build_keel(mats, parent):
                       for j in range(24)])
     bulb = loft(rings)
     v, f, uv, mi = merge([(fin, 0), (collar, 1), (bulb, 0)])
-    ob = new_obj("Keel", v, f, uv, [mats["appendage"], mats["hardware"]], mi, parent=parent, sharp_deg=60)
+    ob = new_obj("Pivot_Keel", v, f, uv, [mats["hivis"], mats["hardware"]], mi, parent=parent, sharp_deg=60)
     ob.location = (X_KEEL, 0, pivot_z)
     ob["appendage"] = True
     return ob
 
 
 def build_rudder(name, side, mats, parent):
-    path = smooth_path([(0, 0, 0.42), (0, 0, -0.6), (0.02, 0, -1.9), (0.05, 0, -3.02)], 6)  # tip z~-2.06 at 30deg cant
+    path = smooth_path([(0, 0, 0.42), (0, 0, -0.6), (0.02, 0, -1.8), (0.05, 0, -2.75)], 6)
     t = np.linspace(0, 1, len(path))
     ch = []
     for tt in t:
@@ -775,7 +767,7 @@ def build_rudder(name, side, mats, parent):
     lug_lo = tube((0.08, 0, -0.53), (0.16, 0, -0.56), 0.028)
     lug_hi = tube((0.08, 0, 0.40), (0.17, 0, 0.40), 0.028)
     v, f, uv, mi = merge([(blade, 0), (cas, 1), (head, 1), (lug_lo, 1), (lug_hi, 1)])
-    ob = new_obj(name, v, f, uv, [mats["appendage"], mats["hardware"]], mi, parent=parent, sharp_deg=60)
+    ob = new_obj(name, v, f, uv, [mats["hivis"], mats["hardware"]], mi, parent=parent, sharp_deg=60)
     ob.location = (X_PINTLE, side * Y_RUDDER, Z_PINTLE)
     ob.rotation_euler = (side * RUDDER_SPLAY, 0, 0)
     ob["appendage"] = True
@@ -790,15 +782,15 @@ def foil_exit(side):
     return (X_FOIL, side * (y + 0.01), zs + (zc - zs) * t)
 
 
-FOIL_A0 = math.radians(-66)
-FOIL_A1 = math.radians(58)
-FOIL_LEN = 5.35  # deployed state (named on object); retracted = slide inboard, not modeled
+FOIL_A0 = math.radians(-68)
+FOIL_A1 = math.radians(84)
+FOIL_LEN = 6.20
 FOIL_TC = 0.90
 FOIL_SWEEP = 0.55
 
 
 def foil_path(side):
-    N = 44
+    N = 64
     s_ = np.linspace(0, FOIL_LEN, N)
     t = s_ / FOIL_LEN
     w = np.where(t < FOIL_TC, np.sin(np.pi * np.clip(t / FOIL_TC, 0, 1)), 0.0)
@@ -819,17 +811,17 @@ def build_foil(name, side, mats, parent):
     ch, th = [], []
     for tt in t:
         if tt < 0.35:
-            c = 0.50
+            c = 0.62
         elif tt < 0.75:
-            c = 0.50 - 0.12 * (tt - 0.35) / 0.40
+            c = 0.62 - 0.14 * (tt - 0.35) / 0.40
         else:
-            c = 0.38 - 0.16 * (tt - 0.75) / 0.25
+            c = 0.48 - 0.20 * (tt - 0.75) / 0.25
         if tt > 0.96:
             c *= math.sqrt(max(1 - ((tt - 0.96) / 0.04) ** 2, 0.08))
         ch.append(c)
-        th.append(0.15 - 0.07 * tt)
+        th.append(0.24 - 0.08 * tt)
     v, f, uv, _ = sweep(path, ch, th, le_frac=0.35, n=18)
-    ob = new_obj(name, v, f, uv, [mats["appendage"]], parent=parent, sharp_deg=60)
+    ob = new_obj(name, v, f, uv, [mats["foil"]], parent=parent, sharp_deg=60)
     ob.location = foil_exit(side)
     ob["appendage"] = True
     return ob
@@ -842,9 +834,9 @@ def topside_pt(x, t, side, out=0.0):
 
 
 def build_foil_slots(mats, parent):
-    """Closed trim bezels, backs embedded 100mm into hull (round-2 detached fix). around the topside foil exit slots."""
+    """Closed 12mm thick trim bezels around the topside foil exit slots."""
     parts = []
-    L, H, t0 = 0.38, 0.12, 0.72
+    L, H, t0 = 0.46, 0.15, 0.72
     for side in (1, -1):
         rings = []
         for u in np.linspace(-L, L, 15):
@@ -852,14 +844,14 @@ def build_foil_slots(mats, parent):
             x = X_FOIL + u
             ht = interp(SHEER, x) - interp(Z_CHINE, x)
             front_row = [topside_pt(x, min(t0 + vv / ht, 0.99), side, 0.008) for vv in np.linspace(-hv, hv, 5)]
-            back_row = [topside_pt(x, min(t0 + vv / ht, 0.99), side, -0.10) for vv in np.linspace(-hv, hv, 5)]
+            back_row = [topside_pt(x, min(t0 + vv / ht, 0.99), side, -0.004) for vv in np.linspace(-hv, hv, 5)]
             ring = front_row + list(reversed(back_row))
             if side < 0:
                 ring = list(reversed(ring))
             rings.append(ring)
         parts.append((loft(rings, close_ring=True, cap_start=True, cap_end=True), 0))
     v, f, uv, mi = merge(parts)
-    return new_obj("Foil_Slots", v, f, uv, [mats["hardware"]], mi, parent=parent, sharp_deg=60)
+    return new_obj("FoilSlots", v, f, uv, [mats["hardware"]], mi, parent=parent, sharp_deg=60)
 
 
 # ---------------------------------------------------------------- rig and deck gear
@@ -867,10 +859,10 @@ def build_foil_slots(mats, parent):
 def build_mast(mats, parent):
     path = [(0, 0, z) for z in np.linspace(-0.3, MAST_LEN, 30)]
     t = np.linspace(0, 1, len(path))
-    ch = [0.55 - 0.10 * tt if tt < 0.45 else 0.505 - 0.24 * ((tt - 0.45) / 0.55) ** 1.3 for tt in t]
+    ch = [0.62 if tt < 0.65 else 0.62 - 0.27 * ((tt - 0.65) / 0.35) ** 1.3 for tt in t]
     v, f, uv, _ = sweep(path, ch, 0.34, le_frac=0.25)
     step_z = deck_z(X_MAST)
-    ob = new_obj("Mast", v, f, uv, [mats["hardware"]], parent=parent)
+    ob = new_obj("Pivot_Mast", v, f, uv, [mats["hardware"]], parent=parent)
     ob.location = (X_MAST, 0, step_z)
     ob.rotation_euler = (0, -MAST_RAKE, 0)
 
@@ -897,7 +889,7 @@ def build_mast(mats, parent):
 
     parts.append((tube((-2.10, 0, -0.10), mast_to_boom(-0.30, 0.22), 0.035, 0.03), 0))
     bv, bf, buv, _ = merge(parts)
-    boom = new_obj("Boom", bv, bf, buv, [mats["hardware"]], parent=ob, sharp_deg=50)
+    boom = new_obj("Pivot_Boom", bv, bf, buv, [mats["hardware"]], parent=ob, sharp_deg=50)
     boom.location = (0, 0, gz)
     boom.rotation_euler = (0, MAST_RAKE + math.radians(2.0), 0)
     return ob
@@ -906,7 +898,7 @@ def build_mast(mats, parent):
 def outrigger_points(side):
     xr = X_MAST - 0.35
     root = (xr, side * (sheer_hb(xr) - 0.02), interp(SHEER, xr) + 0.06)
-    tip = (xr - 0.30, side * (sheer_hb(xr) + 1.05), interp(SHEER, xr) + 0.14)
+    tip = (xr - 0.55, side * (sheer_hb(xr) + 1.05), interp(SHEER, xr) + 0.32)
     return root, tip
 
 
@@ -930,55 +922,6 @@ def build_rigging(mats, mast):
     parts = [(tube(inv @ a, inv @ b, 0.018), 0) for a, b in stays]
     v, f, uv, mi = merge(parts)
     return new_obj("Rigging", v, f, uv, [mats["hardware"]], mi, parent=mast)
-
-
-def build_sails(mats):
-    """Cambered square-top main + jib, RIG_REFERENCE only (bake owns animated sails)."""
-    step_z = deck_z(X_MAST)
-    def mast_pt(h):
-        return (X_MAST - math.sin(MAST_RAKE) * h, 0.0, step_z + math.cos(MAST_RAKE) * h)
-    parts = []
-    # main: luff on mast h 1.0..26.6, chord foot 7.4 -> square head 3.1, camber to port
-    rows, cols = 14, 8
-    verts, faces, uvs = [], [], []
-    for i in range(rows + 1):
-        t = i / rows
-        h = 1.0 + t * 25.6
-        chord = 7.4 + (3.1 - 7.4) * t ** 1.15 + 0.55 * math.sin(math.pi * t)  # roach
-        lx, _, lz = mast_pt(h)
-        for j in range(cols + 1):
-            u = j / cols
-            verts.append((lx - chord * u, 0.10 * chord * math.sin(math.pi * u) * (1 - 0.45 * t),
-                          lz - 0.35 * t * u))
-            uvs.append((u, t))
-    for i in range(rows):
-        for j in range(cols):
-            a = i * (cols + 1) + j
-            faces.append((a, a + 1, a + cols + 2, a + cols + 1))
-    parts.append(((verts, faces, uvs, [0] * len(faces)), 0))
-    # jib: head h 21.5, tack at sprit base/stem, clew aft low
-    head = mast_pt(21.5)
-    tack = (X_BOW - 0.3, 0.0, deck_z(X_BOW - 0.3) + 0.15)
-    clew = (X_MAST - 3.4, 0.55, step_z + 1.15)
-    verts, faces, uvs = [], [], []
-    rows, cols = 12, 6
-    for i in range(rows + 1):
-        t = i / rows  # 0 foot, 1 head
-        luff = tuple(tack[k] + (head[k] - tack[k]) * t for k in range(3))
-        leech = tuple(clew[k] + (head[k] - clew[k]) * t ** 1.2 for k in range(3))
-        for j in range(cols + 1):
-            u = j / cols
-            p = tuple(luff[k] + (leech[k] - luff[k]) * u for k in range(3))
-            verts.append((p[0], p[1] + 0.35 * math.sin(math.pi * u) * (1 - t), p[2]))
-            uvs.append((u, t))
-    for i in range(rows):
-        for j in range(cols):
-            a = i * (cols + 1) + j
-            faces.append((a, a + 1, a + cols + 2, a + cols + 1))
-    parts.append(((verts, faces, uvs, [0] * len(faces)), 1))
-    v, f, uv, mi = merge(parts)
-    return new_obj("Sails_Reference", v, f, uv, [mats["sail_main"], mats["sail_jib"]], mi, sharp_deg=60, finalize=False)
-
 
 
 def build_deck_gear(mats, parent):
@@ -1044,7 +987,7 @@ def build_deck_gear(mats, parent):
         for line in (tops_hi, tops_lo):
             steel.append((pipe(line, 0.007, n=6), 1))
     v, f, uv, mi = merge(parts + steel)
-    return new_obj("Deck_Hardware", v, f, uv, [mats["hardware"], mats["steel"], mats["appendage"]], mi, parent=parent)
+    return new_obj("DeckGear", v, f, uv, [mats["hardware"], mats["steel"], mats["hivis"]], mi, parent=parent)
 
 
 # ---------------------------------------------------------------- main
@@ -1054,97 +997,38 @@ def build_imoca(out_blend):
     scn = bpy.context.scene
     scn.unit_settings.system = "METRIC"
     mats = {
-        "livery": material("Mat_Hull_Livery", (0.01, 0.01, 0.012), 0.18),
-        "deck": material("Mat_Deck_Black", (0.02, 0.02, 0.025), 0.35),
-        "grip": material("Mat_Deck_NonSkid", (0.05, 0.05, 0.055), 0.95),
-        "antifoul": material("Mat_Hull_Antifouling", (0.03, 0.03, 0.035), 0.65),
-        "shelter": material("Mat_Doghouse_Interior", (0.04, 0.04, 0.045), 0.8),
-        "winch": material("Mat_Winch", (0.02, 0.02, 0.02), 0.6, 0.4),
-        "hardware": material("Mat_Carbon", (0.03, 0.03, 0.035), 0.4, 0.3),
-        "appendage": material("Mat_Appendage_BlackRed", (0.07, 0.004, 0.006), 0.3),
-        "black": material("Mat_Hull_Black", (0.01, 0.01, 0.012), 0.18),
-        "red": material("Mat_Livery_Red", (0.55, 0.015, 0.03), 0.25),
-        "window": material("Mat_Window_Tint", (0.015, 0.02, 0.028), 0.04, 0.0),
-        "steel": material("Mat_Steel", (0.78, 0.79, 0.80), 0.25, 1.0),
-        "sail_main": material("Mat_Sail_Main", (0.02, 0.02, 0.025), 0.7),
-        "sail_jib": material("Mat_Sail_Jib", (0.35, 0.01, 0.02), 0.7),
+        "livery": material("Livery_Hull", (0.92, 0.93, 0.93), 0.12),
+        "deck": material("Deck_Gloss", (0.86, 0.87, 0.88), 0.22),
+        "grip": material("Deck_NonSkid", (0.16, 0.17, 0.18), 0.95),
+        "antifoul": material("Hull_Antifouling", (0.05, 0.055, 0.07), 0.65),
+        "shelter": material("Shelter_Interior", (0.10, 0.10, 0.11), 0.8),
+        "winch": material("Winch_Matte", (0.03, 0.03, 0.03), 0.75),
+        "hardware": material("Hardware_Carbon", (0.05, 0.05, 0.06), 0.4, 0.6),
+        "hivis": material("Appendage_HiVis", (1.0, 0.0595, 0.0), 0.3),
+        "foil": material("Foil_HiVis", (1.0, 0.0595, 0.0), 0.25),
+        "navy": material("Livery_Navy", (0.0056, 0.0116, 0.0262), 0.15),
+        "window": material("Window_Tint", (0.015, 0.02, 0.028), 0.04, 0.0),
+        "steel": material("Hardware_Steel", (0.78, 0.79, 0.80), 0.25, 1.0),
     }
     tex_dir = os.path.join(os.path.dirname(os.path.abspath(out_blend)), "textures")
-    png = make_livery(os.path.join(tex_dir, "tex_imoca_hull_basecolor.png"), 2 * (5 + 1 + 3 + NT + NB + 1) - 2)
+    png = make_livery(os.path.join(tex_dir, "imoca_livery.png"), 2 * (5 + 1 + 3 + NT + NB + 1) - 2)
     livery_material(mats["livery"], png)
 
-    # --- master contract: collections + pivot empties (appendages parented under pivots)
-    cols = {}
-    for cname in ("EXPORT_HULL", "RIG_REFERENCE", "PIVOTS", "REFS", "SCRATCH"):
-        c = bpy.data.collections.new(cname)
-        scn.collection.children.link(c)
-        cols[cname] = c
-
-    def place(ob, cname):
-        for c in list(ob.users_collection):
-            c.objects.unlink(ob)
-        cols[cname].objects.link(ob)
-        return ob
-
-    def pivot_empty(name, loc, rot=(0, 0, 0)):
-        e = bpy.data.objects.new(name, None)
-        e.empty_display_type = "ARROWS"
-        e.empty_display_size = 0.5
-        e.location = loc
-        e.rotation_euler = rot
-        cols["PIVOTS"].objects.link(e)
-        return e
-
-    def parent_keep(child, parent):
-        bpy.context.view_layer.update()
-        child.parent = parent
-        child.matrix_parent_inverse = parent.matrix_world.inverted()
-
-    hull = place(build_hull(mats, None), "EXPORT_HULL")
-    place(build_coachroof(mats, None), "EXPORT_HULL")
-    place(build_deck_gear(mats, None), "EXPORT_HULL")
-    place(build_foil_slots(mats, None), "EXPORT_HULL")
-    place(build_cockpit_gear(mats, None), "EXPORT_HULL")
-
-    keel = place(build_keel(mats, None), "EXPORT_HULL")
-    pk = pivot_empty("Pivot_Keel", keel.location)
-    pk["appendage"] = True
-    pk["cant_axis"] = "local X (rotation_euler.x), 0 = upright shipped state"
-    parent_keep(keel, pk)
-
-    for name, side in (("Rudder_Port", 1), ("Rudder_Stbd", -1)):
-        rud = place(build_rudder(name, side, mats, None), "EXPORT_HULL")
-        pr = pivot_empty("Pivot_" + name, rud.location, rud.rotation_euler)
-        pr["appendage"] = True
-        parent_keep(rud, pr)
-
-    for name, side in (("Foil_Port", 1), ("Foil_Stbd", -1)):
-        foil = place(build_foil(name, side, mats, None), "EXPORT_HULL")
-        foil["foil_state"] = "deployed"
-        pf = pivot_empty("Pivot_" + name, foil.location)
-        pf["appendage"] = True
-        pf["foil_state"] = "deployed (slide/rake animation is a Unity phase, not baked)"
-        parent_keep(foil, pf)
-
-    mast = place(build_mast(mats, None), "RIG_REFERENCE")
-    boom = mast.children[0] if mast.children else None
-    if boom is not None:
-        place(boom, "RIG_REFERENCE")
+    root = bpy.data.objects.new("IMOCA60", None)
+    scn.collection.objects.link(root)
+    build_hull(mats, root)
+    build_coachroof(mats, root)
+    build_deck_gear(mats, root)
+    build_keel(mats, root)
+    build_rudder("Pivot_Rudder_Port", 1, mats, root)
+    build_rudder("Pivot_Rudder_Stbd", -1, mats, root)
+    build_foil("Pivot_Foil_Port", 1, mats, root)
+    build_foil("Pivot_Foil_Stbd", -1, mats, root)
+    build_foil_slots(mats, root)
+    build_cockpit_gear(mats, root)
+    mast = build_mast(mats, root)
     bpy.context.view_layer.update()
-    rig = place(build_rigging(mats, mast), "RIG_REFERENCE")
-    place(build_sails(mats), "RIG_REFERENCE")
-    pivot_empty("Pivot_Mast", mast.location, mast.rotation_euler)
-    if boom is not None:
-        bpy.context.view_layer.update()
-        pivot_empty("Pivot_Boom", boom.matrix_world.translation, boom.rotation_euler)
-
-    # waterline / centreline guides in REFS (never exported)
-    for gname, loc, scale in (("Guide_Waterline", (0, 0, 0), (10, 4, 0)),
-                              ("Guide_Centreline", (0, 0, 1.0), (10, 0, 0))):
-        g = bpy.data.objects.new(gname, None)
-        g.empty_display_type = "PLAIN_AXES"
-        g.location = loc
-        cols["REFS"].objects.link(g)
+    build_rigging(mats, mast)
 
     bpy.context.view_layer.update()
     os.makedirs(os.path.dirname(os.path.abspath(out_blend)), exist_ok=True)
@@ -1159,8 +1043,8 @@ def main():
         if rest:
             build_imoca(os.path.abspath(rest[0]))
             return
-    root = os.path.abspath(os.path.join(_HERE, "..", "..", "..", "ArtSource", "blend", SLUG))
-    build_imoca(os.path.join(root, "IMOCA_master.blend"))  # never workspace/master.blend (shadows tracked master in gate discovery)
+    root = os.path.abspath(os.path.join(_HERE, "..", "workspace", SLUG))
+    build_imoca(os.path.join(root, "master.blend"))
 
 
 if __name__ == "__main__":

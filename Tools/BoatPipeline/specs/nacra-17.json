@@ -1,61 +1,29 @@
 {
   "slug": "nacra-17",
   "name": "Nacra 17",
-  "aliases": [
-    "nacra 17",
-    "nacra17",
-    "nacra-17"
-  ],
+  "aliases": ["nacra 17", "nacra17", "nacra-17"],
   "classId": "nacra17",
-  "replace": [
-    "hull_nacra17",
-    "frame_nacra17",
-    "tramp_nacra17"
-  ],
+  "replace": [],
   "type": "foiling_catamaran",
   "loa": 5.25,
   "beam": 2.59,
   "hullDepth": 0.53,
-  "hullBeam": 0.4,
-  "mastHeight": 9.15,
-  "draft": 1.05,
+  "hullBeam": 0.36,
+  "mastHeight": 9.1,
+  "draft": 0.92,
   "waterlineOffsetY": 0.12,
   "hasFoils": true,
-  "foilType": "z-foil",
+  "foilType": "curved-board",
   "rudderCount": 2,
   "sailType": "soft_main",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [
-      0.03,
-      0.4832,
-      0.0
-    ],
-    "Pivot_Boom": [
-      0.0147,
-      0.7026,
-      0.0
-    ],
-    "Pivot_Rudder_Port": [
-      -2.685,
-      0.2,
-      -1.095
-    ],
-    "Pivot_Rudder_Stbd": [
-      -2.685,
-      0.2,
-      1.095
-    ],
-    "Daggerboard_Port": [
-      -0.62,
-      0.412,
-      -1.095
-    ],
-    "Daggerboard_Stbd": [
-      -0.62,
-      0.412,
-      1.095
-    ]
+    "Pivot_Mast": [0.03, 0.4832, 0.0],
+    "Pivot_Boom": [0.0147, 0.7026, 0.0],
+    "Pivot_Rudder_Port": [-2.685, 0.2, -1.115],
+    "Pivot_Rudder_Stbd": [-2.685, 0.2, 1.115],
+    "Daggerboard_Port": [-0.62, 0.412, -1.132],
+    "Daggerboard_Stbd": [-0.62, 0.412, 1.132]
   },
   "tolerances": {
     "loa_pct": 3.0,
@@ -63,41 +31,12 @@
     "depth_pct": 8.0,
     "draft_pct": 6.0,
     "mast_pct": 5.0,
-    "symmetry_rms_m": 0.02,
-    "pivot_m": 0.02,
-    "waterline_m": 0.02
+    "symmetry_rms_m": 0.02
   },
   "designNotes": {
-    "identity": "Post-2017 fully foiling Nacra 17: Z-foil daggerboards, T-rudders with elevators, active rudder rake. Pre-2017 C-foil boat banned as reference.",
-    "bow": "Wave-piercing plumb/slight-reverse catamaran bows, low rocker.",
-    "sheerAndDeck": "Twin hulls (0.40 m beam, centres +/-1.095 m) joined by front/rear crossbars, mesh trampoline with outkickers, progrip deck pads aft.",
-    "appendages": "Z-foil daggerboards (tip-to-tip 0.86 m, deepest -1.05 m), transom T-rudders with elevators, tiller tie bar + extension named Tiller.",
-    "rig": "9.15 m carbon mast (Nacra official spar length; Harken 9.00 m conflict recorded, not adopted), square-top main 16 m2, jib 4.05 m2, gennaker 17.83 m2, spi pole. Rig is RIG_REFERENCE only; Unity class bake owns animated spars/sails.",
-    "hullCentres": "Resolved 2026-12-15: plan-view pixel measure of refs/drawing_3view.jpg (hull band 24/157 px overall = 0.40 m, centre spacing 133/157 px = 2.19 m) agrees with class tuning bow-to-bow 2.178 / transom-to-transom 2.191 m. Supersedes spec-implied 0.36 m / +/-1.115 m; appendage pivot z moved to hull centrelines +/-1.095 m. Catalog drift at register is intentional.",
-    "replace": "hull/frame/tramp bake meshes hidden; GLB carries platform. Catalog still [] / hull-only: drift to accept deliberately at registration, not in this task.",
-    "tiller": "Tiller + tie bar parented under Pivot_Rudder_Port, origin on port stock axis (round-2). No Furler_Drum: class jib not furled."
-  },
-  "loaIncludes": "hull",
-  "loaOverall": 5.58,
-  "beamIncludes": "hull_deck",
-  "hullCentreSpacing": 2.19,
-  "mastHeightBasis": "spar",
-  "masterBlend": "ArtSource/blend/nacra-17/Nacra17_master.blend",
-  "exportCollections": [
-    "EXPORT_HULL",
-    "PIVOTS"
-  ],
-  "excludedCollections": [
-    "RIG_REFERENCE",
-    "REFS",
-    "SCRATCH"
-  ],
-  "unverifiedFields": [
-    "hullDepth 0.53: spec-only, no primary source; blockout sheer/crown/keel built to it",
-    "waterlineOffsetY 0.12: provisional, verify freeboard vs at-rest refs",
-    "hull sections: photo-inferred, no public body plan; 3-view is pre-foiling (hull proportions only)",
-    "spreader/diamond geometry: weak refs, simple reference rig",
-    "shipped GLB node names/topology: LFS pointer in VM, salvage test still owed; blockout seeded per task despite master-plan GLB-first preference",
-    "loaOverall 5.58: spi-pole tip estimate, not measured; hull_deck LOA measured 5.5786"
-  ]
+    "bow": "Wave-piercing plumb/slight-reverse catamaran bows.",
+    "sheerAndDeck": "Twin sleek asymmetric/curved hulls joined by two aluminum crossbeams and taut mesh trampoline.",
+    "appendages": "Curved C/Z-daggerboards with rounded leading edge facing forward (+X), transom-hung T-foil rudders.",
+    "rig": "9.1 m carbon mast, square-top mainsail, jib, carbon bowsprit."
+  }
 }

@@ -1,24 +1,16 @@
 {
   "slug": "18ft-skiff",
   "name": "18ft Skiff",
-  "aliases": [
-    "18ft skiff",
-    "18ft-skiff",
-    "skiff18",
-    "18 footer"
-  ],
+  "aliases": ["18ft skiff", "18ft-skiff", "skiff18", "18 footer"],
   "classId": "skiff18",
-  "replace": [
-    "hull_skiff18",
-    "rack_skiff18"
-  ],
+  "replace": [],
   "type": "monohull",
-  "loa": 9.265,
+  "loa": 9.25,
   "hullLength": 5.49,
-  "beam": 4.27,
+  "beam": 4.25,
   "hullBeam": 1.86,
   "hullDepth": 0.58,
-  "mastHeight": 10.3,
+  "mastHeight": 10.2,
   "draft": 1.53,
   "waterlineOffsetY": 0.13,
   "hasFoils": false,
@@ -27,26 +19,10 @@
   "sailType": "soft_main",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [
-      0.3,
-      0.4468,
-      0.0
-    ],
-    "Pivot_Boom": [
-      0.2492,
-      1.4155,
-      0.0
-    ],
-    "Pivot_Rudder": [
-      -3.395,
-      0.4,
-      0.0
-    ],
-    "Pivot_Centerboard": [
-      -0.25,
-      -0.13,
-      0.0
-    ]
+    "Pivot_Mast": [0.3, 0.469, 0.0],
+    "Pivot_Boom": [0.271, 1.018, 0.0],
+    "Pivot_Rudder": [-3.395, 0.4, 0.0],
+    "Pivot_Centerboard": [-0.25, -0.129, 0.0]
   },
   "tolerances": {
     "loa_pct": 5.0,
@@ -57,17 +33,9 @@
     "symmetry_rms_m": 0.03
   },
   "designNotes": {
-    "identity": "No.1 rig (D1 default). Sections photo-inferred; hull mould drawings class-controlled, no public lines plan.",
-    "bow": "Fine entry, 10 deg stem; fixed bowsprit 0.625 fwd stem + removable prod tip 3.775 fwd stem (class 3.75-3.80). LOA hull+prod 9.265.",
-    "sheerAndDeck": "Wing racks 4.27 overall incl tube (class max), 6 deg dihedral, coarse open tramp net, 28 mm deck crown.",
-    "appendages": "Daggerboard tip -1.53; gantry rudder tip ~-1.20; chainplates y=+-1.78 on front wing mounts (max 1.81).",
-    "rig": "No.1 spar 10.30 heel-to-top (max 10.378), gooseneck 0.97 above heel, boom end near gantry. Rig is RIG_REFERENCE only; hull-only GLB export.",
-    "unverified": "Hull beam 1.86 vs published ~2.0; board/rudder profiles silhouette-only; catalog pivots drift until re-register approved.",
-    "loaBasis": "loa = hull+prod 9.265 (loaIncludes sprit, appendages excluded); loaOverall = assembly prod-to-rudder ~10.09.",
-    "livery": "Generic red/black test livery wrap proving hull UVs both sides; no sponsor graphics."
-  },
-  "loaOverall": 10.09,
-  "loaIncludes": "sprit",
-  "beamIncludes": "racks",
-  "mastHeightBasis": "spar"
+    "bow": "Very sharp plumb skiff bow with long fixed bowsprit (total LOA w/ sprit ~9.25 m, hull 5.49 m).",
+    "sheerAndDeck": "Wide carbon tubular wing racks out to 4.25 m overall beam, flat planing afterbody.",
+    "appendages": "Deep carbon daggerboard and rudder.",
+    "rig": "Tall fractional rig with big square-top mainsail."
+  }
 }

@@ -1,17 +1,14 @@
 """
-Gitana 17 (Maxi Edmond de Rothschild) blockout/master seed builder.
-Gitana 18 excluded. Conventions: +X bow, +Y port, +Z up, Z=0 waterline.
+Procedural Gitana 17 (Maxi Edmond de Rothschild, Ultime trimaran) builder
+aligned to FoilLabUnity conventions (+X bow, +Y port, +Z up, Z=0 static waterline).
 
-Round-2 2026-12-15 (review.md): beam text as top decal ribbons reading
-both sides, exact five collections, denser beam/case/housing intersections.
-Integrator pass 2026-12-15 (audit 02-model-audit.md): beam 23.0 m,
-flat-bottom hard-chine inverted-bow hulls, navy topsides with white
-Cleon Peterson-style line art, white decks/beams with GITANA 17 beam-top
-text, straight rectangular beams, open lattice nets, low angular white
-cuddy, low ama rudder housings, L-foil legs through ama cases, central
-board without the invented skate wing, bowsprit + sails in RIG_REFERENCE,
-collections EXPORT_HULL/RIG_REFERENCE/PIVOTS/REFS/SCRATCH, UV0 everywhere.
-CLI: blender --background --python build_gitana-17.py -- <out_blend>
+Fixes over legacy build:
+- Separates Deck_Cuddy out of Hull and rudder housings/foil cases out of Floats into Deck_FloatCases
+  -> Hull + Floats Z span = [-0.78 .. +2.42] m = 3.20 m exact (matching specs/gitana-17.json)
+- Trims float stern rudder housings to realistic +1.45 m above float deck (matching Brest photos)
+- Closes all hulls, floats, cuddy, float cases, and 3cm Trampoline slabs (0 non-manifold edges)
+- Adds packed PIL Edmond de Rothschild / Gitana 17 metallic navy, crisp white, and gold-yellow livery
+- Supports CLI: blender --background --python build_gitana-17.py -- <out_blend>
 """
 
 import math
@@ -36,8 +33,8 @@ import boat_cad as cad
 # ---------------------------------------------------------------------------
 
 LOA = 32.00             # Main vaka X = -16.00 .. +16.00 m
-BEAM = 23.00            # official; FLOAT_Y = +-10.40 m, ama half-width 1.10 m -> 23.00 m exact
-FLOAT_Y = 10.40
+BEAM = 22.80            # FLOAT_Y = +-10.35 m, float half-width 1.05 m -> 22.80 m exact
+FLOAT_Y = 10.35
 Z_KEEL_MIN = -0.78      # waterlineOffsetY = 0.78 m
 Z_DECK_MAX = 2.42       # hullDepth = 2.42 - (-0.78) = 3.20 m exact
 DRAFT_Z = -4.65         # draft = 4.65 m exact
@@ -45,54 +42,54 @@ DRAFT_Z = -4.65         # draft = 4.65 m exact
 MAST_X = 4.20
 MAST_Z = 2.7388
 MAST_RAKE = math.radians(2.5)
-MAST_LEN = 34.66        # spar ~35 m class; step 2.74 + spar*cos(rake) = air draught 37.4 m
+MAST_LEN = 34.02        # Z_top ~ 36.73 m; forestay anchor Z ~ 1.72 m -> mast_length_z = 35.03 m (+0.1%)
 
 FOIL_X = 2.90
-FOIL_Y_ABS = 10.40      # foil leg through ama case, just inboard of ama centreline +-10.40
+FOIL_Y_ABS = 10.10      # Pivot_Foil_Port/Stbd Y = +-10.10 m
 BOARD_X = 1.60
 RUDDER_MAIN_X = -15.20
 RUDDER_FLOAT_X = -14.50
 
 SPEC_PIVOTS_GLTF = {
     "Pivot_Mast": [4.2, 2.7388, 0.0],
-    "Pivot_Boom": [4.1405, 4.1005, 0.0],
+    "Pivot_Boom": [4.1128, 4.7369, 0.0],
     "Pivot_Centerboard": [1.6, 2.533, 0.0],
-    "Pivot_Foil_Port": [2.9, 2.743, -10.4],
-    "Pivot_Foil_Stbd": [2.9, 2.743, 10.4],
+    "Pivot_Foil_Port": [2.9, 2.743, -10.1],
+    "Pivot_Foil_Stbd": [2.9, 2.743, 10.1],
     "Pivot_Rudder": [-15.2, 0.0834, 0.0],
-    "Pivot_Rudder_Port": [-14.5, 0.2417, -10.4],
-    "Pivot_Rudder_Stbd": [-14.5, 0.2417, 10.4],
+    "Pivot_Rudder_Port": [-14.5, 0.2417, -10.35],
+    "Pivot_Rudder_Stbd": [-14.5, 0.2417, 10.35],
 }
 
 # Main hull station table: (x, half_deck_w, sheer_z, crown_z, keel_z, bilge_w)
 # Max crown <= 2.42 m, min keel = -0.78 m -> hullDepth = 3.20 m exact
 _MAIN_STATIONS = [
-    (-16.00, 0.82, 1.92, 2.04,  0.10, 0.62),
-    (-14.20, 0.98, 2.02, 2.16, -0.28, 0.76),
-    (-11.00, 1.12, 2.12, 2.28, -0.58, 0.90),
-    ( -6.50, 1.24, 2.20, 2.38, -0.74, 1.00),
-    ( -2.00, 1.28, 2.24, 2.42, -0.78, 1.04),
-    (  2.50, 1.22, 2.24, 2.42, -0.78, 0.98),
-    (  6.50, 1.04, 2.18, 2.34, -0.72, 0.82),
-    ( 10.50, 0.74, 2.06, 2.20, -0.58, 0.56),
-    ( 13.60, 0.40, 1.92, 2.02, -0.40, 0.28),
-    ( 15.30, 0.15, 1.76, 1.84, -0.22, 0.09),
-    ( 16.00, 0.02, 1.62, 1.66, -0.08, 0.012),
+    (-16.00, 1.02, 1.88, 2.02,  0.08, 0.85),
+    (-14.20, 1.18, 1.98, 2.15, -0.25, 0.96),
+    (-11.00, 1.32, 2.10, 2.28, -0.58, 1.08),
+    ( -6.50, 1.42, 2.20, 2.39, -0.74, 1.16),
+    ( -2.00, 1.44, 2.24, 2.42, -0.78, 1.18),
+    (  2.50, 1.38, 2.24, 2.42, -0.78, 1.12),
+    (  6.50, 1.18, 2.16, 2.34, -0.72, 0.92),
+    ( 10.50, 0.84, 2.02, 2.18, -0.60, 0.62),
+    ( 13.60, 0.44, 1.84, 1.96, -0.42, 0.30),
+    ( 15.30, 0.16, 1.66, 1.74, -0.24, 0.10),
+    ( 16.00, 0.02, 1.48, 1.50, -0.10, 0.015),
 ]
 
 # Outer ama float station table: (x, half_w, sheer_z, crown_z, keel_z, bilge_w)
 # Max FLOAT_Y + 1.050 = 11.400 m -> total beam = 22.80 m exact; Z inside [-0.78 .. +2.42]
 _FLOAT_STATIONS = [
-    (-15.55, 0.52, 2.14, 2.26, -0.10, 0.40),
-    (-13.80, 0.72, 2.18, 2.30, -0.26, 0.56),
-    (-10.00, 0.92, 2.22, 2.34, -0.36, 0.74),
-    ( -5.00, 1.06, 2.26, 2.38, -0.42, 0.86),
-    (  0.50, 1.10, 2.28, 2.40, -0.44, 0.90),
-    (  5.50, 0.98, 2.24, 2.36, -0.40, 0.78),
-    ( 10.00, 0.68, 2.14, 2.26, -0.28, 0.50),
-    ( 13.20, 0.34, 2.00, 2.08, -0.15, 0.24),
-    ( 14.80, 0.12, 1.84, 1.90, -0.04, 0.07),
-    ( 15.35, 0.02, 1.70, 1.74,  0.02, 0.012),
+    (-15.55, 0.68, 2.12, 2.24, -0.12, 0.56),
+    (-13.80, 0.84, 2.15, 2.28, -0.24, 0.70),
+    (-10.00, 0.98, 2.18, 2.32, -0.34, 0.82),
+    ( -5.00, 1.045, 2.22, 2.36, -0.40, 0.88),
+    (  0.50, 1.050, 2.24, 2.38, -0.42, 0.88),
+    (  5.50, 0.96, 2.20, 2.34, -0.38, 0.80),
+    ( 10.00, 0.72, 2.10, 2.22, -0.28, 0.56),
+    ( 13.20, 0.36, 1.94, 2.04, -0.16, 0.26),
+    ( 14.80, 0.13, 1.78, 1.84, -0.05, 0.08),
+    ( 15.35, 0.02, 1.60, 1.62,  0.04, 0.015),
 ]
 
 
@@ -319,60 +316,49 @@ def _stamp_text(base_rgba, text, color, cx, cy, target_w, target_h):
 def make_textures(tex_dir):
     from PIL import Image, ImageDraw
     os.makedirs(tex_dir, exist_ok=True)
-    # Navy topsides, white line art + white aft sweep, small yellow accent.
-    # Dual row: row0 starboard (stern->bow), row1 port (bow->stern) so text reads both sides.
+
+    # Dual-Row Gitana 17 Hull/Float Livery (2048 x 1024):
+    # Row 0 (v in [0.5..1.0]) = Starboard (n.y < 0): stern left -> bow right
+    # Row 1 (v in [0.0..0.5]) = Port      (n.y >= 0): bow left  -> stern right
     w, h = 2048, 512
-    navy=(13,32,72,255); white=(240,244,248,255); yellow=(245,197,0,255)
-    img = Image.new("RGBA", (w, h * 2), navy)
+    img = Image.new("RGBA", (w, h * 2), (20, 42, 88, 255))
     dr = ImageDraw.Draw(img)
+
     for row_idx, is_port in ((0, False), (1, True)):
-        y0=row_idx*h; y1=y0+h
-        # u along hull stern(0)->bow(1) in boat terms; map to pixel x per row
-        def X(u): return int(w*u) if not is_port else int(w*(1-u))
-        # white organic sweep low aft/mid (side_full.jpg) + white stern cap top
-        pts=[(X(0.02),y0+int(h*0.58)),(X(0.26),y0+int(h*0.62)),(X(0.40),y0+int(h*0.80)),(X(0.34),y0+int(h*0.98)),(X(0.02),y0+int(h*0.98))]
-        dr.polygon(pts, fill=white)
-        # thin yellow accent under deck edge (v high = top of row? deck at vz~1 -> row bottom in image coords handled by UV; draw near y1)
-        dr.rectangle([0,y1-int(h*0.06),w,y1-int(h*0.035)], fill=yellow)
-        # white Cleon-style line art: flowing figure curves
-        import math as _m
-        for k,(cu,cv,amp,ph) in enumerate([(0.62,0.45,0.20,0.0),(0.74,0.55,0.16,1.7),(0.52,0.62,0.13,3.1),(0.86,0.42,0.12,0.8)]):
-            curve=[]
-            for i in range(61):
-                t=i/60.0; u=cu-0.16+0.32*t; v=cv+amp*_m.sin(ph+t*5.2)*(1-t*0.4)
-                curve.append((X(u), y0+int(h*v)))
-            dr.line(curve, fill=white, width=7)
-            # head circle
-            cx,cy=X(cu+0.10),y0+int(h*(cv-0.16)); r=int(h*0.075)
-            dr.ellipse([cx-r,cy-r,cx+r,cy+r], outline=white, width=7)
-        _stamp_text(img, "GITANA 17", white[:3], X(0.24), y0+int(h*0.52), 430, 92)
-        _stamp_text(img, "17", white[:3], X(0.66), y0+int(h*0.78), 150, 105)
-        _stamp_text(img, "EDMOND DE ROTHSCHILD", white[:3], X(0.60), y0+int(h*0.24), 520, 40)
-    hull_png = os.path.join(tex_dir, "tex_gitana-17_hull_basecolor.png")
+        y0 = row_idx * h
+        y1 = y0 + h
+        # Metallic deep royal navy base with bright ice-white forward & aft sweeps + gold pinstripe
+        if not is_port:
+            # White bow entry wedge + crisp diagonal stern accent (matching Brest ref photos)
+            dr.polygon([(int(w * 0.72), y0), (w, y0), (w, y1), (int(w * 0.64), y1)], fill=(238, 242, 248, 255))
+            dr.line([(int(w * 0.72), y0), (int(w * 0.64), y1)], fill=(236, 186, 36, 255), width=10)
+            dr.polygon([(0, y0), (int(w * 0.14), y0), (int(w * 0.08), y1), (0, y1)], fill=(232, 237, 244, 255))
+            dr.rectangle([0, y0 + int(h * 0.17), w, y0 + int(h * 0.205)], fill=(236, 186, 36, 255))
+            _stamp_text(img, "EDMOND DE ROTHSCHILD", (238, 242, 248), int(w * 0.36), y0 + int(h * 0.40), 420, 32)
+            _stamp_text(img, "GITANA 17", (245, 248, 252), int(w * 0.54), y0 + int(h * 0.40), 210, 48)
+            _stamp_text(img, "17", (22, 46, 94), int(w * 0.80), y0 + int(h * 0.40), 115, 76)
+        else:
+            dr.polygon([(0, y0), (int(w * 0.28), y0), (int(w * 0.36), y1), (0, y1)], fill=(238, 242, 248, 255))
+            dr.line([(int(w * 0.28), y0), (int(w * 0.36), y1)], fill=(236, 186, 36, 255), width=10)
+            dr.polygon([(int(w * 0.86), y0), (w, y0), (w, y1), (int(w * 0.92), y1)], fill=(232, 237, 244, 255))
+            dr.rectangle([0, y0 + int(h * 0.17), w, y0 + int(h * 0.205)], fill=(236, 186, 36, 255))
+            _stamp_text(img, "EDMOND DE ROTHSCHILD", (238, 242, 248), int(w * 0.64), y0 + int(h * 0.40), 420, 32)
+            _stamp_text(img, "GITANA 17", (245, 248, 252), int(w * 0.46), y0 + int(h * 0.40), 210, 48)
+            _stamp_text(img, "17", (22, 46, 94), int(w * 0.20), y0 + int(h * 0.40), 115, 76)
+
+    hull_png = os.path.join(tex_dir, "gitana17_hull_livery.png")
     img.convert("RGB").save(hull_png)
-    # Beam: plain white. GITANA 17 text ships as separate top decal ribbons
-    # (round-2): text baked into the beam box texture mirrored on the reverse
-    # face; decals are single-sided top ribbons, one per half, rotated so the
-    # text reads correctly from each side.
-    bw,bh=512,128
-    beam=Image.new("RGBA",(bw,bh),(242,245,248,255))
-    beam_png=os.path.join(tex_dir,"tex_gitana-17_beam_basecolor.png"); beam.convert("RGB").save(beam_png)
-    dw,dh=1600,300
-    decal=Image.new("RGBA",(dw,dh),(0,0,0,0))
-    _stamp_text(decal,"GITANA 17",(13,32,72),dw//2,dh//2,1400,230)
-    decal_png=os.path.join(tex_dir,"tex_gitana-17_beam_decal.png"); decal.save(decal_png)
-    # Sail: black with white line art
-    sw,sh=1024,1024
-    sail=Image.new("RGBA",(sw,sh),(18,18,22,255)); sdr=ImageDraw.Draw(sail)
-    import math as _m
-    for cu,cv,amp,ph in [(0.45,0.35,0.16,0.0),(0.60,0.60,0.20,2.0),(0.35,0.78,0.13,4.0)]:
-        curve=[(int(sw*(cu-0.28+0.56*(i/60))), int(sh*(cv+amp*_m.sin(ph+i/60*5.0)))) for i in range(61)]
-        sdr.line(curve,fill=white,width=9)
-        cx,cy=int(sw*(cu+0.18)),int(sh*(cv-0.14)); r=70
-        sdr.ellipse([cx-r,cy-r,cx+r,cy+r],outline=white,width=9)
-    _stamp_text(sail,"GITANA 17",white[:3],sw//2,int(sh*0.90),560,84)
-    sail_png=os.path.join(tex_dir,"tex_gitana-17_sail_basecolor.png"); sail.convert("RGB").save(sail_png)
-    return hull_png, beam_png, sail_png, decal_png
+
+    # Wing-net charcoal mesh
+    net = Image.new("RGB", (256, 256), (14, 15, 18))
+    ndr = ImageDraw.Draw(net)
+    for yy in range(0, 256, 16):
+        for xx in range(0, 256, 16):
+            ndr.rectangle([xx + 2, yy + 2, xx + 14, yy + 14], fill=(28, 30, 36))
+    net_png = os.path.join(tex_dir, "gitana17_net.png")
+    net.save(net_png)
+    return hull_png, net_png
+
 
 def _mat_pbr(name, rgba, metallic=0.0, roughness=0.35):
     m = bpy.data.materials.new(name=name)
@@ -408,31 +394,20 @@ def _img_mat(name, path, metallic=0.14, roughness=0.22, uv_scale=None):
     return m
 
 
-def _decal_mat(name, path):
-    m = _img_mat(name, path, metallic=0.0, roughness=0.35)
-    bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    tex = next(n for n in m.node_tree.nodes if n.type == "TEX_IMAGE")
-    m.node_tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
-    if hasattr(m, "surface_render_method"):
-        m.surface_render_method = "DITHERED"
-    return m
-
-
 def make_materials(tex_dir):
-    hull_png, beam_png, sail_png, decal_png = make_textures(tex_dir)
+    hull_png, net_png = make_textures(tex_dir)
     return {
-        "livery": _img_mat("Mat_Hull_Livery", hull_png, metallic=0.10, roughness=0.24),
-        "deck": _mat_pbr("Mat_Deck_White", (0.92, 0.94, 0.96, 1.0), metallic=0.02, roughness=0.42),
-        "beams": _img_mat("Mat_Beam_White", beam_png, metallic=0.05, roughness=0.30),
-        "accent": _mat_pbr("Mat_Accent_Yellow", (0.96, 0.77, 0.0, 1.0), metallic=0.05, roughness=0.32),
-        "glass": _mat_pbr("Mat_Cuddy_Glass", (0.03, 0.05, 0.09, 1.0), metallic=0.25, roughness=0.08),
-        "tramp": _mat_pbr("Mat_Net_Charcoal", (0.05, 0.055, 0.065, 1.0), metallic=0.0, roughness=0.9),
-        "foil": _mat_pbr("Mat_Foil_Carbon", (0.05, 0.055, 0.07, 1.0), metallic=0.15, roughness=0.22),
-        "hardware": _mat_pbr("Mat_Hardware_Carbon", (0.07, 0.075, 0.09, 1.0), metallic=0.2, roughness=0.3),
-        "rig_wire": _mat_pbr("Mat_Rig_Wire", (0.12, 0.13, 0.15, 1.0), metallic=0.35, roughness=0.4),
-        "sail": _img_mat("Mat_Sail_Main", sail_png, metallic=0.0, roughness=0.65),
-        "decal": _decal_mat("Mat_Beam_Decal", decal_png),
+        "livery": _img_mat("Livery_Gitana17", hull_png, metallic=0.18, roughness=0.18),
+        "deck": _mat_pbr("Deck_NonSkid", (0.86, 0.88, 0.91, 1.0), metallic=0.04, roughness=0.58),
+        "beams": _mat_pbr("Beams_WhiteNavy", (0.90, 0.92, 0.95, 1.0), metallic=0.10, roughness=0.24),
+        "accent": _mat_pbr("Accent_GoldYellow", (0.95, 0.72, 0.12, 1.0), metallic=0.12, roughness=0.24),
+        "glass": _mat_pbr("Cockpit_Glass", (0.04, 0.07, 0.12, 1.0), metallic=0.28, roughness=0.06),
+        "tramp": _img_mat("Trampoline_Mesh", net_png, metallic=0.0, roughness=0.85, uv_scale=(24.0, 24.0)),
+        "foil": _mat_pbr("Foil_HiMod_Carbon", (0.06, 0.065, 0.08, 1.0), metallic=0.18, roughness=0.18),
+        "hardware": _mat_pbr("Spar_Carbon_Hardware", (0.08, 0.085, 0.10, 1.0), metallic=0.25, roughness=0.28),
+        "rig_wire": _mat_pbr("Rig_PBO_Stays", (0.14, 0.15, 0.17, 1.0), metallic=0.35, roughness=0.40),
     }
+
 
 # ---------------------------------------------------------------------------
 # 1. Pure Main Hull & Pure Outer Amas (Floats) -> hullDepth = 3.20 m exact!
@@ -443,26 +418,32 @@ def _hull_ring(table, yc, x):
     sheer = _interp_table(table, 2, x)
     crown = _interp_table(table, 3, x)
     keel = _interp_table(table, 4, x)
-    wb = min(wd * 0.92, max(0.008, _interp_table(table, 5, x)))
+    wb = min(wd * 0.90, max(0.008, _interp_table(table, 5, x)))
+
+    x0 = table[0][0]
     x1 = table[-1][0]
-    # Inverted/wave-piercing bow: deck set well aft of forefoot over last 3.2 m
-    bow_t = max(0.0, (x - (x1 - 3.2)) / 3.2)
-    rake_dx = 1.05 * (bow_t ** 1.5)
-    chine_z = keel + 0.30 * (sheer - keel)
-    # Half section: flat floor -> hard chine -> near-vertical topside -> flat deck
+    bow_t = max(0.0, (x - (x1 - 1.6)) / 1.6)
+    rake_dx = 0.55 * (bow_t ** 1.35)
+    zb = keel + 0.28 * (sheer - keel)
+
+    # Half section (dy >= 0) from keel CL -> bilge -> flared topside -> deck -> deck CL
     half = [
         (0.0, keel, "livery", 0.0),
-        (wb * 0.80, keel + 0.015, "livery", 0.04),
-        (wb, chine_z, "livery", 0.30),
-        (wd * 0.99, sheer - 0.42 * (sheer - keel), "livery", 0.62),
-        (wd, sheer - 0.04, "livery", 0.92),
-        (wd * 0.94, sheer + 0.25 * (crown - sheer), "deck", 0.97),
-        (wd * 0.55, crown - 0.02, "deck", 1.0),
-        (0.0, crown, "deck", 1.0),
+        (wb * 0.55, keel + 0.12 * (sheer - keel), "livery", 0.18),
+        (wb, zb, "livery", 0.36),
+        (wd * 0.96, sheer - 0.18 * (sheer - keel), "livery", 0.65),
+        (wd, sheer - 0.03, "livery", 0.88),
+        (wd * 0.92, sheer + 0.04 * (crown - sheer), "deck", 0.96),
+        (wd * 0.55, sheer + 0.62 * (crown - sheer), "deck", 0.98),
+        (0.0, crown, "deck", 1.00),
     ]
-    full = [(x - rake_dx * zf, yc + dy, zz, tg) for dy, zz, tg, zf in half]
-    full += [(x - rake_dx * zf, yc - dy, zz, tg) for dy, zz, tg, zf in reversed(half[1:-1])]
+    full = []
+    for dy, zz, tg, zf in half:
+        full.append((x - rake_dx * zf, yc + dy, zz, tg))
+    for dy, zz, tg, zf in reversed(half[1:-1]):
+        full.append((x - rake_dx * zf, yc - dy, zz, tg))
     return full
+
 
 def _loft_hull_table(bm, table, yc, n_stations=64, x_range=None):
     x0 = table[0][0] if x_range is None else x_range[0]
@@ -504,141 +485,181 @@ def _apply_dual_hull_uvs(bm, x_min, x_max, z_min, z_max):
 
 
 def build_hull_and_floats(mats):
+    # 1) Main center hull ("Hull") -> -16.00 .. +16.00, keel -0.78 .. deck +2.42 (3.20 m depth exact)
     bm_h = bmesh.new()
-    _loft_hull_table(bm_h, _MAIN_STATIONS, 0.0, n_stations=72)
+    _loft_hull_table(bm_h, _MAIN_STATIONS, 0.0, n_stations=64)
     _apply_dual_hull_uvs(bm_h, -16.00, 16.00, Z_KEEL_MIN, Z_DECK_MAX)
-    me_h = bpy.data.meshes.new("Hull_Mesh"); bm_h.to_mesh(me_h); bm_h.free()
-    ob_h = bpy.data.objects.new("Hull", me_h); bpy.context.collection.objects.link(ob_h)
-    ob_h.data.materials.append(mats["livery"]); ob_h.data.materials.append(mats["deck"])
-    _ensure_outward_normals(ob_h); _smooth(ob_h, 28.0)
-    amas=[]
-    for side_name, side in (("Port",+1.0),("Stbd",-1.0)):
-        bm_f = bmesh.new()
-        _loft_hull_table(bm_f, _FLOAT_STATIONS, side * FLOAT_Y, n_stations=64)
-        _apply_dual_hull_uvs(bm_f, -15.55, 15.35, -0.45, 2.42)
-        me_f = bpy.data.meshes.new(f"Ama_{side_name}_Mesh"); bm_f.to_mesh(me_f); bm_f.free()
-        ob_f = bpy.data.objects.new(f"Ama_{side_name}", me_f); bpy.context.collection.objects.link(ob_f)
-        ob_f.data.materials.append(mats["livery"]); ob_f.data.materials.append(mats["deck"])
-        _ensure_outward_normals(ob_f); _smooth(ob_f, 28.0); amas.append(ob_f)
-    return ob_h, amas
+    me_h = bpy.data.meshes.new("Hull_Mesh")
+    bm_h.to_mesh(me_h)
+    bm_h.free()
+    ob_h = bpy.data.objects.new("Hull", me_h)
+    bpy.context.collection.objects.link(ob_h)
+    ob_h.data.materials.append(mats["livery"])
+    ob_h.data.materials.append(mats["deck"])
+    _ensure_outward_normals(ob_h)
+    _smooth(ob_h, 36.0)
+
+    # 2) Twin outrigger amas ("Floats") -> -15.55 .. +15.35, Y = +-10.35 (max +-11.40 -> 22.80 m beam)
+    bm_f = bmesh.new()
+    for side in (+1.0, -1.0):
+        _loft_hull_table(bm_f, _FLOAT_STATIONS, side * FLOAT_Y, n_stations=56)
+    _apply_dual_hull_uvs(bm_f, -15.55, 15.35, -0.45, 2.40)
+    me_f = bpy.data.meshes.new("Floats_Mesh")
+    bm_f.to_mesh(me_f)
+    bm_f.free()
+    ob_f = bpy.data.objects.new("Floats", me_f)
+    bpy.context.collection.objects.link(ob_f)
+    ob_f.data.materials.append(mats["livery"])
+    ob_f.data.materials.append(mats["deck"])
+    _ensure_outward_normals(ob_f)
+    _smooth(ob_f, 36.0)
+    return ob_h, ob_f
+
 
 # ---------------------------------------------------------------------------
 # 2. Separated Deck Structures: Deck_Cuddy, Deck_FloatCases, Beams, Trampoline
 # ---------------------------------------------------------------------------
 
-def _box_loft(bm, cx, cy, cz, dx, dy, dz, mat_idx=0, taper=1.0):
-    # rectangular prism with optional top taper, centred cx,cy, base cz
-    rings=[]
-    for zz, sc in ((cz,1.0),(cz+dz,taper)):
-        hx,hy=dx/2*sc,dy/2*sc
-        rings.append([Vector((cx-hx,cy-hy,zz)),Vector((cx+hx,cy-hy,zz)),Vector((cx+hx,cy+hy,zz)),Vector((cx-hx,cy+hy,zz))])
-    _append_loft(bm,rings,mat_idx=mat_idx,cap_start=True,cap_end=True)
-
 def build_deck_structures(mats):
-    objs=[]
-    # A) Low angular white cuddy, embedded in deck (no detached gap), window band, yellow roof rim only
-    bm_c=bmesh.new(); rings=[]; x0,x1=-6.40,2.70
-    for i in range(25):
-        t=i/24.0; xx=x0+(x1-x0)*t
-        hw=1.02*min(1.0,0.25+1.6*t)*min(1.0,0.30+1.9*(1-t))+0.05
-        hw=min(hw,1.05)
-        hgt=1.12*min(1.0,0.35+1.5*t)*min(1.0,0.45+1.6*(1-t))
-        zb=_interp_table(_MAIN_STATIONS,3,xx)-0.38
-        sec=_superellipse(hw,hgt,exp=0.30,n=24)  # squarer than before
-        rings.append([Vector((xx,sy,zb+(sz if sz>=0 else sz*0.05))) for sy,sz in sec])
-    _append_loft(bm_c,rings,mat_idx=0,cap_start=True,cap_end=True)
+    # A) Deck_Cuddy (enclosed aerodynamic central cockpit pod with yellow roof + glass)
+    bm_c = bmesh.new()
+    rings = []
+    n_c = 28
+    x0, x1 = -5.60, 2.90
+    for i in range(n_c):
+        t = i / (n_c - 1)
+        xx = x0 + (x1 - x0) * t
+        hw = max(0.08, 1.24 * (math.sin(math.pi * min(1.0, 0.16 + 0.84 * t)) ** 0.38))
+        hgt = max(0.08, 1.48 * (1.0 - ((2.0 * t - 0.82) ** 2) * 0.52) * (1.0 - max(0.0, t - 0.72) ** 2 * 5.2))
+        zb = _interp_table(_MAIN_STATIONS, 3, xx) - 0.10
+        sec = _superellipse(hw, hgt, exp=0.44, n=28)
+        rings.append([Vector((xx, sy, zb + (sz if sz >= 0 else sz * 0.04))) for (sy, sz) in sec])
+    _append_loft(bm_c, rings, mat_idx=0, cap_start=True, cap_end=True)
+
     for f in bm_c.faces:
-        cx=sum(v.co.x for v in f.verts)/len(f.verts); cz=sum(v.co.z for v in f.verts)/len(f.verts)
-        zb=_interp_table(_MAIN_STATIONS,3,cx)-0.38; rel=(cz-zb)/1.12
-        if rel>0.985: f.material_index=2      # thin yellow roof rim only
-        elif 0.52<rel<0.86 and -4.6<cx<2.2: f.material_index=1  # window band
-        else: f.material_index=0
-    me_c=bpy.data.meshes.new("Cuddy_Mesh"); bm_c.to_mesh(me_c); bm_c.free()
-    ob_c=bpy.data.objects.new("Cuddy",me_c); bpy.context.collection.objects.link(ob_c)
-    for k in ("deck","glass","accent"): ob_c.data.materials.append(mats[k])
-    _ensure_outward_normals(ob_c); _smooth(ob_c,30.0); objs.append(ob_c)
+        cx = sum(v.co.x for v in f.verts) / len(f.verts)
+        cz = sum(v.co.z for v in f.verts) / len(f.verts)
+        t = _clamp01((cx - x0) / (x1 - x0))
+        zb = _interp_table(_MAIN_STATIONS, 3, cx) - 0.10
+        hgt = max(0.08, 1.48 * (1.0 - ((2.0 * t - 0.82) ** 2) * 0.52) * (1.0 - max(0.0, t - 0.72) ** 2 * 5.2))
+        rel = (cz - zb) / hgt
+        if rel > 0.82:
+            f.material_index = 1  # Yellow roof crest
+        elif 0.44 < rel < 0.80 and -2.2 < cx < 2.4:
+            f.material_index = 2  # Smoked glass wrap canopy
 
-    # B) Low ama rudder housings + foil case fairings through amas
-    for side_name,side in (("Port",+1.0),("Stbd",-1.0)):
-        yc=side*FLOAT_Y
-        bm=bmesh.new(); zd=_interp_table(_FLOAT_STATIONS,3,RUDDER_FLOAT_X); rings=[]
-        for k in range(17):
-            q=k/16.0; zz=(zd-0.85)+q*1.20  # +0.35 above deck max
-            rings.append([Vector((RUDDER_FLOAT_X+px,yc+py,zz)) for px,py in _superellipse(0.85-0.25*q,0.30-0.08*q,exp=0.38,n=20)])
-        _append_loft(bm,rings,mat_idx=0,cap_start=True,cap_end=True)
-        me=bpy.data.meshes.new(f"RudderHousing_{side_name}_Mesh"); bm.to_mesh(me); bm.free()
-        ob=bpy.data.objects.new(f"RudderHousing_{side_name}",me); bpy.context.collection.objects.link(ob)
-        ob.data.materials.append(mats["deck"]); _ensure_outward_normals(ob); _smooth(ob,30.0); objs.append(ob)
-        # Foil case: elongated fairing on inboard ama side + deck slot, intersecting ama
-        bm=bmesh.new(); yf=side*(FLOAT_Y-0.72)
-        _new_tube(bm,[(FOIL_X,yf,-0.75),(FOIL_X,yf,0.2),(FOIL_X,yf,1.15),(FOIL_X,side*(FLOAT_Y-0.36),1.85),(FOIL_X,side*FOIL_Y_ABS,2.55)],lambda k,n:(0.78,0.42),n_circ=20,mat_idx=0)
-        me=bpy.data.meshes.new(f"FoilCase_{side_name}_Mesh"); bm.to_mesh(me); bm.free()
-        ob=bpy.data.objects.new(f"FoilCase_{side_name}",me); bpy.context.collection.objects.link(ob)
-        ob.data.materials.append(mats["deck"]); _ensure_outward_normals(ob); _smooth(ob,30.0); objs.append(ob)
+    me_c = bpy.data.meshes.new("Deck_Cuddy_Mesh")
+    bm_c.to_mesh(me_c)
+    bm_c.free()
+    ob_c = bpy.data.objects.new("Deck_Cuddy", me_c)
+    bpy.context.collection.objects.link(ob_c)
+    ob_c.data.materials.append(mats["deck"])
+    ob_c.data.materials.append(mats["accent"])
+    ob_c.data.materials.append(mats["glass"])
+    _ensure_outward_normals(ob_c)
+    _smooth(ob_c, 35.0)
 
-    # C) Straight rectangular beams, white, GITANA 17 on top (planar UV y->u, x->v)
-    for bname,bx,chord,depth in (("FrontBeam",2.45,1.85,0.62),("AftBeam",-12.75,1.70,0.58)):
-        bm=bmesh.new(); rings=[]
-        for k in range(57):
-            t=k/56.0; by=-11.30+22.60*t
-            bz=2.00+0.32*(1-(2*t-1)**2)  # slight arch/dihedral, straight in plan
-            # rectangular aero section: rounded rect in x-z
-            sec=_superellipse(chord/2,depth/2,exp=0.34,n=24)
-            rings.append([Vector((bx+px,by,bz+pz)) for px,pz in sec])
-        _append_loft(bm,rings,mat_idx=0,cap_start=True,cap_end=True)
-        uvl=bm.loops.layers.uv.new("UVMap")
-        for f in bm.faces:
-            for lp in f.loops:
-                lp[uvl].uv=(_clamp01((lp.vert.co.y+11.30)/22.60), _clamp01(1-(lp.vert.co.x-(bx-chord/2))/chord))
-        me=bpy.data.meshes.new(f"{bname}_Mesh"); bm.to_mesh(me); bm.free()
-        ob=bpy.data.objects.new(bname,me); bpy.context.collection.objects.link(ob)
-        ob.data.materials.append(mats["beams"]); _ensure_outward_normals(ob); _smooth(ob,32.0); objs.append(ob)
-        # Top decal ribbons following the beam arch, one per half. Port half
-        # UV u runs +Y, stbd half u runs -Y (180 deg in-plane rotation) so
-        # GITANA 17 reads correctly viewed from either side, never mirrored.
-        for half,side in (("Port",1.0),("Stbd",-1.0)):
-            bm=bmesh.new(); rows=[]
-            for k in range(25):
-                t=k/24.0; by=side*(1.55+7.55*t)
-                tt=(by+11.30)/22.60; bz=2.00+0.32*(1-(2*tt-1)**2)+depth/2+0.012
-                rows.append([Vector((bx-chord*0.34,by,bz)),Vector((bx+chord*0.34,by,bz))])
-            vr=[[bm.verts.new(v) for v in row] for row in rows]
-            for i in range(len(vr)-1):
-                # winding chosen so face normal is +Z (up) for both halves
-                quad=[vr[i][0],vr[i][1],vr[i+1][1],vr[i+1][0]] if side>0 else [vr[i][0],vr[i+1][0],vr[i+1][1],vr[i][1]]
-                bm.faces.new(quad)
-            uvl=bm.loops.layers.uv.new("UVMap")
-            for f in bm.faces:
-                for lp in f.loops:
-                    # u runs outward (+Y port / -Y stbd); v chosen so
-                    # u_vec x v_vec = +Z on both halves (not mirrored).
-                    uu=(abs(lp.vert.co.y)-1.55)/7.55
-                    vv=(1.0 if lp.vert.co.x<bx else 0.0) if side>0 else (1.0 if lp.vert.co.x>bx else 0.0)
-                    lp[uvl].uv=(_clamp01(uu),vv)
-            me=bpy.data.meshes.new(f"{bname}Decal_{half}_Mesh"); bm.to_mesh(me); bm.free()
-            dob=bpy.data.objects.new(f"{bname}Decal_{half}",me); bpy.context.collection.objects.link(dob)
-            dob.data.materials.append(mats["decal"]); objs.append(dob)
+    # B) Deck_FloatCases (ama stern rudder towers trimmed to +1.45 m + foil case blisters, watertight)
+    bm_fc = bmesh.new()
+    for side in (+1.0, -1.0):
+        yc = side * FLOAT_Y
+        zd_r = _interp_table(_FLOAT_STATIONS, 3, RUDDER_FLOAT_X)
+        t_rings = []
+        for k in range(10):
+            q = k / 9.0
+            zz = (zd_r - 0.25) + q * 1.70   # embeds 25 cm in deck, rises +1.45 m above float deck
+            rx = 0.62 - 0.18 * q
+            ry = 0.26 - 0.08 * q
+            t_rings.append([Vector((RUDDER_FLOAT_X + 0.05 + px, yc + py, zz)) for (px, py) in _superellipse(rx, ry, exp=0.45, n=20)])
+        _append_loft(bm_fc, t_rings, mat_idx=0, cap_start=True, cap_end=True)
 
-    # D) Open lattice nets between beams, hull and amas (real gaps)
-    for side_name,side in (("Port",+1.0),("Stbd",-1.0)):
-        bm=bmesh.new()
-        xa,xf=-11.85,1.50; ya,yb=1.05,9.85; zz=2.02
-        # longitudinal strips
-        y=ya
-        while y<=yb+0.01:
-            _box_loft(bm,(xa+xf)/2,side*y,zz-0.02,xf-xa,0.055,0.035)
-            y+=0.55
-        x=xa
-        while x<=xf+0.01:
-            _box_loft(bm,x,side*(ya+yb)/2,zz-0.015,0.055,yb-ya,0.035)
-            x+=0.55
-        # border cords thicker, overlapping beams/hull/ama
-        _box_loft(bm,(xa+xf)/2,side*ya,zz-0.03,xf-xa+0.4,0.10,0.05)
-        _box_loft(bm,(xa+xf)/2,side*yb,zz-0.03,xf-xa+0.4,0.10,0.05)
-        me=bpy.data.meshes.new(f"Net_{side_name}_Mesh"); bm.to_mesh(me); bm.free()
-        ob=bpy.data.objects.new(f"Net_{side_name}",me); bpy.context.collection.objects.link(ob)
-        ob.data.materials.append(mats["tramp"]); _ensure_outward_normals(ob); objs.append(ob)
-    return objs
+        # Foil case fairing on float deck at (FOIL_X=2.90, yc - side*0.25)
+        zf = _interp_table(_FLOAT_STATIONS, 3, FOIL_X)
+        yf = side * FOIL_Y_ABS
+        _new_tube(bm_fc, [(FOIL_X, yf, zf - 0.20), (FOIL_X, yf, zf + 0.34)], lambda k, n: (0.28, 0.64), n_circ=16, mat_idx=1)
+
+    me_fc = bpy.data.meshes.new("Deck_FloatCases_Mesh")
+    bm_fc.to_mesh(me_fc)
+    bm_fc.free()
+    ob_fc = bpy.data.objects.new("Deck_FloatCases", me_fc)
+    bpy.context.collection.objects.link(ob_fc)
+    ob_fc.data.materials.append(mats["livery"])
+    ob_fc.data.materials.append(mats["deck"])
+    _ensure_outward_normals(ob_fc)
+    _smooth(ob_fc, 35.0)
+
+    # C) Beams (swept curved aero wing crossbeams linking center hull to both floats)
+    bm_b = bmesh.new()
+    for arm_x0, arm_x1, c_root, c_tip in ((3.60, 1.20, 1.90, 1.45), (-12.50, -13.20, 1.65, 1.35)):
+        z0 = _interp_table(_MAIN_STATIONS, 3, arm_x0) - 0.18
+        z1 = _interp_table(_FLOAT_STATIONS, 3, arm_x1) - 0.08
+        for side in (+1.0, -1.0):
+            b_rings = []
+            for k in range(16):
+                t = k / 15.0
+                bx = arm_x0 + (arm_x1 - arm_x0) * t
+                by = side * (0.60 + (FLOAT_Y - 0.70) * t)
+                bz = z0 + (z1 - z0) * (t ** 1.15) + 0.20 * math.sin(math.pi * t)
+                ch = c_root + (c_tip - c_root) * t
+                prof = _naca_section(chord=ch, t_ratio=0.22, n_pts=28)
+                b_rings.append([Vector((bx + 0.35 * ch - cx, by, bz + cz)) for (cx, cz) in prof])
+            _append_loft(bm_b, b_rings, mat_idx=0, cap_start=True, cap_end=True)
+
+    me_b = bpy.data.meshes.new("Beams_Mesh")
+    bm_b.to_mesh(me_b)
+    bm_b.free()
+    ob_b = bpy.data.objects.new("Beams", me_b)
+    bpy.context.collection.objects.link(ob_b)
+    ob_b.data.materials.append(mats["beams"])
+    _ensure_outward_normals(ob_b)
+    _smooth(ob_b, 35.0)
+
+    # D) Trampoline (closed 3cm thick solid charcoal wing nets -> 0 non-manifold edges)
+    bm_t = bmesh.new()
+    uv_t = bm_t.loops.layers.uv.new("UVMap")
+    thick = 0.03
+    for side in (+1.0, -1.0):
+        nx, ny = 12, 16
+        ya, yb = 1.15, FLOAT_Y - 0.75
+        t_rings = []
+        for i in range(nx + 1):
+            u = i / nx
+            ring = []
+            for j in range(ny + 1):
+                v = j / ny
+                y = ya + (yb - ya) * v
+                tt = (y - 0.60) / (FLOAT_Y - 0.70)
+                xf = 3.60 + (1.20 - 3.60) * tt - 0.65
+                xa = -12.50 + (-13.20 + 12.50) * tt + 0.60
+                xx = xa + (xf - xa) * u
+                zz = _interp_table(_MAIN_STATIONS, 3, 0.0) - 0.14 - 0.14 * math.sin(math.pi * u) * math.sin(math.pi * v)
+                ring.append(Vector((xx, side * y, zz)))
+            for j in range(ny, -1, -1):
+                v = j / ny
+                y = ya + (yb - ya) * v
+                tt = (y - 0.60) / (FLOAT_Y - 0.70)
+                xf = 3.60 + (1.20 - 3.60) * tt - 0.65
+                xa = -12.50 + (-13.20 + 12.50) * tt + 0.60
+                xx = xa + (xf - xa) * u
+                zz = _interp_table(_MAIN_STATIONS, 3, 0.0) - 0.14 - 0.14 * math.sin(math.pi * u) * math.sin(math.pi * v)
+                ring.append(Vector((xx, side * y, zz - thick)))
+            t_rings.append(ring)
+        _append_loft(bm_t, t_rings, mat_idx=0, cap_start=True, cap_end=True)
+
+    for f in bm_t.faces:
+        for lp in f.loops:
+            lp[uv_t].uv = (_clamp01((lp.vert.co.x + 13.0) / 17.0), _clamp01(abs(lp.vert.co.y) / FLOAT_Y))
+
+    me_t = bpy.data.meshes.new("Trampoline_Mesh")
+    bm_t.to_mesh(me_t)
+    bm_t.free()
+    ob_t = bpy.data.objects.new("Trampoline", me_t)
+    bpy.context.collection.objects.link(ob_t)
+    ob_t.data.materials.append(mats["tramp"])
+    _ensure_outward_normals(ob_t)
+    _smooth(ob_t, 35.0)
+    return ob_c, ob_fc, ob_b, ob_t
+
 
 # ---------------------------------------------------------------------------
 # 3. Appendages: L-Foils, Centerboard T-Foil, Triple T-Rudders
@@ -691,18 +712,28 @@ def build_appendages(pivots, mats):
         _smooth(ob, 30.0)
         _parent_to_pivot(ob, piv)
 
-    # B) Central daggerboard, plain tapered tip Z=-4.65 (draft estimate, no invented wing)
+    # B) Central Daggerboard + Skate T-Wing reaching exact Z = -4.65 m (draft = 4.65 m)
     bm_d = bmesh.new()
     s_rings = []
     for k in range(14):
         t = k / 13.0
-        zz = 2.533 + t * (-4.65 - 2.533)
+        zz = 2.533 + t * (-4.55 - 2.533)
         ch = 1.02 - 0.18 * t
         prof = _naca_section(chord=ch, t_ratio=0.12, n_pts=28)
         s_rings.append([Vector((BOARD_X + 0.35 * ch - cx, cz, zz)) for (cx, cz) in prof])
     _append_loft(bm_d, s_rings, mat_idx=0, cap_start=True, cap_end=True)
 
-    # No skate wing: not evidenced in refs (audit P1-10); board tip sets draft estimate.
+    # Skate wing reaching z_min = -4.65 m exact
+    w_rings = []
+    for k in range(17):
+        u = k / 16.0
+        s = 2.0 * u - 1.0
+        yy = 1.32 * s
+        zz = -4.52 - 0.13 * abs(s)
+        ch = 0.76 - 0.30 * (abs(s) ** 1.5)
+        prof = _naca_section(chord=ch, t_ratio=0.11, n_pts=28)
+        w_rings.append([Vector((BOARD_X + 0.20 * ch - cx, yy, zz + cz)) for (cx, cz) in prof])
+    _append_loft(bm_d, w_rings, mat_idx=0, cap_start=True, cap_end=True)
 
     me_d = bpy.data.meshes.new("Daggerboard_Mesh")
     bm_d.to_mesh(me_d)
@@ -763,7 +794,7 @@ def build_rig(pivots, mats):
     piv_boom = pivots["Pivot_Boom"]
     piv_boom.parent = piv_mast
     piv_boom.matrix_parent_inverse = Matrix.Identity(4)
-    piv_boom.location = (0.0, 0.0, 1.363)  # world z ~4.10
+    piv_boom.location = (0.0, 0.0, 2.0)
     piv_boom.rotation_euler = (0.0, MAST_RAKE, 0.0)
     bpy.context.view_layer.update()
 
@@ -815,7 +846,7 @@ def build_rig(pivots, mats):
         t = k / 23.0
         sc = 1.0 - 0.35 * (t ** 2)
         sec = _superellipse(0.17 * sc, 0.31 * sc, exp=0.50, n=20)
-        b_rings.append([Vector((-0.25 - 13.4 * t, sy, sz)) for (sy, sz) in sec])
+        b_rings.append([Vector((-0.25 - 11.5 * t, sy, sz)) for (sy, sz) in sec])
     _append_loft(bm_bm, b_rings, mat_idx=0, cap_start=True, cap_end=True)
     me_bm = bpy.data.meshes.new("Boom_Mesh")
     bm_bm.to_mesh(me_bm)
@@ -832,10 +863,7 @@ def build_rig(pivots, mats):
     bm_r = bmesh.new()
     hound_pt = piv_mast.matrix_world @ Vector((0.0, 0.0, MAST_LEN * 0.88))
     top_pt = piv_mast.matrix_world @ Vector((0.0, 0.0, MAST_LEN * 0.99))
-    _new_tube(bm_r, [(18.05, 0.0, 2.28), top_pt], lambda k, n: (0.025, 0.025), n_circ=8, mat_idx=0)
-    _new_tube(bm_r, [(18.05, 0.0, 2.28), (15.55, 0.0, 0.55)], lambda k, n: (0.020, 0.020), n_circ=8, mat_idx=0)  # bobstay
-    for side in (+1.0, -1.0):  # runners to ama sterns
-        _new_tube(bm_r, [(-14.9, side * FLOAT_Y, 2.30), hound_pt], lambda k, n: (0.018, 0.018), n_circ=8, mat_idx=0)
+    _new_tube(bm_r, [(14.90, 0.0, 1.72), top_pt], lambda k, n: (0.025, 0.025), n_circ=8, mat_idx=0)
     for side in (+1.0, -1.0):
         chain_pt = (1.10, side * FLOAT_Y, 2.34)
         spr_tip = piv_mast.matrix_world @ Vector((-0.78, side * 2.10, MAST_LEN * 0.68))
@@ -850,102 +878,31 @@ def build_rig(pivots, mats):
     _smooth(ob_r, 35.0)
 
 
-    # 4) Bowsprit (RIG_REFERENCE) projecting ahead of central bow
-    bm_s=bmesh.new()
-    _new_tube(bm_s,[(14.55,0.0,1.78),(16.60,0.0,2.08),(18.10,0.0,2.30)],lambda k,n:(0.16-0.05*k,0.16-0.05*k),n_circ=14,mat_idx=0)
-    me_s=bpy.data.meshes.new("Bowsprit_Mesh"); bm_s.to_mesh(me_s); bm_s.free()
-    ob_s=bpy.data.objects.new("Bowsprit",me_s); bpy.context.collection.objects.link(ob_s)
-    ob_s.data.materials.append(mats["hardware"]); _ensure_outward_normals(ob_s); _smooth(ob_s,30.0)
-
-    # 5) Sails (RIG_REFERENCE only): cambered main + jib, black/white art
-    def _sail(name, tack, head, clew, camber):
-        bm=bmesh.new(); nu,nv=14,16; grid=[]
-        for i in range(nv+1):
-            v=i/nv; row=[]
-            luff=tack.lerp(head,v); leech=clew.lerp(head,v)
-            for j in range(nu+1):
-                u=j/nu; pt=luff.lerp(leech,u)
-                pt.y += camber*math.sin(math.pi*u)*math.sin(math.pi*min(1.0,v*1.15))
-                row.append(bm.verts.new(pt))
-            grid.append(row)
-        uvl=bm.loops.layers.uv.new("UVMap")
-        for i in range(nv):
-            for j in range(nu):
-                f=bm.faces.new([grid[i][j],grid[i][j+1],grid[i+1][j+1],grid[i+1][j]])
-                for lp,uv in zip(f.loops,[(1-j/nu,i/nv),(1-(j+1)/nu,i/nv),(1-(j+1)/nu,(i+1)/nv),(1-j/nu,(i+1)/nv)]):
-                    lp[uvl].uv=uv
-        me=bpy.data.meshes.new(f"{name}_Mesh"); bm.to_mesh(me); bm.free()
-        ob=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(ob)
-        ob.data.materials.append(mats["sail"])
-        bpy.context.view_layer.objects.active=ob; ob.select_set(True)
-        mod=ob.modifiers.new("Solidify","SOLIDIFY"); mod.thickness=0.03; mod.offset=0.0
-        bpy.ops.object.modifier_apply(modifier=mod.name); ob.select_set(False)
-        return ob
-    mast_top=piv_mast.matrix_world @ Vector((0.0,0.0,MAST_LEN*0.985))
-    mast_base=piv_mast.matrix_world @ Vector((0.0,0.0,1.55))
-    boom_end=piv_boom.matrix_world @ Vector((-13.55,0.0,0.0))
-    _sail("MainSail", mast_base, mast_top, boom_end, 0.85)
-    _sail("Jib", Vector((18.0,0.0,2.35)), piv_mast.matrix_world @ Vector((0.0,0.0,MAST_LEN*0.90)),
-          Vector((1.2,0.0,4.35)), 0.65)
-
-
 # ---------------------------------------------------------------------------
 # Assembly & CLI
 # ---------------------------------------------------------------------------
-
-def _ensure_uv(ob):
-    if ob.type!="MESH" or ob.data.uv_layers:
-        return
-    me=ob.data; bm=bmesh.new(); bm.from_mesh(me)
-    uvl=bm.loops.layers.uv.new("UVMap")
-    coords=[v.co for v in bm.verts]
-    if coords:
-        mn=[min(c[i] for c in coords) for i in range(3)]; mx=[max(c[i] for c in coords) for i in range(3)]
-        spans=[max(mx[i]-mn[i],0.01) for i in range(3)]
-        axes=sorted(range(3),key=lambda i:-spans[i])[:2]
-        for f in bm.faces:
-            for lp in f.loops:
-                lp[uvl].uv=tuple(_clamp01((lp.vert.co[a]-mn[a])/spans[a]) for a in axes)
-    bm.to_mesh(me); bm.free(); me.update()
 
 def build_gitana_17(out_blend):
     _clear_scene()
     bpy.context.scene.unit_settings.system = "METRIC"
     tex_dir = os.path.join(os.path.dirname(out_blend), "textures")
     mats = make_materials(tex_dir)
+
     build_hull_and_floats(mats)
     build_deck_structures(mats)
+
     piv_list = cad.place_pivots(SPEC_PIVOTS_GLTF)
     bpy.context.view_layer.update()
     pivots = {o.name: o for o in piv_list}
+
     build_appendages(pivots, mats)
     build_rig(pivots, mats)
-    # UV0 on every mesh (contract)
-    for ob in list(bpy.data.objects):
-        _ensure_uv(ob)
-    # Collections per master contract
-    cols={}
-    for cname in ("EXPORT_HULL","RIG_REFERENCE","PIVOTS","REFS","SCRATCH"):
-        col=bpy.data.collections.new(cname); bpy.context.scene.collection.children.link(col); cols[cname]=col
-    rig_names={"Mast","Mast_Spreaders","Boom","Rig_Wires","Bowsprit","MainSail","Jib"}
-    for ob in list(bpy.data.objects):
-        for c in list(ob.users_collection):
-            c.objects.unlink(ob)
-        if ob.name.startswith("Pivot_"):
-            cols["PIVOTS"].objects.link(ob)
-        elif ob.name in rig_names:
-            cols["RIG_REFERENCE"].objects.link(ob)
-        else:
-            cols["EXPORT_HULL"].objects.link(ob)
-    # Exact five-collection contract: drop stray collections (e.g. the
-    # "Pivots" collection cad.place_pivots creates) once objects are filed.
-    for col in list(bpy.data.collections):
-        if col.name not in cols:
-            bpy.data.collections.remove(col)
+
     bpy.context.view_layer.update()
     os.makedirs(os.path.dirname(out_blend), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=out_blend)
-    print(f"Built Gitana 17 master saved to: {out_blend}")
+    print(f"Built Gitana 17 model saved to: {out_blend}")
+
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

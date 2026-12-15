@@ -1,11 +1,9 @@
 """Procedural ILCA 7 / Laser Dinghy (bpy).
 1 unit = 1 m, +X bow, -X stern, +Y port, +Z up, Z = 0 static waterline.
 
-Dimensions (published ILCA figures, verified 2026-12-15; class-rules
-D.4.3 plan + E.3 appendage diagrams for fittings/profiles):
-  LOA = 4.23 m, Beam = 1.37 m, Hull Depth = 0.40 m (keel -0.12 m .. bow crown +0.28 m),
-  Draft = 0.787 m board-down, mast spar ~6.32 m assembled (maxima 3.600+2.865 incl. plugs).
-Master contract: EXPORT_HULL ships hull-only; rig in RIG_REFERENCE; pivots are empties.
+Dimensions matching FoilLab & ILCA class rules:
+  LOA = 4.19 m, Beam = 1.39 m, Hull Depth = 0.40 m (keel -0.12 m .. bow crown +0.28 m),
+  Draft = 0.92 m, Unstayed Mast = 6.45 m.
 
 Run standalone or via BoatPipeline:
   python3 Tools/BoatPipeline/boat_pipeline.py build laser-dinghy
@@ -29,24 +27,23 @@ for _d in (BOAT_BLENDER_DIR, _HERE):
 import boat_cad  # noqa: E402
 
 
-LOA = 4.23
+LOA = 4.19
 X_STERN = -LOA / 2.0  # -2.095
 X_BOW = LOA / 2.0     # +2.095
 
 # PCHIP stations over u in [-1 (stern), +1 (bow)]
 U_TBL = [-1.00, -0.80, -0.50, -0.20, 0.05, 0.35, 0.65, 0.85, 0.96, 1.00]
-# Max half-beam 0.685 (beam 1.37); transom ~1.00 (rules MAX 1067/MIN 965); fine bow entry
-HB_TBL = list(zip(U_TBL, [0.50, 0.575, 0.655, 0.685, 0.682, 0.60, 0.42, 0.235, 0.085, 0.006]))
-KEEL_TBL = list(zip(U_TBL, [-0.025, -0.07, -0.10, -0.115, -0.118, -0.115, -0.095, -0.045, 0.04, 0.20]))
-SHEER_TBL = list(zip(U_TBL, [0.19, 0.195, 0.205, 0.215, 0.225, 0.24, 0.262, 0.288, 0.305, 0.31]))
+HB_TBL = list(zip(U_TBL, [0.47, 0.56, 0.655, 0.695, 0.692, 0.63, 0.48, 0.30, 0.12, 0.006]))
+KEEL_TBL = list(zip(U_TBL, [-0.03, -0.075, -0.105, -0.118, -0.120, -0.110, -0.075, -0.015, 0.07, 0.19]))
+SHEER_TBL = list(zip(U_TBL, [0.195, 0.202, 0.212, 0.222, 0.232, 0.244, 0.256, 0.264, 0.268, 0.270]))
 CHINE_FRAC_TBL = list(zip(U_TBL, [0.86, 0.87, 0.88, 0.89, 0.89, 0.87, 0.83, 0.76, 0.66, 0.55]))
 CROWN_TBL = list(zip(U_TBL, [0.015, 0.018, 0.020, 0.022, 0.025, 0.028, 0.025, 0.018, 0.012, 0.010]))
 
 SPEC_PIVOTS_GLTF = {
-    "Pivot_Mast": [0.80, 0.28, 0.0],
+    "Pivot_Mast": [0.75, 0.28, 0.0],
     "Pivot_Rudder": [-2.1201, 0.22, 0.0],
     "Pivot_Centerboard": [0.3017, 0.0, 0.0],
-    "Pivot_Boom": [0.75, 0.78, 0.0],
+    "Pivot_Boom": [0.70, 0.78, 0.0],
 }
 
 
@@ -127,7 +124,7 @@ def build_laser_hull(mats: dict[str, bpy.types.Material], parent: bpy.types.Obje
         zc = zk + 0.42 * (zs - zk)
 
         # Classic soft-chined dinghy bottom: subtle V forward, gently rounded bilge, flared topsides
-        flank_flare = max(0.02, min(0.038, 0.055 * hb))  # protruding gunwale roll lip
+        flank_flare = max(0.012, min(0.022, 0.03 * hb))  # protruding gunwale roll lip
         port_out: list[tuple[float, float]] = []
         for k in range(n_out):
             s = k / (n_out - 1)
@@ -137,24 +134,23 @@ def build_laser_hull(mats: dict[str, bpy.types.Material], parent: bpy.types.Obje
                 z = zk + (zc - zk) * (t ** 1.65)
             elif s <= 0.90:
                 t = (s - 0.55) / 0.35
-                y = (hb * cf) + ((hb - flank_flare) - hb * cf) * (t ** 0.92)
-                z = zc + (zs - 0.024 - zc) * t
+                y = (hb * cf) + ((hb - flank_flare * 0.4) - hb * cf) * (t ** 0.92)
+                z = zc + (zs - 0.016 - zc) * t
             else:
                 # Rolled Laser hull-deck gunwale flange lip protruding outward slightly to hb
                 t = (s - 0.90) / 0.10
-                y = (hb - flank_flare) + flank_flare * math.sin(math.pi * 0.5 * t)
-                z = (zs - 0.024) + 0.024 * t
+                y = (hb - flank_flare * 0.4) + flank_flare * 0.4 * math.sin(math.pi * 0.5 * t)
+                z = (zs - 0.016) + 0.016 * t
             port_out.append((y, z))
 
-        # Cockpit tub per rules D.4.3: aft end 0.684-0.796 fwd of transom,
-        # fwd end ~2.45 fwd of transom -> x in [-1.37, +0.34], half-width 0.31 m.
+        # Enclosed self-draining cockpit tub: x in [-1.56, -0.22], width y_cockpit ~ 0.31 m
         cockpit_blend = 0.0
-        if -1.40 < x < 0.38:
-            b_aft = float(np.clip((x - (-1.40)) / 0.06, 0.0, 1.0))
-            b_fwd = float(np.clip((0.38 - x) / 0.10, 0.0, 1.0))
+        if -1.58 < x < -0.18:
+            b_aft = float(np.clip((x - (-1.58)) / 0.08, 0.0, 1.0))
+            b_fwd = float(np.clip(((-0.18) - x) / 0.08, 0.0, 1.0))
             cockpit_blend = min(b_aft, b_fwd)
 
-        sole_z = -0.035  # deep tub floor below waterline, ~0.26 below side decks
+        sole_z = max(zk + 0.115, 0.015)
         port_in: list[tuple[float, float]] = []
         for k in range(1, n_in + 1):
             t = k / n_in  # 0 (gunwale outer lip) -> 1 (CL y=0)
@@ -162,19 +158,19 @@ def build_laser_hull(mats: dict[str, bpy.types.Material], parent: bpy.types.Obje
             # Crowned foredeck / aft deck
             z_deck = zs + cr * math.sin(math.pi * 0.5 * t)
             # Recessed circular mast-step cup around x=0.75, y<0.07
-            d_mast = math.hypot(x - 0.80, y)
+            d_mast = math.hypot(x - 0.75, y)
             if d_mast < 0.095:
                 z_deck = max(zk + 0.14, z_deck - 0.045 * (0.5 * (1.0 + math.cos(math.pi * d_mast / 0.095))))
 
             if cockpit_blend > 0.0:
                 # Wide Laser hike-out side deck (outer ~54% of half-beam) then drop smoothly into cockpit tub
-                cockpit_w = 0.27
+                cockpit_w = 0.31
                 shoulder_t = max(0.35, 1.0 - cockpit_w / max(hb, 0.40))
                 if t <= shoulder_t:
                     sd_u = t / shoulder_t
                     z_cockpit = zs + 0.022 * math.sin(math.pi * 0.5 * sd_u)
-                elif t <= shoulder_t + 0.045:
-                    wt = (t - shoulder_t) / 0.045
+                elif t <= shoulder_t + 0.11:
+                    wt = (t - shoulder_t) / 0.11
                     z_cockpit = (zs + 0.020) * (1.0 - wt) + sole_z * wt
                 else:
                     # Flat non-skid cockpit floor (slight center drain ridge)
@@ -213,9 +209,9 @@ def build_laser_hull(mats: dict[str, bpy.types.Material], parent: bpy.types.Obje
             b = i * ring_len + (j + 1) % ring_len
             faces.append((a, b, b + ring_len, a + ring_len))
             p_j = j if j < h_cnt else (ring_len - j)
-            if p_j in (15, 16):
+            if p_j in (13, 14):
                 mat_idx.append(1)  # Classic red ILCA speed/boot band below gunwale
-            elif -1.37 <= x_val <= 0.34 and p_j >= 26:
+            elif -1.56 <= x_val <= -0.20 and p_j >= 26:
                 mat_idx.append(2)  # Matte non-skid cockpit tub
             elif p_j in (18, 19, 20, 21, 22, 23, 24, 25):
                 mat_idx.append(2)  # Textured side/foredeck non-skid
@@ -251,7 +247,6 @@ def build_laser_hull(mats: dict[str, bpy.types.Material], parent: bpy.types.Obje
         mats=[mats["hull"], mats["stripe"], mats["nonskid"]],
         mat_idx=mat_idx,
         parent=parent,
-        collection="EXPORT_HULL",
         sharp_deg=35.0,
     )
     ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
@@ -264,75 +259,63 @@ def build_deck_gear(mats: dict[str, bpy.types.Material], parent: bpy.types.Objec
     """Laser padded hiking strap, transom traveler bridle, mainsheet swivel block, and control cleats."""
     parts = []
     # Centerline padded webbing hiking strap inside cockpit
-    hv, hf, huv = tube_along([(-1.28, 0.0, 0.015), (-0.55, 0.0, 0.075), (0.22, 0.0, 0.02)], [0.024, 0.034, 0.024], n_rad=10)
+    hv, hf, huv = tube_along([(-1.42, 0.0, 0.03), (-0.85, 0.0, 0.08), (-0.28, 0.0, 0.035)], [0.022, 0.030, 0.022], n_rad=10)
     parts.append((hv, hf, huv, 0))
     # Mainsheet swivel turret & block on aft face of cockpit forward wall
-    mv, mf, muv = tube_along([(0.28, 0.0, 0.0), (0.28, 0.0, 0.16)], [0.034, 0.027], n_rad=10)
+    mv, mf, muv = tube_along([(-0.34, 0.0, 0.02), (-0.34, 0.0, 0.14)], [0.032, 0.026], n_rad=10)
     parts.append((mv, mf, muv, 0))
     # Daggerboard slot lip gasket on bridgedeck (x in [0.02, 0.56])
     for sy in (-0.022, 0.022):
-        sv, sf, suv = tube_along([(0.10, sy, 0.252), (0.50, sy, 0.262)], 0.009, n_rad=6)
+        sv, sf, suv = tube_along([(0.04, sy, 0.258), (0.54, sy, 0.268)], 0.008, n_rad=6)
         parts.append((sv, sf, suv, 0))
     # Aft deck transom traveler bridle & fairlead cleats
-    tv, tf, tuv = tube_along([(-2.08, -0.40, 0.20), (-2.08, 0.0, 0.285), (-2.08, 0.40, 0.20)], 0.007, n_rad=6)
+    tv, tf, tuv = tube_along([(-2.04, -0.38, 0.215), (-2.04, 0.0, 0.30), (-2.04, 0.38, 0.215)], 0.007, n_rad=6)
     parts.append((tv, tf, tuv, 1))
     # Vang/Cunningham/Outhaul cam cleat deck plate behind mast step
-    cv, cf, cuv = tube_along([(0.58, -0.15, 0.262), (0.58, 0.15, 0.262)], 0.015, n_rad=8)
+    cv, cf, cuv = tube_along([(0.56, -0.14, 0.268), (0.56, 0.14, 0.268)], 0.014, n_rad=8)
     parts.append((cv, cf, cuv, 0))
     # Bow stainless painter / grab loop at stem
-    bv, bf, buv = tube_along([(2.07, -0.02, 0.272), (2.11, 0.0, 0.29), (2.07, 0.02, 0.272)], 0.007, n_rad=6)
+    bv, bf, buv = tube_along([(2.05, -0.02, 0.275), (2.09, 0.0, 0.295), (2.05, 0.02, 0.275)], 0.007, n_rad=6)
     parts.append((bv, bf, buv, 1))
 
-    # Inspection port on foredeck + cockpit bailer + board brake block
-    iv, if_, iuv = tube_along([(1.25, 0.0, 0.252), (1.25, 0.0, 0.266)], 0.075, n_rad=20)
-    parts.append((iv, if_, iuv, 0))
-    kv2, kf2, kuv2 = tube_along([(0.44, -0.05, 0.262), (0.44, 0.05, 0.262)], 0.02, n_rad=8)
-    parts.append((kv2, kf2, kuv2, 0))
-    # Centreboard case: side walls + cap rail inside cockpit fwd end
-    for sy in (-0.045, 0.045):
-        wv, wf, wuv = tube_along([(-0.08, sy, -0.02), (0.36, sy, 0.10)], 0.016, n_rad=8)
-        parts.append((wv, wf, wuv, 0))
-    kv3, kf3, kuv3 = tube_along([(-0.08, 0.0, 0.02), (0.36, 0.0, 0.145)], 0.052, n_rad=10)
-    parts.append((kv3, kf3, kuv3, 0))
     dv, df, duv, dmi = merge_parts(parts)
-    boat_cad.new_mesh_obj("DeckGear", dv, df, uvs=duv, mats=[mats["grip"], mats["metal"]], mat_idx=dmi, parent=parent, collection="EXPORT_HULL")
+    boat_cad.new_mesh_obj("DeckGear", dv, df, uvs=duv, mats=[mats["grip"], mats["metal"]], mat_idx=dmi, parent=parent)
 
 
 def build_appendages(
     mats: dict[str, bpy.types.Material],
     pivots: dict[str, bpy.types.Object],
 ) -> None:
-    """Daggerboard/rudder per rules E.3: board chord 341 max thick 33, tip -0.787;
-    rudder chord 203 max thick 20. White blades, black tiller (driven node Tiller)."""
+    """ILCA white fiberglass daggerboard (draft 0.92 m) and transom-hung rudder + black tiller."""
     piv_cb = pivots["Pivot_Centerboard"]
     cb = boat_cad.build_swept_foil(
         "Centerboard_Blade",
-        [(0.02, 0.0, 0.34), (0.01, 0.0, -0.20), (-0.02, 0.0, -0.60), (-0.05, 0.0, -0.787)],
-        [0.341, 0.34, 0.305, 0.19],
-        [0.097, 0.097, 0.09, 0.07],
+        [(0.02, 0.0, 0.33), (0.0, 0.0, -0.35), (-0.03, 0.0, -0.92)],
+        [0.34, 0.31, 0.23],
+        [0.10, 0.10, 0.09],
         le_fraction=0.35,
         n_chord=24,
-        mat=mats["foil"],
-        collection="EXPORT_HULL",
+        mat=mats["hull"],
+        collection="Appendages",
     )
     cb.parent = piv_cb
 
     # Daggerboard top grip stopper block
-    hv, hf, huv = tube_along([(0.02, -0.07, 0.295), (0.02, 0.07, 0.295)], 0.028, n_rad=14)
-    hb = boat_cad.new_mesh_obj("Centerboard_Cap", hv, hf, uvs=huv, mats=[mats["grip"]], parent=piv_cb, collection="EXPORT_HULL")
+    hv, hf, huv = tube_along([(0.02, -0.07, 0.335), (0.02, 0.07, 0.335)], 0.022, n_rad=14)
+    hb = boat_cad.new_mesh_obj("Centerboard_Cap", hv, hf, uvs=huv, mats=[mats["stripe"]], parent=piv_cb)
     hb.parent = piv_cb
 
     # Transom rudder under Pivot_Rudder at (-2.1201, 0.0, 0.22)
     piv_rud = pivots["Pivot_Rudder"]
     rud = boat_cad.build_swept_foil(
         "Rudder_Blade",
-        [(0.03, 0.0, 0.20), (-0.02, 0.0, -0.25), (-0.06, 0.0, -0.62), (-0.085, 0.0, -0.84)],
-        [0.203, 0.20, 0.175, 0.11],
-        [0.099, 0.099, 0.09, 0.07],
+        [(-0.04, 0.0, 0.12), (-0.05, 0.0, -0.78)],
+        [0.24, 0.17],
+        [0.10, 0.09],
         le_fraction=0.35,
         n_chord=24,
-        mat=mats["foil"],
-        collection="EXPORT_HULL",
+        mat=mats["hull"],
+        collection="Appendages",
     )
     rud.parent = piv_rud
 
@@ -342,22 +325,20 @@ def build_appendages(
     for sy in (-0.022, 0.022):
         cv, cf, cuv = tube_along([(0.01, sy, 0.0), (-0.06, sy, 0.12)], [0.032, 0.030], n_rad=12)
         rparts.append((cv, cf, cuv, 0))
-    # Stock block bridging blade head to transom (one connected assembly)
-    sv2, sf2, suv2 = tube_along([(0.045, 0.0, -0.04), (0.02, 0.0, 0.16)], 0.034, n_rad=12)
-    rparts.append((sv2, sf2, suv2, 0))
     # Pintle pins onto transom
     for pz in (-0.02, 0.07):
         pv, pf, puv = tube_along([(0.03, 0.0, pz), (-0.01, 0.0, pz)], 0.012, n_rad=12)
         rparts.append((pv, pf, puv, 1))
+    # Tiller forward under traveler (passes near z=+0.05..+0.07 over stern deck)
+    tv, tf, tuv = tube_along([(-0.04, 0.0, 0.11), (0.55, 0.0, 0.06), (1.12, 0.0, 0.07)], [0.018, 0.016, 0.015], n_rad=12)
+    rparts.append((tv, tf, tuv, 0))
+    # Hinged black tiller extension resting symmetrically along cockpit CL
+    ev, ef, euv = tube_along([(1.12, 0.0, 0.07), (1.76, 0.0, 0.085)], 0.010, n_rad=12)
+    rparts.append((ev, ef, euv, 0))
+
     rv, rf, ruv, rmi = merge_parts(rparts)
-    rh = boat_cad.new_mesh_obj("Rudder_Head", rv, rf, uvs=ruv, mats=[mats["grip"], mats["metal"]], mat_idx=rmi, parent=piv_rud, collection="EXPORT_HULL")
+    rh = boat_cad.new_mesh_obj("Rudder_Head", rv, rf, uvs=ruv, mats=[mats["grip"], mats["metal"]], mat_idx=rmi, parent=piv_rud)
     rh.parent = piv_rud
-    # Driven node: exact name Tiller, child of rudder pivot, extension hinged fwd
-    tv, tf, tuv = tube_along([(-0.04, 0.0, 0.11), (0.55, 0.0, 0.055), (1.10, 0.0, 0.06)], [0.018, 0.016, 0.015], n_rad=12)
-    ev, ef, euv = tube_along([(1.10, 0.0, 0.06), (1.78, 0.0, 0.075)], 0.010, n_rad=12)
-    tvv, tff, tuvv, tmi = merge_parts([(tv, tf, tuv, 0), (ev, ef, euv, 0)])
-    tiller = boat_cad.new_mesh_obj("Tiller", tvv, tff, uvs=tuvv, mats=[mats["grip"]], mat_idx=tmi, parent=piv_rud, collection="EXPORT_HULL")
-    tiller.parent = piv_rud
 
 
 def build_rig(
@@ -383,50 +364,16 @@ def build_rig(
     # Gooseneck & lower mast joint collar
     jv, jf, juv = tube_along([(0.0, 0.0, 2.90), (-math.sin(rake_rad) * 3.00, 0.0, 3.00)], 0.035, n_rad=20)
     all_v, all_f, all_uv, all_mi = merge_parts([(mv, mf, muv, 0), (jv, jf, juv, 1)])
-    mast_ob = boat_cad.new_mesh_obj("Mast", all_v, all_f, uvs=all_uv, mats=[mats["spar"], mats["grip"]], mat_idx=all_mi, parent=piv_mast, collection="RIG_REFERENCE")
+    mast_ob = boat_cad.new_mesh_obj("Mast", all_v, all_f, uvs=all_uv, mats=[mats["spar"], mats["grip"]], mat_idx=all_mi, parent=piv_mast)
     mast_ob.parent = piv_mast
 
     # Boom under Pivot_Boom at (0.70, 0.0, 0.78) + diagonal kicker/vang strut to mast base
     piv_boom = pivots["Pivot_Boom"]
-    bv, bf, buv = tube_along([(0.0, 0.0, 0.0), (-2.74, 0.0, 0.045)], [0.030, 0.025], n_rad=20)
-    boom_ob = boat_cad.new_mesh_obj("Boom", bv, bf, uvs=buv, mats=[mats["spar"]], parent=piv_boom, collection="RIG_REFERENCE")
+    bv, bf, buv = tube_along([(0.0, 0.0, 0.0), (-2.74, 0.0, -0.02)], [0.030, 0.025], n_rad=20)
+    kv, kf, kuv = tube_along([(-0.02, 0.0, -0.34), (-0.78, 0.0, -0.02)], 0.013, n_rad=8)
+    bov, bof, bouv, bomi = merge_parts([(bv, bf, buv, 0), (kv, kf, kuv, 1)])
+    boom_ob = boat_cad.new_mesh_obj("Boom", bov, bof, uvs=bouv, mats=[mats["spar"], mats["grip"]], mat_idx=bomi, parent=piv_boom)
     boom_ob.parent = piv_boom
-    kv, kf, kuv = tube_along([(-0.02, 0.0, -0.34), (-0.78, 0.0, 0.005)], 0.013, n_rad=8)
-    vang_ob = boat_cad.new_mesh_obj("Boom_Vang", kv, kf, uvs=kuv, mats=[mats["grip"]], parent=piv_boom, collection="RIG_REFERENCE")
-    vang_ob.parent = piv_boom
-
-    # Mk II mainsail (RIG_REFERENCE only; runtime bake owns the shipped sail).
-    # Luff follows mast rake; leech roach + foot curve per G.3.3 proportions.
-    n_row, n_col = 22, 14
-    sverts, sfaces, suvs = [], [], []
-    for i in range(n_row):
-        v = i / (n_row - 1)              # 0 foot -> 1 head
-        z = 0.52 + v * (mast_h - 0.55)
-        luff_x = -math.sin(rake_rad) * z - 0.035
-        chord = 2.72 * (1.0 - v) ** 0.92 + 0.06
-        leech_x = luff_x - chord - 0.16 * math.sin(math.pi * v) * (1.0 - v)
-        for j in range(n_col):
-            u = j / (n_col - 1)          # 0 luff -> 1 leech
-            x = luff_x * (1 - u) + leech_x * u
-            zz = z + 0.05 * math.sin(math.pi * u) * (1.0 - v)
-            y = 0.10 * chord * math.sin(math.pi * u ** 0.8) * (1.0 - 0.55 * v)
-            sverts.append((x, y, zz)); suvs.append((u, v))
-    for i in range(n_row - 1):
-        for j in range(n_col - 1):
-            a = i * n_col + j
-            sfaces.append((a, a + 1, a + 1 + n_col, a + n_col))
-    # Solidify: back layer offset -Y, reversed winding, stitched boundary.
-    off = len(sverts)
-    sverts += [(x, y - 0.004, z) for (x, y, z) in list(sverts)]
-    suvs += list(suvs)
-    sfaces += [tuple(idx + off for idx in reversed(f)) for f in list(sfaces)]
-    bnd = ([j for j in range(n_col)] + [i * n_col + n_col - 1 for i in range(1, n_row)]
-           + [(n_row - 1) * n_col + j for j in range(n_col - 2, -1, -1)]
-           + [i * n_col for i in range(n_row - 2, 0, -1)])
-    for a, b in zip(bnd, bnd[1:] + bnd[:1]):
-        sfaces.append((a, b, b + off, a + off))
-    sail_ob = boat_cad.new_mesh_obj("Sail_Main", sverts, sfaces, uvs=suvs, mats=[mats["sail"]], parent=piv_mast, collection="RIG_REFERENCE")
-    sail_ob.parent = piv_mast
 
 
 def main() -> None:
@@ -436,29 +383,25 @@ def main() -> None:
         if tail:
             out_blend = os.path.abspath(tail[0])
     if out_blend is None:
-        out_blend = str(Path(__file__).resolve().parents[3] / "ArtSource" / "blend" / "laser-dinghy" / "laser-dinghy_master.blend")
+        out_blend = str(Path(__file__).resolve().parents[1] / "workspace" / "laser-dinghy" / "master.blend")
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scn = bpy.context.scene
     scn.unit_settings.system = "METRIC"
 
     mats = {
-        "hull": boat_cad.mat_gelcoat("Mat_Hull_Gelcoat", (0.95, 0.96, 0.97), rough=0.14, coat=0.85),
-        "stripe": boat_cad.mat_gelcoat("Mat_Hull_Stripe", (0.68, 0.08, 0.06), rough=0.18, coat=0.80),
-        "nonskid": boat_cad.mat_nonskid_deck("Mat_Deck_Nonskid", (0.72, 0.76, 0.80), rough=0.78),
-        "spar": boat_cad.mat_metal("Mat_Anodized_Spar", (0.76, 0.78, 0.81), rough=0.28, metallic=0.88),
-        "grip": boat_cad.mat_nonskid_deck("Mat_Black_Hardware", (0.04, 0.04, 0.045), rough=0.82),
-        "metal": boat_cad.mat_metal("Mat_Stainless", (0.80, 0.82, 0.85), rough=0.22),
-        "foil": boat_cad.mat_gelcoat("Mat_Foil_Blade", (0.80, 0.85, 0.90), rough=0.32, coat=0.4),
-        "sail": boat_cad.mat_sailcloth("Mat_Sail_Cloth", (0.93, 0.94, 0.95), rough=0.55),
+        "hull": boat_cad.mat_gelcoat("Hull_Gelcoat", (0.95, 0.96, 0.97), rough=0.14, coat=0.85),
+        "stripe": boat_cad.mat_gelcoat("Hull_Stripe_Red", (0.68, 0.08, 0.06), rough=0.18, coat=0.80),
+        "nonskid": boat_cad.mat_nonskid_deck("Deck_Nonskid", (0.86, 0.87, 0.89), rough=0.78),
+        "spar": boat_cad.mat_metal("Anodized_Spar", (0.76, 0.78, 0.81), rough=0.28, metallic=0.88),
+        "grip": boat_cad.mat_nonskid_deck("Black_Hardware", (0.04, 0.04, 0.045), rough=0.82),
+        "metal": boat_cad.mat_metal("Stainless_Fittings", (0.80, 0.82, 0.85), rough=0.22),
     }
 
-    for cname in ("EXPORT_HULL", "RIG_REFERENCE", "PIVOTS", "REFS", "SCRATCH"):
-        boat_cad.ensure_collection(cname)
     root = bpy.data.objects.new("LaserDinghy", None)
     scn.collection.objects.link(root)
 
-    piv_list = boat_cad.place_pivots(SPEC_PIVOTS_GLTF, parent=root, loa=LOA, collection="PIVOTS")
+    piv_list = boat_cad.place_pivots(SPEC_PIVOTS_GLTF, parent=root, loa=LOA)
     pivots = {p.name: p for p in piv_list}
 
     build_laser_hull(mats, root)

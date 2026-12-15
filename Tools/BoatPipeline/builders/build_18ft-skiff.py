@@ -1,10 +1,4 @@
-"""18ft Australian skiff blockout generator (bpy) for FoilLabUnity BoatPipeline.
-
-Master contract: seeds ArtSource/blend/18ft-skiff/18ft-skiff_master.blend;
-EXPORT_HULL ships hull-only, RIG_REFERENCE never ships, PIVOTS are empties.
-2026-12-15 integrator pass (audit 03+04): separate fixed bowsprit/prod,
-racks inside class beam at 6 deg, finer bow plan, 10 deg stem, 28 mm crown,
-boom/gooseneck corrected, chainplates on wing mounts, deeper rudder, Tiller.
+"""Procedural 18ft Australian skiff (bpy), upgraded for FoilLabUnity BoatPipeline.
 
 Supports CLI: blender --background --python build_18ft-skiff.py -- <out_blend>
 
@@ -46,7 +40,7 @@ SLUG = "18ft-skiff"
 # ---------------------------------------------------------------- principal dimensions
 LOA_HULL = 5.49                          # 18 ft hull
 X_STERN, X_BOW = -LOA_HULL / 2, LOA_HULL / 2
-WING_HALF = 2.111                        # outer-rail centreline; + tube r = 2.135 class max/side
+WING_HALF = 2.125                        # 4.25 m tip to tip across the racks
 N_STATIONS = 110
 N_SIDE = 18                              # points down each side, gunwale -> keel
 N_DECK = 8                               # points across each half deck
@@ -56,10 +50,10 @@ SHEER_AFT, SHEER_RISE = 0.36, 0.07       # straight sheer, 7 cm rise transom -> 
 T_FWD = 0.50                             # forefoot starts rising just ahead of the centreboard
 FOREFOOT_A, STEM_N = 0.40, 28
 T_BOW = 0.70                             # forward 30 %: straight forefoot run to a crisp corner, straight stem
-STEM_RAKE = math.radians(10.0)           # near-plumb stem, 10 deg from vertical (audit P1)
+STEM_RAKE = math.radians(18.0)           # straight stem, raked aft 18 deg from vertical
 FOREFOOT_Z = 0.10                        # height of the forefoot corner where the keel meets the stem
 T_CHINE_FADE = (0.65, 0.88)              # hard chine aft of 65 %, faded out to a smooth V by 88 %
-CROWN = 0.028                            # foredeck camber 28 mm (audit P1: 25-30)
+CROWN = 0.05                             # foredeck camber at the centreline
 W_PINCH = 0.30                           # gunwale rises into the deck crown where the bow narrows below this
 CHINE_R_BOW = 0.50                       # forward chine height as a fraction of local depth at the stem
 
@@ -108,8 +102,8 @@ _XS = [X_STERN + LOA_HULL * (1 - (1 - k / 240) ** 1.6) for k in range(241)]
 KEEL = [(x, keel_line(x)) for x in _XS]
 SHEER = [(x, sheer_line(x)) for x in _XS]
 
-HALF_W = [(-2.745, 0.800), (-2.2, 0.880), (-1.4, 0.930), (-0.6, 0.930), (0.2, 0.860),
-          (0.9, 0.640), (1.5, 0.420), (2.0, 0.260), (2.4, 0.120), (2.65, 0.040), (2.745, 0.020)]  # stem half-width floor: bow cap not degenerate  # round2: fine entry, beam aft, parallel cockpit topsides (review P1-3)
+HALF_W = [(-2.745, 0.800), (-2.2, 0.870), (-1.4, 0.920), (-0.6, 0.930), (0.2, 0.900),
+          (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.004)]
 DEADRISE = [(X_STERN + LOA_HULL * t,
              3.0 + 47.0 * (lambda u: u * u * (3 - 2 * u))(min(max((t - T_MID) / (1 - T_MID), 0.0), 1.0)) ** 1.3)
             for t in np.linspace(0, 1, 41)]
@@ -118,24 +112,22 @@ FLARE = 0.10
 KNUCKLE = (0.030, 0.030)
 
 MAST_X = 0.30
-MAST_LEN = 10.30                         # No.1 spar heel-to-top, class max 10.378 (v3.07 G.2.3)
+MAST_LEN = 10.15
 MAST_RAKE = math.radians(3.0)
 CP_X = -0.35
-CP_Y = 1.78                              # chainplates on front wing mount, class max 1.81 (E.2.1)
-BOOM_LEN = 3.12                          # boom end near gantry x~-2.93, not past transom
-GOOSENECK_Z = 0.97                       # >=0.95 above heel (v3.07 G.2.5)
+CP_Y = 0.90
+BOOM_LEN = 3.95
+GOOSENECK_Z = 0.55
 CB_X = -0.25
-FIXED_SPRIT_FWD = 0.625                  # fixed bowsprit fwd of stem, class 0.60-0.65 (G.3.3)
-PROD_FWD = 3.775                         # removable prod tip fwd of stem, class 3.75-3.80 (G.3.4)
-PROD_TIP_Z = 0.30  # round2 droop toward water (review P1-7)                        # low, slight droop (refs)
+PROD_X0, PROD_LEN = 1.45, 4.40
+PROD_TIP_Z = 0.36 + 0.07 + 0.12
 GANTRY_X = X_STERN - 0.65
 COCKPIT_FWD, COCKPIT_AFT = MAST_X - 0.25, X_STERN + 0.06
 COCKPIT_D, SIDE_DECK = 0.17, 0.22
 
-WING_DIHEDRAL = math.radians(6.0)        # audit P0-2: 5-7 deg, rail near deck level
-WING_ROOT_Y = 0.90                       # dihedral measured outboard of hull edge
-TUBE_R = 0.024
-WEB_PITCH, WEB_W = 0.220, 0.045  # round2 coarse webbing straps (review P1-4)         # coarse open net (audit P1)
+WING_DIHEDRAL = math.radians(12.0)
+TUBE_R = 0.028
+WEB_PITCH, WEB_W = 0.080, 0.017
 
 
 def interp(table, x):
@@ -165,7 +157,7 @@ def finalize_mesh(ob, sharp_deg=38, weld_dist=2e-5, smooth=True):
     bm.from_mesh(me)
     if weld_dist > 0:
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=weld_dist)
-    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=2e-5)  # round2 zero-area (review P2-9)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6)
     bm.verts.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
 
@@ -209,31 +201,7 @@ def finalize_mesh(ob, sharp_deg=38, weld_dist=2e-5, smooth=True):
     return ob
 
 
-COLLECTIONS = {}
-
-
-def make_collections():
-    """Master contract collections (ArtSource/blend/README.md), exact names/order."""
-    COLLECTIONS.clear()
-    for name in ("EXPORT_HULL", "RIG_REFERENCE", "PIVOTS", "REFS", "SCRATCH"):
-        col = bpy.data.collections.new(name)
-        bpy.context.scene.collection.children.link(col)
-        COLLECTIONS[name] = col
-    return COLLECTIONS
-
-
-def new_empty(name, location, parent=None, collection="PIVOTS"):
-    ob = bpy.data.objects.new(name, None)
-    ob.empty_display_type = "ARROWS"
-    ob.empty_display_size = 0.15
-    COLLECTIONS[collection].objects.link(ob)
-    ob.location = location
-    if parent:
-        ob.parent = parent
-    return ob
-
-
-def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, parent=None, sharp_deg=38, weld_dist=2e-5, collection="EXPORT_HULL"):
+def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, parent=None, sharp_deg=38, weld_dist=2e-5):
     me = bpy.data.meshes.new(name + "_Mesh")
     me.from_pydata([tuple(map(float, v)) for v in verts], [], faces)
     me.validate()
@@ -249,7 +217,7 @@ def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, 
             for p, mi in zip(me.polygons, mat_idx):
                 p.material_index = mi
     ob = bpy.data.objects.new(name, me)
-    COLLECTIONS[collection].objects.link(ob)
+    bpy.context.scene.collection.objects.link(ob)
     if parent:
         ob.parent = parent
     return finalize_mesh(ob, sharp_deg=sharp_deg, weld_dist=weld_dist, smooth=smooth)
@@ -502,11 +470,11 @@ def build_hull(mats, parent):
     for tri in tessellate_polygon([[Vector(p) for p in rings[0]]]):
         f.append(tuple(tri))
         mi.append(0)
-    return new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent, sharp_deg=28, weld_dist=1.5e-4)
+    return new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent, sharp_deg=28, weld_dist=5e-5)
 
 
 def deck_z(x, y=0.0):
-    w = max(interp(HALF_W, x), 0.020)
+    w = max(interp(HALF_W, x), 0.004)
     ze = gunwale_z(x, w)
     return ze + (sheer_line(x) + CROWN - ze) * (1 - min(abs(y) / w, 1) ** 2)
 
@@ -525,14 +493,14 @@ def chaikin(pts, it=4):
 
 
 def wing_z(x, y):
-    return sheer_line(x) + 0.03 + max(abs(y) - WING_ROOT_Y, 0.0) * math.tan(WING_DIHEDRAL)
+    return sheer_line(x) + 0.03 + max(abs(y) - CP_Y, 0.0) * math.tan(WING_DIHEDRAL)
 
 
 def wing_outline():
     hw = lambda x: interp(HALF_W, x)
     ctrl = [(CP_X, hw(CP_X)), (-0.68, 1.60), (-0.98, WING_HALF), (-1.10, WING_HALF), (-2.40, WING_HALF),
             (-2.62, WING_HALF), (X_STERN, WING_HALF - 0.22), (X_STERN, hw(X_STERN))]
-    outer = chaikin(ctrl, 2)  # squarer rear corners (audit P1)
+    outer = chaikin(ctrl, 4)
     inner = [(float(x), hw(float(x)) - 0.015) for x in np.linspace(CP_X, X_STERN, 24)]
     return outer, inner
 
@@ -632,57 +600,39 @@ def prod_exit():
 
 
 def prod_point(x):
-    """Centreline of fixed sprit + removable prod: near-level, slight droop to tip."""
     x0, _, z0 = prod_exit()
-    tip_x = X_BOW + PROD_FWD
-    joint_x = X_BOW + FIXED_SPRIT_FWD
-    joint_z = z0 - 0.01
-    if x <= joint_x:
-        t = (x - x0) / max(joint_x - x0, 1e-9)
-        return (x, 0.0, z0 + (joint_z - z0) * t)
-    t = (x - joint_x) / max(tip_x - joint_x, 1e-9)
-    return (x, 0.0, joint_z + (PROD_TIP_Z - joint_z) * t)
+    tip_x = PROD_X0 + PROD_LEN
+    return (x, 0.0, z0 + (PROD_TIP_Z - z0) * (x - x0) / (tip_x - x0) + 0.035)
 
 
 def bobstay_anchor():
-    """Stem anchor 115 mm above keel line (class window 100-130, E.1.1)."""
-    z = KEEL_Z + 0.115
-    x = _BOW[3] + (z - FOREFOOT_Z) * math.tan(STEM_RAKE) + 0.01
-    return (x, 0.0, z)
+    return (_BOW[3] + 0.006, 0.0, FOREFOOT_Z + 0.008)
 
 
 def build_bowsprit(mats, parent):
-    joint_x = X_BOW + FIXED_SPRIT_FWD
-    tip = (X_BOW + PROD_FWD, 0, PROD_TIP_Z)
-    # Fixed bowsprit bonded to hull, joint collar at fixed/removable boundary.
-    fixed = [tube(prod_exit(), prod_point(joint_x), circle(0.036, 14), 4)]
-    jp = prod_point(joint_x)
-    fixed.append(tube((joint_x - 0.035, 0, jp[2]), (joint_x + 0.035, 0, jp[2]), circle(0.042, 14)))
-    v, f, uv = merge(fixed)
-    new_obj("Bowsprit_Fixed", v, f, uv, [mats["hardware"]], parent=parent)
-    # Removable spinnaker prod to 3.775 m fwd of stem + bobstay strut + side stays.
-    parts = [pipe([prod_point(2.0), jp, prod_point(X_BOW + 2.0), tip], 0.030, 12)]  # root inside foredeck
-    parts.append(tube((tip[0] - 0.04, 0, tip[2] - 0.02), bobstay_anchor(),
-                      rounded_rect(0.11, 0.018, 16, 0.35)))  # parallel-sided strut, not a wire
-    for sgn in (1, -1):
-        parts.append(tube((tip[0] - 0.06, 0, tip[2]), (2.52, sgn * 0.20, 0.34), circle(0.004, 6)))
+    tip = (PROD_X0 + PROD_LEN, 0, PROD_TIP_Z)
+    parts = [tube(prod_exit(), tip, circle(0.035, 14), 6)]
+    parts.append(tube(tip, bobstay_anchor(), circle(0.005, 6)))
+    fx = X_BOW + 0.55
+    fp = prod_point(fx)
+    parts.append(tube((fx - 0.03, 0, fp[2] - 0.02), (fx + 0.03, 0, fp[2] - 0.02), rounded_rect(0.02, 0.05)))
     v, f, uv = merge(parts)
-    return new_obj("Prod_Removable", v, f, uv, [mats["hardware"]], parent=parent)
+    return new_obj("Bowsprit", v, f, uv, [mats["hardware"]], parent=parent)
 
 
 def build_foredeck(mats, parent):
     """Recessed spinnaker chute mouth on the foredeck as a closed manifold lip + closed bucket puck."""
     parts, mi = [], []
-    cx, ax, ay = 1.05, 0.17, 0.11
+    cx, ax, ay = PROD_X0 - 0.40, 0.17, 0.11
     zc = deck_z(cx, 0.0)
-    loop = [(cx + ax * math.cos(a), ay * math.sin(a), zc + 0.002)
+    loop = [(cx + ax * math.cos(a), ay * math.sin(a), zc + 0.012)
             for a in np.linspace(0, 2 * math.pi, 41)[:-1]]
-    parts.append(pipe(loop, 0.010, closed=True))
+    parts.append(pipe(loop, 0.014, closed=True))
     mi += [0] * len(parts[-1][1])
 
-    ring_top = [(cx + ax * math.cos(a) * 0.95, ay * math.sin(a) * 0.95, zc - 0.012)  # recessed sock opening
+    ring_top = [(cx + ax * math.cos(a) * 0.95, ay * math.sin(a) * 0.95, zc + 0.004)
                 for a in np.linspace(0, 2 * math.pi, 41)[:-1]]
-    ring_bot = [(x, y, zc - 0.060) for (x, y, _) in ring_top]
+    ring_bot = [(x, y, zc - 0.014) for (x, y, _) in ring_top]
     puck = loft([ring_bot, ring_top], close_ring=True, cap_start=True, cap_end=True)
     parts.append(puck)
     mi += [1] * len(puck[1])
@@ -721,21 +671,21 @@ def mast_section(chord, width, n=24):
 
 
 def build_mast(mats, parent):
-    step_z = deck_z(MAST_X) + 0.02
-    piv = new_empty("Pivot_Mast", (MAST_X, 0, step_z), parent=parent)
-    piv.rotation_euler = (0, -MAST_RAKE, 0)
     rings = []
     for k in range(40):
         t = k / 39
-        taper = 1.0 if t < 0.6 else 1.0 - 0.55 * ((t - 0.6) / 0.4) ** 1.4
-        rings.append([(x, y, MAST_LEN * t) for x, y in mast_section(0.105 * taper, 0.068 * taper)])
+        taper = 1.0 if t < 0.6 else 1.0 - 0.45 * ((t - 0.6) / 0.4) ** 1.4
+        rings.append([(a, b, MAST_LEN * t) for a, b in mast_section(0.110 * taper, 0.070 * taper)])
     parts = [loft(rings)]
     hz = 0.72 * MAST_LEN
     for s in (1, -1):
         parts.append(tube((-0.02, s * 0.03, 0.48 * MAST_LEN), (-0.22, s * 0.62, 0.48 * MAST_LEN),
                           rounded_rect(0.045, 0.014)))
     v, f, uv = merge(parts)
-    new_obj("Mast", v, f, uv, [mats["hardware"]], parent=piv, sharp_deg=42, collection="RIG_REFERENCE")
+    piv = new_obj("Pivot_Mast", v, f, uv, [mats["hardware"]], parent=parent, sharp_deg=42)
+    step_z = deck_z(MAST_X) + 0.02
+    piv.location = (MAST_X, 0, step_z)
+    piv.rotation_euler = (0, -MAST_RAKE, 0)
 
     rig = []
     cm, sm = math.cos(MAST_RAKE), math.sin(MAST_RAKE)
@@ -745,42 +695,26 @@ def build_mast(mats, parent):
         return (dx * cm + dz * sm, dy, -dx * sm + dz * cm)
 
     hound = (0, 0, hz)
-    # Two headsail forestay positions on the fixed bowsprit (G.3.2); outer is the jib stay.
-    for fx in (X_BOW + 0.60, X_BOW + 0.32):
-        rig.append(tube(hound, to_mast(prod_point(fx)), circle(0.004, 6)))
+    stem = to_mast(prod_point(X_BOW + 0.55))
+    rig.append(tube(hound, stem, circle(0.004, 6)))
     for s in (1, -1):
-        chain = to_mast((CP_X, s * CP_Y, wing_z(CP_X, CP_Y)))
-        chain_aft = to_mast((CP_X - 0.18, s * CP_Y, wing_z(CP_X - 0.18, CP_Y)))
+        chain = to_mast((CP_X, s * CP_Y, deck_z(CP_X, CP_Y)))
         tip = (-0.22, s * 0.62, 0.48 * MAST_LEN)
-        rig.append(tube(hound, tip, circle(0.003, 6)))          # cap shroud, spreader to hounds
-        rig.append(tube(tip, chain, circle(0.003, 6)))          # cap shroud to wing-mount chainplate
-        rig.append(tube((0, 0, 0.38 * MAST_LEN), chain_aft, circle(0.003, 6)))  # lower
-        rig.append(tube(tip, (0, 0, 0.30 * MAST_LEN), circle(0.0025, 6)))       # diagonal
+        rig.append(tube(hound, tip, circle(0.003, 6)))
+        rig.append(tube(tip, chain, circle(0.003, 6)))
     v, f, uv = merge(rig)
-    new_obj("Rig_Stays", v, f, uv, [mats["hardware"]], parent=piv, collection="RIG_REFERENCE", weld_dist=0.0)
+    new_obj("Rig_Stays", v, f, uv, [mats["hardware"]], parent=piv)
 
-    cps = []
-    for s in (1, -1):
-        for cx in (CP_X, CP_X - 0.18):
-            cz = wing_z(cx, CP_Y)
-            cps.append(tube((cx + 0.04, s * CP_Y, cz - 0.01), (cx - 0.04, s * CP_Y, cz - 0.01),
-                            rounded_rect(0.025, 0.04)))
-        # mount strut tying chainplates into the front wing mount
-        cps.append(tube((CP_X + 0.02, s * (CP_Y - 0.25), wing_z(CP_X, CP_Y - 0.25) - 0.03),
-                        (CP_X - 0.10, s * CP_Y, wing_z(CP_X, CP_Y) - 0.02), circle(0.016, 10)))
-        # front wing mount beam tying chainplates back to the hull edge
-        cps.append(tube((CP_X, s * 0.88, wing_z(CP_X, 0.88) - 0.02),
-                        (CP_X, s * CP_Y, wing_z(CP_X, CP_Y) - 0.02), circle(0.020, 10)))
+    cps = [tube((CP_X + 0.03, s * CP_Y, deck_z(CP_X, CP_Y) - 0.01), (CP_X - 0.03, s * CP_Y, deck_z(CP_X, CP_Y) - 0.01),
+                rounded_rect(0.025, 0.03)) for s in (1, -1)]
     v, f, uv = merge(cps)
     new_obj("Chainplates", v, f, uv, [mats["hardware"]], parent=parent)
 
-    boom_piv = new_empty("Pivot_Boom", (0, 0, GOOSENECK_Z), parent=piv)
-    boom_piv.rotation_euler = (0, MAST_RAKE, 0)
     rings = []
     for k in range(20):
         t = k / 19
         sc = 1.0 - 0.3 * t ** 2
-        rings.append([(-0.06 - BOOM_LEN * t, x * sc, y * sc) for x, y in rounded_rect(0.06, 0.09)])
+        rings.append([(-0.06 - BOOM_LEN * t, a * sc, b * sc) for a, b in rounded_rect(0.06, 0.09)])
     parts = [loft(rings)]
     cr, sr = math.cos(MAST_RAKE), math.sin(MAST_RAKE)
 
@@ -792,7 +726,9 @@ def build_mast(mats, parent):
     parts.append(tube(base, (-1.0, 0, -0.04), rounded_rect(0.045, 0.035)))
     parts.append(tube(base, (base[0] - 0.08, 0, base[2] + 0.03), rounded_rect(0.05, 0.05)))
     v, f, uv = merge(parts)
-    new_obj("Boom", v, f, uv, [mats["hardware"]], parent=boom_piv, collection="RIG_REFERENCE")
+    boom = new_obj("Pivot_Boom", v, f, uv, [mats["hardware"]], parent=piv)
+    boom.location = (0, 0, GOOSENECK_Z)
+    boom.rotation_euler = (0, MAST_RAKE, 0)
     return piv
 
 
@@ -820,26 +756,25 @@ def blade(chord_root, chord_tip, span, z0, sweep, thick=0.11, le_frac=0.3):
 
 def build_rudder(mats, parent):
     ht, hb = gantry_head()
-    piv = new_empty("Pivot_Rudder", (ht[0] - 0.03, 0, ht[2]), parent=parent)
-    piv["appendage"] = True
-    stock = [tube((0.0, 0, 0.06), (0.0, 0, hb[2] - ht[2] - 0.04), circle(0.022))]
-    bv, bf, buv, _ = blade(0.24, 0.13, 1.32, hb[2] - ht[2] - 0.02, -0.03, 0.10, 0.25)
-    v, f, uv = merge(stock)
+    parts = [
+        tube((0.0, 0, 0.06), (0.0, 0, hb[2] - ht[2] - 0.04), circle(0.022)),
+        tube((0.0, 0, 0.05), (1.30, 0, 0.12), rounded_rect(0.03, 0.035)),
+        # Hinged universal joint + carbon tiller extension resting cleanly into the aft cockpit
+        tube((1.28, 0, 0.12), (1.33, 0, 0.12), circle(0.018, 10)),
+        tube((1.30, 0, 0.12), (2.10, 0, -0.15), circle(0.011, 10)),
+    ]
+    v, f, uv = merge(parts)
     mi = [0] * len(f)
+    bv, bf, buv, _ = blade(0.20, 0.11, 1.10, hb[2] - ht[2] - 0.02, -0.03, 0.10, 0.25)
     off = len(v)
-    v += bv; uv += buv
+    v += bv
+    uv += buv
     f += [tuple(i + off for i in face) for face in bf]
     mi += [1] * len(bf)
-    new_obj("Rudder_Blade", v, f, uv, [mats["hardware"], mats["foil"]], mi, parent=piv)
-    # Exact driven name for GlbHardwareDriver; long extension reaching aft wing.
-    tiller = [
-        tube((0.0, 0, 0.05), (1.30, 0, 0.16), rounded_rect(0.03, 0.035)),
-        tube((1.28, 0, 0.16), (1.34, 0, 0.16), circle(0.018, 10)),
-        tube((1.31, 0, 0.16), (2.45, 0, 0.30), circle(0.011, 10)),
-    ]
-    v, f, uv = merge(tiller)
-    new_obj("Tiller", v, f, uv, [mats["hardware"]], parent=piv)
-    return piv
+    ob = new_obj("Pivot_Rudder", v, f, uv, [mats["hardware"], mats["foil"]], mi, parent=parent)
+    ob.location = (ht[0] - 0.03, 0, ht[2])
+    ob["appendage"] = True
+    return ob
 
 
 def floor_z(x, y=0.0):
@@ -865,32 +800,30 @@ def build_centreboard(mats, parent):
     buv += huv
     bf += [tuple(i + off for i in fc) for fc in hf]
     mi += [1] * len(hf)
-    piv = new_empty("Pivot_Centerboard", (CB_X, 0, zk), parent=parent)
-    piv["appendage"] = True
-    new_obj("Centerboard_Blade", bv, bf, buv, [mats["foil"], mats["hardware"]], mi, parent=piv)
-    return piv
+    ob = new_obj("Pivot_Centerboard", bv, bf, buv, [mats["foil"], mats["hardware"]], mi, parent=parent)
+    ob.location = (CB_X, 0, zk)
+    ob["appendage"] = True
+    return ob
 
 
 def build_case(mats, parent):
     z0 = floor_z(CB_X)
-    cx = CB_X - 0.18  # case ends aft of mast-step bulkhead (audit P1-7)
+    cx = CB_X - 0.05
     rings = []
     for k in range(10):
         t = k / 9
         fil = (1 - t) ** 3
-        L, W = 0.50 + 0.10 * fil, 0.09 + 0.10 * fil
+        L, W = 0.62 + 0.14 * fil, 0.09 + 0.10 * fil
         rings.append([(cx + a, b, z0 - 0.01 + (CASE_TOP + 0.01) * t) for a, b in rounded_rect(L, W, 28, 0.25)])
     parts = [loft(rings, cap_start=True, cap_end=True)]
     mi = [0] * len(parts[0][1])
-    rim = [(cx + a, b, z0 + CASE_TOP) for a, b in rounded_rect(0.50, 0.09, 28, 0.25)]
+    rim = [(cx + a, b, z0 + CASE_TOP) for a, b in rounded_rect(0.62, 0.09, 28, 0.25)]
     parts.append(pipe(rim, 0.010, closed=True))
     mi += [1] * len(parts[-1][1])
+    parts.append(tube((MAST_X + 0.10, 0, deck_z(MAST_X)), (MAST_X - 0.10, 0, deck_z(MAST_X)), rounded_rect(0.12, 0.05)))
+    mi += [1] * len(parts[-1][1])
     v, f, uv = merge(parts)
-    case = new_obj("CaseTrunk", v, f, uv, [mats["deck"], mats["hardware"]], mi, parent=parent)
-    sv, sf, suv = merge([tube((MAST_X + 0.10, 0, deck_z(MAST_X)), (MAST_X - 0.10, 0, deck_z(MAST_X)),
-                              rounded_rect(0.12, 0.05))])
-    new_obj("Step_Casting", sv, sf, suv, [mats["hardware"]], parent=parent)
-    return case
+    return new_obj("CaseTrunk", v, f, uv, [mats["deck"], mats["hardware"]], mi, parent=parent)
 
 
 def build_cockpit_fittings(mats, parent):
@@ -902,7 +835,7 @@ def build_cockpit_fittings(mats, parent):
 
     for ys in (0.28, 0.56):
         for s in (1, -1):
-            xs = np.linspace(-1.05, -2.55, 25)
+            xs = np.linspace(-1.05, -2.55, 61)
             path = [(float(x), s * ys, floor_z(float(x), ys) + 0.010 + 0.040 * abs(math.sin(math.pi * (x + 1.05) / 0.5)) ** 0.7)
                     for x in xs]
             add(pipe(path, 0, section=rounded_rect(0.05, 0.016, 12, 0.3)), 2)
@@ -919,7 +852,7 @@ def build_cockpit_fittings(mats, parent):
             add(tube((x + 0.04, s * 0.052, zt - 0.05), (x - 0.04, s * 0.052, zt - 0.05), rounded_rect(0.02, 0.03)), 1)
 
     for s in (1, -1):
-        xs = np.linspace(COCKPIT_FWD - 0.02, X_STERN + 0.01, 20)
+        xs = np.linspace(COCKPIT_FWD - 0.02, X_STERN + 0.01, 40)
         lip = []
         for x in xs:
             w = interp(HALF_W, float(x))
@@ -927,7 +860,7 @@ def build_cockpit_fittings(mats, parent):
             lip.append((float(x), s * (cw + 0.012), deck_z(float(x), cw) + 0.008))
         add(pipe(lip, 0, section=rounded_rect(0.018, 0.020, 12, 0.3)), 1)
         rings = []
-        for x in np.linspace(-0.35, X_STERN + 0.08, 14):
+        for x in np.linspace(-0.35, X_STERN + 0.08, 24):
             w = interp(HALF_W, float(x))
             cw = max(w - SIDE_DECK, 0.3 * w)
             yi, yo = cw + 0.035, w - 0.03
@@ -938,151 +871,36 @@ def build_cockpit_fittings(mats, parent):
     return new_obj("CockpitFittings", v, f, uv, [mats["deck"], mats["hardware"], mats["strap"], mats["grip"]], mi, parent=parent)
 
 
-
-# ---------------------------------------------------------------- livery + sails (round2)
-
-def livery_material():
-    """Procedural test livery proving hull UVs both sides (review P1-6).
-    u = station (stern->bow), v = ring parameter; port topside v~0.15-0.48,
-    starboard mirrored v~0.52-0.85. Red band + black pinstripe + white blocks."""
-    W, H = 1024, 512
-    img = bpy.data.images.new("HullLivery", W, H, alpha=False)
-    px = np.ones((H, W, 4), dtype=np.float32)
-    px[:, :, :3] = (0.92, 0.92, 0.91)
-    v = np.linspace(0, 1, H)[:, None]
-    u = np.linspace(0, 1, W)[None, :]
-    for lo, hi in ((0.20, 0.34), (0.66, 0.80)):          # red topside band, both sides
-        m = (v >= lo) & (v <= hi)
-        px[:, :, :3] = np.where(m[:, :, None], (0.72, 0.03, 0.05), px[:, :, :3])
-    for lo, hi in ((0.34, 0.365), (0.635, 0.66)):        # black pinstripe above band
-        m = (v >= lo) & (v <= hi)
-        px[:, :, :3] = np.where(m[:, :, None], (0.02, 0.02, 0.03), px[:, :, :3])
-    blocks = ((u * 8) % 1 < 0.45) & (u > 0.15) & (u < 0.85)
-    for lo, hi in ((0.235, 0.305), (0.695, 0.765)):      # white sponsor blocks in band
-        m = blocks & (v >= lo) & (v <= hi)
-        px[:, :, :3] = np.where(m[:, :, None], (0.95, 0.95, 0.95), px[:, :, :3])
-    img.pixels.foreach_set(px.ravel())
-    img.pack()
-    m = bpy.data.materials.new("Mat_Hull_Livery")
-    m.use_nodes = True
-    bsdf = m.node_tree.nodes.get("Principled BSDF")
-    tex = m.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = img
-    m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.35
-    return m
-
-
-def sail_mesh(name, rows, mat, parent):
-    """rows: list of point rows (equal length) -> cambered sail surface, double-sided."""
-    verts, uvs, faces = [], [], []
-    nr, nc = len(rows), len(rows[0])
-    for i, row in enumerate(rows):
-        for j, pt in enumerate(row):
-            verts.append(tuple(pt)); uvs.append((j / (nc - 1), i / (nr - 1)))
-    for i in range(nr - 1):
-        for j in range(nc - 1):
-            a = i * nc + j
-            faces.append((a, a + 1, a + nc + 1, a + nc))
-    ob = new_obj(name, verts, faces, uvs, [mat], smooth=True, parent=parent,
-                 collection="RIG_REFERENCE", weld_dist=0.0)
-    sol = ob.modifiers.new("thickness", "SOLIDIFY"); sol.thickness = 0.004
-    return ob
-
-
-def build_sails(mats, mast_piv):
-    """No.1 main (square top) / jib / asymmetric spi + trapeze wires, RIG_REFERENCE only.
-    Mast-local coords: luff on mast axis, foot at gooseneck height."""
-    main_mat = material("Mat_Sail_Main", (0.04, 0.04, 0.05), 0.6)
-    jib_mat = material("Mat_Sail_Jib", (0.10, 0.10, 0.12), 0.6)
-    spi_mat = material("Mat_Sail_Spi", (0.90, 0.90, 0.88), 0.55)
-    for m in (main_mat, jib_mat, spi_mat):
-        m.use_backface_culling = False
-    # Main: foot 3.05 along boom, head 1.05 square top at spar top, leech roach.
-    rows = []
-    for i in range(13):
-        t = i / 12
-        z = GOOSENECK_Z + 0.06 + t * (MAST_LEN - GOOSENECK_Z - 0.16)
-        chord = 3.05 * (1 - t) + 1.05 * t + 0.35 * math.sin(math.pi * t) * (1 - t)
-        row = []
-        for j in range(9):
-            f = j / 8
-            row.append((-0.08 - chord * f, 0.10 * chord * math.sin(math.pi * f) * (1 - 0.5 * t), z))
-        rows.append(row)
-    sail_mesh("Sail_Main", rows, main_mat, mast_piv)
-    # Jib: tack on outer forestay position, head at hounds, clew aft of mast.
-    cm, sm = math.cos(MAST_RAKE), math.sin(MAST_RAKE)
-    step_z = deck_z(MAST_X) + 0.02
-    def to_mast(p):
-        dx, dy, dz = p[0] - MAST_X, p[1], p[2] - step_z
-        return np.array([dx * cm + dz * sm, dy, -dx * sm + dz * cm])
-    tack = to_mast(prod_point(X_BOW + 0.60)); head = np.array([0.0, 0.0, 0.72 * MAST_LEN])
-    clew = np.array([-1.55, 0.35, GOOSENECK_Z + 0.25])
-    rows = []
-    for i in range(11):
-        t = i / 10
-        luff = tack + (head - tack) * t
-        leech = clew + (head - clew) * t
-        rows.append([tuple(luff + (leech - luff) * (j / 6) +
-                     np.array([0, 0.06 * math.sin(math.pi * j / 6) * (1 - t), 0])) for j in range(7)])
-    sail_mesh("Sail_Jib", rows, jib_mat, mast_piv)
-    # Spi: head hounds, tack prod tip, clew aft rack; big belly.
-    tack = to_mast((X_BOW + PROD_FWD, 0, PROD_TIP_Z))
-    clew = to_mast((-2.55, 1.55, 0.75))
-    rows = []
-    for i in range(13):
-        t = i / 12
-        luff = tack + (head - tack) * t
-        leech = clew + (head - clew) * t
-        row = []
-        for j in range(9):
-            f = j / 8
-            belly = 0.55 * math.sin(math.pi * f) * math.sin(math.pi * min(t * 1.15, 1))
-            row.append(tuple(luff + (leech - luff) * f + np.array([belly * 0.4, belly, 0])))
-        rows.append(row)
-    sail_mesh("Sail_Spi", rows, spi_mat, mast_piv)
-    # Trapeze wires: 3 per side, hounds -> aft rack.
-    parts = []
-    for s in (1, -1):
-        for k, ax in enumerate((-1.15, -1.75, -2.35)):
-            foot = to_mast((ax, s * (WING_HALF - 0.05), wing_z(ax, WING_HALF)))
-            parts.append(tube(tuple(head), tuple(foot), circle(0.003, 6)))
-            parts.append(tube(tuple(foot), tuple(foot + np.array([0, 0, 0.35])), circle(0.006, 6)))
-    v, f, uv = merge(parts)
-    new_obj("Trap_Wires", v, f, uv, [mats["hardware"]], parent=mast_piv,
-            collection="RIG_REFERENCE", weld_dist=0.0)
-
 # ---------------------------------------------------------------- main
 
 def build_18ft_skiff(out_blend):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scn = bpy.context.scene
     scn.unit_settings.system = "METRIC"
-    make_collections()
     mats = {
-        "livery": livery_material(),
-        "deck": material("Mat_Deck_NonSkid", (0.78, 0.79, 0.80), 0.75),
-        "hardware": material("Mat_Carbon", (0.05, 0.05, 0.06), 0.4, 0.6),
-        "tramp": material("Mat_Trampoline", (0.03, 0.03, 0.035), 0.9),
-        "foil": material("Mat_Foil_Carbon", (0.015, 0.015, 0.02), 0.3),
-        "strap": material("Mat_Footstrap", (0.02, 0.02, 0.025), 0.85),
-        "grip": material("Mat_Grip_Pad", (0.22, 0.23, 0.24), 0.95),
-        "chute": material("Mat_Chute_Mouth", (0.012, 0.012, 0.015), 0.9),
+        "livery": material("Livery_Hull", (0.93, 0.93, 0.92), 0.35),
+        "deck": material("Deck_NonSkid", (0.78, 0.79, 0.80), 0.75),
+        "hardware": material("Hardware_Carbon", (0.05, 0.05, 0.06), 0.4, 0.6),
+        "tramp": material("Trampoline_Mesh", (0.03, 0.03, 0.035), 0.9),
+        "foil": material("Foil_Blade", (0.93, 0.93, 0.92), 0.3),
+        "strap": material("Footstrap_Padded", (0.02, 0.02, 0.025), 0.85),
+        "grip": material("Grip_Pad", (0.22, 0.23, 0.24), 0.95),
+        "chute": material("Chute_Mouth", (0.012, 0.012, 0.015), 0.9),
     }
-    build_hull(mats, None)
-    build_wings(mats, None)
-    build_wing_tramps(mats, None)
-    build_bowsprit(mats, None)
-    build_gantry(mats, None)
-    build_case(mats, None)
-    build_foredeck(mats, None)
-    build_cockpit_fittings(mats, None)
-    mast_piv = build_mast(mats, None)
-    build_sails(mats, mast_piv)
-    build_rudder(mats, None)
-    build_centreboard(mats, None)
-    scn["slug"] = SLUG
-    scn["identity"] = "18ft Skiff, No.1 rig, photo-inferred sections (no public lines plan)"
+    root = bpy.data.objects.new("Skiff18", None)
+    scn.collection.objects.link(root)
+    build_hull(mats, root)
+    build_wings(mats, root)
+    build_wing_tramps(mats, root)
+    build_bowsprit(mats, root)
+    build_gantry(mats, root)
+    build_case(mats, root)
+    build_foredeck(mats, root)
+    build_cockpit_fittings(mats, root)
+    build_mast(mats, root)
+    build_rudder(mats, root)
+    build_centreboard(mats, root)
+
     bpy.context.view_layer.update()
     os.makedirs(os.path.dirname(os.path.abspath(out_blend)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=out_blend, compress=True)

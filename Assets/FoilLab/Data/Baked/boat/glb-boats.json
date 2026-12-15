@@ -2,7 +2,7 @@
  "boats": [
   {
    "slug": "laser-dinghy",
-   "name": "ILCA 7 (Laser)",
+   "name": "Laser Dinghy",
    "classId": "ilca",
    "model": "models/boats/laser-dinghy/model.glb",
    "replace": [
@@ -14,7 +14,7 @@
     {
      "name": "Pivot_Mast",
      "p": [
-      0.8,
+      0.75,
       0.28,
       0
      ]
@@ -38,7 +38,7 @@
     {
      "name": "Pivot_Boom",
      "p": [
-      0.75,
+      0.7,
       0.78,
       0
      ]
@@ -56,13 +56,13 @@
     "stripe_ac75",
     "pad_ac75"
    ],
-   "waterlineY": 0.7,
+   "waterlineY": 0.55,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
       1.8009,
-      1.32,
+      1.25,
       0
      ]
     },
@@ -78,16 +78,16 @@
      "name": "Pivot_Foil_Port",
      "p": [
       0.4968,
-      0.52,
-      -2.05
+      0.7,
+      -2.2
      ]
     },
     {
      "name": "Pivot_Foil_Stbd",
      "p": [
       0.4968,
-      0.52,
-      2.05
+      0.7,
+      2.2
      ]
     }
    ]
@@ -124,41 +124,25 @@
     {
      "name": "Mast_Flap_1",
      "p": [
-      -1.13,
-      5.19,
+      1.005,
+      1.25,
       0
      ]
     },
     {
      "name": "Mast_Flap_2",
      "p": [
-      -0.82,
-      12.98,
+      1.005,
+      1.25,
       0
      ]
     },
     {
      "name": "Mast_Flap_3",
      "p": [
-      -0.5,
-      20.89,
+      1.005,
+      1.25,
       0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      0.795,
-      0.25,
-      -3.5489
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      0.795,
-      0.25,
-      3.5489
      ]
     },
     {
@@ -184,6 +168,22 @@
       -0.05,
       3.803
      ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      0.795,
+      0.25,
+      -3.5489
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      0.795,
+      0.25,
+      3.5489
+     ]
     }
    ]
   },
@@ -199,22 +199,6 @@
    "waterlineY": 0.14,
    "pivots": [
     {
-     "name": "Pivot_Boom",
-     "p": [
-      0.55,
-      0.86,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      0.3493,
-      0,
-      0
-     ]
-    },
-    {
      "name": "Pivot_Mast",
      "p": [
       0.5988,
@@ -227,6 +211,22 @@
      "p": [
       -2.495,
       0.16,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.3493,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.55,
+      0.86,
       0
      ]
     }
@@ -279,669 +279,6 @@
    ]
   },
   {
-   "slug": "j-class",
-   "name": "J-Class",
-   "classId": "jclass",
-   "model": "models/boats/j-class/model.glb",
-   "replace": [
-    "hull_jclass"
-   ],
-   "waterlineY": 4.9,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      2.4,
-      1.95,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      2.4,
-      3.15,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -11.2,
-      -0.55,
-      0
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "18ft-skiff",
-   "name": "18ft Skiff",
-   "classId": "skiff18",
-   "model": "models/boats/18ft-skiff/model.glb",
-   "replace": [
-    "hull_skiff18",
-    "rack_skiff18"
-   ],
-   "waterlineY": 0.13,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.3,
-      0.4468,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      0.2492,
-      1.4155,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -3.395,
-      0.4,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      -0.25,
-      -0.1288,
-      0
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "nacra-17",
-   "name": "Nacra 17",
-   "classId": "nacra17",
-   "model": "models/boats/nacra-17/model.glb",
-   "replace": [
-    "hull_nacra17",
-    "frame_nacra17",
-    "tramp_nacra17"
-   ],
-   "waterlineY": 0.12,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.03,
-      0.4832,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      0.0147,
-      0.7026,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -2.685,
-      0.2,
-      -1.095
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -2.685,
-      0.2,
-      1.095
-     ]
-    },
-    {
-     "name": "Daggerboard_Port",
-     "p": [
-      -0.62,
-      0.412,
-      -1.095
-     ]
-    },
-    {
-     "name": "Daggerboard_Stbd",
-     "p": [
-      -0.62,
-      0.412,
-      1.095
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "imoca",
-   "name": "IMOCA 60 (foiling)",
-   "classId": "imoca",
-   "model": "models/boats/imoca/model.glb",
-   "replace": [
-    "hull_imoca"
-   ],
-   "waterlineY": 0.4,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      -0.75,
-      1.6398,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      -0.8058,
-      2.4379,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Keel",
-     "p": [
-      -1.6,
-      -0.0479,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      -0.1,
-      0.6179,
-      -2.3763
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      -0.1,
-      0.6179,
-      2.3763
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -9.22,
-      0.55,
-      -0.8
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -9.22,
-      0.55,
-      0.8
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "ac72",
-   "name": "AC72 ETNZ 2013",
-   "classId": "ac72",
-   "model": "models/boats/ac72/model.glb",
-   "replace": [
-    "hull_ac72",
-    "beam_ac72",
-    "net_ac72",
-    "pod_ac72"
-   ],
-   "waterlineY": 0.42,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.7,
-      2.16,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      -3.7,
-      2.26,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_1",
-     "p": [
-      -3.8117,
-      6.9599,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_2",
-     "p": [
-      -3.4138,
-      16.4163,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_3",
-     "p": [
-      -3.0167,
-      25.8538,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_4",
-     "p": [
-      -2.6307,
-      35.027,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      -0.75,
-      1.4326,
-      -6.02
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      -0.75,
-      1.4326,
-      6.02
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -11.3,
-      0,
-      -6.3
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -11.3,
-      0,
-      6.3
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "ac40",
-   "name": "AC40",
-   "classId": "ac40",
-   "model": "models/boats/ac40/model.glb",
-   "replace": [
-    "hull_ac40",
-    "hull_bustle",
-    "stripe_ac40",
-    "pad_ac40"
-   ],
-   "waterlineY": 0.357,
-   "pivots": [
-    {
-     "name": "Pivot_JibCar",
-     "p": [
-      1.62,
-      0.9711,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Wheel_Port",
-     "p": [
-      -2.73,
-      0.6439,
-      -0.7075
-     ]
-    },
-    {
-     "name": "Pivot_Wheel_Stbd",
-     "p": [
-      -2.73,
-      0.644,
-      0.7075
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -6.02,
-      0.3999,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      -0.05,
-      0.4445,
-      -0.7162
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      -0.05,
-      0.4445,
-      0.7162
-     ]
-    },
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.4,
-      0.9426,
-      0
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "persico-69f",
-   "name": "Persico 69F",
-   "classId": "persico69f",
-   "model": "models/boats/persico-69f/model.glb",
-   "replace": [
-    "hull_persico69f",
-    "rack_persico69f"
-   ],
-   "waterlineY": 0.15,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.27,
-      0.49,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      0.1243,
-      1.54,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -3.48,
-      0.48,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      -0.07,
-      0.02,
-      -0.93
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      -0.07,
-      0.02,
-      0.93
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      -0.22,
-      -0.1496,
-      0
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "gitana-17",
-   "name": "Gitana 17 (Maxi Edmond de Rothschild)",
-   "classId": "gitana17",
-   "model": "models/boats/gitana-17/model.glb",
-   "replace": [
-    "hull_gitana17",
-    "beam_gitana17",
-    "net_gitana17",
-    "pod_gitana17"
-   ],
-   "waterlineY": 0.78,
-   "pivots": [
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      4.1405,
-      4.1005,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      1.6,
-      2.533,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      2.9,
-      2.743,
-      -10.4
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      2.9,
-      2.743,
-      10.4
-     ]
-    },
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      4.2,
-      2.7388,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -15.2,
-      0.0834,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -14.5,
-      0.2417,
-      -10.4
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -14.5,
-      0.2417,
-      10.4
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "f50",
-   "name": "SailGP F50",
-   "classId": "f50",
-   "model": "models/boats/f50/model.glb",
-   "replace": [
-    "hull_f50",
-    "beam_f50",
-    "net_f50"
-   ],
-   "waterlineY": 0.28,
-   "pivots": [
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      0.55,
-      1.72,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_1",
-     "p": [
-      -1.623,
-      1.7242,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_2",
-     "p": [
-      -1.5307,
-      9.7603,
-      0
-     ]
-    },
-    {
-     "name": "Mast_Flap_3",
-     "p": [
-      -1.3577,
-      17.7632,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Port",
-     "p": [
-      1.55,
-      1.1466,
-      -3.84
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Port",
-     "p": [
-      -7.7,
-      0,
-      -3.94
-     ]
-    },
-    {
-     "name": "Pivot_Foil_Stbd",
-     "p": [
-      1.55,
-      1.1466,
-      3.84
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Stbd",
-     "p": [
-      -7.7,
-      0,
-      3.94
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "corsair-f27",
-   "name": "Corsair F27",
-   "classId": "corsairF27",
-   "model": "models/boats/corsair-f27/model.glb",
-   "replace": [
-    "hull_corsairF27"
-   ],
-   "waterlineY": 0.36,
-   "pivots": [
-    {
-     "name": "Pivot_Boom",
-     "p": [
-      0.958,
-      1.8348,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      0.47,
-      1.4169,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Fold_Port",
-     "p": [
-      2.0,
-      0.97,
-      -2.085
-     ]
-    },
-    {
-     "name": "Pivot_Fold_Stbd",
-     "p": [
-      2.0,
-      0.97,
-      2.085
-     ]
-    },
-    {
-     "name": "Pivot_Mast",
-     "p": [
-      1.07,
-      1.3775,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder",
-     "p": [
-      -4.15,
-      0.83,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Rudder_Kickup",
-     "p": [
-      -4.17,
-      0.53,
-      0
-     ]
-    }
-   ]
-  },
-  {
    "slug": "hobie-14-turbo",
    "name": "Hobie 14 Turbo",
    "classId": "hobie",
@@ -988,66 +325,644 @@
    ]
   },
   {
-   "slug": "international-moth",
-   "name": "International Moth",
-   "classId": "moth",
-   "model": "models/boats/international-moth/model.glb",
+   "slug": "j-class",
+   "name": "J-Class",
+   "classId": "jclass",
+   "model": "models/boats/j-class/model.glb",
    "replace": [],
-   "waterlineY": 0.08,
+   "waterlineY": 1.3,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
-      0.45,
-      0.27,
+      2.4,
+      1.63,
       0
      ]
     },
     {
      "name": "Pivot_Boom",
      "p": [
-      0.42,
-      0.42,
-      0
-     ]
-    },
-    {
-     "name": "Pivot_Centerboard",
-     "p": [
-      0.1,
-      0.27,
+      2.4,
+      2.95,
       0
      ]
     },
     {
      "name": "Pivot_Rudder",
      "p": [
-      -2.02,
-      0.18,
+      -9.8,
+      -0.55,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "18ft-skiff",
+   "name": "18ft Skiff",
+   "classId": "skiff18",
+   "model": "models/boats/18ft-skiff/model.glb",
+   "replace": [
+    "hull_skiff18",
+    "rack_skiff18"
+   ],
+   "waterlineY": 0.13,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.3,
+      0.4688,
       0
      ]
     },
     {
-     "name": "Pivot_Wand",
+     "name": "Pivot_Boom",
      "p": [
-      2.02,
-      0.38,
+      0.2712,
+      1.0181,
       0
      ]
     },
     {
-     "name": "Pivot_Flap_Main",
+     "name": "Pivot_Rudder",
      "p": [
-      0.105,
-      -1.05,
+      -3.395,
+      0.4,
       0
      ]
     },
     {
-     "name": "Pivot_Flap_Rudder",
+     "name": "Pivot_Centerboard",
      "p": [
-      -2.085,
-      -0.98,
+      -0.25,
+      -0.1288,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "nacra-17",
+   "name": "Nacra 17",
+   "classId": "nacra17",
+   "model": "models/boats/nacra-17/model.glb",
+   "replace": [],
+   "waterlineY": 0.12,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.03,
+      0.4832,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.0147,
+      0.7026,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -2.685,
+      0.2,
+      -1.115
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -2.685,
+      0.2,
+      1.115
+     ]
+    },
+    {
+     "name": "Daggerboard_Port",
+     "p": [
+      -0.62,
+      0.412,
+      -1.132
+     ]
+    },
+    {
+     "name": "Daggerboard_Stbd",
+     "p": [
+      -0.62,
+      0.412,
+      1.132
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "imoca",
+   "name": "IMOCA 60 (foiling)",
+   "classId": "imoca",
+   "model": "models/boats/imoca/model.glb",
+   "replace": [],
+   "waterlineY": 0.4,
+   "pivots": [
+    {
+     "name": "Pivot_Keel",
+     "p": [
+      -1.6,
+      -0.0479,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -9.3,
+      0.55,
+      -1.55
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -9.3,
+      0.55,
+      1.55
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.1,
+      0.7126,
+      -2.7737
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.1,
+      0.7126,
+      2.7737
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      -0.75,
+      1.9925,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      -0.8058,
+      2.7906,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac72",
+   "name": "AC72",
+   "classId": "ac72",
+   "model": "models/boats/ac72/model.glb",
+   "replace": [
+    "hull_ac72",
+    "beam_ac72",
+    "net_ac72",
+    "pod_ac72"
+   ],
+   "waterlineY": 0.42,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.7,
+      2.16,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_1",
+     "p": [
+      -4.01,
+      2.0956,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_2",
+     "p": [
+      -3.6118,
+      11.5905,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_3",
+     "p": [
+      -3.2151,
+      21.0476,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_4",
+     "p": [
+      -2.8185,
+      30.5047,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.75,
+      1.378,
+      -6.02
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.75,
+      1.378,
+      6.02
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -11.3,
+      0,
+      -6.3
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -11.3,
+      0,
+      6.3
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac40",
+   "name": "AC40",
+   "classId": "ac40",
+   "model": "models/boats/ac40/model.glb",
+   "replace": [
+    "hull_ac40",
+    "hull_bustle",
+    "stripe_ac40",
+    "pad_ac40"
+   ],
+   "waterlineY": 0,
+   "pivots": [
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -6.02,
+      0.3999,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.05,
+      0.4445,
+      -0.7162
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.05,
+      0.4445,
+      0.7162
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.4,
+      0.9426,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Wheel_Port",
+     "p": [
+      -2.73,
+      0.644,
+      -0.7075
+     ]
+    },
+    {
+     "name": "Pivot_Wheel_Stbd",
+     "p": [
+      -2.73,
+      0.644,
+      0.7075
+     ]
+    },
+    {
+     "name": "Pivot_JibCar",
+     "p": [
+      1.62,
+      0.9711,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "persico-69f",
+   "name": "Persico 69F",
+   "classId": "persico69f",
+   "model": "models/boats/persico-69f/model.glb",
+   "replace": [
+    "hull_persico69f",
+    "rack_persico69f"
+   ],
+   "waterlineY": 0.15,
+   "pivots": [
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      -0.22,
+      -0.1496,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -3.48,
+      0.39,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.07,
+      0.02,
+      -0.93
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.07,
+      0.02,
+      0.93
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.27,
+      0.406,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.1243,
+      1.4506,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "gitana-17",
+   "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+   "classId": "gitana17",
+   "model": "models/boats/gitana-17/model.glb",
+   "replace": [
+    "hull_gitana17"
+   ],
+   "waterlineY": 0.78,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      4.2,
+      2.7388,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      4.1128,
+      4.7369,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      1.6,
+      2.533,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      2.9,
+      2.743,
+      -10.1
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      2.9,
+      2.743,
+      10.1
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -15.2,
+      0.0834,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -14.5,
+      0.2417,
+      -10.35
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -14.5,
+      0.2417,
+      10.35
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "f50",
+   "name": "SailGP F50",
+   "classId": "f50",
+   "model": "models/boats/f50/model.glb",
+   "replace": [
+    "hull_f50",
+    "beam_f50",
+    "net_f50"
+   ],
+   "waterlineY": 0,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.55,
+      1.72,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_1",
+     "p": [
+      -1.623,
+      1.7242,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_2",
+     "p": [
+      -1.526,
+      9.6266,
+      0
+     ]
+    },
+    {
+     "name": "Mast_Flap_3",
+     "p": [
+      -1.3484,
+      17.4964,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      1.55,
+      1.1466,
+      -3.84
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      1.55,
+      1.1466,
+      3.84
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -7.7,
+      0,
+      -3.94
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -7.7,
+      0,
+      3.94
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "corsair-f27",
+   "name": "Corsair F27",
+   "classId": "corsairF27",
+   "model": "models/boats/corsair-f27/model.glb",
+   "replace": [
+    "hull_corsairF27"
+   ],
+   "waterlineY": 0.36,
+   "pivots": [
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.958,
+      1.835,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.47,
+      1.417,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Fold_Port",
+     "p": [
+      2,
+      0.97,
+      -2.085
+     ]
+    },
+    {
+     "name": "Pivot_Fold_Stbd",
+     "p": [
+      2,
+      0.97,
+      2.085
+     ]
+    },
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      1.07,
+      1.378,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -4.15,
+      0.83,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Kickup",
+     "p": [
+      -4.17,
+      0.53,
       0
      ]
     }

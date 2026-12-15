@@ -63,8 +63,8 @@ W = [(-7.5, 0.36), (-6.5, 0.41), (-4.5, 0.45), (-1.0, 0.46), (2.0, 0.45), (4.0, 
 
 PIVOT_X, PIVOT_Z = 0.55, 1.72
 FRONT_BEAM_X = PIVOT_X
-REAR_BEAM_X = -6.80
-POD_X0, POD_X1, POD_ZC = -6.75, 2.60, 0.98
+REAR_BEAM_X = -6.35
+POD_X0, POD_X1, POD_ZC = -2.3, 3.0, 0.98
 NAC_R = 0.65
 BOARD_X = 1.55
 BOARD_DY = 0.10
@@ -72,29 +72,22 @@ BOARD_WING_Z = -2.55
 RUDDER_X = X_STERN - 0.20
 SPRIT_TIP_X = 6.75
 SPRIT_Z0, SPRIT_Z1 = 1.00, 1.12
-# Three separate cockpit wells per hull (cockpit_overhead/deck_overhead refs):
-# helm oval aft, grinder oval + pedestals mid, rectangular flight-control well fwd.
-# (name, centre_x, length, half_width, plan_shape, depth)
-WELLS = [
-    ("Helm", -6.05, 1.25, 0.27, "oval", 0.62),
-    ("Grinder", -3.80, 1.90, 0.28, "oval", 0.68),
-    ("Forward", -1.55, 1.60, 0.29, "rect", 0.62),
-]
-POD_HW, POD_DEPTH = 0.28, 0.68
-PEDESTAL_XS = [-4.20, -3.40]
-HELM_X = -6.05
+PODS = [(-7.07, 0.62), (-3.30, 5.10)]
+POD_HW, POD_DEPTH = 0.25, 0.68
+PEDESTAL_XS = [-4.35, -2.15]
+HELM_X = -7.07
 WING_RAKE = math.radians(2.0)
-WING_SPAN = 24.0  # 24 m wing = span foot->tip; air draft ~25.79 m (spec mastHeightBasis)
+WING_SPAN = 23.60
 WING_FOOT = 0.08
 C_ROOT, C_TIP = 4.30, 1.70
 FLAP_SPLITS = [(0.0, 0.3315), (0.3345, 0.6645), (0.6675, 0.985)]
 SLOT = 0.03
 BOOM_Z0, BOOM_Z1 = -0.02, 0.18
 SHROUD_X = -1.80
-TIEBAR_X = -6.45
+TIEBAR_X = -6.70
 TILLER_DY = 0.55
 MARTINGALE_X = 5.40
-RIB_PITCH = 2.0
+RIB_PITCH = 1.0
 JIB_CLEW = (1.45, 0.0, 2.05)
 
 HULL_ZMIN, HULL_ZMAX = -0.32, 1.22
@@ -210,7 +203,7 @@ def finalize_mesh(ob, sharp_deg=38, weld_dist=2e-5, smooth=True):
     return ob
 
 
-def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, parent=None, sharp_deg=38, weld_dist=2e-5, finalize=True, collection=None):
+def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, parent=None, sharp_deg=38, weld_dist=2e-5, finalize=True):
     me = bpy.data.meshes.new(name + "_Mesh")
     me.from_pydata([tuple(map(float, v)) for v in verts], [], faces)
     me.validate()
@@ -226,10 +219,7 @@ def new_obj(name, verts, faces, uvs=None, mats=None, mat_idx=None, smooth=True, 
             for p, mi in zip(me.polygons, mat_idx):
                 p.material_index = mi
     ob = bpy.data.objects.new(name, me)
-    if collection is not None:
-        collection.objects.link(ob)
-    else:
-        bpy.context.scene.collection.objects.link(ob)
+    bpy.context.scene.collection.objects.link(ob)
     if parent:
         ob.parent = parent
     if finalize:
@@ -529,25 +519,28 @@ def station_xs():
     return np.unique(np.concatenate([main, stem]))
 
 
-def well_cutter(name, well, y0, mats):
-    """Vertical prism cutter for one cockpit well: plan shape extruded from
-    above deck to the well floor. Top is open air, so the boolean can only
-    recess below deck -- it cannot leave raised tub walls."""
-    _nm, xc, ln, hw, shape, depth = well
-    per = oval(ln, 2 * hw, 36) if shape == "oval" else rounded_rect(ln, 2 * hw, 36, e=0.22)
-    z_top = deck_z(xc) + 0.30
-    z_floor = deck_z(xc) - depth
-    rings = [[(xc + a, y0 + b, z) for a, b in per] for z in (z_floor, z_top)]
-    v, f, uv, _ = loft(rings, cap_start=True, cap_end=True)
+def tub_cutter(name, centres, y0, z_top, mats, hw=POD_HW, depth=POD_DEPTH):
+    parts = []
+    for xc, ln in centres:
+        xa, xf = xc - ln / 2, xc + ln / 2
+        rings = []
+        for x in np.linspace(xa, xf, 12):
+            e = min(x - xa, xf - x) / 0.25
+            s = 1.0 if e >= 1 else math.sqrt(max(0.03, 1 - (1 - e) ** 2))
+            z1 = z_top(x)
+            z0 = z1 - depth
+            z1 += 0.6
+            rings.append([(x, y0 + a, z0 + (b + 0.5) * (z1 - z0)) for a, b in rounded_rect(2 * hw * s, 1.0, 16, e=0.3)])
+        v, f, uv, _ = loft(rings, cap_start="sym", cap_end="sym")
+        parts.append((v, f, uv))
+    v, f, uv = merge(parts)
     return new_obj(name, v, f, uv, [mats["cockpit"]], smooth=False, weld_dist=2e-5)
 
 
 def apply_boolean(ob, cutter):
     mod = ob.modifiers.new("cut", "BOOLEAN")
     mod.operation = "DIFFERENCE"
-    # FAST, not EXACT: exact solver leaves raised well walls on the port hull
-    # (verified A/B: port zmax 1.405 exact vs 1.175 fast, both hulls recessed).
-    mod.solver = "FAST"
+    mod.solver = "EXACT"
     mod.object = cutter
     if hasattr(mod, "material_mode"):
         mod.material_mode = "TRANSFER"
@@ -556,42 +549,50 @@ def apply_boolean(ob, cutter):
     bpy.data.objects.remove(cutter, do_unlink=True)
 
 
-def build_hull(mats, parent, collection=None):
-    """One hull object per side; wells boolean-cut per hull before any merge,
-    so both hulls recess symmetrically below deck (audit P0)."""
-    hulls = []
+def build_hull(mats, parent):
+    all_v, all_f, all_uv, all_mi, chine = [], [], [], [], []
     xs = station_xs()
-    for side, suffix in ((1, "Port"), (-1, "Stbd")):
+    for side in (1, -1):
         rings, flags = [], None
         for x in xs:
-            p_, fl = hull_section(float(x), side)
-            rings.append(p_)
+            p, fl = hull_section(float(x), side)
+            rings.append(p)
             flags = fl
-        v, f, uv, fv = loft(rings, cap_start="sym", cap_end="sym",
-                            u_vals=[(x - X_STERN) / LOA for x in xs])
-        mi = []
-        for _face, j in zip(f, fv):
+        v, f, uv, fv = loft(rings, cap_start="sym", cap_end="sym", u_vals=[(x - X_STERN) / LOA for x in xs])
+        off = len(all_v)
+        all_v += v
+        all_uv += uv
+        all_f += [tuple(i + off for i in face) for face in f]
+        chine += [off + i * N_RING + j for i in range(len(xs)) for j in range(N_RING) if "chine" in flags[j]]
+        for face, j in zip(f, fv):
             if j < 0:
-                mi.append(0)
+                all_mi.append(0)
                 continue
             f0, f1 = flags[j], flags[(j + 1) % N_RING]
-            mi.append(1 if ("deck" in f0 or "deck" in f1) else 0)
-        hull = new_obj(
-            f"Hull_{suffix}", v, f, uv,
-            [mats["livery"], mats["deck"], mats["cockpit"]],
-            mi, parent=parent, sharp_deg=42, finalize=False, collection=collection,
-        )
-        # Orient outward BEFORE boolean: the port loft winding is inward and
-        # exact boolean on an inverted hull leaves raised well walls.
-        finalize_mesh(hull, sharp_deg=42, weld_dist=2e-5, smooth=True)
-        for well in WELLS:
-            apply_boolean(hull, well_cutter("cutter", well, HULL_Y * side, mats))
-        finalize_mesh(hull, sharp_deg=42, weld_dist=2e-5, smooth=True)
-        for p_ in hull.data.polygons:
-            if hull.data.materials[p_.material_index].name.startswith("Mat_Cockpit"):
-                p_.use_smooth = False
-        hulls.append(hull)
-    return hulls
+            all_mi.append(1 if ("deck" in f0 or "deck" in f1) else 0)
+
+    hull = new_obj(
+        "Hull", all_v, all_f, all_uv,
+        [mats["livery"], mats["deck"], mats["cockpit"]],
+        all_mi, parent=parent, sharp_deg=42, finalize=False,
+    )
+    vg = hull.vertex_groups.new(name="chine")
+    vg.add(chine, 1.0, "REPLACE")
+    for side in (1, -1):
+        apply_boolean(hull, tub_cutter("cutter", PODS, HULL_Y * side, deck_z, mats))
+    finalize_mesh(hull, sharp_deg=42, weld_dist=2e-5, smooth=True)
+
+    me = hull.data
+    gi = hull.vertex_groups["chine"].index
+    inch = [any(g.group == gi for g in vx.groups) for vx in me.vertices]
+    for e in me.edges:
+        if inch[e.vertices[0]] and inch[e.vertices[1]]:
+            e.use_edge_sharp = True
+    hull.vertex_groups.remove(hull.vertex_groups["chine"])
+    for p in me.polygons:
+        if me.materials[p.material_index].name == "Cockpit_Carbon":
+            p.use_smooth = False
+    return hull
 
 
 # ---------------------------------------------------------------- livery atlas
@@ -718,7 +719,7 @@ def make_textures(tex_dir):
 def set_livery_uvs(ob, fn):
     me = ob.data
     uvl = me.uv_layers["UVMap"]
-    mi = [i for i, m in enumerate(me.materials) if m and m.name in ("Mat_Hull_Livery", "Mat_Wing_Livery")]
+    mi = [i for i, m in enumerate(me.materials) if m and m.name in ("Hull_Livery", "Wing_Livery")]
     for p in me.polygons:
         if p.material_index in mi:
             for li in p.loop_indices:
@@ -786,60 +787,26 @@ def nacelle_z(x):
     return POD_ZC - 0.06 * (POD_X1 - x) / (POD_X1 - POD_X0)
 
 
-def build_nacelle(mats, parent, collection=None):
-    """Central spine: wide flat deck aft of the wing, deep pointed-V underside
-    between the hulls, tapering to the pod nose the bowsprit emerges from
-    (deck_overhead / stern_rear_quarter refs)."""
+def build_nacelle(mats, parent):
     rings = []
-    for x in np.linspace(POD_X0, POD_X1, 34):
-        t = (x - POD_X0) / (POD_X1 - POD_X0)          # 0 stern -> 1 nose
-        hw = 0.46 * (0.55 + 0.45 * math.sin(math.pi * min(t * 1.15, 1.0)) ** 0.7)
-        if t > 0.86:
-            hw *= max(0.18, 1 - (t - 0.86) / 0.14 * 0.82)
-        z_top = 1.04 - 0.10 * max(0.0, t - 0.8) / 0.2
-        z_keel = 0.30 + 0.55 * abs(t - 0.45) ** 1.4   # deepest V amidships
-        if t > 0.86:
-            z_keel += (t - 0.86) / 0.14 * 0.45
-        z_mid = z_top - 0.34 * (z_top - z_keel)
-        sec = [(-hw, z_top), (-hw * 0.92, z_mid), (-hw * 0.45, z_keel + 0.10),
-               (0.0, z_keel), (hw * 0.45, z_keel + 0.10), (hw * 0.92, z_mid),
-               (hw, z_top), (hw * 0.55, z_top + 0.015), (0.0, z_top + 0.025),
-               (-hw * 0.55, z_top + 0.015)]
-        rings.append([(x, a, b) for a, b in sec])
-    v, f, uv, _ = loft(rings, cap_start="sym", cap_end="sym",
-                       u_vals=list(np.linspace(0, 1, len(rings))))
-    return new_obj("Spine_Pod", v, f, uv, [mats["gloss"]], parent=parent,
-                   collection=collection)
+    for x in np.linspace(POD_X0, POD_X1, 28):
+        r = nacelle_r(x)
+        rings.append([(x, a, nacelle_z(x) + b) for a, b in rounded_rect(1.25 * r, 1.15 * r, 22, e=0.85)])
+    v, f, uv, _ = loft(rings, cap_start="sym", cap_end="sym", u_vals=list(np.linspace(0, 1, 28)))
+    return new_obj("Pod_Nacelle", v, f, uv, [mats["gloss"]], parent=parent)
 
 
 def spine_z(x):
-    return 1.04
+    return deck_z(x) - 0.22
 
 
-def build_frame(mats, parent, collection=None):
+def build_frame(mats, parent):
     parts = []
     fz_end = deck_z(FRONT_BEAM_X) - 0.22
-    # Flat wide aero beams (deck_overhead): front beam solid panels either
-    # side of the wing, thin trailing edge; rear beam wide, TE near transoms.
-    parts.append(build_crossbeam(FRONT_BEAM_X, 1.16, fz_end, 1.95, 0.34, 1.55, 0.26,
-                                 belly=lambda y: 0.18 * max(0.0, 1 - (y / 0.85) ** 2) ** 1.5, arch=1.6))
-    rz_end = deck_z(REAR_BEAM_X) - 0.10
-    parts.append(build_crossbeam(REAR_BEAM_X, rz_end + 0.06, rz_end, 1.28, 0.27, 1.12, 0.22))
-    # Solid foredeck panels between wing and hulls, ahead of the front beam.
-    for sgn in (1, -1):
-        rings = []
-        for x in np.linspace(-0.35, 2.05, 10):
-            q = (x + 0.35) / 2.40
-            y_in = 0.52 + 0.55 * q
-            y_out = 3.42 - 0.55 * q ** 1.5
-            z = 1.10 - 0.05 * q
-            sec = [(sgn * y_in, z), (sgn * y_out, z - 0.03),
-                   (sgn * y_out, z - 0.10), (sgn * y_in, z - 0.07)]
-            if sgn < 0:
-                sec = sec[::-1]
-            rings.append([(x, a, b) for a, b in sec])
-        pv, pf, puv, _ = loft(rings, cap_start=True, cap_end=True)
-        parts.append((pv, pf, puv))
+    parts.append(build_crossbeam(FRONT_BEAM_X, 1.30, fz_end, 1.50, 0.62, 1.05, 0.42,
+                                 belly=lambda y: 0.55 * max(0.0, 1 - (y / 0.85) ** 2) ** 1.5, arch=1.6))
+    rz_end = deck_z(REAR_BEAM_X) - 0.16
+    parts.append(build_crossbeam(REAR_BEAM_X, rz_end + 0.10, rz_end, 0.75, 0.34, 0.62, 0.28))
 
     dz = 1.585
     parts.append(beam_along((PIVOT_X, 0, dz - 0.03), (PIVOT_X, 0, dz + 0.05), oval(0.70, 0.56, 20), 3,
@@ -857,17 +824,25 @@ def build_frame(mats, parent, collection=None):
     parts.append(beam_along((REAR_BEAM_X, -0.12, tz + 0.045), (REAR_BEAM_X, 0.12, tz + 0.045),
                             rounded_rect(0.18, 0.09, 12, e=0.5), 2))
 
+    rings = []
+    for x in np.linspace(REAR_BEAM_X, POD_X0 + 0.45, 12):
+        rings.append([(x, a, spine_z(x) + b) for a, b in rounded_rect(0.28, 0.17, 14, e=0.35)])
+    sv, sf, suv, _ = loft(rings, cap_start="sym", cap_end="sym")
+    parts.append((sv, sf, suv))
+
     x0 = POD_X1 - 0.35
     parts.append(beam_along((x0, 0, nacelle_z(x0)), (SPRIT_TIP_X, 0, SPRIT_Z1), oval(0.22, 0.20, 14), 8,
                             taper=lambda t: 1.0 - 0.55 * t ** 0.9))
     parts.append(beam_along((SPRIT_TIP_X - 0.02, 0, SPRIT_Z1), (SPRIT_TIP_X + 0.08, 0, SPRIT_Z1),
                             oval(0.11, 0.10, 12), 2, taper=lambda t: 1.0 - 0.5 * t))
     v, f, uv = merge(parts)
-    return new_obj("Frame", v, f, uv, [mats["hardware"]], parent=parent, collection=collection)
+    return new_obj("Frame", v, f, uv, [mats["hardware"]], parent=parent)
 
 
 def tramp_inner_y(x):
-    return 0.50  # central spine deck divides the trampoline
+    if POD_X0 + 0.45 < x:
+        return 0.625 * nacelle_r(x) + 0.03
+    return 0.15
 
 
 def tramp_outer_y(x, drop):
@@ -876,9 +851,9 @@ def tramp_outer_y(x, drop):
     return HULL_Y - half_width(u, w, a) + 0.005
 
 
-def build_trampoline(mats, parent, collection=None):
+def build_trampoline(mats, parent):
     """Closed 4mm-thick 3D open-weave mesh trampoline prisms + continuous edge bolt-ropes."""
-    x0, x1 = REAR_BEAM_X + 0.68, FRONT_BEAM_X - 0.98
+    x0, x1 = REAR_BEAM_X + 0.42, FRONT_BEAM_X - 0.80
     nx, ny = 16, 8
     drop = 0.20
     th = 0.004
@@ -939,18 +914,17 @@ def build_trampoline(mats, parent, collection=None):
     uv += uv2
     f += [tuple(i + off for i in fc) for fc in f2]
     mi += [1] * len(f2)
-    return new_obj("Trampoline", v, f, uv, [mats["net"], mats["hardware"]], mi, parent=parent, collection=collection)
+    return new_obj("Trampoline", v, f, uv, [mats["net"], mats["hardware"]], mi, parent=parent)
 
 
 def traveler_z():
     return deck_z(REAR_BEAM_X) + 0.11
 
 
-def coaming(xc, ln, yc, hw=POD_HW, shape="oval"):
-    """Low flush lip around a cockpit well: max +35 mm, never a raised wall."""
-    per = (oval(ln + 0.08, 2 * hw + 0.08, 48) if shape == "oval"
-           else rounded_rect(ln + 0.08, 2 * hw + 0.08, 48, e=0.22))
-    prof = [(-0.005, -0.02), (-0.005, 0.020), (0.012, 0.035), (0.040, 0.030), (0.075, 0.012), (0.095, -0.02)]
+def coaming(xc, ln, yc, hw=POD_HW):
+    """Seamless closed toroidal aero lip around each cockpit trench."""
+    per = rounded_rect(ln + 0.10, 2 * hw + 0.10, 48, e=0.25)
+    prof = [(-0.005, -0.02), (-0.005, 0.035), (0.012, 0.055), (0.040, 0.050), (0.075, 0.020), (0.095, -0.02)]
     rings = []
     m = len(per)
     for i in range(m):
@@ -967,12 +941,13 @@ def coaming(xc, ln, yc, hw=POD_HW, shape="oval"):
     return torus_loft(rings)
 
 
-def build_deck_fittings(mats, parent, collection=None):
+def build_deck_fittings(mats, parent):
     parts_c, parts_h, parts_s, parts_g = [], [], [], []
+    trench = PODS[1]
     for side in (1, -1):
         yc = HULL_Y * side
-        for _nm, xc, ln, hw, shape, _depth in WELLS:
-            parts_g.append(coaming(xc, ln, yc, hw, shape))
+        for xc, ln in PODS:
+            parts_g.append(coaming(xc, ln, yc))
         for px in PEDESTAL_XS:
             zf = deck_z(px) - POD_DEPTH
             parts_c.append(beam_along((px, yc, zf), (px, yc, zf + 0.04), oval(0.32, 0.26, 14), 2))
@@ -982,19 +957,15 @@ def build_deck_fittings(mats, parent, collection=None):
                                       rounded_rect(0.24, 0.16, 14, e=0.5), 2, taper=lambda t: 1.0 - 0.12 * t))
             zh = zf + 0.50
             parts_h.append(beam_along((px, yc - 0.13, zh), (px, yc + 0.13, zh), oval(0.055, 0.055, 10), 2))
-            # Mirror crank phase per hull (sg flips with side) so the
-            # port/starboard pedestals are true mirror images; same-phase
-            # cranks were the symmetry max_m 0.1662 m residual (review P1).
-            for s2, sg in ((1, side), (-1, -side)):
+            for s2, sg in ((1, 1), (-1, -1)):
                 hub = np.array([px, yc + s2 * 0.13, zh])
                 tip = hub + np.array([0.19 * sg, 0, 0.06 * sg])
                 parts_h.append(beam_along(hub, tip, rounded_rect(0.055, 0.03, 8), 2, taper=lambda t: 1.0 - 0.3 * t))
                 parts_h.append(beam_along(tip, tip + np.array([0, s2 * 0.10, 0]), oval(0.04, 0.04, 8), 2))
 
-        # Flight-control console in the forward rectangular well.
-        tx = WELLS[2][1] + 0.55
-        zt = deck_z(tx) - WELLS[2][5]
-        parts_c.append(beam_along((tx, yc, zt), (tx, yc, zt + 0.42), rounded_rect(0.20, 0.34, 12, e=0.5), 2))
+        tx = trench[0] + trench[1] / 2 - 0.40
+        zt = deck_z(tx) - POD_DEPTH
+        parts_c.append(beam_along((tx, yc, zt), (tx, yc, zt + 0.52), rounded_rect(0.20, 0.20, 12, e=0.5), 2))
 
         hx = HELM_X
         zf = deck_z(hx) - POD_DEPTH
@@ -1010,14 +981,14 @@ def build_deck_fittings(mats, parent, collection=None):
             p_in = hub + (ring[k] - hub) * 0.06
             parts_h.append(beam_along(p_in, ring[k], oval(0.016, 0.016, 6), 2))
 
-        # Small smoked deflector at the forward well only (refs: no domes).
-        for _nm, xc, ln, _hw, _shape, _d in WELLS[2:]:
+        # Closed 8mm thick smoked windscreen domes
+        for xc, ln in PODS[1:]:
             xf = xc + ln / 2
             x0, x1 = xf - 0.30, xf + 0.32
             rings = []
             for x in np.linspace(x0, x1, 9):
                 q = (x - x0) / (x1 - x0)
-                hgt = 0.13 * (1 - q) ** 1.1 * min(1.0, 4 * q + 0.35) + 0.004
+                hgt = 0.22 * (1 - q) ** 1.1 * min(1.0, 4 * q + 0.35) + 0.004
                 outer = [(x, yc + (POD_HW + 0.05) * math.cos(math.pi * k / 12),
                           deck_z(x, (POD_HW + 0.05) * math.cos(math.pi * k / 12)) + 0.04 + hgt * math.sin(math.pi * k / 12))
                          for k in range(13)]
@@ -1060,6 +1031,14 @@ def build_deck_fittings(mats, parent, collection=None):
         rv, rf, ruv, _ = loft(rings, cap_start="sym", cap_end="sym")
         parts_c.append((rv, rf, ruv))
 
+    tz = deck_z(TIEBAR_X) + 0.30
+    parts_h.append(beam_along((TIEBAR_X, -(HULL_Y - TILLER_DY), tz), (TIEBAR_X, HULL_Y - TILLER_DY, tz),
+                              aero_section(0.11, 0.05, 12), 8))
+    for s in (1, -1):
+        for y in (1.4, 2.8):
+            parts_h.append(beam_along((TIEBAR_X, s * y, deck_z(REAR_BEAM_X) + 0.05), (TIEBAR_X, s * y, tz),
+                                      rounded_rect(0.06, 0.03, 8), 2))
+
     v, f, uv = merge(parts_c)
     mi = [0] * len(f)
     for grp, idx in ((parts_h, 1), (parts_s, 2), (parts_g, 3)):
@@ -1070,7 +1049,7 @@ def build_deck_fittings(mats, parent, collection=None):
         f += [tuple(i + off for i in fc) for fc in f2]
         mi += [idx] * len(f2)
     return new_obj("Deck_Fittings", v, f, uv, [mats["cockpit"], mats["hardware"], mats["screen"], mats["gloss"]], mi,
-                   parent=parent, collection=collection)
+                   parent=parent)
 
 
 # ---------------------------------------------------------------- wing
@@ -1145,7 +1124,7 @@ def add_part(acc, part, mi):
     acc[3].extend([mi] * len(f))
 
 
-def build_wing(mats, parent, collection=None, pivots_col=None):
+def build_wing(mats, parent):
     acc = ([], [], [], [])
     rings, hs = [], np.linspace(0, WING_SPAN, 40)
     for h in hs:
@@ -1190,7 +1169,7 @@ def build_wing(mats, parent, collection=None, pivots_col=None):
     mx = boom_block_x()
     add_part(acc, beam_along((mx, 0, BOOM_Z0 + 0.02), (mx, 0, BOOM_Z0 - 0.13), oval(0.09, 0.06, 10), 2), 1)
     wmats = [mats["wing"], mats["hardware"], mats["wing_rib"]]
-    me_obj = new_obj("Wing_Main", acc[0], acc[1], acc[2], wmats, acc[3], parent=parent, collection=collection)
+    me_obj = new_obj("Pivot_Mast", acc[0], acc[1], acc[2], wmats, acc[3], parent=parent)
     me_obj.location = (PIVOT_X, 0, PIVOT_Z)
     me_obj.rotation_euler = (0, -WING_RAKE, 0)
 
@@ -1223,20 +1202,12 @@ def build_wing(mats, parent, collection=None, pivots_col=None):
                                  rounded_rect(0.10, 0.04, 10), 2, taper=lambda t: 1.0 - 0.5 * t), 1)
         add_part(acc, beam_along(loc((xh + 0.09, yh + 0.15, WING_FOOT + hm)),
                                  loc((x_te + 0.22, d_half(1.0) * cm + 0.04, WING_FOOT + hm)), oval(0.03, 0.03, 8), 2), 1)
-        flap_piv = bpy.data.objects.new(f"Mast_Flap_{n}", None)
-        (pivots_col or bpy.context.scene.collection).objects.link(flap_piv)
-        flap_piv.empty_display_type = "ARROWS"
-        flap_piv.empty_display_size = 0.4
-        flap_piv.parent = me_obj
-        flap_piv.matrix_parent_inverse = Matrix.Identity(4)
-        flap_piv.location = o
-        flap_piv.rotation_mode = "QUATERNION"
-        flap_piv.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d)
-        flap = new_obj(f"Wing_Flap_{n}", acc[0], acc[1], acc[2],
-                       [mats["flap"], mats["hardware"], mats["wing_rib"]],
-                       acc[3], parent=flap_piv, collection=collection)
+        flap = new_obj(f"Mast_Flap_{n}", acc[0], acc[1], acc[2], [mats["flap"], mats["hardware"], mats["wing_rib"]],
+                       acc[3], parent=me_obj)
         flap.matrix_parent_inverse = Matrix.Identity(4)
-        flap.location = (0, 0, 0)
+        flap.location = o
+        flap.rotation_mode = "QUATERNION"
+        flap.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d)
     return me_obj
 
 
@@ -1254,7 +1225,7 @@ def sprit_z(x):
     return nacelle_z(x0) + (SPRIT_Z1 - nacelle_z(x0)) * (x - x0) / (SPRIT_TIP_X - x0)
 
 
-def build_rig_wires(mats, parent, collection=None):
+def build_rig_wires(mats, parent):
     parts = []
     hound = wing_point(17.0)
     for s in (1, -1):
@@ -1280,10 +1251,10 @@ def build_rig_wires(mats, parent, collection=None):
         parts.append(wire((FRONT_BEAM_X - 0.45, s * (HULL_Y - 0.48), fz), (REAR_BEAM_X + 0.30, -s * (HULL_Y - 0.42), rz),
                           0.011))
     v, f, uv = merge(parts)
-    return new_obj("Rig_Wires", v, f, uv, [mats["rigging"]], parent=parent, collection=collection)
+    return new_obj("Rig_Wires", v, f, uv, [mats["rigging"]], parent=parent)
 
 
-def build_jib(mats, parent, collection=None):
+def build_jib(mats, parent):
     """Closed 3mm-thick 3D curved self-tacking jib sail prism + continuous leech and foot bolt ropes."""
     tack = np.array([SPRIT_TIP_X - 0.05, 0, SPRIT_Z1 + 0.10])
     stay_top = wing_point(18.6)
@@ -1330,7 +1301,7 @@ def build_jib(mats, parent, collection=None):
     parts.append(pipe(foot, 0.012, n=6))
     vv, ff, uu = merge(parts)
     mi = [0] * len(f) + [1] * (len(ff) - len(f))
-    return new_obj("Jib", vv, ff, uu, [mats["jib"], mats["rigging"]], mi, parent=parent, collection=collection)
+    return new_obj("Jib", vv, ff, uu, [mats["jib"], mats["rigging"]], mi, parent=parent)
 
 
 # ---------------------------------------------------------------- appendages
@@ -1345,125 +1316,70 @@ def streamlined_body(x_nose, length, radius, y, z, n=14, ring=12):
     return v, f, uv
 
 
-def asym_wing(side, out_ext, in_ext, c_root, c_tip, thick, z, x_off,
-              sweep_out, sweep_in, dihedral, n=29, chord_frac=1.0, x_shift=0.0):
-    """Asymmetric T-foil/elevator plan (tfoil_exhibition): long inboard arm,
-    short outboard arm so tips stay inside the 8.8 m overall beam; strong
-    leading-edge sweep + taper to pointed tips, titanium centre blend."""
+def t_wing(span, c_root, c_tip, thick, z, x_off, sweep, dihedral, n=25):
     rings = []
     for k in range(n):
-        t = -1 + 2 * k / (n - 1)            # -1 inboard tip .. +1 outboard tip (port frame)
-        ext = out_ext if t >= 0 else in_ext
-        y = side * ext * t
+        t = -1 + 2 * k / (n - 1)
         q = abs(t)
-        c = (c_root + (c_tip - c_root) * q ** 1.35) * math.sqrt(max(1 - q ** 12, 0.03))
-        sweep = (sweep_out if t >= 0 else sweep_in) * q ** 1.6
-        xs = x_off - sweep + x_shift - 0.40 * c * chord_frac
-        rings.append([(xs + a, y, z + dihedral * q ** 1.5 + b)
-                      for a, b in foil_section(c * chord_frac, thick, 18)])
+        c = (c_root + (c_tip - c_root) * q ** 1.2) * math.sqrt(max(1 - q ** 10, 0.05))
+        xs = x_off - sweep * q ** 1.5
+        rings.append([(xs + a - 0.40 * c, 0.5 * span * t, z + dihedral * q + b) for a, b in foil_section(c, thick, 20)])
     v, f, uv, _ = loft(rings, cap_start="sym", cap_end="sym")
     return v, f, uv
 
 
-def build_tfoil(name, side, mats, parent, collection=None):
+def build_tfoil(name, side, mats, parent):
     z_deck = deck_z(BOARD_X, -BOARD_DY)
     y_case = side * (HULL_Y - BOARD_DY)
     zw = BOARD_WING_Z - z_deck
     rings = []
     for z in np.linspace(0.30, zw, 20):
         q = (0.30 - z) / (0.30 - zw)
-        c = 0.52 - 0.08 * q                     # slimmer strut than baseline
-        rings.append([(a - 0.45 * c, b, z) for a, b in foil_section(c, 0.11, 20)])
+        c = 0.58 - 0.06 * q
+        rings.append([(a - 0.45 * c, b, z) for a, b in foil_section(c, 0.13, 22)])
     sv, sf, suv, _ = loft(rings, cap_start="sym", cap_end="sym")
-    pv, pf, puv = streamlined_body(0.78, 1.38, 0.095, 0.0, zw, n=14, ring=12)
-    # Outboard tip 3.84+0.50=4.34 <= 4.40 half-beam; inboard arm reaches 1.86.
-    wv, wf, wuv = asym_wing(side, 0.50, 1.86, 0.74, 0.15, 0.11, zw - 0.01, 0.10,
-                            sweep_out=0.22, sweep_in=0.62, dihedral=0.05,
-                            chord_frac=0.72)
-    # Flap: aft 26% chord, outboard + centre section, small slot gap.
-    fv2, ff2, fuv2 = asym_wing(side, 0.48, 0.85, 0.74, 0.30, 0.09, zw - 0.01, 0.10,
-                               sweep_out=0.22, sweep_in=0.30, dihedral=0.03, n=21,
-                               chord_frac=0.26, x_shift=-0.74 * 0.72 - 0.015)
+    pv, pf, puv = streamlined_body(0.72, 1.24, 0.085, 0.0, zw, n=14, ring=12)
+    wv, wf, wuv = t_wing(2.36, 0.64, 0.30, 0.12, zw - 0.01, 0.06, 0.16, 0.05, n=25)
     fv, ff, fuv, _ = beam_along((-0.02, 0, zw + 0.26), (-0.02, 0, zw + 0.02), oval(0.46, 0.09, 14), 3,
                                 taper=lambda t: 0.55 + 0.45 * t)
     hv, hf, huv, _ = beam_along((0, 0, 0.12), (0, 0, 0.21), rounded_rect(0.56, 0.09, 14), 2)
-    v, f, uv = merge([(sv, sf, suv), (pv, pf, puv), (wv, wf, wuv), (fv2, ff2, fuv2),
-                      (fv, ff, fuv), (hv, hf, huv)])
-    mi = [0] * (len(sf) + len(pf) + len(wf) + len(ff2) + len(ff)) + [1] * len(hf)
-    ob = new_obj(name, v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=parent,
-                 collection=collection)
+    v, f, uv = merge([(sv, sf, suv), (pv, pf, puv), (wv, wf, wuv), (fv, ff, fuv), (hv, hf, huv)])
+    mi = [0] * (len(sf) + len(pf) + len(wf) + len(ff)) + [1] * len(hf)
+    ob = new_obj(name, v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=parent)
     ob.location = (BOARD_X, y_case, z_deck)
     ob["appendage"] = True
     return ob
 
 
-def build_rudder(name, side, mats, parent, collection=None):
-    """Raked T-rudder: strut rakes aft with depth, long thin inboard elevator
-    arm with slight gull dihedral, tips inside 8.8 m (tfoil_close ref)."""
+def build_rudder(name, side, mats, parent):
     span = 2.05
-    rake = 0.30                                # aft shift at elevator, ~8 deg
     rings = []
     zc_top = deck_z(X_STERN) + 0.10
     for k in range(18):
         t = k / 17
-        c = 0.40 - 0.12 * t ** 1.2
+        c = 0.42 - 0.10 * t ** 1.2
         z = 0.25 - (span + 0.25) * t
-        rings.append([(-rake * t + 0.25 * c - c + a, b, z) for a, b in foil_section(c, 0.11, 18)])
+        rings.append([(0.25 * c - c + a, b, z) for a, b in foil_section(c, 0.12, 20)])
     bv, bf, buv, _ = loft(rings, cap_start="sym", cap_end="sym")
     ez = -span + 0.02
-    # Outboard tip 3.94+0.42=4.36 <= 4.40; inboard arm 1.08.
-    ev, ef, euv = asym_wing(side, 0.42, 1.08, 0.36, 0.14, 0.10, ez, -rake + 0.04,
-                            sweep_out=0.12, sweep_in=0.24, dihedral=0.07, n=25)
-    pv, pf, puv = streamlined_body(-rake + 0.30, 0.58, 0.055, 0.0, ez, n=12, ring=12)
+    ev, ef, euv = t_wing(1.50, 0.34, 0.20, 0.12, ez, 0.02, 0.06, 0.0, n=21)
+    pv, pf, puv = streamlined_body(0.24, 0.72, 0.055, 0.0, ez, n=12, ring=12)
     zh = zc_top + 0.02
     sv, sf, suv, _ = beam_along((0, 0, 0.20), (0, 0, zh + 0.08), oval(0.08, 0.08, 12), 2)
     cv, cf_, cuv, _ = beam_along((0, 0, zh), (0, 0, zh + 0.10), oval(0.20, 0.17, 14), 2)
+    tend = (TIEBAR_X - RUDDER_X, -side * TILLER_DY, deck_z(TIEBAR_X) + 0.30)
+    tv_, tf_, tuv, _ = beam_along((0.04, 0, zh + 0.06), tend, rounded_rect(0.07, 0.05, 10), 2,
+                                  taper=lambda t: 1.0 - 0.25 * t)
+    # Transom pintle gudgeon sleeves seating directly into stern transom cassette
     g1v, g1f, g1uv, _ = beam_along((0.0, 0, 0.08), (0.22, 0, 0.08), oval(0.06, 0.05, 10), 2)
     g2v, g2f, g2uv, _ = beam_along((0.0, 0, zc_top - 0.06), (0.22, 0, zc_top - 0.06), oval(0.06, 0.05, 10), 2)
-    v, f, uv = merge([(bv, bf, buv), (ev, ef, euv), (pv, pf, puv), (sv, sf, suv), (cv, cf_, cuv),
+    v, f, uv = merge([(bv, bf, buv), (ev, ef, euv), (pv, pf, puv), (sv, sf, suv), (cv, cf_, cuv), (tv_, tf_, tuv),
                       (g1v, g1f, g1uv), (g2v, g2f, g2uv)])
-    mi = [0] * (len(bf) + len(ef) + len(pf)) + [1] * (len(sf) + len(cf_) + len(g1f) + len(g2f))
-    ob = new_obj(name, v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=parent,
-                 collection=collection)
+    mi = [0] * (len(bf) + len(ef) + len(pf)) + [1] * (len(sf) + len(cf_) + len(tf_) + len(g1f) + len(g2f))
+    ob = new_obj(name, v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=parent)
     ob.location = (RUDDER_X, side * HULL_Y, 0.0)
     ob["appendage"] = True
     return ob
-
-
-def build_tiller(mats, rudder_pivot, collection=None):
-    """Driven `Tiller` empty on the port rudder stock axis; tiller arms +
-    tiebar hang under it so GlbHardwareDriver can yaw the assembly."""
-    tiller = bpy.data.objects.new("Tiller", None)
-    (collection or bpy.context.scene.collection).objects.link(tiller)
-    tiller.empty_display_type = "ARROWS"
-    tiller.empty_display_size = 0.3
-    tiller.parent = rudder_pivot
-    tiller.location = (0.0, 0.0, deck_z(X_STERN) + 0.18)
-    tz = deck_z(TIEBAR_X) + 0.30
-    zh = deck_z(X_STERN) + 0.18
-    parts = []
-    for side in (1, -1):
-        tend = (TIEBAR_X - RUDDER_X, side * (HULL_Y - TILLER_DY) - HULL_Y, tz - zh)
-        parts.append(beam_along((0.04, (side - 1) * HULL_Y, 0.0), tend,
-                                rounded_rect(0.07, 0.05, 10), 2,
-                                taper=lambda t: 1.0 - 0.25 * t))
-    parts.append(beam_along((TIEBAR_X - RUDDER_X, -(HULL_Y - TILLER_DY) - HULL_Y, tz - zh),
-                            (TIEBAR_X - RUDDER_X, (HULL_Y - TILLER_DY) - HULL_Y, tz - zh),
-                            aero_section(0.11, 0.05, 12), 8))
-    # Stock sleeves + gudgeon straps: each arm root drops onto its rudder
-    # stock head and straps forward into the transom, so Tiller_Arm is
-    # geometrically connected to hull/rudder (was detached_warning 0.215 m).
-    for side in (1, -1):
-        ry = (side - 1) * HULL_Y
-        parts.append(beam_along((0.04, ry, 0.03), (0.04, ry, -0.32),
-                                oval(0.09, 0.09, 12), 2))
-        parts.append(beam_along((0.04, ry, -0.16), (0.34, ry, -0.16),
-                                rounded_rect(0.07, 0.05, 10), 2))
-    v, f, uv = merge(parts)
-    arm = new_obj("Tiller_Arm", v, f, uv, [mats["hardware"]], parent=tiller,
-                  collection=collection)
-    arm.location = (0.0, 0.0, 0.0)
-    return tiller
 
 
 def translucent(name, rgb, alpha, rough):
@@ -1486,79 +1402,42 @@ def build_f50(out_blend):
     livery_png, net_png, carbon_png = make_textures(tex_dir)
 
     mats = {
-        "livery": image_material("Mat_Hull_Livery", livery_png, 0.12, coat=0.9, clip=False),
-        "deck": material("Mat_Deck_NonSkid", (0.045, 0.047, 0.052), 0.85),
-        "cockpit": material("Mat_Cockpit_Carbon", (0.035, 0.035, 0.04), 0.45, 0.3),
-        "gloss": material("Mat_Gloss_Black", (0.008, 0.009, 0.011), 0.12, coat=0.9),
-        "hardware": carbon_material("Mat_Satin_Carbon", (0.02, 0.02, 0.024), (40.0, 8.0), carbon_png, rough=0.42, coat=0.15),
-        "foil": carbon_material("Mat_Foil_Carbon", (0.02, 0.02, 0.024), (30.0, 6.0), carbon_png, rough=0.38, coat=0.25),
-        "net": image_material("Mat_Trampoline_Net", net_png, 0.9),
-        "wing": image_material("Mat_Wing_Livery", livery_png, 0.30, coat=0.5, clip=False),
-        "flap": material("Mat_Flap_Panel", (0.022, 0.024, 0.03), 0.35),  # opaque team livery
-        "jib": material("Mat_Jib_Panel", (0.020, 0.022, 0.027), 0.45),
-        "wing_rib": material("Mat_Wing_Rib", (0.06, 0.062, 0.07), 0.30, 0.4),
-        "rigging": material("Mat_Rigging_PBO", (0.10, 0.10, 0.11), 0.5),
-        "screen": translucent("Mat_Screen_Smoked", (0.05, 0.075, 0.09), 0.55, 0.04),
+        "livery": image_material("Hull_Livery", livery_png, 0.12, coat=0.9, clip=False),
+        "deck": material("Deck_NonSkid", (0.045, 0.047, 0.052), 0.85),
+        "cockpit": material("Cockpit_Carbon", (0.035, 0.035, 0.04), 0.45, 0.3),
+        "gloss": material("Gloss_Black", (0.008, 0.009, 0.011), 0.12, coat=0.9),
+        "hardware": carbon_material("Satin_Carbon", (0.02, 0.02, 0.024), (40.0, 8.0), carbon_png, rough=0.42, coat=0.15),
+        "foil": carbon_material("Foil_Carbon", (0.02, 0.02, 0.024), (30.0, 6.0), carbon_png, rough=0.38, coat=0.25),
+        "net": image_material("Trampoline_Net", net_png, 0.9),
+        "wing": image_material("Wing_Livery", livery_png, 0.30, coat=0.5, clip=False),
+        "flap": translucent("Flap_Panel", (0.022, 0.024, 0.03), 0.86, 0.35),
+        "jib": translucent("Jib_Panel", (0.020, 0.022, 0.027), 0.90, 0.45),
+        "wing_rib": material("Wing_Rib", (0.06, 0.062, 0.07), 0.30, 0.4),
+        "rigging": material("Rigging_PBO", (0.10, 0.10, 0.11), 0.5),
+        "screen": translucent("Screen_Smoked", (0.05, 0.075, 0.09), 0.55, 0.04),
     }
 
-    # Master contract collections, exact names and order.
-    cols = {}
-    for cname in ("EXPORT_HULL", "RIG_REFERENCE", "PIVOTS", "REFS", "SCRATCH"):
-        col = bpy.data.collections.new(cname)
-        scn.collection.children.link(col)
-        cols[cname] = col
-    cols["RIG_REFERENCE"]["exclude_from_export"] = True
-    cols["RIG_REFERENCE"]["note"] = (
-        "Unity class bake owns animated wing/jib; rig kept in master for "
-        "reference/overlay, excluded from baked GLB.")
-
     root = bpy.data.objects.new("F50", None)
-    cols["EXPORT_HULL"].objects.link(root)
-    root["slug"] = "f50"
-    root["source"] = "build_f50.py blockout seed; master in ArtSource/blend/f50"
+    scn.collection.objects.link(root)
     root["boatSpec"] = ('{"name": "F50", "slug": "f50", "type": "foiling_catamaran", "loa": 15.0, '
-                        '"beam": 8.8, "waterlineOffsetY": 0.28}')
+                        '"beam": 8.8, "waterlineOffsetY": 0.0}')
 
-    def pivot_empty(name, loc, parent=root):
-        ob = bpy.data.objects.new(name, None)
-        cols["PIVOTS"].objects.link(ob)
-        ob.empty_display_type = "ARROWS"
-        ob.empty_display_size = 0.4
-        ob.parent = parent
-        ob.location = loc
-        return ob
+    hull = build_hull(mats, root)
+    build_nacelle(mats, root)
+    build_frame(mats, root)
+    build_trampoline(mats, root)
+    build_deck_fittings(mats, root)
+    mast = build_wing(mats, root)
+    build_jib(mats, root)
+    build_rig_wires(mats, root)
+    build_tfoil("Pivot_Foil_Port", 1, mats, root)
+    build_tfoil("Pivot_Foil_Stbd", -1, mats, root)
+    build_rudder("Pivot_Rudder_Port", 1, mats, root)
+    build_rudder("Pivot_Rudder_Stbd", -1, mats, root)
 
-    hulls = build_hull(mats, root, cols["EXPORT_HULL"])
-    build_nacelle(mats, root, cols["EXPORT_HULL"])
-    build_frame(mats, root, cols["EXPORT_HULL"])
-    build_trampoline(mats, root, cols["EXPORT_HULL"])
-    build_deck_fittings(mats, root, cols["EXPORT_HULL"])
-
-    mast_piv = pivot_empty("Pivot_Mast", (PIVOT_X, 0.0, PIVOT_Z))
-    mast = build_wing(mats, mast_piv, cols["RIG_REFERENCE"], cols["PIVOTS"])
-    # Wing mesh was authored at the pivot; parent identity keeps world pose.
-    mast.matrix_parent_inverse = Matrix.Identity(4)
-    mast.location = (0.0, 0.0, 0.0)
-    build_jib(mats, root, cols["RIG_REFERENCE"])
-    build_rig_wires(mats, root, cols["RIG_REFERENCE"])
-
-    z_deck = deck_z(BOARD_X, -BOARD_DY)
-    for side, suffix in ((1, "Port"), (-1, "Stbd")):
-        foil_piv = pivot_empty(f"Pivot_Foil_{suffix}",
-                               (BOARD_X, side * (HULL_Y - BOARD_DY), z_deck))
-        foil = build_tfoil(f"Foil_{suffix}", side, mats, foil_piv, cols["EXPORT_HULL"])
-        foil.matrix_parent_inverse = Matrix.Identity(4)
-        foil.location = (0.0, 0.0, 0.0)
-        rud_piv = pivot_empty(f"Pivot_Rudder_{suffix}", (RUDDER_X, side * HULL_Y, 0.0))
-        rud = build_rudder(f"Rudder_{suffix}", side, mats, rud_piv, cols["EXPORT_HULL"])
-        rud.matrix_parent_inverse = Matrix.Identity(4)
-        rud.location = (0.0, 0.0, 0.0)
-        if side == 1:
-            build_tiller(mats, rud_piv, cols["EXPORT_HULL"])
-
-    for hull in hulls:
-        set_livery_uvs(hull, hull_uv)
+    set_livery_uvs(hull, hull_uv)
     set_livery_uvs(mast, wing_uv)
+
     bpy.context.view_layer.update()
     os.makedirs(os.path.dirname(os.path.abspath(out_blend)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=out_blend, compress=True)

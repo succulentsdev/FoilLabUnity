@@ -1,24 +1,15 @@
 {
   "slug": "laser-dinghy",
-  "name": "ILCA 7 (Laser)",
-  "aliases": [
-    "laser",
-    "laser dinghy",
-    "ilca",
-    "ilca 7",
-    "ilca7"
-  ],
+  "name": "Laser Dinghy",
+  "aliases": ["laser", "laser dinghy", "ilca", "ilca 7", "ilca7"],
   "classId": "ilca",
-  "replace": [
-    "hull_ilca",
-    "cockpit_ilca"
-  ],
+  "replace": ["hull_ilca", "cockpit_ilca"],
   "type": "monohull",
-  "loa": 4.23,
-  "beam": 1.37,
-  "hullDepth": 0.43,
-  "mastHeight": 6.32,
-  "draft": 0.787,
+  "loa": 4.19,
+  "beam": 1.39,
+  "hullDepth": 0.4,
+  "mastHeight": 6.45,
+  "draft": 0.92,
   "waterlineOffsetY": 0.12,
   "hasFoils": false,
   "foilType": "centerboard",
@@ -26,26 +17,9 @@
   "sailType": "soft_main",
   "hasJib": false,
   "pivots": {
-    "Pivot_Mast": [
-      0.8,
-      0.28,
-      0.0
-    ],
-    "Pivot_Boom": [
-      0.75,
-      0.78,
-      0.0
-    ],
-    "Pivot_Rudder": [
-      -2.1201,
-      0.22,
-      0.0
-    ],
-    "Pivot_Centerboard": [
-      0.3017,
-      0.0,
-      0.0
-    ]
+    "Pivot_Mast": [0.75, 0.28, 0.0],
+    "Pivot_Rudder": [-2.1201, 0.22, 0.0],
+    "Pivot_Centerboard": [0.3017, 0.0, 0.0]
   },
   "tolerances": {
     "loa_pct": 3.0,
@@ -56,17 +30,10 @@
     "symmetry_rms_m": 0.02
   },
   "designNotes": {
-    "identity": "ILCA 7 (Laser Standard), Mk II sail era; refs/drawings ILCA rules eff. 2026-08-10",
-    "dimensions": "LOA 4.23 / beam 1.37 / draft 0.787 board-down published ILCA figures; transom ~1.00 (rules D.4.3 MAX 1067 MIN 965); cockpit aft 0.684-0.796 fwd of transom, mast step ~2.925 fwd of transom",
-    "bow": "Fine raked entry, narrow bow stations, high forefoot.",
-    "sheerAndDeck": "Sheer rising to bow (0.19 stern -> 0.31 bow), pronounced gunwale flange lip, crowned foredeck, deep narrow cockpit tub (half-width 0.27, sole -0.035) with centreboard case.",
-    "chineAndBustle": "Wide flat run aft into ~1.0 m transom, max beam just aft of midships, rounded chine, gunwale flange lip.",
-    "appendages": "Daggerboard chord 0.341 max thick 0.033 (E.3), tip -0.787; rudder chord 0.203 max thick 0.020, transom-hung, driven Tiller node.",
-    "rig": "Unstayed two-piece mast (maxima 3.600+2.865 incl plugs), assembled spar 6.32, level boom, Mk II sail in RIG_REFERENCE only; hull-only export."
-  },
-  "hullBeam": 1.37,
-  "loaIncludes": "hull",
-  "beamIncludes": "hull",
-  "mastHeightBasis": "spar",
-  "airDraft": 6.6
+    "bow": "Fine raked entry with high forefoot.",
+    "sheerAndDeck": "Sheer rising gently forward, crowned foredeck, flat aft deck, recessed cockpit well aft of mast.",
+    "chineAndBustle": "Wide flat run aft into ~1.0 m transom, max beam just aft of midships, rounded chine.",
+    "appendages": "Retractable centerboard blade + transom-hung rudder.",
+    "rig": "6.45 m unstayed sleeved two-piece mast + boom."
+  }
 }
