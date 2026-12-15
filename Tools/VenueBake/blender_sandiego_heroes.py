@@ -732,6 +732,15 @@ def embarcadero_piers():
             c0 = y.P(-Ln * 0.38, 0, 0); c1 = y.P(Ln * 0.18 if k > 0.43 else Ln * 0.08, 0, 0)
             h.obox("darkglass", (c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2, y.ang(), math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / 2, B * k + 0.03, z0, z1, top=False)
 
+# ---- per-landmark modules: Tools/VenueBake/sandiego_heroes/*.py, exec'd in this namespace (Hero, helpers, SK). A module may redefine a builder
+# above (hyatt_tower, marriott_tower) or define and call a new hero. SD_HERO_MODULES="a.py,b.py" limits the set (for isolated test builds).
+import os, glob
+_mods = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sandiego_heroes", "*.py")))
+_only = [s.strip() for s in os.environ.get("SD_HERO_MODULES", "").split(",") if s.strip()]
+for _m in _mods:
+    if _only and os.path.basename(_m) not in _only: continue
+    exec(compile(open(_m, encoding="utf-8").read(), _m, "exec"), globals())
+
 midway()
 broadway()
 hyatt_tower("Manchester Grand Hyatt Harbor Tower", 32.709632, -117.167941, 33.0, 69.0, 29.0, 152.0)
