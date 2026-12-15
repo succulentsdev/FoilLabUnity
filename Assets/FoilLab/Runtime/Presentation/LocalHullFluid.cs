@@ -30,6 +30,9 @@ namespace FoilLab
         public bool Measure;
         /// <summary>WakeDiagnostics.localSource: scales the hull's height forcing on this field (1 = no change); foam untouched.</summary>
         public float SourceGain = 1f;
+        /// <summary>Gain on the foam the hull's compression makes here (1 = no change). EnvironmentView sets it from the hulls'
+        /// breaking power (WhiteWater.LocalFoamGain), so the bow's foam waits for speed and grows fast.</summary>
+        public float FoamGain = 1f;
         bool _measuring;
         static readonly int FlightMap = Shader.PropertyToID("_FLFlightMap");
         static readonly int FlightOn = Shader.PropertyToID("_FLFlightOn");
@@ -163,6 +166,7 @@ namespace FoilLab
             _sections.SetData(_rows);
             _program.SetInt("_HullCount", count);
             _program.SetFloat("_SourceGainDelta", SourceGain - 1f);
+            _program.SetFloat("_FoamGainDelta", FoamGain - 1f);
             _program.SetVector("_Origin", new Vector4(x * Dx, z * Dx, 0, 0));
             float limit = 0.58f * Dx / Mathf.Sqrt(9.81f * Depth);
             float dt = Mathf.Clamp((float)driver.Dt, 0, MaxSteps * limit);

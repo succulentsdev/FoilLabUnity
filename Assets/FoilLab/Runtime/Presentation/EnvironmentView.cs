@@ -538,6 +538,7 @@ namespace FoilLab
             _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
             _driver.GpuBowLanding = waveOn && localHullWater && _localFluid != null && _localFluid.CanLand;
             _driver.BowFilmEnabled = _sheets != null && _sheets.Gain > 0;
+            _driver.WhiteWater = waveOn ? _waveSim.whiteWater : 0;   // stern trails follow breaking power (the web look keeps speed)
             var diag = wakeDiagnostics ?? (wakeDiagnostics = new WakeDiagnostics());
             if (_localFluid != null) { _localFluid.Measure = showHullFluidBudget || diag.log; _localFluid.SourceGain = diag.localSource; }
             if (_waveSim != null) _waveSim.Diagnostics = diag;
@@ -550,7 +551,11 @@ namespace FoilLab
                 if (d.Reset || !_waveWasOn) _waveSim.Clear();
                 _waveSim.BindWaves(runner.Waves);
                 _waveSim.Step(d);
-                if (localHullWater) _localFluid?.Step(runner.Sim, d);
+                if (localHullWater && _localFluid != null)
+                {
+                    _localFluid.FoamGain = (float)WhiteWater.LocalFoamGain(d.Hulls, d.HullFxCount, _waveSim.whiteWater);
+                    _localFluid.Step(runner.Sim, d);
+                }
                 else _localFluid?.Hide();
                 _water.SetFloat(WakeFieldViewIds.uWakeOn, 0);
             }

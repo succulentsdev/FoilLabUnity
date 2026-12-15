@@ -39,7 +39,8 @@ namespace FoilLab
               .Append(' ').Append(diag.Describe());
             var p = wave != null ? wave.Planner : null;
             if (p != null) sb.Append(" | budget=").Append(p.DisplacementBudget.ToString("0.##")).Append(" stamps mound=").Append(p.MoundImpulses).Append(" flank=").Append(p.FlankImpulses)
-                             .Append(" point=").Append(p.PointImpulses).Append(" gridStamps=").Append(p.StampCount);
+                             .Append(" point=").Append(p.PointImpulses).Append(" stern=").Append(p.SternImpulses).Append(" gridStamps=").Append(p.StampCount)
+                             .Append(" whiteWater=").Append(p.WhiteWater.ToString("0.##"));
             sb.Append(" | bow flow L/s in=").Append((1000 * d.BowIncomingFlow).ToString("F2"))
               .Append(" film=").Append((1000 * d.BowFilmFlow).ToString("F2"))
               .Append(" spray=").Append((1000 * d.BowDropletFlow).ToString("F2"))
@@ -82,7 +83,9 @@ namespace FoilLab
                   .Append("m2 load=").Append(BowMound.DisplacementLoad(e.Speed, e.Immersion, e.SectionArea, L).ToString("F4"))
                   .Append(" hb=").Append(e.HalfBeam.ToString("F3")).Append(" sh/mid/ex=").Append(e.ShoulderBeam.ToString("F3"))
                   .Append('/').Append(e.MidBeam.ToString("F3")).Append('/').Append(e.ExitBeam.ToString("F3"))
-                  .Append(" slam=").Append(e.Slam.ToString("F2")).Append('\n');
+                  .Append(" slam=").Append(e.Slam.ToString("F2"))
+                  .Append(" white=").Append(WhiteWater.Power(e.Speed, L, e.Wet ? e.Immersion : 0).ToString("F2"))
+                  .Append(" stern=").Append(WhiteWater.SternWash(fr).ToString("F2")).Append('\n');
                 if (snap == null || !(L > 0.05)) continue;
                 double fx = -dx / L, fz = -dz / L, rx = -fz, rz = fx, draft = e.Wet && e.Immersion > 0.005 ? e.Immersion : 0;
                 sb.Append("    across (m, h/imm): ");

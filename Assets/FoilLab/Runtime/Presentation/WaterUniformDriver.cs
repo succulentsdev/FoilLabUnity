@@ -309,6 +309,8 @@ namespace FoilLab
             if (Foam != null)
             {
                 double wetFade = 1 - flight;
+                double white = SimMath.Clamp(WhiteWater, 0, 1);
+                double whiteGate = white > 0 ? Math.Min(1.25, FoilLab.WhiteWater.BoatVisible(Hulls, HullFxCount)) : 0;
                 for (int i = 0; i < 2; i++)
                 {
                     var h = i == 0 ? pStern : sStern;
@@ -322,7 +324,9 @@ namespace FoilLab
                     }
                     _hullDry[i] = 0;
                     if (speed < 0.4) continue;
-                    double a = 0.8 * SimMath.Clamp(h.depth * 5, 0, 1) * Smooth(0.4, 4, speed) * (0.25 + 0.75 * wetFade);
+                    double gate = Smooth(0.4, 4, speed);
+                    gate += white * (whiteGate - gate);   // breaking power: calm when slow, heavier fast (Feed caps at 1)
+                    double a = 0.8 * SimMath.Clamp(h.depth * 5, 0, 1) * gate * (0.25 + 0.75 * wetFade);
                     Foam.Feed(key, true, h.pos.x - BoatFwdX * 0.12, h.pos.z - BoatFwdZ * 0.12, vdx, vdz, a, speed, t);
                 }
                 if (speed > 0.8)
@@ -584,6 +588,9 @@ namespace FoilLab
         public double WakeWaveSpeed;
         /// <summary>Kelvin matching on (1) or the web build's fixed wave speed (0).</summary>
         public double KelvinMatch = 1;
+        /// <summary>0..1: the stern foam trails follow the hulls' breaking power (WhiteWater) instead of speed alone. 0 (the web
+        /// build's law) unless EnvironmentView sets it from the wave wake's whiteWater.</summary>
+        public double WhiteWater;
 
         double[] _prevPose = new double[6], _curPose = new double[6];
         double _poseT = double.NaN, _prevPoseT = double.NaN, _lastRender = double.NaN;

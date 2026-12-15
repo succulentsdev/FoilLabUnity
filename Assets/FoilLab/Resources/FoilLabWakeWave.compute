@@ -6,8 +6,8 @@
 // The window follows the boat in whole texels: before a step that moves it, the Shift kernels copy the previous and current
 // heights and the foam across by the move (texels it exposes become zero: calm water), so both time levels stay aligned. A sponge over the outer _Sponge texels soaks up whatever reaches the border, so
 // nothing reflects back in and the window's square never shows.
-// Foam (R): deposited by the impulses and wherever a crest is sharp (curvature) or steep (two arms meeting), and decaying in
-// about a second, so it rides on the moving crests instead of smearing the whole wedge white. Bubbles (G): the turquoise
+// Foam (R): deposited by the impulses and wherever a crest is sharp (curvature) or steep (two arms meeting), weighted by its
+// height (_WhiteWater), and decaying in about a second, so it rides on the moving crests instead of smearing the whole wedge white. Bubbles (G): the turquoise
 // trail, left by the hulls and slowly spreading and fading. Youth (B): 1 where foam is being made now, falling with age.
 #pragma kernel Step
 #pragma kernel ShiftHeight
@@ -35,6 +35,7 @@ float _FoamK, _BubK, _YouthK;            // per-step decay factors
 float4 _Crest;     // x: curvature onset (1/m), y: curvature range, z: crest height onset (m), w: crest height range
 float4 _Steep;     // x: steepness onset, y: range, z: weight, w: foam rate per second at full crest
 float _Dt;
+float _WhiteWater; // 0..1 (unset reads 0: the old crest law): crest foam weighted by the crest's wave energy (height squared)
 
 // reads outside the window are calm water
 float H(Texture2D<float> t, int2 p)
@@ -131,8 +132,13 @@ void Step(uint3 id : SV_DispatchThreadID)
     float gx = (H(_HCur, p + int2(1, 0)) - H(_HCur, p - int2(1, 0))) / (2.0 * _Dx);
     float gz = (H(_HCur, p + int2(0, 1)) - H(_HCur, p - int2(0, 1))) / (2.0 * _Dx);
     float steep = sqrt(gx * gx + gz * gz);
-    float crest = saturate((curv - _Crest.x) / _Crest.y) * saturate((h - _Crest.z) / _Crest.w)
-                + _Steep.z * saturate((steep - _Steep.x) / _Steep.y) * saturate(curv / _Crest.y);
+    // White water (_WhiteWater): a crest breaks by its steepness, but how much white it makes follows the energy it carries,
+    // height squared, so the low crests of a slow boat's wake stay clear and a fast boat's tall arms foam hard. The steep
+    // term (arms piling into each other) is weighted by height over the full-crest height for the same reason.
+    float crestH = saturate((h - _Crest.z) / _Crest.w);
+    float armH = saturate(abs(h) / max(_Crest.z + _Crest.w, 1e-4));
+    float crest = saturate((curv - _Crest.x) / _Crest.y) * crestH * lerp(1.0, crestH, _WhiteWater)
+                + _Steep.z * saturate((steep - _Steep.x) / _Steep.y) * saturate(curv / _Crest.y) * lerp(1.0, armH, _WhiteWater);
 
     float4 f0 = FoamAt(p);
     float4 fa = 0.25 * (FoamAt(p + int2(1, 0)) + FoamAt(p - int2(1, 0)) + FoamAt(p + int2(0, 1)) + FoamAt(p - int2(0, 1)));

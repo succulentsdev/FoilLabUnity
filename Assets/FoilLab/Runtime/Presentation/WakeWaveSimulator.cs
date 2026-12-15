@@ -53,6 +53,10 @@ namespace FoilLab
         [Range(0f, 2f)] public float steepWeight = 0.6f;
         [Tooltip("Foam made per second on a full crest.")]
         [Range(0f, 6f)] public float crestFoamRate = 2.4f;
+        [Tooltip("0 = foam follows speed (the hulls foam from a slow walk). 1 = white water follows the energy the hulls spend making " +
+                 "waves: calm below Fr 0.3, the old amount at Fr 0.5, heavier and longer fast, with a churned wash behind each stern; " +
+                 "wake crests foam by their height squared (wave energy), so small slow crests stay clear (Dec 15).")]
+        [Range(0f, 1f)] public float whiteWater = 1f;
 
         /// <summary>Diagnostic gains (EnvironmentView sets them; null or all 1 changes nothing).</summary>
         public WakeDiagnostics Diagnostics;
@@ -95,7 +99,7 @@ namespace FoilLab
             IdDamp = Shader.PropertyToID("_Damp"), IdNu = Shader.PropertyToID("_Nu"), IdSpring = Shader.PropertyToID("_Spring"), IdSponge = Shader.PropertyToID("_Sponge"),
             IdDx = Shader.PropertyToID("_Dx"), IdHMax = Shader.PropertyToID("_HMax"), IdFoamK = Shader.PropertyToID("_FoamK"),
             IdBubK = Shader.PropertyToID("_BubK"), IdYouthK = Shader.PropertyToID("_YouthK"), IdCrest = Shader.PropertyToID("_Crest"),
-            IdSteep = Shader.PropertyToID("_Steep"), IdDt = Shader.PropertyToID("_Dt"),
+            IdSteep = Shader.PropertyToID("_Steep"), IdDt = Shader.PropertyToID("_Dt"), IdWhite = Shader.PropertyToID("_WhiteWater"),
             IdSrcH = Shader.PropertyToID("_ShiftSrcH"), IdDstH = Shader.PropertyToID("_ShiftDstH"),
             IdSrcF = Shader.PropertyToID("_ShiftSrcF"), IdDstF = Shader.PropertyToID("_ShiftDstF");
         internal static readonly int IdHeightTex = Shader.PropertyToID("_WakeHeightTex"), IdFoamTex = Shader.PropertyToID("_WakeFoamTex"),
@@ -147,7 +151,7 @@ namespace FoilLab
         {
             if (!Supported || d == null) return;
             var p = Planner;
-            p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse; p.DisplacementBudget = displacementBudget;
+            p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse; p.DisplacementBudget = displacementBudget; p.WhiteWater = whiteWater;
             p.BowMoundGain = Diagnostics != null ? Diagnostics.bowMound : 1;
             p.AcrossAccelGain = Diagnostics != null ? Diagnostics.acrossAccel : 1;
             int ext = _externalCount;
@@ -191,6 +195,7 @@ namespace FoilLab
                         crestHeight.x, Mathf.Max(crestHeight.y, 1e-4f)));
                     _cmd.SetComputeVectorParam(cs, IdSteep, new Vector4(steepness.x, Mathf.Max(steepness.y, 1e-4f), steepWeight, crestFoamRate));
                     _cmd.SetComputeFloatParam(cs, IdDt, (float)dt);
+                    _cmd.SetComputeFloatParam(cs, IdWhite, Mathf.Clamp01(whiteWater));
                     _cmd.SetComputeBufferParam(cs, _kernel, IdStamps, _stamps);
                     int groups = (p.N + 7) / 8;
                     if (p.ShiftX != 0 || p.ShiftZ != 0)

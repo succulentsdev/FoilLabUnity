@@ -227,3 +227,34 @@ Things to look at in Play mode (not compiled or run in Unity yet):
   whole wet hull, not only the bow run.
 - Spray landing rings in the local water that fall outside the hull corridor now show only as foam, not height.
 - The slope blend ignores the gradient of `e` itself; with a 1.5 m minimum fade and cm-scale differences that term is about 0.02.
+
+## White water grows with speed (Dec 15)
+
+Grant's ask: "It doesn't disturb water when it's slow but when it's faster it's a lot of white water and foam."
+
+- **Before:** hull foam followed speed directly (`min(U, 14) × Smooth(0.08, 0.48, Fr)`), so a hull at a slow walk already foamed
+  and a fast hull foamed only a little more than at Froude 0.5. Wake crests foamed by sharpness alone, so small slow crests went white too.
+- **Now:** white water follows the power a hull spends making waves that break (`WhiteWater.Power`): `(U / U_ref)³ × Breaking(Fr)`,
+  with `U_ref` the speed at Froude 0.5 and `Breaking` rising from Froude 0.25 to 0.5. It is exactly the old amount at Froude 0.5,
+  then levels off at up to 3× (`WhiteWater.Visible`) so a foiler never paints the whole window white.
+
+| Froude | 0.25 | 0.3 | 0.4 | 0.5 | 0.65 | 0.8 | 1.0 |
+|---|---|---|---|---|---|---|---|
+| Hull white water vs old Fr 0.5 amount | 0 | 0.02 | 0.33 | 1 | 1.9 | 2.6 | 2.9 |
+
+Where it lands:
+- **Bow shoulder and flank stamps** (`WakeWavePlanner`): foam and bubbles follow the power above; the pushes (the wave itself) are untouched.
+- **Stern wash** (new, `WakeWavePlanner`): one stamp per wet hull just behind the transom, foam plus extra bubbles (the churned turquoise),
+  from Froude 0.3, full by 0.65, only for hulls with a wet exit section. No push. `wake.log` counts them as `stern=`.
+- **Wake crests** (`FoilLabWakeWave.compute`): crest and arm foam weighted by crest height squared (wave energy), so low crests stay clear.
+- **Bow compression foam in the local hull water** (`FoilLabLocalFluid.compute`, gain from `WhiteWater.LocalFoamGain`).
+- **Stern foam trails** (`WaterUniformDriver`, wave wake only): fade in with the same power instead of from 0.4 m/s.
+
+Switch: `WakeWaveSimulator.whiteWater` (0..1, default 1). 0 gives back the old foam everywhere, including both compute shaders and the trails.
+The web look (old 64 m field) is unchanged. Tests: `WhiteWaterTests`.
+
+Play-mode checklist (not compiled or run in Unity yet):
+- Drift and slow reach (under about 2 m/s on a dinghy, 3 m/s on the F27): bow and wake should be nearly clear, only the turquoise trail.
+- Froude 0.5 (F27 about 4.5 m/s): about the same foam as before. Slide `whiteWater` 0↔1 to compare.
+- Fast reach or foiling takeoff: heavier shoulder foam, white along the tall wake arms, churned bubbly water right behind each stern fading to lace.
+- Shader compile errors in either compute shader, and `wake.log` showing `white=` near 1 at Froude 0.5.

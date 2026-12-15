@@ -55,8 +55,13 @@ namespace FoilLab
         /// same displacement. (The reply also grows about U^0.76 with speed; that is kept, as a real wake grows with speed
         /// up to the hump.)</summary>
         public const double FlankBeamRef = 0.17, FlankBeamExp = 0.87;
-        /// <summary>Last BuildImpulses: impulses written for BowMound, for the hull flanks and for foil / point sources.</summary>
-        public int MoundImpulses, FlankImpulses, PointImpulses;
+        /// <summary>0..1 blend from the speed-gated hull foam (0: foam from a slow walk, full by Fr 0.48) to white water driven
+        /// by the hull's breaking power (1, WhiteWater.Power): next to none below Fr 0.3, the old amount at Fr 0.5, up to three
+        /// times it fast, plus a churned wash behind each stern. Only foam and bubbles change; no stamp's push does.</summary>
+        public double WhiteWater = 1;
+        /// <summary>Last BuildImpulses: impulses written for BowMound, for the hull flanks, for foil / point sources and for the
+        /// stern washes (foam and bubbles only, written last so they are the first left out when the stamps run short).</summary>
+        public int MoundImpulses, FlankImpulses, PointImpulses, SternImpulses;
         readonly BowMound _pressure = new BowMound(FoilSim.MaxHullEmitters);
 
         // ---- outputs of the last Plan ----
@@ -183,8 +188,15 @@ namespace FoilLab
                 double length = Math.Sqrt(dx * dx + dz * dz);
                 if (!(length > 0.05)) continue;
                 double fr = e.Speed / Math.Sqrt(9.81 * length);
-                double shear = Math.Min(e.Speed, 14) * Smooth(0.08, 0.48, fr)
-                    * Smooth(0, 0.15, e.Immersion) * HullGain;
+                double wetK = Smooth(0, 0.15, e.Immersion) * HullGain;
+                double shear = Math.Min(e.Speed, 14) * Smooth(0.08, 0.48, fr) * wetK;
+                double white = Clamp(WhiteWater, 0, 1);
+                if (white > 0)
+                {   // the old law's full strength (it reaches it by Fr 0.48) scaled by the breaking power relative to Fr 0.5
+                    double atRef = Math.Min(FoilLab.WhiteWater.FrRef * Math.Sqrt(9.81 * length), 14) * wetK;
+                    double energy = atRef * FoilLab.WhiteWater.Visible(FoilLab.WhiteWater.Power(e.Speed, length, e.Immersion));
+                    shear += white * (energy - shear);
+                }
                 double load = BowMound.DisplacementLoad(e.Speed, e.Immersion, e.SectionArea, length);
                 double budget = load > 0 ? Clamp(DisplacementBudget, 0, 1) : 0;
                 for (int j = 0; j < 3 && n + 2 <= output.Length; j++)
@@ -236,6 +248,27 @@ namespace FoilLab
                 };
             }
             PointImpulses = n - MoundImpulses - FlankImpulses;
+            if (WhiteWater > 0)
+                for (int h = 0; h < hullCount && n < output.Length; h++)
+                {   // the churned wash behind each stern: foam and bubbles, no push (the dipole and flanks already make the waves)
+                    var e = hulls[h];
+                    if (!e.Wet || !(e.Immersion > 0) || !(e.Speed > 0.3) || !(e.ExitBeam > 0.005)) continue;
+                    double dx = e.Stern.x - e.Bow.x, dz = e.Stern.z - e.Bow.z;
+                    double length = Math.Sqrt(dx * dx + dz * dz);
+                    if (!(length > 0.05)) continue;
+                    double fr = e.Speed / Math.Sqrt(9.81 * length);
+                    double atRef = Math.Min(FoilLab.WhiteWater.FrRef * Math.Sqrt(9.81 * length), 14) * Smooth(0, 0.15, e.Immersion) * HullGain;
+                    double rate = Clamp(WhiteWater, 0, 1) * atRef * FoilLab.WhiteWater.Visible(FoilLab.WhiteWater.Power(e.Speed, length, e.Immersion))
+                        * FoilLab.WhiteWater.SternWash(fr) * Smooth(0, 0.18, e.ExitBeam) * 0.3;
+                    if (!(rate > 1e-3)) continue;
+                    output[n++] = new WakeImpulse
+                    {
+                        X = e.Stern.x + 0.2 * dx, Z = e.Stern.z + 0.2 * dz, DirX = dx / length, DirZ = dz / length,
+                        RAlong = 0.22 * length, RAcross = Math.Max(1.5 * e.ExitBeam, 0.25),
+                        Foam = rate * 1.2, Bub = rate * 3.2,
+                    };
+                }
+            SternImpulses = n - MoundImpulses - FlankImpulses - PointImpulses;
             return n;
         }
     }
