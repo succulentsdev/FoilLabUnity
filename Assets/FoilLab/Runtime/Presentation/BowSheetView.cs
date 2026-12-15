@@ -131,7 +131,7 @@ namespace FoilLab
             const int step = 6;
             var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
-            double climb = 0.76 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
+            double climb = 0.95 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
             {
                 if (i % step == 0 && i + step < NU)
