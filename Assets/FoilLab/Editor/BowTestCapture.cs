@@ -5,7 +5,7 @@
 //      FOILLAB_BOW_HOUR (local hours, default 14), FOILLAB_BOW_WIND (sea slider 0..1, default 0.12), FOILLAB_BOW_SETTLE (s after a speed change, default 12),
 //      FOILLAB_BOW_VARIANTS = path to a text file, one variant per line:  name|key=value,key=value   (keys are read at runtime via BowTune.Get(key, default);
 //        a line with no '|' or no pairs is the unmodified baseline). Variants are applied in turn at each speed; BowTune is cleared between variants.
-//      FOILLAB_BOW_VIEWS extra views "x,y,z,ax,ay,az,fov;..." : x,z,ax,az in hull lengths (+x bow, +z starboard), y / ay metres above the boat origin.
+//      FOILLAB_BOW_QUICK=1 (screening: only quad0 + three_q, fewer warm renders), FOILLAB_BOW_VIEWS extra views "x,y,z,ax,ay,az,fov;..." : x,z,ax,az in hull lengths (+x bow, +z starboard), y / ay metres above the boat origin.
 // Per variant and speed: quad0 (LookDevMode's BOW CONTACT view = the Test Mode bow POV) + side_low, three_q, head_on (+ custom). Files: <dir>/<variant>_<kt>kt_<view>.png
 using System;
 using System.Collections.Generic;
@@ -132,8 +132,9 @@ namespace FoilLab.EditorTools
             var (qe, qa, qf) = LookDevMode.QuadView(0, L);   // same frame as LookDevMode.RenderQuad
             string pre = $"{variant}_{kt:0.#}kt_";
             One(cam, bp, yaw, qe, qa, qf, pre + "quad0.png");
+            bool quick = Environment.GetEnvironmentVariable("FOILLAB_BOW_QUICK") == "1";   // screening pass: quad0 + three_q only
             foreach (var (name, e, a, fov) in _extra)
-                One(cam, bp, yaw, new Vector3(e.x * L, e.y, e.z * L), new Vector3(a.x * L, a.y, a.z * L), fov, pre + name + ".png");
+                if (!quick || name == "three_q" || name.StartsWith("custom")) One(cam, bp, yaw, new Vector3(e.x * L, e.y, e.z * L), new Vector3(a.x * L, a.y, a.z * L), fov, pre + name + ".png");
             cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;
         }
 
@@ -144,7 +145,7 @@ namespace FoilLab.EditorTools
             cam.transform.SetPositionAndRotation(we, Quaternion.LookRotation(wa - we, Vector3.up)); cam.fieldOfView = fov;
             var rt = RenderTexture.GetTemporary(_w, _h, 24, RenderTextureFormat.ARGB32);
             var prev = cam.targetTexture; cam.targetTexture = rt;
-            for (int k = 0; k < 3; k++) cam.Render();   // TAA / exposure history settles after the camera jump
+            int warm = Environment.GetEnvironmentVariable("FOILLAB_BOW_QUICK") == "1" ? 2 : 3; for (int k = 0; k < warm; k++) cam.Render();   // TAA / exposure history settles after the camera jump
             cam.targetTexture = prev;
             var old = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(_w, _h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, _w, _h), 0, 0); tex.Apply();
