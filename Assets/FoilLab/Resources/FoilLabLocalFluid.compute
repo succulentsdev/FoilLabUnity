@@ -125,8 +125,13 @@ void Step(uint3 dispatchID : SV_DispatchThreadID)
 #endif
 {
     int2 cell = int2(dispatchID.xy);
-    if (any(cell >= _N))
+    bool inside = all(cell < _N);
+    #ifndef LOCAL_FLUID_BUDGET
+    if (!inside)
         return;
+    #endif
+    // The budget kernel syncs its thread group inside AccumulateLocalFluidSource, so every thread must reach that barrier:
+    // an early return before it is illegal in HLSL (D3D11 rejects the kernel). Cells past the grid add nothing and write nothing.
 
     float4 center = ReadState(cell);
     float4 west = ReadState(cell - int2(1, 0));
@@ -146,7 +151,9 @@ void Step(uint3 dispatchID : SV_DispatchThreadID)
     float2 forcing = HullForcing(position);
     float source = clamp(forcing.x, -4.0, 4.0);
     #ifdef LOCAL_FLUID_BUDGET
-    AccumulateLocalFluidSource(dispatchID.xy, groupIndex, source * _Dt);
+    AccumulateLocalFluidSource(dispatchID.xy, groupIndex, inside ? source * _Dt : 0.0);
+    if (!inside)
+        return;
     #endif
     float height = center.x + _Dt * (source - _Depth * divergence);
     float2 velocity = 0.5 * (positiveFaces + negativeFaces);

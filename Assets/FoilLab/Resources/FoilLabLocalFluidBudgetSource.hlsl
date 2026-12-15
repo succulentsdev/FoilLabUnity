@@ -17,7 +17,7 @@ void AccumulateLocalFluidSource(uint2 cell, uint lane, float sourceHeight)
     if (lane == 0)
     {
         uint2 tile = cell / 8;
-        uint index = tile.y * (_N / 8) + tile.x;
+        uint index = tile.y * ((uint)_N >> 3) + tile.x;
         _BudgetSource[index] += LocalFluidSource[0];
     }
 }

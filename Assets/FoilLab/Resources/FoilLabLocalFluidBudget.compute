@@ -16,8 +16,8 @@ groupshared float4 TileTotals[256];
 [numthreads(8, 8, 1)]
 void ClearSource(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x < _TilesPerSide && id.y < _TilesPerSide)
-        _BudgetSource[id.y * _TilesPerSide + id.x] = 0.0;
+    if (id.x < (uint)_TilesPerSide && id.y < (uint)_TilesPerSide)
+        _BudgetSource[id.y * (uint)_TilesPerSide + id.x] = 0.0;
 }
 
 [numthreads(8, 8, 1)]
@@ -42,7 +42,7 @@ void MeasureTiles(uint3 id : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint 
 
     if (lane == 0)
     {
-        uint index = tile.y * _TilesPerSide + tile.x;
+        uint index = tile.y * (uint)_TilesPerSide + tile.x;
         _Tiles[index] = float4(StateTotals[0].x, _BudgetSource[index], StateTotals[0].y) * _CellArea;
     }
 }
@@ -51,7 +51,7 @@ void MeasureTiles(uint3 id : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint 
 void SumTiles(uint lane : SV_GroupIndex)
 {
     float4 subtotal = 0.0;
-    uint count = _TilesPerSide * _TilesPerSide;
+    uint count = (uint)_TilesPerSide * (uint)_TilesPerSide;
     for (uint index = lane; index < count; index += 256)
         subtotal += _Tiles[index];
 
