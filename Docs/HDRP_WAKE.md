@@ -190,3 +190,40 @@ The wide wake's hull pushes now follow the water each hull displaces, not its be
   sat on the 0.38 m height clamp near the hull (16,000 clamped cell-steps a run) and the wide dinghies out-waked it.
 - Not compiled or run in Unity yet. The wake log (`WakeDiagnostics.log`) prints the volume factor, buoyant volume, each
   hull's section area and load, and the budget setting.
+
+## Local and wide fields share one height near a hull (Dec 15)
+
+The 24 m local hull water and the 120 m wave wake are both driven by the hull's displaced volume. Before this change the water
+added the local height everywhere in its window and cut the wide wake only along the bow run (bow + run + 3 m), so along the rest
+of the hull and just behind the stern the two were summed.
+
+- **Now:** one partition per place, `wide × (1 − e) + local × e` for heights and slopes. `e` is 1 from the stem to the wet stern
+  inside the hull corridor, fades to 0 over a handover length behind the stern (half the wet length, 1.5 to 4 m), and is 0
+  beyond it, where the wide wake carries the detached wake alone. `LocalWideHandover.Envelope` is the C# copy of
+  `FL_LocalHullBlend`; `EnvironmentView` sends each wet hull's wet length and handover in `_FLHullSpan`.
+- **Rollback / comparison:** Wake Diagnostics → `oldLocalOverlap` brings back the older sum without a code change.
+- **Tests:** `LocalWideHandoverTests` (whole wet hull owned by the local field, wide alone past the handover, partition sums to 1,
+  handover stays inside the local window's unsponged core, dry hull falls back to the bow corridor).
+
+CPU copies of both grids (the container harness, Release build; flat water, speed held, 12 s, second half averaged), p99 height in
+cm within 4 m of the main hull's centreline, at Froude 0.5. Columns: wide alone / local alone / old sum / new.
+
+| Boat | Alongside (0.25 to 1 L) | Handover (L to L + H) | Behind (past L + H) |
+|---|---|---|---|
+| Hobie 14 | 30.1 / 6.5 / 18.3 / 6.5 | 16.3 / 4.2 / 15.4 / 12.2 | 10.1 / 0.7 / 10.0 / 10.1 |
+| Hobie 16 | 21.4 / 4.0 / 11.8 / 4.0 | 10.9 / 3.2 / 12.1 / 6.7 | 7.1 / 1.0 / 6.8 / 7.1 |
+| 49er | 15.3 / 7.1 / 16.1 / 6.7 | 7.5 / 4.6 / 10.6 / 7.2 | 7.6 / 1.3 / 7.7 / 7.6 |
+| 18 ft skiff | 19.0 / 9.7 / 18.4 / 9.7 | 11.1 / 8.3 / 16.8 / 10.5 | 11.2 / 4.3 / 10.9 / 11.2 |
+| Persico 69F | 10.3 / 5.1 / 8.9 / 5.1 | 5.8 / 8.9 / 12.2 / 8.0 | 5.7 / 5.4 / 5.8 / 5.7 |
+| Corsair F27 | 28.8 / 11.5 / 22.9 / 11.5 | 13.2 / 10.9 / 23.2 / 11.4 | 11.6 / 2.9 / 11.1 / 11.6 |
+
+"Alongside" includes water under the hull, which the hull hides. Small boats are nearly unchanged past the handover. At Froude
+0.75 the local field (constant 0.8 m depth, wave speed 2.8 m/s) is larger than the wide wake behind fast boats (F27 behind the
+stern: local 7.6, wide 3.7, old sum 11.0, new 3.7 cm), so fast boats lose that height over the handover.
+
+Things to look at in Play mode (not compiled or run in Unity yet):
+- A visible step or shrink across the handover behind a fast F27, Nacra 17 or Persico (toggle `oldLocalOverlap` to compare).
+- Foil and rudder waves along a foiler's hull: the wide field carries them and is now replaced by the local water along the
+  whole wet hull, not only the bow run.
+- Spray landing rings in the local water that fall outside the hull corridor now show only as foam, not height.
+- The slope blend ignores the gradient of `e` itself; with a 1.5 m minimum fade and cm-scale differences that term is about 0.02.

@@ -160,9 +160,13 @@ Shader "FoilLab/WaterRealistic"
                 return smoothstep(0.0, 0.15, min(edge.x, edge.y));
             }
 
-            // Wide and local grids both receive hull energy. Restrict the substitution
-            // to the hull corridor so the wide field still carries the detached wake.
-            // The attached analytic lip remains dominant at the spray entry.
+            // Wide and local grids are driven by the same displaced volume, so near a hull only one may carry it: the local
+            // field replaces the wide one from the stem to the wet stern and fades out over a handover length behind it
+            // (_FLHullSpan: wet length, handover). Beyond that the wide field carries the detached wake alone. Heights and
+            // slopes both use .x as a partition (wide 1-x, local x). The attached analytic lip remains dominant at the spray
+            // entry. C# mirror: LocalWideHandover.Envelope (keep in step).
+            float4 _FLHullSpan[3];
+            float _FLLocalOverlap;   // WakeDiagnostics.oldLocalOverlap: 1 = the older sum (local everywhere), 0 = the partition
             float2 FL_LocalHullBlend(float2 pw)
             {
                 float2 blend = 0.0;
@@ -171,13 +175,14 @@ Shader "FoilLab/WaterRealistic"
                     float4 pose = _FLBowData[3*h];
                     float4 shape = _FLBowData[3*h+1];
                     float station = _FLBowData[3*h+2].w;
+                    float2 span = _FLHullSpan[h].xy;
                     float2 delta = pw - pose.xy;
                     float aft = -dot(delta, pose.zw);
                     float cross = abs(dot(delta, float2(-pose.w, pose.z)));
                     float corridor = shape.y + shape.z * max(aft, 0.0) + 2.0 * shape.w;
                     float hull = (1.0 - smoothstep(corridor, corridor + 1.5, cross))
                         * smoothstep(-2.0, -0.25, aft)
-                        * (1.0 - smoothstep(0.5 * shape.x, shape.x + 3.0, aft));
+                        * (1.0 - smoothstep(max(0.5 * shape.x, span.x), max(shape.x + 3.0, span.x + span.y), aft));
                     float lip = (1.0 - smoothstep(shape.y + shape.w, shape.y + 3.0 * shape.w, cross))
                         * smoothstep(-2.0 * shape.w, -0.5 * shape.w, aft)
                         * (1.0 - smoothstep(station, station + max(0.6, 2.0 * shape.w), aft));
@@ -294,7 +299,8 @@ Shader "FoilLab/WaterRealistic"
                     float localGain = max(0.0, 1.0 + _FLLocalComposeDelta);
                     localHeightWeight = localFade * (1.0 - smoothstep(2.0 * spacing, 6.0 * spacing, v.uv.x));
                     float lip = _WakeDebug == 0.0 ? localBlend.y : 0.0;
-                    w.y += eta * localGain * localHeightWeight * (1.0 - lip);
+                    float localOwn = _FLLocalOverlap > 0.5 ? 1.0 : localBlend.x;
+                    w.y += eta * localGain * localHeightWeight * localOwn * (1.0 - lip);
                     localHeightWeight *= saturate(localGain);
                     bowWeight -= localHeightWeight * localBlend.x * (1.0 - lip);
                 }
@@ -645,7 +651,7 @@ Shader "FoilLab/WaterRealistic"
                     float du = dx / _FLLocalGrid.z;
                     float localGain = max(0.0, 1.0 + _FLLocalComposeDelta);
                     float resolved = localFade * (1.0 - smoothstep(2.0 * dx, 8.0 * dx, footprint));
-                    float slopeFade = resolved * (1.0 - lip) * localGain;
+                    float slopeFade = resolved * (_FLLocalOverlap > 0.5 ? 1.0 : blend.x) * (1.0 - lip) * localGain;
                     resolved *= saturate(localGain);
                     float2 slopeNear = float2(FL_LocalWakeSlope(localUv, float2(du, 0.0), dx),
                                               FL_LocalWakeSlope(localUv, float2(0.0, du), dx));

@@ -81,11 +81,13 @@ namespace FoilLab
         [SerializeField] WakeDiagnostics wakeDiagnostics = new WakeDiagnostics();
         readonly WakeDiagnosticsLog _wakeLog = new WakeDiagnosticsLog();
         static readonly int LocalComposeDeltaId = Shader.PropertyToID("_FLLocalComposeDelta");
+        static readonly int LocalOverlapId = Shader.PropertyToID("_FLLocalOverlap");
         LocalHullFluid _localFluid;
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
         readonly Vector4[] _bowData = new Vector4[3 * FoilSim.MaxHullEmitters];
+        readonly Vector4[] _hullSpan = new Vector4[FoilSim.MaxHullEmitters];   // wet length, local-to-wide handover (LocalWideHandover)
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
         System.Threading.Tasks.Task<FoilLab.Sim.ShelterGrid> _shelterTask;
@@ -540,6 +542,7 @@ namespace FoilLab
             if (_localFluid != null) { _localFluid.Measure = showHullFluidBudget || diag.log; _localFluid.SourceGain = diag.localSource; }
             if (_waveSim != null) _waveSim.Diagnostics = diag;
             Shader.SetGlobalFloat(LocalComposeDeltaId, diag.localComposite - 1f);
+            Shader.SetGlobalFloat(LocalOverlapId, diag.oldLocalOverlap ? 1f : 0f);   // unset reads 0: the partition
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;
             if (waveOn)
@@ -619,9 +622,11 @@ namespace FoilLab
                 _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
                 float ridge = wakeDiagnostics != null ? wakeDiagnostics.attachedRidge : 1f;   // diagnostics: the attached ridge's height only
                 _bowData[j + 2] = new Vector4((float)e.Port * ridge, (float)e.Starboard * ridge, (float)hull.Slam, (float)e.Station);
+                double wetLength = hull.Wet && (wakeDiagnostics == null || !wakeDiagnostics.oldLocalOverlap) ? System.Math.Sqrt((hull.Bow.x - hull.Stern.x) * (hull.Bow.x - hull.Stern.x) + (hull.Bow.z - hull.Stern.z) * (hull.Bow.z - hull.Stern.z)) : 0;
+                _hullSpan[count - 1] = new Vector4((float)wetLength, (float)LocalWideHandover.Handover(wetLength), 0, 0);
             }
             w.SetFloat("_FLBowCount", count);
-            if (count > 0) w.SetVectorArray("_FLBowData", _bowData);
+            if (count > 0) { w.SetVectorArray("_FLBowData", _bowData); w.SetVectorArray("_FLHullSpan", _hullSpan); }
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);

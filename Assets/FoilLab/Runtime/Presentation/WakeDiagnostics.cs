@@ -19,6 +19,9 @@ namespace FoilLab
         [Tooltip("How much of the local hull water's height and slope the water shows in place of the wide wake. 1 = no change, " +
                  "0 = the wide wake alone, above 1 = the local signal scaled up.")]
         [Range(0f, 3f)] public float localComposite = 1f;
+        [Tooltip("Bring back the older local/wide composition for a before-and-after look: the local hull water added on top of the " +
+                 "wide wake everywhere, the wide wake cut only along the bow run. Off = one field per place (LocalWideHandover).")]
+        public bool oldLocalOverlap;
         [Tooltip("Height of the analytic ridge attached to the bow (FL_Bow). 1 = no change, 0 = flat.")]
         [Range(0f, 3f)] public float attachedRidge = 1f;
         [Tooltip("The wide wake height the boat's own hydrostatics read back. 1 = no change, 0 = the boat ignores its wake.")]
@@ -29,10 +32,10 @@ namespace FoilLab
         [Range(0.1f, 5f)] public float logEvery = 0.5f;
 
         public bool Neutral => bowMound == 1f && acrossAccel == 1f && localSource == 1f && localComposite == 1f &&
-                               attachedRidge == 1f && physicsFeedback == 1f;
+                               attachedRidge == 1f && physicsFeedback == 1f && !oldLocalOverlap;
 
         public string Describe() =>
             $"bowMound={bowMound:0.##} acrossAccel={acrossAccel:0.##} localSource={localSource:0.##} localComposite={localComposite:0.##} " +
-            $"attachedRidge={attachedRidge:0.##} physicsFeedback={physicsFeedback:0.##}";
+            $"attachedRidge={attachedRidge:0.##} physicsFeedback={physicsFeedback:0.##}" + (oldLocalOverlap ? " oldLocalOverlap" : "");
     }
 }
