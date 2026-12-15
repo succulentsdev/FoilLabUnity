@@ -725,7 +725,9 @@ namespace FoilLab
             zones.Add((tubbs, CdaCity.BoundsOf(tubbs), 6.5f));
             foreach (var a in city.Areas) if (a.Kind == CdaCity.AreaKind.Wood || a.Kind == CdaCity.AreaKind.Islet) zones.Add((a.Pts, a.Bounds, a.Kind == CdaCity.AreaKind.Islet ? 6f : 7.5f));
             const int Cap = 9000; var near = new HashSet<long>();
-            foreach (var (poly, bb, sp) in zones)
+            bool botd = inst != null && inst.HasBotd;   // Book of the Dead pines imported locally: site-aware blue-noise forest; else the plain grid below
+            if (botd) BotdForest(q, city, mounds, inst, ch, zones, g);
+            if (!botd) foreach (var (poly, bb, sp) in zones)
             {
                 if (bb.width * bb.height > 6e6f) continue;   // a regional forest polygon far off: the bake's ridge trees cover it
                 for (float x = bb.xMin; x < bb.xMax && TreeCount < Cap; x += sp)
@@ -758,6 +760,112 @@ namespace FoilLab
                 if (t != null) inst.SetFar(TreeGroup(cx, cz), t.GetComponent<Renderer>(), TreeNear);
             });
             if (inst != null) Debug.Log($"CdaProps: library conifers {TreeLib} of {TreeCount} (douglas / spruce / ponderosa / young fir / sapling), far mesh past {TreeNear:F0} m");
+        }
+
+        public static int BotdTrees, BotdUnder, BotdRocks;
+
+        /// <summary>The Book of the Dead forest: CdaForest's site analysis (aspect, ridge / draw, shore distance, stand openings, age cohorts)
+        /// decides spacing, species and height; understory (stumps, logs, snags, saplings) and granite on the steep ground follow the trees.</summary>
+        static void BotdForest(TerrainQueries q, CdaCity city, List<Mound> mounds, PropInstancer inst, Chunks ch, List<(Vector2[] poly, Rect bb, float spacing)> zones, GeoFrame g)
+        {
+            const int Cap = 14000; const float Stride = 3.2f;
+            BotdTrees = BotdUnder = BotdRocks = 0;
+            var north = (g.ToWeb(47.68, -116.78) - g.ToWeb(47.67, -116.78)).normalized;
+            CdaForest.Height H = (x, z) => (float)q.HeightAt(x, z);
+            var space = new CdaForest.Spacing(8f, 18f); var rockSpace = new CdaForest.Spacing(12f, 24f);
+            var under = new System.Random(5521); int vets = 0, stumps = 0, logs = 0, snags = 0, falls = 0, saps = 0, rocks = 0;
+            VenuePropLibrary.Prop P(string id) => inst.Find(id);
+            string[] logIds = { "botd_log_long", "botd_log_mid", "botd_log_short" };
+            foreach (var (poly, bb, _) in zones)
+            {
+                if (bb.width * bb.height > 6e6f) continue;
+                for (float x = bb.xMin; x < bb.xMax && TreeCount < Cap; x += Stride)
+                    for (float z = bb.yMin; z < bb.yMax && TreeCount < Cap; z += Stride)
+                    {
+                        int cx = Mathf.FloorToInt(x / Stride), cz = Mathf.FloorToInt(z / Stride);
+                        var p = new Vector2(x + (CdaForest.Rand(cx, cz, 4716u, 0) - 0.5f) * Stride, z + (CdaForest.Rand(cx, cz, 4716u, 1) - 0.5f) * Stride);
+                        if (!CdaCity.Inside(p, poly)) continue;
+                        if (city.Occupied(p.x, p.y) || city.InArea(CdaCity.AreaKind.Beach, p, 3) || city.InArea(CdaCity.AreaKind.Green, p, 2) || city.InArea(CdaCity.AreaKind.Bunker, p, 2)) continue;
+                        Mound on = null; foreach (var m in mounds) if (m.Bounds.Contains(p) && CdaCity.Inside(p, m.Poly)) on = m;
+                        CdaForest.Site site; float inland, y;
+                        if (on != null)
+                        {   // an islet: flat, mid-dry, no shore gradient to read
+                            y = MoundY(on, p); if (y < 1.4f) continue; inland = 12f;
+                            site = new CdaForest.Site { P = p, Y = y, Dry = 0.5f, Patch = Mathf.PerlinNoise(p.x / 60f + 137.1f, p.y / 60f + 91.7f), Age = Mathf.PerlinNoise(p.x / 35f + 12.3f, p.y / 35f + 55.9f) };
+                        }
+                        else
+                        {
+                            if (q.IsWater(p.x, p.y) || q.BeachAt(p.x, p.y) > 0.15) continue;
+                            inland = -(float)q.DistanceToShore(p.x, p.y); if (inland < 3.0f) continue;
+                            site = CdaForest.Sample(H, p, north, S); y = site.Y;
+                            if (site.Slope > 1.17f)
+                            {   // bare cliff / talus: granite blocks sunk into the hill, never trees
+                                if (rocks < 600 && CdaForest.Rand(cx, cz, 4716u, 2) < 0.5f && rockSpace.TryAdd(p, 10f * S))
+                                {
+                                    var rp = P(CdaForest.Rand(cx, cz, 4716u, 3) < 0.35f ? "botd_granite_l" : "botd_granite_m");
+                                    if (rp != null)
+                                    {
+                                        float wantM = Mathf.Lerp(2.5f, 7f, CdaForest.Rand(cx, cz, 4716u, 4)), sc = wantM * S / Mathf.Max(0.5f, Mathf.Max(rp.Length, rp.Beam));
+                                        float ry = y - rp.Embed * sc - Mathf.Clamp(site.Slope, 0f, 1.5f) * rp.Height * sc * 0.25f;
+                                        inst.Add(rp, new Vector3(p.x, ry, p.y), CdaForest.Rand(cx, cz, 4716u, 5) * 6.283f, sc, (CdaForest.Rand(cx, cz, 4716u, 6) - 0.5f) * 10f, (CdaForest.Rand(cx, cz, 4716u, 7) - 0.5f) * 10f, 0, PropInstancer.Palette.None, TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk)));
+                                        rocks++; BotdRocks++;
+                                    }
+                                }
+                                continue;
+                            }
+                        }
+                        var rng = new System.Random((int)CdaForest.Hash(cx, cz, 4716u));
+                        bool bakeTree = on == null && CdaBakeFilter.TreeAt(p.x, p.y);   // the bake's lidar forest is already here: only understory-sized trees add to it
+                        float inlandM = inland / S, edgeM = CdaCity.EdgeDist(p, poly) / S;
+                        float tgt = CdaForest.TargetHeight(site, inlandM, edgeM, (float)rng.NextDouble());
+                        if (bakeTree) tgt = Mathf.Min(tgt, 9f);
+                        if (site.Patch < 0.22f && rng.NextDouble() > 0.25) continue;   // an opening in the stand: a few saplings only
+                        if (site.Patch < 0.22f) tgt = Mathf.Min(tgt, 9f);
+                        if (inlandM < 8f && rng.NextDouble() > 0.35) continue;         // the wave-washed fringe is sparse
+                        var kind = CdaForest.Pick(site, inlandM, tgt, rng, vets < 60);
+                        string id = CdaForest.IdFor(kind, tgt, rng);
+                        VenuePropLibrary.Prop lib;
+                        if (id == null)
+                        {   // fir: the existing firtreespack / douglas / spruce library trees
+                            double r = rng.NextDouble(); id = r < 0.74 ? "young_fir_" + (1 + rng.Next(9)) : r < 0.87 ? "douglas_fir" : "spruce_fir";
+                        }
+                        lib = P(id); if (lib == null) continue;
+                        bool clump = kind == CdaForest.Kind.Clump, sap = id.StartsWith("botd_sapling");
+                        float hReal = Mathf.Clamp(tgt, lib.Height * 0.85f, lib.Height * 1.15f);
+                        float rad = CdaForest.Radius(site, hReal, S, clump, sap);
+                        if (!space.TryAdd(p, rad)) continue;
+                        if (kind == CdaForest.Kind.Veteran) vets++;
+                        float yaw = (float)rng.NextDouble() * 6.283f, h = hReal * S;
+                        float yb = Mathf.Min(Mathf.Min(H(p.x - 0.6f, p.y), H(p.x + 0.6f, p.y)), Mathf.Min(H(p.x, p.y - 0.6f), H(p.x, p.y + 0.6f)));
+                        if (on != null) yb = y; yb -= 0.1f;
+                        string grp = TreeGroup(Mathf.FloorToInt(p.x / TreeChunk), Mathf.FloorToInt(p.y / TreeChunk));
+                        bool pine = id.StartsWith("botd");
+                        int variant = pine ? (rng.NextDouble() < 0.5 ? 1 : 3) : (rng.NextDouble() < 0.6 ? 0 : 2);
+                        float olive = (float)rng.NextDouble(), lum = 0.85f + 0.35f * (float)rng.NextDouble();
+                        var buf = ch.At(p, "trees"); buf.Items++; TreeCount++; TreeLib++; BotdTrees++;
+                        ConiferKit.AppendWeb(buf.V, buf.N, buf.C, buf.U, buf.I, new Vector3(p.x, yb - 0.2f, p.y), h, 0.9f + 0.25f * (float)rng.NextDouble(), yaw, variant, 1, new Color((1.0f + 0.25f * olive) * lum, lum, (0.95f - 0.2f * olive) * lum));
+                        inst.Add(lib, new Vector3(p.x, yb, p.y), yaw, h, 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp);
+                        var shrub = rng.NextDouble() < 0.4 ? P("shrub_bush") : null;
+                        if (shrub != null) { float a = (float)rng.NextDouble() * 6.283f, d = 1.5f + 3f * (float)rng.NextDouble(); inst.Add(shrub, new Vector3(p.x + Mathf.Cos(a) * d, yb, p.y + Mathf.Sin(a) * d), (float)rng.NextDouble() * 6.283f, shrub.Height * S * (0.8f + 0.7f * (float)rng.NextDouble()), 0f, 0f, rng.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp); }
+
+                        // ---- understory, under mature stands only -------------------------------------------------------------------------
+                        if (hReal < 12f || on != null) continue;
+                        Vector2 Around(float min, float max) { float a = (float)under.NextDouble() * 6.283f, d = (min + (max - min) * (float)under.NextDouble()) * S; return p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d; }
+                        bool Free(Vector2 v) => !q.IsWater(v.x, v.y) && !city.Occupied(v.x, v.y) && q.BeachAt(v.x, v.y) < 0.1 && -q.DistanceToShore(v.x, v.y) > 2.0;
+                        float Ground(Vector2 v) => (float)q.HeightAt(v.x, v.y);
+                        double u = under.NextDouble();
+                        if (u < 0.05 && stumps < 400) { var sp = P(under.NextDouble() < 0.8 ? "botd_stump" : "botd_stump_base"); var v = Around(2, 6); if (sp != null && Free(v)) { float sc = S * (0.8f + 0.5f * (float)under.NextDouble()); inst.Add(sp, new Vector3(v.x, Ground(v) - sp.Embed * sc, v.y), (float)under.NextDouble() * 6.283f, sc, 0f, 0f, 0, PropInstancer.Palette.None, grp); stumps++; BotdUnder++; } }
+                        else if (u < 0.11 && logs < 300 && site.Slope < 0.5f) { var lp = P(logIds[under.Next(logIds.Length)]); var v = Around(2, 8); if (lp != null && Free(v)) { float sc = S * (0.8f + 0.5f * (float)under.NextDouble()); inst.Add(lp, new Vector3(v.x, Ground(v) - lp.Embed * sc, v.y), (float)under.NextDouble() * 6.283f, sc, ((float)under.NextDouble() - 0.5f) * 6f, ((float)under.NextDouble() - 0.5f) * 6f, 0, PropInstancer.Palette.None, grp); logs++; BotdUnder++; } }
+                        else if (u < 0.127 * (site.Dry > 0.65f && site.Convex > 0 ? 2 : 1) + 0.11 && snags < 80) { var sn = P(under.NextDouble() < 0.5 ? "botd_snag_02" : "botd_snag_03"); var v = Around(2, 10); if (sn != null && Free(v)) { inst.Add(sn, new Vector3(v.x, Ground(v) - 0.15f, v.y), (float)under.NextDouble() * 6.283f, Mathf.Min(sn.Height, (6f + 6f * (float)under.NextDouble())) * S, 0f, 0f, 0, PropInstancer.Palette.Foliage, grp); snags++; BotdUnder++; } }
+                        else if (u < 0.135 && falls < 40 && site.Slope < 0.3f) { var ft = P("botd_fallen_tree"); var v = Around(3, 9); if (ft != null && Free(v)) { float sc = S * (0.55f + 0.4f * (float)under.NextDouble()); inst.Add(ft, new Vector3(v.x, Ground(v) - ft.Embed * sc, v.y), (float)under.NextDouble() * 6.283f, sc, 0f, 0f, 0, PropInstancer.Palette.None, grp); falls++; BotdUnder++; } }
+                        else if (u > 0.9 && saps < 1500)
+                        {   // regeneration in the light gaps beside the big trees
+                            int n = 1 + under.Next(3);
+                            for (int k = 0; k < n; k++) { var sp = P("botd_sapling_" + (1 + under.Next(4))); var v = Around(2, 6); if (sp != null && Free(v)) { inst.Add(sp, new Vector3(v.x, Ground(v) - 0.1f, v.y), (float)under.NextDouble() * 6.283f, sp.Height * S * (0.7f + 0.5f * (float)under.NextDouble()), 0f, 0f, under.Next(PropInstancer.Buckets), PropInstancer.Palette.Foliage, grp); saps++; BotdUnder++; } }
+                        }
+                    }
+            }
+            Debug.Log($"CdaProps: Book of the Dead forest {BotdTrees} trees ({TreeLib} library), {BotdUnder} understory (stumps {stumps}, logs {logs}, snags {snags}, fallen {falls}, saplings {saps}), {BotdRocks} granite blocks");
         }
 
         const float TreeChunk = 80f, TreeNear = 1500f;

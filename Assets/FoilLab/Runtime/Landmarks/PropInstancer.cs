@@ -27,6 +27,8 @@ namespace FoilLab
         static readonly Color[] CanvasTints = { Color.white, new Color(.10f, .17f, .32f), new Color(.45f, .06f, .05f), new Color(.14f, .16f, .15f) };
 
         public VenuePropLibrary Library;
+        /// <summary>The locally imported Book of the Dead props (Resources/BotdPropLibrary; null on a clean clone, where the placement falls back to the main library).</summary>
+        public VenuePropLibrary Extra;
         public int Registered { get; private set; }
 
         sealed class Group { public string Key; public Bounds Bounds; public bool Has; public Renderer Far; public System.Action<bool> OnNear; public bool Nearest; public float NearRange = float.MaxValue; public bool WasNear; public readonly List<Cell> Cells = new List<Cell>(); }
@@ -42,12 +44,18 @@ namespace FoilLab
         // Heavy single-LOD imports with no far level of their own: past `from` m from the camera the same instances draw as a light
         // library prop of the same kind, scaled to the same length (all moored boats share the origin: centred, waterline y 0, bow +z).
         // A 9.5-22 m motor yacht is 85k tris and a J/80 67k; the dense San Diego basins hold hundreds of them within the 900 m draw range.
-        static readonly (string heavy, string light, float from)[] StandIns =
+        public static readonly (string heavy, string light, float from)[] StandIns =
         {
             ("motor_yacht_small", "motor_yacht_40m", 60f),    // 84.7k -> 8.5k tris, same flybridge-yacht proportions (was 110 m; perf audit)
             ("j80_sailboat", "sailboat_cruiser", 80f),        // 66.9k -> 2.9k tris, a sloop under a sail cover (was 110 m; perf audit)
             ("douglas_fir", "young_fir_1", 200f),             // single-LOD trees (220 m): past 200 m the same instances draw as firtreespack's LOD chain out to its billboard
             ("spruce_fir", "young_fir_2", 200f),
+            ("botd_pine_004_2", "botd_pine_004_1", 120f),      // Book of the Dead pines without a billboard level: the same instances draw as a sibling with one
+            ("botd_pine_002_m2", "botd_pine_002_m", 120f),
+            ("botd_pine_002_m3", "botd_pine_002_m", 120f),
+            ("botd_pine_004_young", "botd_pine_002_s2", 120f),
+            ("botd_snag_02", "dead_fir", 120f),
+            ("botd_snag_03", "dead_fir_small", 120f),
         };
         // Small props (palms, shrubs, moored boats, buoys, debris, wildlife) cast sun shadows only within this many m of the camera: past it
         // their shadow is a few texels of the far cascades but still redraws every instance into them. Trees, rocks and ships keep theirs.
@@ -62,7 +70,7 @@ namespace FoilLab
         public static PropInstancer Create(Transform parent)
         {
             var go = new GameObject("venue props (instanced)"); go.transform.SetParent(parent, false);
-            var pi = go.AddComponent<PropInstancer>(); pi.Library = VenuePropLibrary.Load();
+            var pi = go.AddComponent<PropInstancer>(); pi.Library = VenuePropLibrary.Load(); pi.Extra = Resources.Load<VenuePropLibrary>("BotdPropLibrary");
             Active = pi; return pi;
         }
 
@@ -71,7 +79,10 @@ namespace FoilLab
 
         void OnDestroy() { if (Active == this) Active = null; }
 
-        public VenuePropLibrary.Prop Find(string id) => Library != null ? Library.Find(id) : null;
+        public VenuePropLibrary.Prop Find(string id) => (Library != null ? Library.Find(id) : null) ?? (Extra != null ? Extra.Find(id) : null);
+
+        /// <summary>True when the BotD library is imported and its first prop has a mesh.</summary>
+        public bool HasBotd => Extra != null && Extra.Props.Length > 0 && Extra.Props[0] != null && Extra.Props[0].Lods != null && Extra.Props[0].Lods.Length > 0 && Extra.Props[0].Lods[0].Mesh != null;
 
         public static Color TintOf(Palette p, int bucket) => p == Palette.Foliage ? FoliageTints[bucket % FoliageTints.Length] : p == Palette.Canvas ? CanvasTints[bucket % CanvasTints.Length] : p == Palette.Paint ? PaintTints[bucket % PaintTints.Length] : Color.white;
 

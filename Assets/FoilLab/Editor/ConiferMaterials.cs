@@ -72,7 +72,7 @@ namespace FoilLab
             EditorUtility.SetDirty(vp);
         }
 
-        static void SetProfile(Material m, DiffusionProfileSettings p)
+        public static void SetProfile(Material m, DiffusionProfileSettings p)
         {
             string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(p));
             var hdu = typeof(HDRenderPipeline).Assembly.GetType("UnityEngine.Rendering.HighDefinition.HDUtils");

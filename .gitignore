@@ -32,3 +32,8 @@ Tools/VenueBake/**/__pycache__/
 # sky HDRIs: 84-100 MB each (GitHub rejects >100 MB); re-extract from ArtSource/*hdri*.zip
 Assets/FoilLab/Art/Sky/*.hdr
 Assets/FoilLab/Art/Sky/*.exr
+
+# Asset Store content (EULA: no redistribution) — imported locally from the Book of the Dead package
+Assets/ThirdParty/BotD/
+Assets/ThirdParty/BotD.meta
+Assets/ThirdParty.meta
