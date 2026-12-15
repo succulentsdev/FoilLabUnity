@@ -28,6 +28,8 @@ namespace FoilLab
         public bool CanLand => _live && _tracking && _status && _status.IsCreated();
         public LocalHullFluidBudget.Sample? Latest => _budget.Latest;
         public bool Measure;
+        /// <summary>WakeDiagnostics.localSource: scales the hull's height forcing on this field (1 = no change); foam untouched.</summary>
+        public float SourceGain = 1f;
         bool _measuring;
         static readonly int FlightMap = Shader.PropertyToID("_FLFlightMap");
         static readonly int FlightOn = Shader.PropertyToID("_FLFlightOn");
@@ -160,6 +162,7 @@ namespace FoilLab
             if (reset) System.Array.Copy(_rows, 0, _rows, Rows, Rows);
             _sections.SetData(_rows);
             _program.SetInt("_HullCount", count);
+            _program.SetFloat("_SourceGainDelta", SourceGain - 1f);
             _program.SetVector("_Origin", new Vector4(x * Dx, z * Dx, 0, 0));
             float limit = 0.58f * Dx / Mathf.Sqrt(9.81f * Depth);
             float dt = Mathf.Clamp((float)driver.Dt, 0, MaxSteps * limit);

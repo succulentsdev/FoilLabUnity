@@ -18,6 +18,8 @@ float _Depth;
 float2 _Origin;
 int _HullCount;
 float _Fraction;
+// WakeDiagnostics.localSource - 1 (LocalHullFluid sets it every frame; 0 = no change): scales the hull's height forcing, not its foam.
+float _SourceGainDelta;
 static const int StationCount = 33;
 static const int FrameRows = 3 * StationCount * 2;
 // The second half holds the last presented stations. Sweep through this
@@ -108,7 +110,7 @@ float2 HullForcing(float2 position)
             - section.w * widthSlope / width * (profile + lateral * width * profileSlope);
         float compression = -velocity.x * axialSlope - velocity.y * section.w * profileSlope
             + velocity.z * (2.0 * section.z) * profile;
-        forcing.x += compression;
+        forcing.x += compression * (1.0 + _SourceGainDelta);
         forcing.y += max(0.0, compression);
     }
 

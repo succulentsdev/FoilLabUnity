@@ -39,6 +39,11 @@ namespace FoilLab
         public double PointGain = 1;
         /// <summary>Pulsing share of a hull's dipole: rings of crests inside the V, like a Kelvin wake's transverse waves.</summary>
         public double HullOsc;
+        /// <summary>Diagnostics (WakeDiagnostics, 1 = no change): the BowMound mound/trough height forcing alone, and the flank
+        /// AcrossAccel push alone. Neither touches the foam or bubbles the hull stamps lay.</summary>
+        public double BowMoundGain = 1, AcrossAccelGain = 1;
+        /// <summary>Last BuildImpulses: impulses written for BowMound, for the hull flanks and for foil / point sources.</summary>
+        public int MoundImpulses, FlankImpulses, PointImpulses;
         readonly BowMound _pressure = new BowMound(FoilSim.MaxHullEmitters);
 
         // ---- outputs of the last Plan ----
@@ -154,6 +159,8 @@ namespace FoilLab
         {
             _pressure.Reset(); // only the current wet footprint can source a new wave
             int n = _pressure.Build(hulls, hullCount, HullGain, HullOsc, output);
+            if (BowMoundGain != 1) for (int i = 0; i < n; i++) output[i].Accel *= BowMoundGain;   // its stamps carry no foam
+            MoundImpulses = n;
             for (int h = 0; h < hullCount; h++)
             {
                 var e = hulls[h];
@@ -175,7 +182,7 @@ namespace FoilLab
                     double speed2 = e.Speed * e.Speed;
                     double pressure = 9.81 * depth * speed2 / (speed2 + 2 * 9.81 * depth);
                     double width = Math.Max(1.2 * Dx, Math.Min(0.48, 0.30 + 0.18 * beam));
-                    double outward = HullGain * pressure / width * Smooth(0.3, 1.2, e.Speed)
+                    double outward = HullGain * AcrossAccelGain * pressure / width * Smooth(0.3, 1.2, e.Speed)
                         * (j == 0 ? 1.25 : j == 1 ? 0.65 : 0.35);
                     double rate = shear * Smooth(0, 0.18, beam) * (j == 0 ? 1 + e.Slam : j == 1 ? 0.38 : 0.16);
                     for (int side = -1; side <= 1; side += 2)
@@ -189,6 +196,7 @@ namespace FoilLab
                         };
                 }
             }
+            FlankImpulses = n - MoundImpulses;
             for (int i = 0; i < sourceCount && n < output.Length; i++)
             {
                 var s = sources[i];
@@ -202,6 +210,7 @@ namespace FoilLab
                     Foam = s.Foam, Bub = s.Bub, Osc = Clamp(s.Osc, 0, 1), OscRate = 22, Phase = s.Phase,
                 };
             }
+            PointImpulses = n - MoundImpulses - FlankImpulses;
             return n;
         }
     }

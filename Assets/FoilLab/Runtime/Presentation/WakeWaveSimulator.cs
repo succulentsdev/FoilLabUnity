@@ -52,6 +52,12 @@ namespace FoilLab
         [Tooltip("Foam made per second on a full crest.")]
         [Range(0f, 6f)] public float crestFoamRate = 2.4f;
 
+        /// <summary>Diagnostic gains (EnvironmentView sets them; null or all 1 changes nothing).</summary>
+        public WakeDiagnostics Diagnostics;
+        /// <summary>The last height snapshot read back for physics, raw simulated metres (heightScale not applied), row-major
+        /// N x N with x along rows; web-frame corner xz and texel size. Null until the first readback. Read-only for logging.</summary>
+        public float[] Snapshot { get; private set; }
+        public double SnapshotX, SnapshotZ, SnapshotDx, SnapshotTime;
         public WakeWavePlanner Planner { get; private set; }
         public bool Supported { get; private set; }
         public double W => Planner != null ? Planner.W : 0;
@@ -132,7 +138,7 @@ namespace FoilLab
             return rt;
         }
 
-        public void Clear() { if (Planner != null) Planner.Clear(); _surface?.Reset(); _pending = false; }
+        public void Clear() { if (Planner != null) Planner.Clear(); _surface?.Reset(); _pending = false; Snapshot = null; }
 
         /// <summary>One frame: plan from the driver (window, wave speed, impulses), run the substeps, publish the globals.</summary>
         public void Step(WaterUniformDriver d)
@@ -140,6 +146,8 @@ namespace FoilLab
             if (!Supported || d == null) return;
             var p = Planner;
             p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse;
+            p.BowMoundGain = Diagnostics != null ? Diagnostics.bowMound : 1;
+            p.AcrossAccelGain = Diagnostics != null ? Diagnostics.acrossAccel : 1;
             int ext = _externalCount;
             System.Array.Copy(_external, _impulses, ext);
             _externalCount = 0;
@@ -246,12 +254,15 @@ namespace FoilLab
                 _pending = false;
                 if (!_request.hasError && Time.unscaledTime - _requestedAt < 0.15f)
                 {
-                    _request.GetData<float>().CopyTo(_surface.WriteBuffer);
+                    var buffer = _surface.WriteBuffer;
+                    _request.GetData<float>().CopyTo(buffer);
                     _surface.Publish(_x, _z, Planner.Dx, d.SeaTime, _scale);
+                    Snapshot = buffer; SnapshotX = _x; SnapshotZ = _z; SnapshotDx = Planner.Dx; SnapshotTime = d.SeaTime;
                 }
             }
             if (Planner.Substeps == 0 || Time.unscaledTime - _requestedAt < 0.033f) return;
-            _x = Planner.OriginX; _z = Planner.OriginZ; _scale = heightScale;
+            _x = Planner.OriginX; _z = Planner.OriginZ;
+            _scale = heightScale * (Diagnostics != null ? Diagnostics.physicsFeedback : 1f);
             _requestedAt = Time.unscaledTime;
             _request = AsyncGPUReadback.Request(_h1, 0);
             _pending = true;

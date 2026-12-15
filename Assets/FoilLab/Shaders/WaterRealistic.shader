@@ -147,6 +147,9 @@ Shader "FoilLab/WaterRealistic"
             }
             TEXTURE2D(_FLLocalState); SAMPLER(sampler_FLLocalState);
             float4 _FLLocalGrid; // web-frame corner xz, window width in metres, texel in metres
+            // WakeDiagnostics.localComposite - 1 (EnvironmentView sets it every frame; unset or 0 = no change). The gain g scales the
+            // local height and slope; min(g, 1) is how much of the wide wake and bow ridge the local field replaces.
+            float _FLLocalComposeDelta;
 
             float FL_LocalWakeUv(float2 pw, out float2 uv)
             {
@@ -288,9 +291,11 @@ Shader "FoilLab/WaterRealistic"
                     localBlend = FL_LocalHullBlend(w.xz);
                     float eta = SAMPLE_TEXTURE2D_LOD(_FLLocalState, sampler_FLLocalState, localUv, 0.0).r;
                     float spacing = max(0.1, _FLLocalGrid.w);
+                    float localGain = max(0.0, 1.0 + _FLLocalComposeDelta);
                     localHeightWeight = localFade * (1.0 - smoothstep(2.0 * spacing, 6.0 * spacing, v.uv.x));
                     float lip = _WakeDebug == 0.0 ? localBlend.y : 0.0;
-                    w.y += eta * localHeightWeight * (1.0 - lip);
+                    w.y += eta * localGain * localHeightWeight * (1.0 - lip);
+                    localHeightWeight *= saturate(localGain);
                     bowWeight -= localHeightWeight * localBlend.x * (1.0 - lip);
                 }
                 if (_WakeDebug != 1.0 && FL_WaveWakeOn())
@@ -638,14 +643,16 @@ Shader "FoilLab/WaterRealistic"
                     float lip = _WakeDebug == 0.0 ? blend.y : 0.0;
                     float dx = max(_FLLocalGrid.w, 0.001);
                     float du = dx / _FLLocalGrid.z;
+                    float localGain = max(0.0, 1.0 + _FLLocalComposeDelta);
                     float resolved = localFade * (1.0 - smoothstep(2.0 * dx, 8.0 * dx, footprint));
-                    float slopeFade = resolved * (1.0 - lip);
+                    float slopeFade = resolved * (1.0 - lip) * localGain;
+                    resolved *= saturate(localGain);
                     float2 slopeNear = float2(FL_LocalWakeSlope(localUv, float2(du, 0.0), dx),
                                               FL_LocalWakeSlope(localUv, float2(0.0, du), dx));
                     float2 slopeMirror = float2(FL_LocalWakeSlope(localUv, float2(2.5 * du, 0.0), 2.5 * dx),
                                                 FL_LocalWakeSlope(localUv, float2(0.0, 2.5 * du), 2.5 * dx));
                     float wide = 1.0 - resolved * blend.x;
-                    bowWeight -= slopeFade * blend.x;
+                    bowWeight -= resolved * (1.0 - lip) * blend.x;
                     wakeCrest *= wide;
                     wg = wg * wide + slopeNear * slopeFade;
                     wgR = wgR * wide + slopeMirror * slopeFade;

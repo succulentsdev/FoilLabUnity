@@ -131,3 +131,32 @@ Nothing here was compiled or rendered in Unity. The compute kernel and planner w
 7. Foiling (AC75, AC40, flying cat hull): the lifted hull leaves no new wake; struts and rudders leave thin lines.
 8. Toggle to the web water look and back: the older wake still shows there, the new one comes back without a jump.
 9. San Diego with F11: compare gpu ms with the wake on and off (expect well under 1 ms for 4 substeps at 512²).
+
+## Hull wake diagnostics (Dec 15)
+
+`EnvironmentView` → **Wake Diagnostics** (`WakeDiagnostics.cs`). Every gain starts at 1, which changes nothing; each scales one
+source alone and leaves foam, bubbles, spray and the foil sources as they are, so a comparison changes one thing at a time.
+
+| Switch | What it scales | Where |
+|---|---|---|
+| `bowMound` | BowMound's mound and trough height forcing in the wide wake | `WakeWavePlanner.BowMoundGain` |
+| `acrossAccel` | the hull flanks' outward push alone (stamp widths and foam stay) | `WakeWavePlanner.AcrossAccelGain` |
+| `localSource` | the local hull water's own height forcing (its foam source stays) | `_SourceGainDelta` in `FoilLabLocalFluid.compute` |
+| `localComposite` | local height and slope shown on the water; `min(g, 1)` of the wide wake and bow ridge it replaces (0 = wide only) | `_FLLocalComposeDelta` in `WaterRealistic.shader` |
+| `attachedRidge` | the analytic ridge at the bow (`FL_Bow`) | `_FLBowData` port / starboard heights |
+| `physicsFeedback` | the wide wake height the boat's hydrostatics read back (0 = the boat ignores its wake) | `WakeWaveSimulator` readback scale |
+
+The shader and compute values are sent as gain − 1, so a value never set reads as no change.
+
+`log` writes a block to `Logs/wake.log` (and the Console) every `logEvery` seconds of sim time: the switches, the hull geometry
+source (model tables or section law, `HullWaterlines.Enabled`), stamp counts, bow flow split, the local field's budget sample,
+the wide snapshot's peak, trough and RMS, then per hull its wet flag, speed, Froude number, wet length, immersion, waterplane area
+and volume, half-breadths and slam, and the wide wake's highest crest and deepest trough across the hull at 0.12 / 0.25 / 0.52 /
+0.81 wet length and 0.5 / 1 / 2 lengths astern, in metres and as height over immersion. All heights on a line come from one GPU
+snapshot, in raw simulated metres (before `heightScale`). The lines cross both hulls of a cat or a trimaran's floats.
+
+Suggested passes (flat calm, no current, Corsair F27, fixed speed and heading, Wake comparison to clear between runs):
+A all at 1 · C `localComposite` 0 and `localSource` 0 · D C plus `acrossAccel` 0 · E C plus `bowMound` 0 · F C plus both 0 ·
+G `bowMound` and `acrossAccel` 0 with local on · H `physicsFeedback` 0 · J `HullWaterlines.Enabled` false (the old section law).
+
+Not compiled or run in Unity yet.

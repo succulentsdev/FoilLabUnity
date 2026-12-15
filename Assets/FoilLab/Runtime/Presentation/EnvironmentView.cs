@@ -77,6 +77,10 @@ namespace FoilLab
         [SerializeField] bool localHullWater = true;
         [Tooltip("Display sampled GPU volume and energy, bow flow and fixed-step pressure in Play mode.")]
         [SerializeField] bool showHullFluidBudget;
+        [Tooltip("Hull wake diagnostics: per-source gains (1 = no change) and Logs/wake.log. Docs/HDRP_WAKE.md.")]
+        [SerializeField] WakeDiagnostics wakeDiagnostics = new WakeDiagnostics();
+        readonly WakeDiagnosticsLog _wakeLog = new WakeDiagnosticsLog();
+        static readonly int LocalComposeDeltaId = Shader.PropertyToID("_FLLocalComposeDelta");
         LocalHullFluid _localFluid;
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
@@ -532,7 +536,10 @@ namespace FoilLab
             _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
             _driver.GpuBowLanding = waveOn && localHullWater && _localFluid != null && _localFluid.CanLand;
             _driver.BowFilmEnabled = _sheets != null && _sheets.Gain > 0;
-            if (_localFluid != null) _localFluid.Measure = showHullFluidBudget;
+            var diag = wakeDiagnostics ?? (wakeDiagnostics = new WakeDiagnostics());
+            if (_localFluid != null) { _localFluid.Measure = showHullFluidBudget || diag.log; _localFluid.SourceGain = diag.localSource; }
+            if (_waveSim != null) _waveSim.Diagnostics = diag;
+            Shader.SetGlobalFloat(LocalComposeDeltaId, diag.localComposite - 1f);
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
             var d = _driver;
             if (waveOn)
@@ -553,6 +560,8 @@ namespace FoilLab
                 _wake.Publish(_water);
             }
             _waveWasOn = waveOn;
+            if (d.Reset) _wakeLog.Reset();
+            _wakeLog.Update(diag, runner.Sim, d, waveOn ? _waveSim : null, waveOn && localHullWater ? _localFluid : null);
             for (int i = 0; i < WaterUniformDriver.NW; i++)
             {
                 _waveA[i] = new Vector4(d.WaveA[i * 4], d.WaveA[i * 4 + 1], d.WaveA[i * 4 + 2], d.WaveA[i * 4 + 3]);
@@ -608,7 +617,8 @@ namespace FoilLab
                 int j = 3 * count++;
                 _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
                 _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
-                _bowData[j + 2] = new Vector4((float)e.Port, (float)e.Starboard, (float)hull.Slam, (float)e.Station);
+                float ridge = wakeDiagnostics != null ? wakeDiagnostics.attachedRidge : 1f;   // diagnostics: the attached ridge's height only
+                _bowData[j + 2] = new Vector4((float)e.Port * ridge, (float)e.Starboard * ridge, (float)hull.Slam, (float)e.Station);
             }
             w.SetFloat("_FLBowCount", count);
             if (count > 0) w.SetVectorArray("_FLBowData", _bowData);
