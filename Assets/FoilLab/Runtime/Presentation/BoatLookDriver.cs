@@ -63,7 +63,7 @@ namespace FoilLab
             Shader.SetGlobalVector(SailSun, toSun);
             if (runner != null && runner.Sim != null)
             {
-                float t = (float)runner.Sim.Out.T;
+                float t = (float)runner.RenderTime;   // interpolated pose/water instant: sail flutter and caustics move with the drawn boat, reflection included
                 Shader.SetGlobalFloat(BncTime, t); Shader.SetGlobalFloat(SailTime, t);
                 runner.GetInterpolatedPose(out var pos, out var rot);
                 Shader.SetGlobalVector(NavP0, pos + rot * NavPortLocal); Shader.SetGlobalVector(NavP1, pos + rot * NavStbdLocal);
