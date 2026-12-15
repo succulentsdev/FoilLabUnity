@@ -230,22 +230,29 @@ namespace FoilLab.Sim
             return p;
         }
 
+        /// <summary>Test hook for GoldenParityTests: true gives the F27 the web build's rig layout (mast 1.62, daggerboard 1.12) that its recorded traces
+        /// were run with. The shipped F27 has the mast and board moved aft to the Corsair plan/profile drawing, so this stays false outside that test.</summary>
+        public static bool CorsairF27WebRigLayout;
+
         // Corsair F27 (Farrier 1985): folding displacement trimaran; the floats' keel sits 0.33 m above the main hull's
+        // Rig layout (vs the web build): mast and boom 0.55 m aft (1.62 -> 1.07, main CE with them), daggerboard 0.65 m aft (1.12 -> 0.47), jib CE 0.4 m aft,
+        // all measured from the Corsair F27 plan/profile drawing (mast on the forward end of the trunk, board just aft of it); F27_master.blend and glb-boats.json carry the same.
         static BoatParams CorsairF27()
         {
+            double dMast = CorsairF27WebRigLayout ? 0 : -0.55, dBoard = CorsairF27WebRigLayout ? 0 : -0.65, dJib = CorsairF27WebRigLayout ? 0 : -0.4;
             var p = new BoatParams { Id = "corsairF27", Name = "Corsair F27", Short = "F27", Sub = "Folding trimaran", Mode = "displacement" };
             p.Mass.Total = 1400; p.Mass.Crew = 225; p.Mass.Ipitch = 3800; p.Mass.Iroll = 3200;
             var h = p.Hull; h.Count = 1; h.Length = 8.0; h.HalfLength = 4.0; h.CentreZ = 0; h.BeamOverall = 5.82; h.Depth = 1.1; h.DeckY = 1.1; h.TramY = 1.0; h.GlbWaterlineY = 0.36;
             h.RockerBow = 0.3; h.RockerStern = 0.1; h.WaterplaneStiffness = 76000; h.SpringPointsX = new[] { 2.6, 0.0, -2.8 };
             h.SpringPointsZ = new[] { -2.655, 0, 2.655 }; h.SpringPointsY = new[] { 0.33, 0, 0.33 }; h.SpringWeightsZ = new[] { 0.25, 0.5, 0.25 };
-            var r = p.Rig; r.Type = "soft"; r.MainArea = 24.45; r.JibArea = 17.18; r.MainCE = new V3(0.3, 5.6, 0); r.JibCE = new V3(2.9, 4.3, 0); r.MastX = 1.62; r.MastBaseY = 1.74; r.MastTopY = 12.74; r.CeAftX = 0;
+            var r = p.Rig; r.Type = "soft"; r.MainArea = 24.45; r.JibArea = 17.18; r.MainCE = new V3(0.3 + dMast, 5.6, 0); r.JibCE = new V3(2.9 + dJib, 4.3, 0); r.MastX = 1.62 + dMast; r.MastBaseY = 1.74; r.MastTopY = 12.74; r.CeAftX = 0;
             var c = p.Crew; c.LeverTramp = 1.0; c.LeverHike = 2.0; c.LeverTrapeze = 2.5; c.XMin = -3.0; c.XMax = 0.5; c.CgBoatX = -0.3; c.CgBoatY = 0.6;   // sitting out on the windward net
             c.AutoHike = new AutoHikeParams { UpwindDeg = 10, ReachDeg = 6, Rate = 0.2, Min = 0.2 };
             var u = p.Rudder; u.X = -4.15; u.Z = 0; u.TipY = -0.46; u.ElevatorSpan = 0; u.ElevatorChord = 0.1; u.ElevatorRake = 0;
             var y = p.Hydro; y.HullWetAreaPt = 1.0; y.PlatformCdA = 1.8; y.AutoEaseStartDeg = 10; y.YawRateMax = 0.4; y.TurnHeelGain = 0.3;   // slender hulls: the cats' wave drag
             p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
             {
-                Centre = true, X = 1.12, Main = new[] { ZY(P(0, 0.4), P(0, -1.14)) }, Chords = new[] { new[] { 0.34 } }, Kinds = new[] { new[] { S } },
+                Centre = true, X = 1.12 + dBoard, Main = new[] { ZY(P(0, 0.4), P(0, -1.14)) }, Chords = new[] { new[] { 0.34 } }, Kinds = new[] { new[] { S } },
                 RudderX = -4.15, RudderZ = 0, RudderYTop = 0.6, RudderTipY = -0.46, RudderChord = 0.28, ElevSpan = 0, ElevChord = 0,
             });
             p.Realism = new RealismParams { FHull = 0.60, FPlatform = 0.16, FMast = 0.08, FSail = 0.05, FAppend = 0.11, HeaveCv = 0.8, RestDraft = 0.404 };

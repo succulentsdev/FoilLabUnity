@@ -153,6 +153,13 @@ namespace FoilLab.Tests
             var (cols, rows) = Golden.Load(s.Name);
             WaveModel w = null;
             if (s.Waves.HasValue) { w = new WaveModel(s.Waves.Value); w.SetMode(WaveMode.Chop); }
+            BoatClasses.CorsairF27WebRigLayout = s.Boat == "corsairF27";   // the traces were run with the web build's F27 rig layout; the shipped F27 has the mast and board moved aft
+            try { RunTrace(s, cols, rows, w); }
+            finally { BoatClasses.CorsairF27WebRigLayout = false; }
+        }
+
+        static void RunTrace(Scenario s, string[] cols, List<double[]> rows, WaveModel w)
+        {
             var sim = new FoilSim(s.Boat, s.Ctl, w);
             sim.Reset(new ResetOptions { Controls = ControlPatch.From(s.Ctl), U0 = s.U0 });
             string worst = null; double worstErr = 0; int r = 0;
