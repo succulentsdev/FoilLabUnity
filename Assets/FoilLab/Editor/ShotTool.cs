@@ -165,6 +165,14 @@ namespace FoilLab.EditorTools
         {
             var weather = UnityEngine.Object.FindFirstObjectByType<WeatherDriver>()?.Weather;
             var water = UnityEngine.Object.FindFirstObjectByType<EnvironmentView>()?.WaterMaterial;
+            // FOILLAB_SHOT_WATERPROPS="_SpecularAA=0;_FoldSafe=0": per-run float overrides on the water material, for A/B toggles
+            var wp = Environment.GetEnvironmentVariable("FOILLAB_SHOT_WATERPROPS");
+            if (!string.IsNullOrEmpty(wp) && water != null)
+                foreach (var kv in wp.Split(';'))
+                {
+                    var p = kv.Split('=');
+                    if (p.Length == 2 && water.HasProperty(p[0]) && float.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pv)) { water.SetFloat(p[0], pv); Debug.Log($"ShotTool water {p[0]} = {pv}"); }
+                }
             if (weather != null && water != null)
                 Debug.Log($"ShotTool lighting: climate {weather.Climate}, sun {weather.Sun.ElevationDeg:F2}, clarity {water.GetFloat("_Clarity")}, SSS {water.GetFloat("_SSSIntensity")}");
             var probe = UnityEngine.Object.FindFirstObjectByType<UnityEngine.Rendering.HighDefinition.HDAdditionalReflectionData>();
@@ -300,6 +308,33 @@ namespace FoilLab.EditorTools
             cam.transform.SetPositionAndRotation(p0, r0);
         }
 
+        // FOILLAB_SHOT_SUNCAM=1: boat-POV views framed on the hull with the sun off to one side (50 deg off the view axis, so no sun disc in frame
+        // but the glitter sheen and warm light cross the water): sunboat_0 sun on the left, sunboat_1 sun on the right. The camera stands 9 m off the
+        // hull centre, 2.5 m up, looking at the hull.
+        static void SunCam(Camera cam)
+        {
+            var r = UnityEngine.Object.FindFirstObjectByType<SimRunner>();
+            if (Environment.GetEnvironmentVariable("FOILLAB_SHOT_SUNCAM") != "1" || r == null || r.Sim == null) return;
+            Light sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional && (sun == null || l.intensity > sun.intensity)) sun = l;
+            if (sun == null) { Debug.LogError("ShotTool: no sun light"); return; }
+            var toSun = -sun.transform.forward; toSun.y = 0; toSun.Normalize();
+            var o = r.Sim.Out;
+            var hull = SimToUnity.Point(o.Px, 1.0, o.Pz);
+            var (p0, r0) = (cam.transform.position, cam.transform.rotation);
+            float[] yaws = { 50f, -50f };
+            for (int k = 0; k < yaws.Length; k++)
+            {
+                var viewDir = Quaternion.Euler(0, yaws[k], 0) * toSun;   // horizontal view direction, rotated off the sun
+                cam.transform.position = hull - viewDir * 9f + Vector3.up * 1.5f;
+                cam.transform.LookAt(hull);
+                FollowCamera(cam);
+                Debug.Log($"ShotTool suncam {k}: sun az {Mathf.Atan2(toSun.x, toSun.z) * Mathf.Rad2Deg:0}, view az {Mathf.Atan2(viewDir.x, viewDir.z) * Mathf.Rad2Deg:0}, boat heading {o.Heading * 57.3:0}");
+                Shoot(cam, $"sunboat_{k}.png");
+            }
+            cam.transform.SetPositionAndRotation(p0, r0);
+        }
+
         static void Tick()
         {
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
@@ -328,6 +363,13 @@ namespace FoilLab.EditorTools
                 var gr = Environment.GetEnvironmentVariable("FOILLAB_SHOT_GODRAYS");   // god rays density (the graphics panel's slider, default 0.02): 0 switches the shafts off, for telling them from sky / cloud artefacts
                 if (!string.IsNullOrEmpty(gr) && UnityEngine.Object.FindFirstObjectByType<EnvironmentView>() is EnvironmentView ev) ev.Godrays.Density = float.Parse(gr, System.Globalization.CultureInfo.InvariantCulture);
                 Diag(Environment.GetEnvironmentVariable("FOILLAB_SHOT_DIAG"));
+            // FOILLAB_SHOT_VLOOK="Golden Hour" (or "off" = the map's own look): pins the F7 visual look; the saved PlayerPrefs pick otherwise decides it
+            var vl = Environment.GetEnvironmentVariable("FOILLAB_SHOT_VLOOK");
+            if (!string.IsNullOrEmpty(vl) && UnityEngine.Object.FindFirstObjectByType<VisualPresets>() is VisualPresets vp)
+            {
+                if (vl == "off") { if (vp.Current != -1) vp.Off(); }
+                else for (int i = 0; i < VisualPresets.Looks.Length; i++) if (VisualPresets.Looks[i].Name == vl && vp.Current != i) { vp.Select(i); break; }
+            }
                 var boat = Environment.GetEnvironmentVariable("FOILLAB_SHOT_BOAT");   // a boat class id (hobie16, corsairF27, ac75…): swapped in where the boat is
                 if (!string.IsNullOrEmpty(boat) && run != null) run.SwapBoatClass(boat);
                 // the look views render in one tick, right after the camera jumps: pick tree LODs for them from the start
@@ -359,6 +401,7 @@ namespace FoilLab.EditorTools
             if (cam == null) { Debug.LogError("ShotTool: no main camera"); Finish(1); return; }
             Shoot(cam, $"shot_{_next}_{_times[_next]:0}s.png");
             BowCam(cam);
+            SunCam(cam);
             if (_next == _times.Length - 1 && Environment.GetEnvironmentVariable("FOILLAB_SHOT_ORBIT") == "1")   // look around from the boat: low, then high, every 90 degrees
             {
                 var (p0, r0) = (cam.transform.position, cam.transform.rotation);

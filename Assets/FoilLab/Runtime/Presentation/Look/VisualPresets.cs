@@ -138,9 +138,14 @@ namespace FoilLab
 
         void Start()
         {
-            string name = PlayerPrefs.GetString(PrefKey, "");
-            for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i); break; }
+            // Test Mode and San Diego always open on the low evening sun (Golden Hour): the saved F7 pick is global, so an old Overcast Grey
+            // pick would otherwise flatten the water there. F7 still switches looks in the session; the pick is kept for the other venues.
+            bool pinned = FoilLabLaunch.TestMode || FoilLabLaunch.Lake == "sandiego";
+            string name = pinned ? DefaultLookName : PlayerPrefs.GetString(PrefKey, "");
+            for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i, !pinned); break; }   // the default is not saved as a pick
         }
+
+        const string DefaultLookName = "Golden Hour";
 
         void OnDestroy()
         {
@@ -149,13 +154,13 @@ namespace FoilLab
         }
 
         /// <summary>Switch to look <paramref name="i"/> (0-based) and keep it between runs.</summary>
-        public void Select(int i)
+        public void Select(int i, bool persist = true)
         {
             if (i < 0 || i >= Looks.Length) return;
             Bind(true);
             SaveScene();
             Current = i;
-            PlayerPrefs.SetString(PrefKey, Looks[i].Name); PlayerPrefs.Save();
+            if (persist) { PlayerPrefs.SetString(PrefKey, Looks[i].Name); PlayerPrefs.Save(); }
             _pending = true;
             Toast($"Look {i + 1}/{Looks.Length}: {Looks[i].Name}\n{Looks[i].Blurb}");
         }
