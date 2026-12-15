@@ -31,7 +31,7 @@ namespace FoilLab
             _root = new GameObject("FoilLab Custom Passes") { hideFlags = HideFlags.HideAndDontSave };
             Object.DontDestroyOnLoad(_root);
             Add(CustomPassInjectionPoint.BeforeTransparent, new SceneCopyPass { name = "FoilLab Scene Copy" });
-            Add(CustomPassInjectionPoint.BeforePostProcess, new GodraysPass { name = "FoilLab Godrays" }, new TripPass { name = "FoilLab Trip" });
+            Add(CustomPassInjectionPoint.BeforePostProcess, new GodraysPass { name = "FoilLab Godrays" }, new TripPass { name = "FoilLab Trip" }, new LensDropletsPass { name = "FoilLab Lens Droplets" });
             Add(CustomPassInjectionPoint.AfterPostProcess, new GradePass { name = "FoilLab Grade" });
         }
 
