@@ -27,5 +27,19 @@ namespace FoilLab.Tests
             Assert.AreEqual(1f, FirstPersonMath.SwaySpeedScale(0), 1e-5f);
             Assert.Less(FirstPersonMath.SwaySpeedScale(25), 0.25f);
         }
+
+        [Test]
+        public void DeckHardwareClassifiesByName()
+        {
+            Assert.AreEqual(DeckHardwareStyler.Part.Trampoline, DeckHardwareStyler.Classify("trampoline_mesh", ""));
+            Assert.AreEqual(DeckHardwareStyler.Part.Stainless, DeckHardwareStyler.Classify("mainsheet_block", ""));
+            Assert.AreEqual(DeckHardwareStyler.Part.Grip, DeckHardwareStyler.Classify("tiller_extension", ""));
+            Assert.AreEqual(DeckHardwareStyler.Part.Alloy, DeckHardwareStyler.Classify("traveler_track", ""));
+            Assert.AreEqual(DeckHardwareStyler.Part.Rope, DeckHardwareStyler.Classify("jib_sheet", ""));
+            Assert.AreEqual(DeckHardwareStyler.Part.None, DeckHardwareStyler.Classify("hull_gelcoat", ""));
+            var w = DeckHardwareStyler.WeaveMap();
+            Assert.IsNotNull(w);
+            Assert.AreSame(w, DeckHardwareStyler.WeaveMap());
+        }
     }
 }
