@@ -56,7 +56,7 @@ namespace FoilLab
             Set(so, "m_RenderPipelineSettings.supportVolumetrics", true);       // HDRP fog + local fog (SkyWeatherController)
             Set(so, "m_RenderPipelineSettings.supportVolumetricClouds", true);  // volumetric clouds from the weather sim
             Set(so, "m_RenderPipelineSettings.supportMotionVectors", false);
-            Set(so, "m_RenderPipelineSettings.supportWater", false);
+            Set(so, "m_RenderPipelineSettings.supportWater", true);    // HDRP Water for the F12 ocean switch (HdrpOceanSwitch); the custom water stays the default
             Set(so, "m_RenderPipelineSettings.supportShadowMask", false);
             Set(so, "m_RenderPipelineSettings.supportSubsurfaceScattering", false);
             Set(so, "m_RenderPipelineSettings.supportWaterExclusion", false);

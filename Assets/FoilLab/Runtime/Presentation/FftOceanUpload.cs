@@ -87,6 +87,15 @@ namespace FoilLab
             StepFoam(ocean, t, m);
         }
 
+        /// <summary>Set this frame's grids and uFft on a second material (HdrpOceanSwitch's HDRP Water material), after Update.</summary>
+        public void Bind(Material m)
+        {
+            if (m == null) return;
+            for (int c = 0; c < 2; c++) for (int l = 0; l < 2; l++) { m.SetTexture(DId[c, l], _d[c, l]); m.SetTexture(NId[c, l], _n[c, l]); }
+            for (int l = 0; l < 2; l++) m.SetTexture(SId[l], _s[l]);
+            m.SetVectorArray(uFft, _cfgV);
+        }
+
         void StepFoam(SpectralOcean ocean, double t, Material water)
         {
             bool on = ocean != null && ocean.Params.Regime == SeaRegime.Ocean;

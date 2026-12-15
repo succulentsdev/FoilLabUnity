@@ -110,6 +110,7 @@ namespace FoilLab
         readonly Vector4[] _seaEnv = new Vector4[SeaField.EnvTerms];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
+        static readonly Vector4[] NoFft = new Vector4[SpectralOcean.GpuFloats / 4];   // uFft[0].x = 0: the twin draws the Gerstner sea
 
         public bool Day { get => day; set { day = value; ApplyLook(); } }
         /// <summary>Day for the lamps, glows and window emissives: under the physical sky (ExternalSky) the sun owns it, and
@@ -126,6 +127,13 @@ namespace FoilLab
         /// <summary>The Firewatch layer, if any (terrain fog, the matte sweep).</summary>
         public FirewatchView Firewatch => firewatch;
         public Material WaterMaterial => _water;
+        /// <summary>A second material that draws the same sea: HdrpOceanSwitch's HDRP Water material. Each frame, after the custom
+        /// water's, it gets the ridden waves (SeaField array or SpectralOcean grids), the bow ridge and the grid offset.</summary>
+        public Material OceanTwin { get; set; }
+        /// <summary>True while HDRP Water draws the ocean (HdrpOceanSwitch): the custom water is hidden, so its planar mirror is not rendered.</summary>
+        public bool HdrpOceanActive { get; set; }
+        /// <summary>This frame's significant wave height (m) of the drawn sea (uSeaCfg2.z).</summary>
+        public float SeaHs { get; private set; }
         public Material SkyMaterial => _sky;
 
         internal void CollectStreamPaths(string lakeId, System.Collections.Generic.List<string> paths)
@@ -149,6 +157,7 @@ namespace FoilLab
         {
             if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
             if (GetComponent<WaterStyleControls>() == null) gameObject.AddComponent<WaterStyleControls>();   // select this object in Play Mode: Water Style Controls
+            if (GetComponent<HdrpOceanSwitch>() == null) gameObject.AddComponent<HdrpOceanSwitch>();         // F12: FoilLab water / HDRP Water (custom by default)
             if (viewCamera == null) viewCamera = Camera.main;
             if (FoilLabLaunch.Gfx != null) quality = FoilLabLaunch.Gfx == "mobile" ? WaterQuality.Lite : WaterQuality.High;   // menu.js: graphics is baked in at start
             if (mainLight == null) mainLight = RenderSettings.sun;
@@ -510,7 +519,7 @@ namespace FoilLab
                 var tv = TerrainView.WithQueries;
                 if (tv != null) _driver.IsWater = tv.Queries.IsWater;
             }
-            _optics?.Update();
+            if (!HdrpOceanActive) _optics?.Update();
             if (_shore == null && _shelter == null && _shelterTask == null && !_terrainShelterStarted && (Time.frameCount & 31) == 0)
             {   // venues with DEMs but no baked shore field: the shore and fetch damping from the terrain queries, round the start
                 var tv = TerrainView.WithQueries;
@@ -598,9 +607,13 @@ namespace FoilLab
             w.SetVectorArray(EnvironmentViewIds.uWaveA, _waveA); w.SetVectorArray(EnvironmentViewIds.uWaveB, _waveB);
             w.SetVectorArray(EnvironmentViewIds.uSeaA, _seaA); w.SetVectorArray(EnvironmentViewIds.uSeaB, _seaB);
             var sc = d.SeaCfg;
-            w.SetVector(EnvironmentViewIds.uSeaCfg0, new Vector4(sc[0], sc[1], sc[2], sc[3]));
-            w.SetVector(EnvironmentViewIds.uSeaCfg1, new Vector4(sc[4], sc[5], sc[6], sc[7]));
-            w.SetVector(EnvironmentViewIds.uSeaCfg2, new Vector4(sc[8], sc[9], sc[10], sc[11]));
+            var seaCfg0 = new Vector4(sc[0], sc[1], sc[2], sc[3]);
+            var seaCfg1 = new Vector4(sc[4], sc[5], sc[6], sc[7]);
+            var seaCfg2 = new Vector4(sc[8], sc[9], sc[10], sc[11]);
+            w.SetVector(EnvironmentViewIds.uSeaCfg0, seaCfg0);
+            w.SetVector(EnvironmentViewIds.uSeaCfg1, seaCfg1);
+            w.SetVector(EnvironmentViewIds.uSeaCfg2, seaCfg2);
+            SeaHs = seaCfg2.z;
             for (int e = 0; e < SeaField.EnvTerms; e++) { int o = 12 + 4 * e; _seaEnv[e] = new Vector4(sc[o], sc[o + 1], sc[o + 2], sc[o + 3]); }
             w.SetVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
             var ocean = runner.Waves != null ? runner.Waves.Ocean : null;
@@ -632,6 +645,21 @@ namespace FoilLab
             }
             w.SetFloat("_FLBowCount", count);
             if (count > 0) { w.SetVectorArray("_FLBowData", _bowData); w.SetVectorArray("_FLHullSpan", _hullSpan); }
+            var twin = OceanTwin;
+            if (twin != null)
+            {   // HDRP Water (HdrpOceanSwitch): the same sea, the same bow ridge (FoilLabSeaWaterSG.hlsl reads these names)
+                twin.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
+                twin.SetVectorArray(EnvironmentViewIds.uWaveA, _waveA); twin.SetVectorArray(EnvironmentViewIds.uWaveB, _waveB);
+                twin.SetVectorArray(EnvironmentViewIds.uSeaA, _seaA); twin.SetVectorArray(EnvironmentViewIds.uSeaB, _seaB);
+                twin.SetVector(EnvironmentViewIds.uSeaCfg0, seaCfg0); twin.SetVector(EnvironmentViewIds.uSeaCfg1, seaCfg1);
+                twin.SetVector(EnvironmentViewIds.uSeaCfg2, seaCfg2);
+                twin.SetVectorArray(EnvironmentViewIds.uSeaEnv, _seaEnv);
+                twin.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
+                twin.SetFloat("_FLBowCount", count);
+                twin.SetVectorArray("_FLBowData", _bowData);
+                if (_fftUpload != null) _fftUpload.Bind(twin);
+                else twin.SetVectorArray(FftOceanUpload.uFft, NoFft);
+            }
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);

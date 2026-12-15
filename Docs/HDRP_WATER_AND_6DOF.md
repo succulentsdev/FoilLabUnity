@@ -21,8 +21,8 @@ Branch `hdrp-migration` (worktree `FoilLab-hdrp`). Unity 6000.3.30f1, HDRP 17.3.
 
 ## Water: one sea, ridden and drawn
 The boat rides exactly the surface that is drawn. WaterRealistic (hand-lit, custom HDRP shader) is the shipping path. HDRP's
-own Water System renders FFT bands with its own CPU query, so it can't take our wave array as is. A timeboxed test that
-drives HDRP's Water Master Stack with our waves is in `HDRP_WATER_GRAPH_SPIKE.md`; WaterRealistic stays unless it passes.
+own Water System renders FFT bands with its own CPU query, so it can't take our wave array as is. F12 switches the drawn
+sea to HDRP's Water System fed with our waves (`HDRP_WATER_TOGGLE.md`); WaterRealistic stays the default.
 
 ### The sea core (pure C#, `Runtime/Sim/Waves`, no UnityEngine)
 - `SimSettings.asset` now runs `spectrum: Sea` (it was the legacy Jonswap). Legacy spectra still work and keep their tests.
@@ -213,6 +213,6 @@ rescaled so the patch variance is the target exactly), `SpectralOcean` (timeline
   Unity, `SpectralOceanTests.GpuMirror_PackedGridsAndUniforms_MatchTheCpuQuery` runs the same maths in float over the packed
   grids and uniforms: worst gap 0.002 cm.
 - Not converted: the legacy `FoilLab/Water` pass and `FantasyWater` still draw SeaField's slots (their styles would not match
-  the ridden FFT sea), and the HDRP Water Master Stack spike reads the SeaField globals.
+  the ridden FFT sea), and the HDRP Water toggle (F12) reads the same FFT/SeaField uniforms.
 - Audit fixes folded in: the 8 WaterRealistic properties `Water.shader` lacked are declared; `_ReflStrength` applies once
   (the Fresnel mix), not also to the reflected colour; `_FL_WAKE` / `_FL_WATER_LITE` are `multi_compile_local`.
