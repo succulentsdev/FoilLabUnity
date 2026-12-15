@@ -12,6 +12,21 @@ namespace FoilLab.Sim
         public const int MaxHullEmitters = 3;
         public const int SectionCount = 33;
         const double AmaLengthK = 0.9, WetDepth = 0.003;
+        BoatParams _waterlineBoat;
+        HullWaterline _waterlineMain, _waterlineAma;
+
+        /// <summary>The model's own baked waterlines for this hull (HullWaterlines), or null: the section law.</summary>
+        HullWaterline ModelWaterline(bool ama)
+        {
+            if (!HullWaterlines.Enabled) return null;
+            if (!ReferenceEquals(_waterlineBoat, Boat))
+            {
+                _waterlineBoat = Boat;
+                _waterlineMain = HullWaterlines.Find(Boat.Id, false);
+                _waterlineAma = HullWaterlines.Find(Boat.Id, true);
+            }
+            return ama ? _waterlineAma : _waterlineMain;
+        }
 
         /// <summary>Fills o.Hulls / o.HullCount from this step's pose (call after the integration, with the contacts' pose).</summary>
         void FillHullEmitters(SimOutput o)
@@ -39,7 +54,8 @@ namespace FoilLab.Sim
             var hull = Boat.Hull;
             double lenK = ama ? AmaLengthK : 1, half = hull.HalfLength * lenK, len = hull.Length * lenK;
             var R = Boat.Realism;
-            double halfBeam = ama ? 0.045 * len
+            var model = ModelWaterline(ama);   // the drawn hull's waterlines, when its model has them
+            double halfBeam = model != null ? model.MaxHalfBreadth : ama ? 0.045 * len
                 : (R != null && R.HalfBeam.HasValue ? R.HalfBeam.Value : hull.SpringPointsZ == null ? 0.06 * hull.Length : 0.45 * hull.BeamOverall);
             int first = o.HullCount * SectionCount;
             double spacing = len / (SectionCount - 1);
@@ -50,12 +66,21 @@ namespace FoilLab.Sim
                 double x = -half + len * i / (SectionCount - 1);
                 var pL = ToLevel(new V3(x, KeelY(x / lenK) + yOff, zc));
                 double d = Surf(pL) - pL.y;
+                // a modelled hull is wet where its own bottom is under water: its rocker can differ from the keel line's
+                if (model != null) d += KeelY(x / lenK) + yOff - model.BottomY(x);
                 // Preserve dry positions as the endpoints of the GPU's station axis.
                 // Reuse this wave sample for the existing moving waterline search.
                 double draft = Math.Max(0, d - WetDepth);
                 var relative = draft > 0 ? RelVel(pL) : V3.Zero;
                 double areaHere = 0, beamHere = 0;
-                if (draft > 0)
+                if (draft > 0 && model != null)
+                {
+                    double level = model.BottomY(x) + draft;   // the water's height on this station, class frame
+                    areaHere = model.Area(x, level);
+                    beamHere = model.HalfBreadth(x, level);
+                    if (level >= model.TopY) relative = new V3(relative.x, 0, relative.z);
+                }
+                else if (draft > 0)
                 {
                     double u = Clamp(x / half, -1, 1);
                     double depth = Math.Max(0.1 * hull.Depth, hull.Depth * (1 + 0.25 * u * u) - KeelY(x / lenK));
@@ -95,7 +120,9 @@ namespace FoilLab.Sim
                 speed = Hypot(v.x, v.z);
                 double x = bowX - 0.12 * (bowX - sternX);
                 var entry = ToLevel(new V3(x, KeelY(x / lenK) + yOff, zc));
-                entryDepth = Math.Max(0, Surf(entry) - entry.y - WetDepth);
+                entryDepth = Surf(entry) - entry.y - WetDepth;
+                if (model != null) entryDepth += KeelY(x / lenK) + yOff - model.BottomY(x);
+                entryDepth = Math.Max(0, entryDepth);
                 entryVelocity = RelVel(entry);
             }
             // Evaluate the waterplane at the sampled section, even when planing
@@ -109,8 +136,10 @@ namespace FoilLab.Sim
                 {
                     var point = ToLevel(new V3(x, KeelY(x / lenK) + yOff, zc));
                     immersion = Surf(point) - point.y - WetDepth;
+                    if (model != null) immersion += KeelY(x / lenK) + yOff - model.BottomY(x);
                 }
                 if (!(immersion > 0)) return 0;
+                if (model != null) return model.HalfBreadth(x, model.BottomY(x) + immersion);   // immersion above the model's bottom
                 double u = Clamp(x / half, -1, 1);
                 double taper = Math.Pow(Math.Abs(u), ama ? 2 : R?.BreadthPow ?? 2);
                 double plan = 1 - taper * (u > 0 ? 1 : 1 - (R?.TransomK ?? 0.5));
@@ -122,7 +151,13 @@ namespace FoilLab.Sim
             // Integrate the actual section law through the draft, including chine and flare.
             // Simpson quadrature uses the same station as the local relative velocity.
             double entryBeam = Breadth(0.12, entryDepth);
-            double area = entryDepth / 6 * (entryBeam + 4 * Breadth(0.12, 0.25 * entryDepth)
+            double area;
+            if (model != null)
+            {
+                double ex = bowX - 0.12 * (bowX - sternX);
+                area = isWet && entryDepth > 0 ? model.Area(ex, model.BottomY(ex) + entryDepth) : 0;
+            }
+            else area = entryDepth / 6 * (entryBeam + 4 * Breadth(0.12, 0.25 * entryDepth)
                 + 2 * Breadth(0.12, 0.5 * entryDepth) + 4 * Breadth(0.12, 0.75 * entryDepth));
             o.Hulls[o.HullCount++] = new HullEmitter
             {
