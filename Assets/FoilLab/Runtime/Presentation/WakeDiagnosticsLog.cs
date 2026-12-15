@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace FoilLab
 {
-    public sealed class WakeDiagnosticsLog
+    internal sealed class WakeDiagnosticsLog
     {
         static readonly double[] Along = { 0.12, 0.25, 0.52, 0.81 };
         static readonly double[] Astern = { 0.5, 1, 2 };
