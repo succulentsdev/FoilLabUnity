@@ -1,5 +1,5 @@
 // CdaCityBakeTests.cs: the Lake Coeur d'Alene waterfront bakes (Tools/VenueBake/bake_cda_city.py -> landmarks/cda-city.bytes,
-// blender_cda_resort.py -> landmarks/cda-resort.bytes) parse, and hold the real town: OSM footprints, the 18-storey Resort tower.
+// the Blender resort / marina props) parse, and hold the real town: OSM footprints, the 18-storey Resort tower.
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -26,27 +26,20 @@ namespace FoilLab.Tests
         }
 
         [Test]
-        public void ResortHeroMeshHasItsFiveGroups()
+        public void ResortAndMarinaPropsAreImportedFromBlender()
         {
-            var d = Bytes("landmarks/cda-resort.bytes");
-            Assert.That(System.Text.Encoding.ASCII.GetString(d, 0, 4), Is.EqualTo("FLHM"));
-            using var r = new BinaryReader(new MemoryStream(d));
-            r.ReadBytes(4); Assert.That(r.ReadUInt32(), Is.EqualTo(1u));
-            int ng = r.ReadByte(); Assert.That(ng, Is.EqualTo(5));   // facade, stone, trim, roof, dark
-            for (int g = 0; g < ng; g++)
+            var lib = Resources.Load<VenuePropLibrary>("VenuePropLibrary");
+            Assert.That(lib, Is.Not.Null);
+            // id, long axis (m, along z), max height
+            foreach (var (id, len, maxH) in new[] { ("cda_resort", 52.8f, 72f), ("cda_slip_cover", 9.4f, 6f), ("cda_kiosk", 4.5f, 6.5f), ("cda_tour_boat", 24f, 8f) })
             {
-                r.ReadBytes(r.ReadUInt16());
-                int nv = (int)r.ReadUInt32(); Assert.That(nv, Is.GreaterThan(0));
-                for (int i = 0; i < nv; i++)
-                {
-                    float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle(), nx = r.ReadSingle(), ny = r.ReadSingle(), nz = r.ReadSingle();
-                    Assert.That(Mathf.Abs(x), Is.LessThanOrEqualTo(27f)); Assert.That(Mathf.Abs(y), Is.LessThanOrEqualTo(12f)); Assert.That(z, Is.InRange(-2.1f, 80f));
-                    Assert.That(nx * nx + ny * ny + nz * nz, Is.EqualTo(1f).Within(1e-3f), "unit normals (zero normals bloom into NaN blobs)");
-                }
-                int ni = (int)r.ReadUInt32(); Assert.That(ni % 3, Is.Zero);
-                for (int i = 0; i < ni; i++) Assert.That(r.ReadUInt32(), Is.LessThan((uint)nv));
+                var p = lib.Find(id); Assert.That(p, Is.Not.Null, id + " imported (FoilLab > Venue Props, or VenuePropImporter.ImportOnly)");
+                Assert.That(p.Venues, Does.Contain("cda"));
+                var m = p.Lods[0].Mesh; Assert.That(m, Is.Not.Null); Assert.That(m.bounds.size.z, Is.EqualTo(len).Within(0.6f), id + " long axis on z");
+                Assert.That(m.bounds.size.y, Is.LessThan(maxH), id + " height");
+                foreach (var mat in p.Lods[0].Materials) Assert.That(mat, Is.Not.Null, id + " materials");
             }
-            Assert.That(r.BaseStream.Position, Is.EqualTo(d.Length));
+            Assert.That(lib.Find("cda_resort").Lods[0].Mesh.bounds.min.y, Is.EqualTo(0f).Within(0.01f), "grounded at y 0");
         }
     }
 }

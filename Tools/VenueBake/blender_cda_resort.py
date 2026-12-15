@@ -1,18 +1,20 @@
 # blender_cda_resort.py: the Coeur d'Alene Resort Lake Tower as a hero mesh, built procedurally in Blender.
-# Run: blender -b --factory-startup -P blender_cda_resort.py -- <out.bytes> [preview_dir]
+# Run: blender -b --factory-startup -P blender_cda_resort.py -- <out_dir> [preview_dir]
 # Facts (OSM way 1068866013, sah-archipedia, Wikipedia, photos): 18 storeys, 65.8 m, footprint ~50 m E-W x 20 m N-S. R.G. Nelson's
 # cluster of slender stepped bays in cream stucco, rising to the centre, each capped by a steep terracotta gable facing the lake
 # (south) and the town, with cross gables and dormers on the exposed slopes, slim chimney stacks, white-railed balconies stacked in
 # columns on every bay face, a dark glass restaurant band low on the lake face and a columned, glazed lobby at the base.
 # Local frame: x east along the long axis, y north, z up, metres, origin at the footprint centre on the ground (x +-25, y +-10).
-# Output "FLHM" v1 (little-endian): u8 groups; per group: u16 name len, name, u32 nv, nv x (3 f32 pos, 3 f32 normal), u32 ni, ni x u32.
-# Groups: facade (window wall behind the balconies, the shader's facade projection), stone (cream stucco: piers, spandrels, cornices,
-# gable ends, chimneys), trim (white balcony rails, bargeboards), roof (terracotta), dark (lobby / restaurant glass, soffits, gable glass).
-import bpy, struct, sys, math, os
+# Output: cda_resort.glb (real materials + textures + UVs, imported by Editor/VenuePropImporter) and cda_resort.blend.
+# Surfaces: facade (window wall: textured windows), stucco, trim (white rails), roof (terracotta tile), dark (glass).
+import bpy, sys, math, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cda_lib
+from cda_lib import groups, poly, box
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-OUT = argv[0] if argv else "cda-resort.bytes"
+OUT = argv[0] if argv else "cda_assets"      # output folder: cda_resort.glb + cda_resort.blend
 PREVIEW = argv[1] if len(argv) > 1 else None
 
 GF = 5.0           # double-height lobby
@@ -27,33 +29,6 @@ RAIL = 1.05
 BAYS = [(-25.0, -18.0, 5.0, 11), (-18.5, -11.0, 7.5, 14), (-11.5, -4.5, 9.0, 16), (-5.0, 5.0, 10.0, 18),
         (4.5, 11.5, 8.5, 16), (11.0, 18.5, 7.0, 14), (18.0, 25.0, 5.5, 12)]
 RESTAURANT = {2, 3, 4}   # bays with the dark glass band across the lake face (storey 4)
-
-groups = {k: ([], []) for k in ("facade", "stone", "trim", "roof", "dark")}
-
-def poly(g, pts, away=None):
-    """Flat polygon, fan-triangulated; the normal from the winding (Newell), turned to face away from `away` when given."""
-    p = [Vector(x) for x in pts]
-    n = Vector((0, 0, 0))
-    for i in range(len(p)):
-        a, b = p[i], p[(i + 1) % len(p)]
-        n += Vector(((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)))
-    if n.length < 1e-9: return
-    n.normalize()
-    if away is not None:
-        c = sum(p, Vector()) / len(p)
-        if n.dot(c - Vector(away)) < 0: p.reverse(); n = -n
-    V, I = groups[g]; base = len(V)
-    for q in p: V.append((q.x, q.y, q.z, n.x, n.y, n.z))
-    for i in range(1, len(p) - 1): I += [base, base + i, base + i + 1]
-
-def box(g, x0, x1, y0, y1, z0, z1, top=True, bottom=False, faces="nsew"):
-    c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-    if "s" in faces: poly(g, [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], c)
-    if "n" in faces: poly(g, [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], c)
-    if "w" in faces: poly(g, [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], c)
-    if "e" in faces: poly(g, [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], c)
-    if top: poly(g, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], c)
-    if bottom: poly(g, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], c)
 
 def eave_of(n): return GF + (n - 1) * FL
 
@@ -84,7 +59,7 @@ def columns(w):
 
 def balcony(f, u0, u1, z):
     """Slab, white rail on three sides, a darker soffit line."""
-    f.box("stone", u0, u1, -INSET, BAL, z - 0.22, z, top=True, bottom=True)
+    f.box("stucco", u0, u1, -INSET, BAL, z - 0.22, z, top=True, bottom=True)
     f.box("trim", u0, u1, BAL - 0.07, BAL, z, z + RAIL)                     # front rail panel
     f.box("trim", u0, u0 + 0.07, 0, BAL - 0.07, z, z + RAIL)                # side rails
     f.box("trim", u1 - 0.07, u1, 0, BAL - 0.07, z, z + RAIL)
@@ -98,9 +73,9 @@ def dressed_face(f, z_from, z_to, storeys_from, n, balconies=True, restaurant=Fa
     for i in range(0, len(edges), 2):   # between columns: stucco piers, or a punched-window panel (facade) flanked by piers where wide
         a, b = edges[i], edges[i + 1]
         if b - a > 2.4:
-            f.box("stone", a, a + 0.7, -INSET, 0, z_from, z_to, top=True); f.box("stone", b - 0.7, b, -INSET, 0, z_from, z_to, top=True)
+            f.box("stucco", a, a + 0.7, -INSET, 0, z_from, z_to, top=True); f.box("stucco", b - 0.7, b, -INSET, 0, z_from, z_to, top=True)
             f.box("facade", a + 0.7, b - 0.7, -INSET, -0.12, z_from, z_to, top=False)
-        elif b - a > 0.05: f.box("stone", a, b, -INSET, 0, z_from, z_to, top=True)
+        elif b - a > 0.05: f.box("stucco", a, b, -INSET, 0, z_from, z_to, top=True)
     for (u0, u1) in cols:
         for s in range(storeys_from, n):
             z = GF + (s - 1) * FL
@@ -108,10 +83,10 @@ def dressed_face(f, z_from, z_to, storeys_from, n, balconies=True, restaurant=Fa
             if restaurant and s == 4: continue
             balcony(f, u0, u1, z)
     if not balconies:
-        f.box("stone", 0, 0.9, -INSET, 0, z_from, z_to); f.box("stone", f.w - 0.9, f.w, -INSET, 0, z_from, z_to)
+        f.box("stucco", 0, 0.9, -INSET, 0, z_from, z_to); f.box("stucco", f.w - 0.9, f.w, -INSET, 0, z_from, z_to)
         for s in range(storeys_from, n + 1, 2):   # floor bands
             z = GF + (s - 1) * FL
-            if z_from < z < z_to: f.box("stone", 0.9, f.w - 0.9, -INSET, 0.05, z - 0.25, z + 0.1)
+            if z_from < z < z_to: f.box("stucco", 0.9, f.w - 0.9, -INSET, 0.05, z - 0.25, z + 0.1)
 
 def faces_of(x0, x1, hw):
     return {"s": Face((x0, -hw), (1, 0), (0, -1), x1 - x0), "n": Face((x1, hw), (-1, 0), (0, 1), x1 - x0),
@@ -130,7 +105,7 @@ def gable_roof(x0, x1, y0, y1, ze, along_y=True, gables=(True, True), dormers=()
         for side, y, on in ((-1, y0, gables[0]), (1, y1, gables[1])):
             if not on: continue
             gr = half * math.tan(PITCH)
-            poly("stone", [(x0, y, ze), (x1, y, ze), (xm, y, ze + gr)], (xm, y - side, ze))
+            poly("stucco", [(x0, y, ze), (x1, y, ze), (xm, y, ze + gr)], (xm, y - side, ze))
             # white bargeboards just under the roof edge
             yy = y + side * (OVER - 0.05)
             for sx in (-1, 1):
@@ -158,7 +133,7 @@ def gable_roof(x0, x1, y0, y1, ze, along_y=True, gables=(True, True), dormers=()
         box("roof", xa - 0.05, xb + 0.05, ym - 0.22, ym + 0.22, zr - 0.15, zr + 0.25)
         for side, x in ((-1, x0), (1, x1)):
             gr = half * math.tan(PITCH)
-            poly("stone", [(x, y0, ze), (x, y1, ze), (x, ym, ze + gr)], (x - side, ym, ze))
+            poly("stucco", [(x, y0, ze), (x, y1, ze), (x, ym, ze + gr)], (x - side, ym, ze))
             wh = half * 0.4; wz = ze + 0.7; xw = x + side * 0.08
             poly("dark", [(xw, ym - wh, wz), (xw, ym + wh, wz), (xw, ym, wz + wh * math.tan(PITCH))], (x - side, ym, wz))
         return zr
@@ -173,10 +148,10 @@ def dormer_x(x0, x1, ze, zr, side, yc, hw=1.0):
     def back(z): return xs - side * (z - ze) / t      # x where the slope reaches z
     xbe, xbr = back(zt), back(zt + rd)
     inside = (xf - side * 2, yc, zb)
-    poly("stone", [(xf, yc - hw, zb), (xf, yc + hw, zb), (xf, yc + hw, zt), (xf, yc - hw, zt)], inside)
-    poly("stone", [(xf, yc - hw, zt), (xf, yc + hw, zt), (xf, yc, zt + rd * hw / (hw + 0.2))], inside)
+    poly("stucco", [(xf, yc - hw, zb), (xf, yc + hw, zb), (xf, yc + hw, zt), (xf, yc - hw, zt)], inside)
+    poly("stucco", [(xf, yc - hw, zt), (xf, yc + hw, zt), (xf, yc, zt + rd * hw / (hw + 0.2))], inside)
     for sy in (-1, 1):
-        poly("stone", [(xf, yc + sy * hw, zb), (xf, yc + sy * hw, zt), (xbe, yc + sy * hw, zt)], (xf, yc, zt))
+        poly("stucco", [(xf, yc + sy * hw, zb), (xf, yc + sy * hw, zt), (xbe, yc + sy * hw, zt)], (xf, yc, zt))
     xo = xf + side * 0.3
     poly("roof", [(xo, yc - hw - 0.2, zt), (xbe, yc - hw - 0.2, zt), (xbr, yc, zt + rd), (xo, yc, zt + rd)], (xf, yc + 5, zt))
     poly("roof", [(xo, yc + hw + 0.2, zt), (xbe, yc + hw + 0.2, zt), (xbr, yc, zt + rd), (xo, yc, zt + rd)], (xf, yc - 5, zt))
@@ -186,8 +161,8 @@ def dormer_x(x0, x1, ze, zr, side, yc, hw=1.0):
     poly("dark", [(xw, yc - 0.6, zb + 0.45), (xw, yc + 0.6, zb + 0.45), (xw, yc + 0.6, zt - 0.32), (xw, yc - 0.6, zt - 0.32)], inside)
 
 def chim(cx, cy, z0, z1, s=0.7):
-    box("stone", cx - s, cx + s, cy - s, cy + s, z0, z1)
-    box("stone", cx - s - 0.15, cx + s + 0.15, cy - s - 0.15, cy + s + 0.15, z1 - 0.9, z1 - 0.6)   # band
+    box("stucco", cx - s, cx + s, cy - s, cy + s, z0, z1)
+    box("stucco", cx - s - 0.15, cx + s + 0.15, cy - s - 0.15, cy + s + 0.15, z1 - 0.9, z1 - 0.6)   # band
     box("roof", cx - s - 0.2, cx + s + 0.2, cy - s - 0.2, cy + s + 0.2, z1, z1 + 0.3)             # terracotta cap
     box("dark", cx - 0.25, cx + 0.25, cy - 0.25, cy + 0.25, z1 + 0.3, z1 + 0.7)                 # flue
 
@@ -202,12 +177,12 @@ for i, (x0, x1, hw, n) in enumerate(BAYS):
         f = F[key]; k = max(2, int(f.w / 3.4) + 1)
         for j in range(k):
             u = 0.45 + (f.w - 0.9) * j / (k - 1)
-            f.box("stone", u - 0.45, u + 0.45, -0.9, 0.0, -2.0, GF)
-        f.box("stone", 0, f.w, -1.0, 0.1, GF - 0.8, GF + 0.2)
+            f.box("stucco", u - 0.45, u + 0.45, -0.9, 0.0, -2.0, GF)
+        f.box("stucco", 0, f.w, -1.0, 0.1, GF - 0.8, GF + 0.2)
     for key in "we":
         f = F[key]
-        f.box("stone", 0, 0.9, -0.9, 0, -2.0, GF); f.box("stone", f.w - 0.9, f.w, -0.9, 0, -2.0, GF)
-        f.box("stone", 0, f.w, -1.0, 0.1, GF - 0.8, GF + 0.2)
+        f.box("stucco", 0, 0.9, -0.9, 0, -2.0, GF); f.box("stucco", f.w - 0.9, f.w, -0.9, 0, -2.0, GF)
+        f.box("stucco", 0, f.w, -1.0, 0.1, GF - 0.8, GF + 0.2)
     # the tower body: the window-wall core INSET behind, dressed faces in front
     box("facade", x0 + INSET, x1 - INSET, -hw + INSET, hw - INSET, GF, eave, top=False)
     rest = i in RESTAURANT
@@ -221,10 +196,10 @@ for i, (x0, x1, hw, n) in enumerate(BAYS):
     if rest:   # the restaurant: a dark glass band on storey 4 across the lake face, stucco slabs above and below
         f = F["s"]; z = GF + 3 * FL
         f.box("dark", 0.3, f.w - 0.3, -INSET, 0.9, z, z + FL, top=False)
-        f.box("stone", -0.1, f.w + 0.1, -INSET, 1.2, z - 0.35, z, bottom=True)
-        f.box("stone", -0.1, f.w + 0.1, -INSET, 1.2, z + FL, z + FL + 0.45, bottom=True)
+        f.box("stucco", -0.1, f.w + 0.1, -INSET, 1.2, z - 0.35, z, bottom=True)
+        f.box("stucco", -0.1, f.w + 0.1, -INSET, 1.2, z + FL, z + FL + 0.45, bottom=True)
     # cornice
-    box("stone", x0 - 0.35, x1 + 0.35, -hw - 0.35, hw + 0.35, eave, eave + 0.75, bottom=True)
+    box("stucco", x0 - 0.35, x1 + 0.35, -hw - 0.35, hw + 0.35, eave, eave + 0.75, bottom=True)
     ze = eave + 0.75
     # dormers on the slopes that stand clear of the neighbours
     dorm = []
@@ -245,60 +220,11 @@ for i, (x0, x1, hw, n) in enumerate(BAYS):
 chim(-5.8, -9.75, 0.0, eaves[3] + 4.0, 0.75)
 chim(6.2, -7.6, eaves[4] - 2.0, eaves[4] + 7.0, 0.6)
 
-# ---- write -------------------------------------------------------------------------------------------------------------------------------
-with open(OUT, "wb") as f:
-    f.write(b"FLHM"); f.write(struct.pack("<IB", 1, len(groups)))
-    for name, (V, I) in groups.items():
-        nb = name.encode(); f.write(struct.pack("<H", len(nb)) + nb)
-        f.write(struct.pack("<I", len(V)))
-        for v in V: f.write(struct.pack("<6f", *v))
-        f.write(struct.pack("<I", len(I))); f.write(struct.pack("<%dI" % len(I), *I))
-print("FLHM", OUT, {k: (len(v[0]), len(v[1]) // 3) for k, v in groups.items()}, "tris", sum(len(v[1]) // 3 for v in groups.values()))
-
-# ---- preview renders from the reference photo angles ------------------------------------------------------------------------------------
+# ---- build, export, preview --------------------------------------------------------------------------------------------------------------
+objs = cda_lib.build(None, rot90=True)   # long axis along +y (the prop library wants the long axis on z after the glTF frame change)
+for o in objs: o.name = "cda_resort_" + o.name
+os.makedirs(OUT, exist_ok=True)
+cda_lib.export(objs, os.path.join(OUT, "cda_resort.glb"), os.path.join(OUT, "cda_resort.blend"))
 if PREVIEW:
-    os.makedirs(PREVIEW, exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    sc = bpy.context.scene
-    cols = {"stone": (0.70, 0.63, 0.50, 1), "trim": (0.85, 0.84, 0.80, 1), "roof": (0.55, 0.16, 0.07, 1), "dark": (0.02, 0.025, 0.03, 1)}
-    for name, (V, I) in groups.items():
-        me = bpy.data.meshes.new(name)
-        me.from_pydata([v[:3] for v in V], [], [tuple(I[i:i + 3]) for i in range(0, len(I), 3)])
-        me.validate(); ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
-        mat = bpy.data.materials.new(name); mat.use_nodes = True; nt = mat.node_tree
-        bsdf = nt.nodes["Principled BSDF"]
-        if name == "facade":   # punched windows: a brick pattern in (along-wall, z) with cream mortar = the in-game facade read
-            tc = nt.nodes.new("ShaderNodeTexCoord"); sp = nt.nodes.new("ShaderNodeSeparateXYZ"); add = nt.nodes.new("ShaderNodeMath")
-            cb = nt.nodes.new("ShaderNodeCombineXYZ"); br = nt.nodes.new("ShaderNodeTexBrick")
-            nt.links.new(tc.outputs["Object"], sp.inputs[0]); nt.links.new(sp.outputs[0], add.inputs[0]); nt.links.new(sp.outputs[1], add.inputs[1])
-            nt.links.new(add.outputs[0], cb.inputs[0]); nt.links.new(sp.outputs[2], cb.inputs[1]); nt.links.new(cb.outputs[0], br.inputs["Vector"])
-            br.offset = 0.0; br.inputs["Scale"].default_value = 1.0; br.inputs["Brick Width"].default_value = 1.7; br.inputs["Row Height"].default_value = FL
-            br.inputs["Mortar Size"].default_value = 0.45; br.inputs["Color1"].default_value = (0.05, 0.07, 0.09, 1); br.inputs["Color2"].default_value = (0.06, 0.08, 0.1, 1)
-            br.inputs["Mortar"].default_value = cols["stone"]
-            nt.links.new(br.outputs["Color"], bsdf.inputs["Base Color"])
-        else:
-            bsdf.inputs["Base Color"].default_value = cols[name]
-        bsdf.inputs["Roughness"].default_value = 0.15 if name == "dark" else 0.75
-        me.materials.append(mat)
-    # water and a far shore
-    bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -0.5)); water = bpy.context.object
-    wm = bpy.data.materials.new("water"); wm.use_nodes = True; wb = wm.node_tree.nodes["Principled BSDF"]
-    wb.inputs["Base Color"].default_value = (0.02, 0.07, 0.12, 1); wb.inputs["Roughness"].default_value = 0.08; water.data.materials.append(wm)
-    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); sun.data.energy = 5.5; sc.collection.objects.link(sun)
-    sun.rotation_euler = (math.radians(50), 0, math.radians(-35))   # afternoon sun from the southwest
-    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
-    bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (0.42, 0.58, 0.85, 1); bg.inputs[1].default_value = 0.45
-    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
-    sc.render.engine = "BLENDER_EEVEE" if "BLENDER_EEVEE" in engines else "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "CYCLES"
-    sc.render.resolution_x, sc.render.resolution_y = 1000, 700
-    sc.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in sc.view_settings.bl_rna.properties["view_transform"].enum_items] else "Standard"
-    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
-    # (name, camera position, aim point, lens): the lake face from the southwest across the water (photo 2), the east flank over the
-    # marina (photo 3), the aerial from the town side (photo 1)
-    views = [("lake_sw", (-95, -175, 6), (0, 0, 34), 42), ("marina_se", (70, -60, 22), (-4, 0, 38), 26), ("aerial_ne", (95, 120, 120), (0, 0, 30), 40),
-             ("roofs_s", (0, -70, 75), (0, 0, 55), 40)]
-    for name, pos, aim, lens in views:
-        cam.location = pos; d = Vector(aim) - Vector(pos); cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
-        cam.data.clip_end = 5000
-        sc.render.filepath = os.path.join(PREVIEW, name + ".png")
-        bpy.ops.render.render(write_still=True)
+    # long axis is now y: the lake (south) face looks along +x
+    cda_lib.preview(PREVIEW, [("lake", (175, -20, 6), (0, 0, 34), 42), ("marina", (60, 75, 22), (0, 0, 38), 26), ("aerial", (-120, -95, 120), (0, 0, 30), 40), ("roofs", (70, 0, 75), (0, 0, 55), 40)])

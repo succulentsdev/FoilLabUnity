@@ -1,43 +1,19 @@
 # blender_cda_marina.py: the Coeur d'Alene Resort marina kit, built procedurally in Blender: the blue peaked canvas slip cover (the
 # marina's signature, a sawtooth of gables down every slip row), the terracotta-roofed boardwalk kiosk, and a two-deck lake tour boat.
-# Run: blender -b --factory-startup -P blender_cda_marina.py -- <out.bytes> [preview_dir]
-# Output "FLHM" v1 (as blender_cda_resort.py), groups named "<piece>.<surface>":
+# Run: blender -b --factory-startup -P blender_cda_marina.py -- <out_dir> [preview_dir]
+# Output: three pieces, each a .glb (real materials + textures + UVs, imported by Editor/VenuePropImporter) and a .blend.
 #   cover.canvas / cover.under / cover.frame   local x 0..9 m out along the finger from the pier edge, y -3.25..3.25 across the slip, z up from the deck
 #   kiosk.stucco / kiosk.roof / kiosk.trim / kiosk.dark                        centred, 3.6 m square, z up from the deck
 #   tour.hull / tour.stripe / tour.white / tour.dark / tour.canopy / tour.deck  centred, x along the length (bow +x), 24 m, z up from the waterline
-import bpy, struct, sys, math, os
+import bpy, sys, math, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cda_lib
+from cda_lib import groups, poly, box
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-OUT = argv[0] if argv else "cda-marina-kit.bytes"
+OUT = argv[0] if argv else "cda_assets"      # output folder: cda_slip_cover / cda_kiosk / cda_tour_boat (.glb + .blend)
 PREVIEW = argv[1] if len(argv) > 1 else None
-
-groups = {}
-
-def poly(g, pts, away=None, n=None):
-    p = [Vector(x) for x in pts]
-    if n is None:
-        n = Vector((0, 0, 0))
-        for i in range(len(p)):
-            a, b = p[i], p[(i + 1) % len(p)]
-            n += Vector(((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)))
-        if n.length < 1e-9: return
-        n.normalize()
-        if away is not None:
-            c = sum(p, Vector()) / len(p)
-            if n.dot(c - Vector(away)) < 0: p.reverse(); n = -n
-    V, I = groups.setdefault(g, ([], [])); base = len(V)
-    for q in p: V.append((q.x, q.y, q.z, n.x, n.y, n.z))
-    for i in range(1, len(p) - 1): I += [base, base + i, base + i + 1]
-
-def box(g, x0, x1, y0, y1, z0, z1, top=True, bottom=False):
-    c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-    poly(g, [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], c)
-    poly(g, [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], c)
-    poly(g, [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], c)
-    poly(g, [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], c)
-    if top: poly(g, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], c)
-    if bottom: poly(g, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], c)
 
 def sheet(g_top, g_under, pts, up_hint):
     """A two-sided canvas panel: the top facing up_hint, the underside facing away."""
@@ -139,55 +115,23 @@ for i in range(len(outline) - 1):
     if a[0] < half * 0.5 and b[0] < half * 0.5: continue
     poly("tour.white", [(a[0], a[1], FB), (b[0], b[1], FB), (b[0], b[1], FB + 0.9), (a[0], a[1], FB + 0.9)], (0, 0, FB))
 
-# ---- write -------------------------------------------------------------------------------------------------------------------------------
-with open(OUT, "wb") as f:
-    f.write(b"FLHM"); f.write(struct.pack("<IB", 1, len(groups)))
-    for name, (V, I) in groups.items():
-        nb = name.encode(); f.write(struct.pack("<H", len(nb)) + nb)
-        f.write(struct.pack("<I", len(V)))
-        for v in V: f.write(struct.pack("<6f", *v))
-        f.write(struct.pack("<I", len(I))); f.write(struct.pack("<%dI" % len(I), *I))
-print("FLHM", OUT, {k: len(v[1]) // 3 for k, v in groups.items()})
-
-# ---- preview: a covered slip row, two kiosks, the tour boat alongside (the photo 3 read) -------------------------------------------------
+# ---- build, export (one .glb + .blend per piece), preview -----------------------------------------------------------------------------------
+os.makedirs(OUT, exist_ok=True)
+for piece, name, shift, rot in (("cover", "cda_slip_cover", (-L / 2, 0, 0), True), ("kiosk", "cda_kiosk", (0, 0, 0), False), ("tour", "cda_tour_boat", (0, 0, 0), False)):
+    objs = cda_lib.build(piece, shift=shift, rot90=rot)   # cover: centred, long axis on y (library: long axis along z after the glTF frame change)
+    for o in objs: o.name = name + "_" + o.name
+    cda_lib.export(objs, os.path.join(OUT, name + ".glb"), os.path.join(OUT, name + ".blend"))
 if PREVIEW:
-    os.makedirs(PREVIEW, exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    sc = bpy.context.scene
-    cols = {"canvas": (0.03, 0.20, 0.62, 1), "under": (0.02, 0.10, 0.30, 1), "frame": (0.75, 0.75, 0.73, 1), "stucco": (0.70, 0.63, 0.50, 1),
-            "roof": (0.55, 0.16, 0.07, 1), "trim": (0.85, 0.84, 0.80, 1), "dark": (0.02, 0.025, 0.03, 1), "hull": (0.85, 0.85, 0.83, 1),
-            "white": (0.85, 0.85, 0.83, 1), "stripe": (0.02, 0.04, 0.12, 1), "canopy": (0.02, 0.05, 0.16, 1), "deck": (0.35, 0.33, 0.30, 1)}
-    mats = {}
-    for k, c in cols.items():
-        m = bpy.data.materials.new(k); m.use_nodes = True; m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = c
-        m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6; mats[k] = m
-    def place(piece, loc, rot=0.0):
-        for name, (V, I) in groups.items():
-            if not name.startswith(piece + "."): continue
-            me = bpy.data.meshes.new(name); me.from_pydata([v[:3] for v in V], [], [tuple(I[i:i + 3]) for i in range(0, len(I), 3)]); me.validate()
-            me.materials.append(mats[name.split(".")[1]])
-            ob = bpy.data.objects.new(name, me); ob.location = loc; ob.rotation_euler = (0, 0, rot); sc.collection.objects.link(ob)
-    # dock: a main walk along y with slips both sides
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.2)); d = bpy.context.object; d.scale = (2.4, 80, 0.3); d.data.materials.append(mats["deck"])
+    # one rebuilt scene for the preview: a covered slip row, two kiosks, the tour boat alongside (the photo 3 read)
+    for o in list(bpy.context.scene.objects): bpy.data.objects.remove(o, do_unlink=True)
+    def place(piece, loc, rot=0.0, shift=(0, 0, 0), rot90=False):
+        for ob in cda_lib.build(piece, shift=shift, rot90=rot90): ob.location = loc; ob.rotation_euler = (0, 0, rot)
+    dk = cda_lib.material("deck")
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.2)); d = bpy.context.object; d.scale = (2.4, 80, 0.3); d.data.materials.append(dk)
     for j in range(10):
         y = -30 + j * 6.5
-        for s in (-1, 1):
-            place("cover", (s * 1.2, y, 0.35), 0 if s > 0 else math.pi)
-            bpy.ops.mesh.primitive_cube_add(size=1, location=(s * 5.7, y + 3.25, 0.25)); f = bpy.context.object; f.scale = (9, 0.6, 0.2); f.data.materials.append(mats["deck"])
-    place("kiosk", (0, 38, 0.35)); place("kiosk", (0, -36, 0.35))
-    place("tour", (-24, 10, 0.0), math.pi / 2)
-    bpy.ops.mesh.primitive_plane_add(size=2000, location=(0, 0, 0)); w = bpy.context.object
-    wm = bpy.data.materials.new("water"); wm.use_nodes = True; wm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.02, 0.07, 0.12, 1)
-    wm.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.1; w.data.materials.append(wm)
-    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); sun.data.energy = 5.5; sc.collection.objects.link(sun)
-    sun.rotation_euler = (math.radians(50), 0, math.radians(-35))
-    wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True
-    wd.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.58, 0.85, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 0.45
-    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
-    sc.render.engine = "BLENDER_EEVEE" if "BLENDER_EEVEE" in engines else "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "CYCLES"
-    sc.view_settings.view_transform = "AgX"
-    sc.render.resolution_x, sc.render.resolution_y = 1000, 700
-    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
-    for name, pos, aim, lens in [("row_low", (-30, -55, 9), (0, 5, 2), 30), ("row_high", (40, -60, 40), (0, 5, 0), 28)]:
-        cam.location = pos; dvec = Vector(aim) - Vector(pos); cam.rotation_euler = dvec.to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens
-        sc.render.filepath = os.path.join(PREVIEW, name + ".png"); bpy.ops.render.render(write_still=True)
+        for s_ in (-1, 1):
+            place("cover", (s_ * (1.2 + L / 2), y, 0.35), 0, (0, 0, 0), False) if False else place("cover", (s_ * (1.2 + L / 2), y, 0.35), math.pi / 2 * 0 , (-L / 2, 0, 0), False)
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(s_ * (1.2 + L / 2), y + 3.25, 0.25)); f = bpy.context.object; f.scale = (L, 0.6, 0.2); f.data.materials.append(dk)
+    place("kiosk", (0, 38, 0.35)); place("kiosk", (0, -36, 0.35)); place("tour", (-24, 10, 0.0), math.pi / 2)
+    cda_lib.preview(PREVIEW, [("row_low", (-30, -55, 9), (0, 5, 2), 30), ("row_high", (40, -60, 40), (0, 5, 0), 28)])

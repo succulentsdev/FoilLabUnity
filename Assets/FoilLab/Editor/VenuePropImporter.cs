@@ -32,6 +32,7 @@ namespace FoilLab
         static readonly string[] Pnw = { "cda", "tahoe", "hoodriver", "r2ak" };
         static readonly string[] SanDiego = { "sandiego" };
         static readonly string[] Marinas = { "sandiego", "cda" };
+        static readonly string[] Cda = { "cda" };
         static readonly string[] Everywhere = { "sandiego", "cda", "tahoe", "hoodriver", "r2ak" };
         static readonly string[] None = new string[0];
 
@@ -103,6 +104,11 @@ namespace FoilLab
                 new Spec { Id = "wall_kit", Src = "Archive/Other/modular_building_wall_kit_vjqiejkdw_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = None, Lods = One(300) },
                 new Spec { Id = "j80_sailboat", Src = "Archive/Boats/j80sailboat.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900), Scale = 1f, Waterline = -0.9f, SmoothMin = 0.40f, SmoothMax = 0.78f },
                 new Spec { Id = "dinghy_wooden", Src = "Archive/Boats/smallwoodensailboatdinghy.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(700), Scale = 1f, Waterline = -0.2f, BowGltf = Vector3.right, MaxTex = 1024 },
+                // the Coeur d'Alene resort and its marina: Blender builds (Tools/VenueBake/blender_cda_resort.py, blender_cda_marina.py -> cda_assets/*.blend + .glb, copied to ArtSource/VenueProps/Cda)
+                new Spec { Id = "cda_resort", Src = "Cda/cda_resort.glb", Folder = "Waterfront", Kind = VenuePropKind.House, Venues = Cda, Lods = One(6000), Scale = 1f, MaxTex = 512, SmoothMin = 0.10f, SmoothMax = 0.55f },
+                new Spec { Id = "cda_slip_cover", Src = "Cda/cda_slip_cover.glb", Folder = "Waterfront", Kind = VenuePropKind.Debris, Venues = Cda, Lods = One(900), Scale = 1f, MaxTex = 512 },
+                new Spec { Id = "cda_kiosk", Src = "Cda/cda_kiosk.glb", Folder = "Waterfront", Kind = VenuePropKind.Debris, Venues = Cda, Lods = One(900), Scale = 1f, MaxTex = 512 },
+                new Spec { Id = "cda_tour_boat", Src = "Cda/cda_tour_boat.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Cda, Lods = One(1800), TargetLength = 24f, Waterline = 0f, BowGltf = Vector3.right, MaxTex = 512 },
                 new Spec { Id = "motor_yacht_small", Src = "Archive/Boats/smallmotoryacht.glb", Folder = "Boats", Kind = VenuePropKind.MooredBoat, Venues = Marinas, Lods = One(900), TargetLength = 15f, Lying = true, DropNodes = new HashSet<string> { "Object_66", "Object_68", "Object_73", "Object_92", "Object_93", "Object_113", "Object_115", "Icosphere" }, WaterlineFrac = 0.22f, SmoothMin = 0.40f, SmoothMax = 0.78f },
                 new Spec { Id = "destroyer_modern", Src = "Archive/Boats/modernusnavydestroyer.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000), TargetLength = 154f, Waterline = 415f, BowGltf = Vector3.right, Palette = true, SmoothMin = 0.25f, SmoothMax = 0.45f },
                 new Spec { Id = "ferry_cruise", Src = "Archive/Boats/cruiseshipvikingglory.glb", Folder = "Boats", Kind = VenuePropKind.Ship, Venues = SanDiego, Lods = One(6000), TargetLength = 218f, WaterlineFrac = 0.085f, BowGltf = Vector3.right, SmoothMin = 0.35f, SmoothMax = 0.60f },

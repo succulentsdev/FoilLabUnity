@@ -1863,6 +1863,96 @@ MonoBehaviour:
     TintSubmeshes: 
     Prefab: {fileID: 5034419363664580154, guid: 2c41e68403d4c6b44953d05a7a2a0b4a, type: 3}
     Credit: 
+  - Id: cda_resort
+    Kind: 13
+    Venues:
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: b829c643ea169374e8e9244c096a0ff5, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: e78dcaff39a34884bbee6d475ebe07ac, type: 2}
+      - {fileID: 2100000, guid: 428dad0f609022a4fb4a34d60dbe4711, type: 2}
+      - {fileID: 2100000, guid: 6c0e84ce011032d439a52d36424cb56a, type: 2}
+      - {fileID: 2100000, guid: 5ab8517a3ae469a4ca9964e98dd042fd, type: 2}
+      - {fileID: 2100000, guid: 1924f137f64de6642a49cb9ed50ec6d9, type: 2}
+      MaxDistance: 6000
+      CastShadows: 1
+      Triangles: 15104
+    Height: 69.79763
+    Length: 52.84
+    Beam: 22.84
+    Draft: 0
+    Embed: 2
+    TintSubmeshes: 
+    Prefab: {fileID: 8912045556890584136, guid: 620a94e5b4a92404abaf79b3ebae5eed, type: 3}
+    Credit: 
+  - Id: cda_slip_cover
+    Kind: 11
+    Venues:
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: f800af4eb04fb4f4b885e8798e294bb5, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 87bf85f31eb982448afa2bbc1ee4b53f, type: 2}
+      - {fileID: 2100000, guid: bd4b026b5b748824789f4c1a1f350c78, type: 2}
+      - {fileID: 2100000, guid: 4b6dace511e9f5d45b53acfe3120497a, type: 2}
+      MaxDistance: 900
+      CastShadows: 1
+      Triangles: 138
+    Height: 5.28
+    Length: 9.4
+    Beam: 6.62
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 4954258835905569876, guid: e5f03f2b49a51d641b4ab64317f1a1de, type: 3}
+    Credit: 
+  - Id: cda_kiosk
+    Kind: 11
+    Venues:
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: c5d843f182ce62447ace5bae112e0005, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 222c86c207c26574d88404dfef811389, type: 2}
+      - {fileID: 2100000, guid: ddd96a6b841230640bf9c6d49fea7c47, type: 2}
+      - {fileID: 2100000, guid: 0abc051aa31c93b4393e5313780394d7, type: 2}
+      - {fileID: 2100000, guid: db903d83621cf32439154b2b1c0982cc, type: 2}
+      MaxDistance: 900
+      CastShadows: 1
+      Triangles: 58
+    Height: 5.6
+    Length: 4.5
+    Beam: 4.5
+    Draft: 0
+    Embed: -0
+    TintSubmeshes: 
+    Prefab: {fileID: 6858878526357821767, guid: 4a03215fbc2b74c45a7ebbb705a9c100, type: 3}
+    Credit: 
+  - Id: cda_tour_boat
+    Kind: 5
+    Venues:
+    - cda
+    Lods:
+    - Mesh: {fileID: 4300000, guid: 5ae41d704be56eb44bbd8495ac33b6a1, type: 2}
+      Materials:
+      - {fileID: 2100000, guid: 4834e93e718c2c946bf6a054dbdd38e4, type: 2}
+      - {fileID: 2100000, guid: e4ac89b9ca62fc442a8678070d61fe46, type: 2}
+      - {fileID: 2100000, guid: 48b82f1db5021e6488bd414ed19693de, type: 2}
+      - {fileID: 2100000, guid: a5cfce45fdb7f094fba23d694b951c4e, type: 2}
+      - {fileID: 2100000, guid: 797bcdd665aad294d9f4c5784a8fa478, type: 2}
+      - {fileID: 2100000, guid: 65e50f54cc7a6ea428e46977aec82050, type: 2}
+      MaxDistance: 1800
+      CastShadows: 1
+      Triangles: 299
+    Height: 6.800001
+    Length: 24
+    Beam: 7.000002
+    Draft: 0.4000001
+    Embed: 0
+    TintSubmeshes: 
+    Prefab: {fileID: 3859033376696259569, guid: cf9c6987f2c377e47be55e073a6250d5, type: 3}
+    Credit: 
   Surfaces:
   - Id: dock_planks
     Material: {fileID: 2100000, guid: 767b572b49bd5e34b8a6b9b97db37372, type: 2}

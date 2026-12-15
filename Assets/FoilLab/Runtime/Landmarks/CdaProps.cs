@@ -3,12 +3,12 @@
 //  - buildings: North Idaho houses in cedar / timber / slate / off-white siding under pitched shingle roofs (vertex colour), downtown and
 //    NIC in red brick and cream stucco, condo towers and the resort in warm precast with dark low-metal glass (CityFacades sets with a CDA
 //    palette: one material per set, never per building). Walls start 1.5 m below the lowest ground sample (no floating on slopes).
-//  - the Coeur d'Alene Resort: the Blender hero (Tools/VenueBake/blender_cda_resort.py: cream stucco bays stepping up to the 18-storey
+//  - the Coeur d'Alene Resort: the Blender asset (Tools/VenueBake/blender_cda_resort.py -> prop library "cda_resort": cream stucco bays stepping up to the 18-storey
 //    core, white balcony stacks, terracotta gables, dormers and chimneys) on the OSM tower footprint, on a lakeside podium / conference
 //    wing under a terracotta mansard; downtown storefronts (dark glass, canvas awnings) on the street walls;
 //  - docks: OSM piers (the floating boardwalk round the resort marina, its slip rows with finger slips and moored boats, the city, NIC and
 //    Silver Beach docks) on dark pilings, and T / straight private docks off the homes east of Tubbs Hill, square to the shore; the resort
-//    marina kit (Tools/VenueBake/blender_cda_marina.py): blue peaked canvas covers down the inner slip rows, terracotta-roofed kiosks at
+//    marina props (Tools/VenueBake/blender_cda_marina.py -> prop library): blue peaked canvas covers down the inner slip rows, terracotta-roofed kiosks at
 //    the boardwalk corners, two-deck tour boats at the plaza dock;
 //  - the floating green east of Tubbs Hill (turf island, white sand bunkers, flagstick), Kid Island and other islets the DEM leaves as water;
 //  - North Idaho conifers (ponderosa pine, Douglas fir) in the OSM woods, on Tubbs Hill and the islands, only where the bake's forest has no
@@ -139,7 +139,6 @@ namespace FoilLab
         public static void Build(TerrainQueries q, GeoFrame g, Material baseMat, Adder add)
         {
             BuildingCount = DockCount = PrivateDockCount = SlipCount = BoatCount = TreeCount = IsletCount = CoverCount = KioskCount = TourBoatCount = StorefrontCount = 0;
-            Kits.Clear();
             var city = CdaCity.Load(); if (city == null) return;
             var t0 = Time.realtimeSinceStartup;
             Buildings(q, city, baseMat, add);
@@ -291,7 +290,7 @@ namespace FoilLab
             float baseY = gs / b.Foot.Length, H = b.Eave * S, bot = g0 - Skirt;
             var wallBuf = ch.At(c, facades ? "resort" : "house"); var roofBuf = ch.At(c, "house"); wallBuf.Items++;
             var stone = facades ? CityFacades.Tint(77) : HeroStone;
-            if (HeroResort(b, c, u, v, a, w, baseY, wallBuf, roofBuf)) goto podium;
+            if (HeroResort(c, u, a, baseY)) goto podium;
             // tiers along the long axis: [u0, u1] in units of a, width factor, height factor
             var tiers = new[] { (-1f, -.62f, .78f, .64f), (-.62f, -.24f, .92f, .84f), (-.24f, .30f, 1f, 1f), (.30f, .66f, .9f, .86f), (.66f, 1f, .74f, .70f) };
             foreach (var (u0, u1, wf, hf) in tiers)
@@ -353,85 +352,17 @@ namespace FoilLab
             }
         }
 
-        // The Blender hero model (Tools/VenueBake/blender_cda_resort.py -> landmarks/cda-resort.bytes, "FLHM"): local metres, x along
-        // the long axis, y across, z up, symmetric, 50 x 20 m; stretched to the OSM footprint. Window wall -> the resort facade
-        // material; stucco / white trim / terracotta / dark glass -> vertex colours on the shared matte material. False when the file is missing.
+        // The Blender resort (Tools/VenueBake/blender_cda_resort.py -> cda_assets/cda_resort.blend / .glb -> the prop library's "cda_resort"):
+        // textured stucco / window wall / terracotta tile, 50 x 20 m, long axis on z, ground floor 2 m above its lowest point (the lobby skirt),
+        // one instance on the OSM footprint at the footprint's scale. False when the prop is not imported.
         static readonly Color HeroStone = new Color(.62f, .55f, .42f), HeroTrim = new Color(.74f, .73f, .70f), HeroRoof = new Color(.42f, .11f, .045f),
             HeroDark = new Color(.018f, .022f, .027f);
-        static bool HeroResort(CdaCity.Building b, Vector2 c, Vector2 u, Vector2 v, float a, float w, float baseY, Buf wallBuf, Buf roofBuf)
+        static bool HeroResort(Vector2 c, Vector2 u, float a, float baseY)
         {
-            var kit = Kit("landmarks/cda-resort.bytes"); if (kit == null) return false;
-            float sx = a / 25f, sy = w / 10f;   // footprint half-dims (web units) over the model's 25 x 10 m
-            foreach (var kv in kit)
-            {
-                bool facade = kv.Key == "facade";
-                var col = facade ? CityFacades.Tint(77) : kv.Key == "trim" ? HeroTrim : kv.Key == "roof" || kv.Key == "copper" ? HeroRoof : kv.Key == "dark" ? HeroDark : HeroStone;
-                Stamp(facade ? wallBuf : roofBuf, kv.Value, c, u, v, sx, sy, S, baseY, col);
-            }
+            var inst = PropInstancer.Ready; var prop = inst?.Find("cda_resort"); if (prop == null) return false;
+            float sc = a / 25f;   // footprint half-length over the model's 25 m
+            inst.Add(prop, new Vector3(c.x, baseY - 2f * sc, c.y), Mathf.Atan2(u.y, u.x), sc);
             return true;
-        }
-
-        // ---- Blender kits ("FLHM": named groups of positions, normals, triangles; local metres, z up) ----------------------------------------
-        sealed class Part { public Vector3[] P, N; public int[] I; }
-        static readonly Dictionary<string, Dictionary<string, Part>> Kits = new Dictionary<string, Dictionary<string, Part>>();
-        static Dictionary<string, Part> Kit(string path)
-        {
-            if (Kits.TryGetValue(path, out var have)) return have;
-            Dictionary<string, Part> kit = null;
-            byte[] d = FoilLabBakedStream.LoadSync(path);
-            if (d != null && d.Length >= 9 && d[0] == (byte)'F' && d[1] == (byte)'L' && d[2] == (byte)'H' && d[3] == (byte)'M')
-            {
-                kit = new Dictionary<string, Part>();
-                using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(d));
-                r.ReadBytes(4); r.ReadUInt32(); int ng = r.ReadByte();
-                for (int gi = 0; gi < ng; gi++)
-                {
-                    string name = System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()));
-                    int nv = (int)r.ReadUInt32(); var pt = new Part { P = new Vector3[nv], N = new Vector3[nv] };
-                    for (int i = 0; i < nv; i++) { pt.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); pt.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
-                    int ni = (int)r.ReadUInt32(); pt.I = new int[ni]; for (int i = 0; i < ni; i++) pt.I[i] = (int)r.ReadUInt32();
-                    kit[name] = pt;
-                }
-            }
-            else Debug.LogWarning("CdaProps: no " + path + " (run its Tools/VenueBake Blender script)");
-            return Kits[path] = kit;
-        }
-
-        /// <summary>A kit part into a web-frame buffer: local x along ax, y along ay (web units, scaled sx / sy), z up (scaled sz) from baseY.</summary>
-        static void Stamp(Buf buf, Part pt, Vector2 o, Vector2 ax, Vector2 ay, float sx, float sy, float sz, float baseY, Color col)
-        {
-            var P = new Vector3[pt.P.Length]; var N = new Vector3[pt.N.Length];
-            for (int i = 0; i < P.Length; i++)
-            {
-                var l = pt.P[i]; var h = o + ax * (l.x * sx) + ay * (l.y * sy); P[i] = new Vector3(h.x, baseY + l.z * sz, h.y);
-                var m = pt.N[i]; var nh = ax * (m.x / sx) + ay * (m.y / sy); N[i] = new Vector3(nh.x, m.z / sz, nh.y).normalized;
-            }
-            for (int i = 0; i + 2 < pt.I.Length; i += 3) buf.Tri(P[pt.I[i]], P[pt.I[i + 1]], P[pt.I[i + 2]], N[pt.I[i]], col);
-        }
-
-        /// <summary>Every part of a kit piece ("cover", "kiosk", "tour"), coloured by its surface name.</summary>
-        static void StampPiece(Buf buf, string piece, Vector2 o, Vector2 ax, float sx, float sy, float sz, float baseY)
-        {
-            var kit = Kit(MarinaKit); if (kit == null) return;
-            var ay = new Vector2(-ax.y, ax.x);
-            foreach (var kv in kit) if (kv.Key.StartsWith(piece + ".")) Stamp(buf, kv.Value, o, ax, ay, sx, sy, sz, baseY, KitColour(kv.Key.Substring(piece.Length + 1)));
-        }
-        const string MarinaKit = "landmarks/cda-marina-kit.bytes";
-        static Color KitColour(string surface)
-        {
-            switch (surface)
-            {
-                case "canvas": return new Color(.012f, .11f, .48f);   // the marina's blue covers
-                case "under": return new Color(.006f, .045f, .18f);
-                case "frame": return new Color(.55f, .55f, .54f);
-                case "stucco": return HeroStone;
-                case "roof": return HeroRoof;
-                case "trim": case "white": case "hull": return HeroTrim;
-                case "stripe": return new Color(.008f, .015f, .06f);
-                case "canopy": return new Color(.01f, .025f, .08f);
-                case "deck": return new Color(.20f, .19f, .17f);
-                default: return HeroDark;
-            }
         }
 
         // ---- docks -----------------------------------------------------------------------------------------------------------------------
@@ -463,7 +394,7 @@ namespace FoilLab
         /// short floating pier of the resort zone (the plaza dock), on the water side.</summary>
         static void ResortKit(TerrainQueries q, CdaCity city, Chunks ch)
         {
-            if (Kit(MarinaKit) == null) return;
+            var inst = PropInstancer.Ready; var kiosk = inst?.Find("cda_kiosk"); var tour = inst?.Find("cda_tour_boat"); if (inst == null) return;
             CdaCity.Pier lo = null, hi = null;
             foreach (var p in city.Piers)
             {
@@ -474,18 +405,19 @@ namespace FoilLab
             foreach (var p in new[] { lo, hi })
             {
                 if (p == null) continue;
-                var d = (p.Pts[1] - p.Pts[0]).normalized; var at = p.Pts[0] + d * 3.2f; var buf = ch.At(at, "dock");
-                StampPiece(buf, "kiosk", at, d, S, S, S, 0.5f); KioskCount++; city.StampPoly(new[] { at + new Vector2(-1.5f, -1.5f), at + new Vector2(1.5f, -1.5f), at + new Vector2(1.5f, 1.5f), at + new Vector2(-1.5f, 1.5f) }, 0.5f);
+                if (kiosk == null) break;
+                var d = (p.Pts[1] - p.Pts[0]).normalized; var at = p.Pts[0] + d * 3.2f;
+                inst.Add(kiosk, new Vector3(at.x, 0.5f, at.y), Mathf.Atan2(d.y, d.x), S); KioskCount++; city.StampPoly(new[] { at + new Vector2(-1.5f, -1.5f), at + new Vector2(1.5f, -1.5f), at + new Vector2(1.5f, 1.5f), at + new Vector2(-1.5f, 1.5f) }, 0.5f);
             }
             foreach (var p in city.Piers)
             {
-                if (!CdaBakeFilter.ResortZone.Contains(p.Pts[0]) || p.Closed || p.Kind != CdaCity.PierKind.Floating || p.Pts.Length < 3) continue;
+                if (tour == null || !CdaBakeFilter.ResortZone.Contains(p.Pts[0]) || p.Closed || p.Kind != CdaCity.PierKind.Floating || p.Pts.Length < 3) continue;
                 var a = p.Pts[0]; var b = p.Pts[p.Pts.Length - 1]; var d = (b - a).normalized; var side = new Vector2(-d.y, d.x); var m = (a + b) * 0.5f;
                 for (int sgn = -1; sgn <= 1; sgn += 2)
                 {
                     var o = m + side * (sgn * 6.5f); var bow = o + d * 9f; var stern = o - d * 9f;
                     if (!q.IsWater(o.x, o.y) || !q.IsWater(bow.x, bow.y) || !q.IsWater(stern.x, stern.y) || city.Occupied(o.x, o.y)) continue;
-                    StampPiece(ch.At(o, "dock"), "tour", o, d, S, S, S, 0.0f); TourBoatCount++; city.StampSeg(stern, bow, 4f); break;
+                    VenueProps.PlaceMoored(inst, tour, o, Mathf.Atan2(d.y, d.x), 24f * S, new System.Random(p.Pts.Length * 31 + (int)o.x)); TourBoatCount++; city.StampSeg(stern, bow, 4f); break;
                 }
             }
         }
@@ -551,7 +483,7 @@ namespace FoilLab
             if (total < 45f) return;
             var rng = new System.Random(p.Pts.Length * 7919 + Mathf.RoundToInt(p.Pts[0].x * 13));
             const float pitch = 4.6f, finger = 6.3f, fw = 0.65f;
-            var inst = PropInstancer.Ready; var cruiser = inst?.Find("sailboat_cruiser"); if (cruiser != null && (cruiser.Venues == null || System.Array.IndexOf(cruiser.Venues, "cda") < 0)) cruiser = null;
+            var inst = PropInstancer.Ready; var cover = inst?.Find("cda_slip_cover"); var cruiser = inst?.Find("sailboat_cruiser"); if (cruiser != null && (cruiser.Venues == null || System.Array.IndexOf(cruiser.Venues, "cda") < 0)) cruiser = null;
             for (int i = 0; i + 1 < p.Pts.Length; i++)
             {
                 var a = p.Pts[i]; var b = p.Pts[i + 1]; var d = b - a; float len = d.magnitude; if (len < pitch) continue; d /= len; var side = new Vector2(-d.y, d.x);
@@ -564,8 +496,12 @@ namespace FoilLab
                         buf.Box(W((root + tip) * 0.5f, 0.27f), Mathf.Atan2(side.y, side.x), new Vector3(finger * 0.5f, 0.08f, fw * 0.5f), DeckTone(root), DeckSide);
                         _planks?.Deck((root + tip) * 0.5f, Mathf.Atan2(side.y, side.x), finger * 0.5f, fw * 0.5f, 0.355f);
                         buf.Box(W(tip, -0.3f), 0, new Vector3(0.12f, 1.3f, 0.12f), Piling, Piling);
-                        bool covered = rng.NextDouble() < 0.6 && Kit(MarinaKit) != null;
-                        if (covered) { StampPiece(buf, "cover", root + d * (pitch * 0.5f), side * s, S, S * 0.99f, S, 0.36f); CoverCount++; }   // the blue peaked canvas, bow-in over the slip
+                        bool covered = rng.NextDouble() < 0.6 && cover != null;
+                        if (covered)   // the blue peaked canvas, over the slip: the Blender cover (9 m long, centred) from the pier edge out along the finger
+                        {
+                            var fd = side * s; var cc = root + d * (pitch * 0.5f) + fd * (4.5f * S);
+                            inst.Add(cover, new Vector3(cc.x, 0.36f, cc.y), Mathf.Atan2(fd.y, fd.x), S); CoverCount++;
+                        }
                         if (rng.NextDouble() < (covered ? 0.9 : 0.72))
                         {
                             var bp = root + d * (pitch * 0.5f) + side * (finger * 0.52f * s); float by = Mathf.Atan2(side.y * s, side.x * s), bl = 4.0f + (float)rng.NextDouble() * 2.5f; bool sailing = !covered && rng.NextDouble() < 0.18;
