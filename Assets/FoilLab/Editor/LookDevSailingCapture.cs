@@ -1,0 +1,60 @@
+// LookDevSailingCapture.cs — builds the LookDev_Sailing scene and drives its capture (see LookDevSailingRig for what is locked and shot).
+//   Menu: FoilLab > LookDev > Create LookDev_Sailing scene   (copies FoilLab.unity, adds the rig, lists the scene in Build Settings)
+//         FoilLab > LookDev > Capture sailing (all presets)  (opens the scene, plays, writes PNG + JSON to Temp/LookDevSailing/<stamp>, stops)
+//   Batch (editor closed): Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.LookDevSailingCapture.Batch
+//         (no -nographics; env vars as in LookDevSailingRig, e.g. FOILLAB_LOOKDEV_PRESETS=calm, FOILLAB_LOOKDEV_SIZE=2560x1440)
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace FoilLab.EditorTools
+{
+    [InitializeOnLoad]
+    public static class LookDevSailingCapture
+    {
+        const string Src = "Assets/FoilLab/Scenes/FoilLab.unity", Dst = "Assets/FoilLab/Scenes/LookDev_Sailing.unity";
+        const string Key = "FoilLabLookDevCap", ExitKey = "FoilLabLookDevCapExit";
+
+        static LookDevSailingCapture() { if (SessionState.GetBool(Key, false)) EditorApplication.update += Tick; }
+
+        [MenuItem("FoilLab/LookDev/Create LookDev_Sailing scene")]
+        public static void CreateScene()
+        {
+            if (EditorApplication.isPlaying) { Debug.LogError("LookDevSailingCapture: stop Play first"); return; }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(Dst) == null && !AssetDatabase.CopyAsset(Src, Dst)) { Debug.LogError("LookDevSailingCapture: copy failed"); return; }
+            var scene = EditorSceneManager.OpenScene(Dst);
+            if (Object.FindFirstObjectByType<LookDevSailingRig>() == null) new GameObject("LookDev Sailing Rig").AddComponent<LookDevSailingRig>();
+            EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+            var list = EditorBuildSettings.scenes.ToList();
+            if (!list.Any(s => s.path == Dst)) { list.Add(new EditorBuildSettingsScene(Dst, true)); EditorBuildSettings.scenes = list.ToArray(); }
+            Debug.Log("LookDevSailingCapture: " + Dst + " ready (also in Build Settings so the Test Mode reload can find it)");
+        }
+
+        [MenuItem("FoilLab/LookDev/Capture sailing (all presets)")]
+        public static void Capture() => Start(false);
+
+        public static void Batch() => Start(true);
+
+        static void Start(bool exit)
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(Dst) == null) CreateScene();
+            if (EditorApplication.isPlaying) { Debug.LogError("LookDevSailingCapture: stop Play first"); return; }
+            EditorSceneManager.OpenScene(Dst);
+            FoilLabLaunch.TestMode = false;   // the rig does the Test Mode hand-off itself
+            SessionState.SetBool(Key, true); SessionState.SetBool(ExitKey, exit);
+            EditorApplication.update -= Tick; EditorApplication.update += Tick;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void Tick()
+        {
+            if (!EditorApplication.isPlaying || !LookDevSailingRig.Done) return;
+            SessionState.SetBool(Key, false); EditorApplication.update -= Tick;
+            Debug.Log("LookDevSailingCapture: done -> " + LookDevSailingRig.OutDir);
+            if (SessionState.GetBool(ExitKey, false)) EditorApplication.Exit(0);
+            else { EditorApplication.ExitPlaymode(); EditorUtility.RevealInFinder(LookDevSailingRig.OutDir); }
+        }
+    }
+}

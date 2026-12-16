@@ -59,6 +59,11 @@ namespace FoilLab
             if (_weather != null) { _weather.Weather.Clock.Paused = true; _weather.Weather.Clock.SetLocalHours(localHours); }
         }
         public bool Frozen => _freeze;
+        /// <summary>LookDevSailingRig: CaptureSetup with the true wind given in knots (the slider's wind / sea curve inverted).</summary>
+        public void CaptureSetupKt(float localHours, float windKt, bool freeze)
+            => CaptureSetup(localHours, windKt <= 15f ? (windKt - 0.8f) / 14.2f * 0.5f : 0.5f + (windKt - 15f) / 10f * 0.5f, freeze);
+        public float WindKnots => WindKt(_wind01);
+        public float WaveMetres => WaveM(_wind01);
         /// <summary>HelmSequenceCapture: stop pinning the boat so a scripted run can sail on the Test Mode water.</summary>
         public bool FreeSail;
 

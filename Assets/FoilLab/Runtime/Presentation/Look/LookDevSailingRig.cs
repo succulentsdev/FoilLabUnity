@@ -1,0 +1,287 @@
+// LookDevSailingRig.cs — the deterministic look-dev rig of the LookDev_Sailing scene (FoilLab > LookDev > Capture sailing).
+// On Play it hands the scene to Test Mode (the boat pinned at the origin on the live sea, LookDevMode), then for each wind preset
+// freezes one repeatable state and renders four fixed, boat-relative views to lossless PNGs, plus <preset>.json with the state, the
+// sun, the water driver's uniforms, the water material and every active HDRP Volume override.
+//   State locked per capture: venue + date + local hour (so sun azimuth / elevation), true wind (6 / 12 / 20 kt and the sea that goes
+//   with it), the sea's seed (WaveModel.SEA.Seed, fixed in code), sim / wave time (St.T set, then a fixed number of 120 Hz steps from a
+//   reset at the origin), optionally a fixed exposure (EV100).
+//   Not locked: cloud drift (WeatherDriver advances clouds on real time even with the clock paused); spectral-ocean FFT thread timing.
+// Views (sim boat frame: +x bow, +y up, +z starboard; leeward from the apparent wind's side):
+//   1 sky       wide, 30° vertical FOV, 4 m up behind the boat, looking toward the sun's azimuth just above the horizon (glint path, haze)
+//   2 bow       1.5 m off the leeward bow at the waterline, looking aft along the hull (crests, foam, hull/water contact)
+//   3 helm      eye height on the windward rail, forward over the deck / trampoline to mast, telltales and leech
+//   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
+// Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
+//   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
+//   FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing).
+using System;
+using System.Collections;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using FoilLab.Sim;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.SceneManagement;
+
+namespace FoilLab
+{
+    public sealed class LookDevSailingRig : MonoBehaviour
+    {
+        public struct Preset { public string Name; public float Kt; public Preset(string n, float k) { Name = n; Kt = k; } }
+        public static readonly Preset[] Presets = { new Preset("calm", 6f), new Preset("medium", 12f), new Preset("heavy", 20f) };
+        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro" };
+
+        public string Boat = "hobie";
+        public float LocalHour = 15.5f;
+        public int DayOfYear = 172;
+        public double SeaTime = 100.0;
+        public int SettleSteps = 20 * FoilSim.Hz;   // 20 s of sim from the reset, so heave / pitch / roll and the sea's smoothing settle
+        public int TaaFrames = 8;                   // renders per shot, so temporal AA / history converge on the new view
+
+        /// <summary>Set by the capture once every preset is written (the editor driver exits on it).</summary>
+        public static bool Done { get; private set; }
+        public static string OutDir { get; private set; }
+
+        readonly Transform[] _marks = new Transform[4];
+        float[] _fov = new float[4];
+        GameObject _ev;
+
+        static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+
+        IEnumerator Start()
+        {
+            Done = false;
+            Boat = Env("FOILLAB_LOOKDEV_BOAT", Boat);
+            LocalHour = F(Env("FOILLAB_LOOKDEV_HOUR", LocalHour.ToString(CultureInfo.InvariantCulture)));
+            DayOfYear = int.Parse(Env("FOILLAB_LOOKDEV_DOY", DayOfYear.ToString()));
+            SeaTime = F(Env("FOILLAB_LOOKDEV_SEATIME", SeaTime.ToString(CultureInfo.InvariantCulture)));
+            if (!FoilLabLaunch.TestMode)
+            {   // the SailTest hand-off (statics survive an in-play scene load); the reloaded scene's rig carries on
+                FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = Boat;
+                FoilLabLaunch.Lake = "cda"; FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = "ultra"; FoilLabLaunch.Look = "default";
+                SceneManager.LoadScene(SceneManager.GetActiveScene().path);
+                yield break;
+            }
+            float t0 = Time.realtimeSinceStartup;
+            SimRunner run = null;
+            while ((run = FindFirstObjectByType<SimRunner>()) == null || run.Sim == null || LookDevMode.Instance == null || WeatherDriver.Instance == null)
+            {
+                if (Time.realtimeSinceStartup - t0 > 120) { Debug.LogError("LookDevSailingRig: scene never reached Test Mode"); yield break; }
+                yield return null;
+            }
+            var look = LookDevMode.Instance; look.ExternalCamera = true;
+            if (run.Sim.Boat == null || !string.Equals(FoilLabLaunch.Boat, Boat, StringComparison.OrdinalIgnoreCase)) { run.SwapBoatClass(Boat); look.OnBoatSwapped(); }
+            ApplyFixedEv();
+            yield return new WaitForSecondsRealtime(12f);   // glb load, sail cloth, terrain / probes
+
+            OutDir = Path.Combine(Env("FOILLAB_LOOKDEV_DIR", "Temp/LookDevSailing"), DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            Directory.CreateDirectory(OutDir);
+            var want = Env("FOILLAB_LOOKDEV_PRESETS", "calm,medium,heavy").Split(',');
+            foreach (var p in Presets)
+            {
+                if (Array.IndexOf(want, p.Name) < 0) continue;
+                Lock(run, look, p);
+                for (int i = 0; i < 3; i++) yield return null;   // EnvironmentView / boat views pick up the new state
+                yield return new WaitForEndOfFrame();
+                PlaceMarks(run);
+                var cam = Camera.main;
+                for (int v = 0; v < 4; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
+                File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
+                Debug.Log($"LookDevSailingRig: {p.Name} ({p.Kt} kt) -> {OutDir}");
+            }
+            Done = true;
+        }
+
+        /// <summary>The repeatable state: clock, wind and sea, then the boat reset at the origin and stepped a fixed count from a fixed sim time.</summary>
+        void Lock(SimRunner run, LookDevMode look, Preset p)
+        {
+            look.CaptureSetupKt(LocalHour, p.Kt, true);
+            var clk = WeatherDriver.Instance.Weather.Clock; clk.Paused = true; clk.DayOfYear = DayOfYear; clk.SetLocalHours(LocalHour);
+            run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
+            run.ResetInPlace(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
+            run.StepManual(SettleSteps);
+        }
+
+        static int Lee(SimRunner run)
+        {   // FOILLAB_LOOKDEV_LEE port|starboard overrides; else assumes Awa > 0 = wind over starboard, so leeward is port (-z). Check 2_bow once.
+            var o = Env("FOILLAB_LOOKDEV_LEE", ""); if (o == "port") return -1; if (o == "starboard") return 1;
+            return run.Sim.Out.Awa >= 0 ? -1 : 1;
+        }
+
+        /// <summary>The four boat-local views from the boat's own parameters (sim frame), placed as child transforms of the rig.</summary>
+        void PlaceMarks(SimRunner run)
+        {
+            var b = run.Sim.Boat; var h = b.Hull; var pr = CameraModel.ProfileFor(b);
+            float L = (float)h.Length, deckY = (float)Math.Max(h.DeckY, h.TramY), mastX = (float)b.Rig.MastX, mastTop = (float)b.Rig.MastTopY;
+            float half = Mathf.Max(0.4f, (float)pr.BeamOverall * 0.5f), lee = Lee(run);
+            float hx = (float)pr.HelmX, hy = (float)pr.HelmDeckY, eye = (float)pr.HelmEyeH, rail = Mathf.Abs((float)pr.HelmRailZ);
+            var views = new (Vector3 e, Vector3 a, float fov)[]
+            {
+                (Vector3.zero, Vector3.zero, 30f),                                                                                            // 1 sky: placed in world below
+                (new Vector3(0.48f * L, 0.12f, lee * (half + 1.5f)), new Vector3(0.1f * L, 0.05f, lee * half * 0.85f), 55f),                    // 2 bow
+                (new Vector3(hx, hy + eye, -lee * rail), new Vector3(mastX + 0.4f * L, deckY + 0.35f * (mastTop - deckY), 0f), 75f),         // 3 helm
+                (new Vector3(mastX - 1.1f, deckY + 1.0f, lee * 0.9f), new Vector3(mastX, deckY + 0.45f, 0f), 32f),                           // 4 macro
+            };
+            run.GetInterpolatedPose(out var pos, out var rot);
+            var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null && cbv.ActiveRoot != null) { pos = cbv.ActiveRoot.position; rot = cbv.ActiveRoot.rotation; }
+            for (int i = 0; i < 4; i++)
+            {
+                if (_marks[i] == null) { _marks[i] = new GameObject("Cam" + ViewNames[i]).transform; _marks[i].SetParent(transform, false); }
+                _fov[i] = views[i].fov;
+                if (i == 0)
+                {   // toward the sun's azimuth, horizon a third up the frame
+                    var sun = SunLight(); var toSun = sun != null ? -sun.transform.forward : Vector3.forward; toSun.y = 0; if (toSun.sqrMagnitude < 1e-4f) toSun = Vector3.forward;
+                    toSun.Normalize(); var e0 = pos - toSun * (0.6f * L + 6f) + Vector3.up * 4f;
+                    _marks[i].SetPositionAndRotation(e0, Quaternion.LookRotation(Quaternion.AngleAxis(-5f, Vector3.Cross(Vector3.up, toSun)) * toSun, Vector3.up));
+                    continue;
+                }
+                Vector3 we = pos + rot * new Vector3(views[i].e.x, views[i].e.y, -views[i].e.z), wa = pos + rot * new Vector3(views[i].a.x, views[i].a.y, -views[i].a.z);
+                _marks[i].SetPositionAndRotation(we, Quaternion.LookRotation(wa - we, rot * Vector3.up));
+            }
+        }
+
+        static Light SunLight()
+        {
+            if (RenderSettings.sun != null) return RenderSettings.sun;
+            Light best = null; foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional && (best == null || l.intensity > best.intensity)) best = l;
+            return best;
+        }
+
+        void ApplyFixedEv()
+        {
+            var s = Env("FOILLAB_LOOKDEV_EV100", "14"); if (s == "auto" || _ev != null) return;
+            _ev = new GameObject("LookDev fixed exposure"); _ev.transform.SetParent(transform, false);
+            var vol = _ev.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 20000;
+            var prof = ScriptableObject.CreateInstance<VolumeProfile>(); vol.sharedProfile = prof;
+            var ex = prof.Add<Exposure>(); ex.mode.Override(ExposureMode.Fixed); ex.fixedExposure.Override(F(s));
+        }
+
+        (int w, int h) Size()
+        {
+            var s = Env("FOILLAB_LOOKDEV_SIZE", ""); if (s.Contains("x")) { var p = s.Split('x'); return (int.Parse(p[0]), int.Parse(p[1])); }
+            return Screen.width >= 640 ? (Screen.width, Screen.height) : (1920, 1080);
+        }
+
+        /// <summary>Renders the main (HDRP) camera from mark v into an 8-bit sRGB target and writes it as PNG (lossless).</summary>
+        void Shoot(Camera cam, int v, string file)
+        {
+            if (cam == null) { Debug.LogError("LookDevSailingRig: no main camera"); return; }
+            var (w, h) = Size();
+            var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
+            cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
+            var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var prev = cam.targetTexture; cam.targetTexture = rt;
+            for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
+            cam.targetTexture = prev;
+            var old = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
+            File.WriteAllBytes(file, tex.EncodeToPNG()); Destroy(tex);
+            cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;
+        }
+
+        // ------------------------------------------------------------------ JSON dump (hand-rolled: JsonUtility can't do reflection / dictionaries)
+        string Dump(SimRunner run, LookDevMode look, Preset p)
+        {
+            var j = new Json(); var (w, h) = Size();
+            j.Open();
+            j.Kv("preset", p.Name); j.Kv("wind_kt", p.Kt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
+            j.Kv("resolution", $"{w}x{h}"); j.Kv("sea_time_s", run.Sim.Out.T); j.Kv("sea_seed", (double)WaveModel.SEA.Seed);
+            j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
+            var ws = WeatherDriver.Instance.Weather;
+            j.Key("sun"); j.Open(); j.Kv("day_of_year", ws.Clock.DayOfYear); j.Kv("local_hours", ws.Clock.LocalHours); j.Kv("azimuth_deg", ws.Sun.AzimuthDeg); j.Kv("elevation_deg", ws.Sun.ElevationDeg); j.Close();
+            j.Key("cameras"); j.Open();
+            for (int i = 0; i < 4; i++) { j.Key(ViewNames[i]); j.Open(); j.Kv("pos", _marks[i].position.ToString("F3")); j.Kv("euler", _marks[i].eulerAngles.ToString("F2")); j.Kv("fov_v", _fov[i]); j.Close(); }
+            j.Close();
+            var env = FindFirstObjectByType<EnvironmentView>();
+            var drv = env != null ? typeof(EnvironmentView).GetField("_driver", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(env) : null;
+            j.Key("water_driver"); j.Open(); if (drv != null) foreach (var f in drv.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public)) j.Any(f.Name, f.GetValue(drv)); j.Close();
+            j.Key("materials"); j.Open();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                var m = r.sharedMaterial; if (m == null || m.shader == null) continue;
+                string sn = m.shader.name; if (sn.IndexOf("Water", StringComparison.OrdinalIgnoreCase) < 0 && sn.IndexOf("BoatLit", StringComparison.Ordinal) < 0 && sn.IndexOf("BoatSail", StringComparison.Ordinal) < 0) continue;
+                if (j.Has(m.name)) continue;
+                j.Key(m.name); j.Open(); j.Kv("shader", sn);
+                var sh = m.shader;
+                for (int i = 0; i < sh.GetPropertyCount(); i++)
+                {
+                    string n = sh.GetPropertyName(i);
+                    switch (sh.GetPropertyType(i))
+                    {
+                        case ShaderPropertyType.Float: case ShaderPropertyType.Range: j.Kv(n, m.GetFloat(n)); break;
+                        case ShaderPropertyType.Int: j.Kv(n, m.GetInteger(n)); break;
+                        case ShaderPropertyType.Color: j.Kv(n, m.GetColor(n).ToString("F4")); break;
+                        case ShaderPropertyType.Vector: j.Kv(n, m.GetVector(n).ToString("F4")); break;
+                        case ShaderPropertyType.Texture: var t = m.GetTexture(n); j.Kv(n, t != null ? t.name : "null"); break;
+                    }
+                }
+                j.Close();
+            }
+            j.Close();
+            j.Key("volumes"); j.Open();
+            foreach (var vol in FindObjectsByType<Volume>(FindObjectsSortMode.None))
+            {
+                var prof = vol.HasInstantiatedProfile() ? vol.profile : vol.sharedProfile; if (prof == null) continue;
+                j.Key(vol.name + "#" + vol.GetInstanceID()); j.Open(); j.Kv("enabled", vol.isActiveAndEnabled); j.Kv("global", vol.isGlobal); j.Kv("priority", vol.priority); j.Kv("weight", vol.weight); j.Kv("profile", prof.name);
+                foreach (var c in prof.components)
+                {
+                    if (c == null) continue;
+                    j.Key(c.GetType().Name); j.Open(); j.Kv("active", c.active);
+                    foreach (var f in c.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
+                    {
+                        if (!(f.GetValue(c) is VolumeParameter vp) || !vp.overrideState) continue;
+                        j.Any(f.Name, vp.GetType().GetProperty("value")?.GetValue(vp));
+                    }
+                    j.Close();
+                }
+                j.Close();
+            }
+            j.Close();
+            j.Close();
+            return j.ToString();
+        }
+
+        sealed class Json
+        {
+            readonly StringBuilder _s = new StringBuilder(); bool _first = true; int _d;
+            readonly System.Collections.Generic.HashSet<string> _seen = new System.Collections.Generic.HashSet<string>();
+            void Sep() { if (!_first) _s.Append(','); _s.Append('\n').Append(' ', _d * 2); _first = false; }
+            public void Open() { _s.Append('{'); _d++; _first = true; }
+            public void Close() { _d--; _s.Append('\n').Append(' ', _d * 2).Append('}'); _first = false; }
+            public bool Has(string k) => !_seen.Add(k);
+            public void Key(string k) { Sep(); Str(k); _s.Append(": "); }
+            void Str(string v) { _s.Append('"'); foreach (var c in v ?? "") { if (c == '"' || c == '\\') _s.Append('\\').Append(c); else if (c < ' ') _s.Append(' '); else _s.Append(c); } _s.Append('"'); }
+            static string N(double d) => double.IsNaN(d) || double.IsInfinity(d) ? "null" : d.ToString("R", CultureInfo.InvariantCulture);
+            public void Kv(string k, string v) { Key(k); Str(v); }
+            public void Kv(string k, double v) { Key(k); _s.Append(N(v)); }
+            public void Kv(string k, bool v) { Key(k); _s.Append(v ? "true" : "false"); }
+            public void Any(string k, object v)
+            {
+                switch (v)
+                {
+                    case null: Key(k); _s.Append("null"); break;
+                    case bool b: Kv(k, b); break;
+                    case double d: Kv(k, d); break;
+                    case float f: Kv(k, f); break;
+                    case int i: Kv(k, i); break;
+                    case uint u: Kv(k, u); break;
+                    case Enum e: Kv(k, e.ToString()); break;
+                    case Color c: Kv(k, c.ToString("F4")); break;
+                    case Vector2 v2: Kv(k, v2.ToString("F4")); break;
+                    case Vector3 v3: Kv(k, v3.ToString("F4")); break;
+                    case Vector4 v4: Kv(k, v4.ToString("F4")); break;
+                    case UnityEngine.Object o: Kv(k, o != null ? o.name : "null"); break;
+                    case float[] fa: Kv(k, $"float[{fa.Length}]"); break;
+                    case double[] da: Kv(k, $"double[{da.Length}]"); break;
+                    default: Kv(k, v.ToString()); break;
+                }
+            }
+            public override string ToString() => _s.ToString() + "\n";
+        }
+    }
+}

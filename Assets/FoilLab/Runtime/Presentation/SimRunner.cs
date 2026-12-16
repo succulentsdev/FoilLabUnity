@@ -222,6 +222,14 @@ namespace FoilLab
         /// caught up with where it had been (the slow spell after a capsize in San Diego). Same pattern as RaceSetup.PlacePlayer.</summary>
         public void ResetInPlace(ResetOptions o) => ResetKeepClock(Sim, o);
 
+        /// <summary>LookDevSailingRig: advance exactly n fixed steps now, even while paused, so a frozen capture lands on a repeatable sim / sea time.</summary>
+        public void StepManual(int n)
+        {
+            bool was = paused; paused = false;
+            for (int i = 0; i < n; i++) FixedStep();
+            paused = was;
+        }
+
         /// <summary>FoilSim.Reset, keeping St.T.</summary>
         public static void ResetKeepClock(FoilSim sim, ResetOptions o)
         {
