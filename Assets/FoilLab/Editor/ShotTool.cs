@@ -59,7 +59,7 @@ namespace FoilLab.EditorTools
                 EditorApplication.delayCall += () => EditorApplication.isPlaying = false;
                 return;
             }
-            EditorApplication.Exit(exitCode);
+            CaptureExit.Done("ShotTool", exitCode);
         }
 
         static void CaptureWithoutCasters(Camera cam, int index)

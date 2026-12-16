@@ -48,7 +48,7 @@ namespace FoilLab.EditorTools
                 }
                 UnityEngine.Object.DestroyImmediate(root);
             }
-            EditorApplication.Exit(0);
+            CaptureExit.Done("SetpieceShot", 0);
         }
 
         /// <summary>The waterworks and the cloud sea's billows with the real fantasy shaders (FOILLAB_SP_REACHES = the reaches whose boundary feature to draw), fog and light as a plain day.</summary>
@@ -83,7 +83,7 @@ namespace FoilLab.EditorTools
                 }
                 UnityEngine.Object.DestroyImmediate(root);
             }
-            EditorApplication.Exit(0);
+            CaptureExit.Done("SetpieceShot", 0);
         }
 
         /// <summary>The gorges (FOILLAB_SP_REACHES, default 1,7,6) with the real shaders: the walls, forest and falls, from the river looking downstream.</summary>
@@ -118,7 +118,7 @@ namespace FoilLab.EditorTools
                 }
                 UnityEngine.Object.DestroyImmediate(root);
             }
-            EditorApplication.Exit(0);
+            CaptureExit.Done("SetpieceShot", 0);
         }
     }
 }

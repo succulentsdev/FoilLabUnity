@@ -30,7 +30,7 @@ namespace FoilLab
                 Render(string.IsNullOrEmpty(outPath) ? Path.Combine(Application.dataPath, "../Temp/VenuePropPreview.png") : outPath);
             }
             catch (Exception e) { Debug.LogException(e); code = 1; }
-            EditorApplication.Exit(code);
+            EditorTools.CaptureExit.Done("VenuePropPreview", code);
         }
 
         public static void Render(string outPath)

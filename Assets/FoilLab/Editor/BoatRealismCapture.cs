@@ -62,7 +62,7 @@ namespace FoilLab.EditorTools
         {
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
             if (_boats == null) { Env(); _idx = SessionState.GetInt(IdxKey, 0); _phase = 0; }
-            if (_idx >= _boats.Length) { SessionState.SetBool(Key, false); EditorApplication.Exit(0); return; }
+            if (_idx >= _boats.Length) { SessionState.SetBool(Key, false); CaptureExit.Done("BoatRealismCapture", 0); return; }
             var run = UnityEngine.Object.FindFirstObjectByType<SimRunner>();
             if (_phase == 0)
             {   // the SailTest hand-off: Test Mode, then a scene reload (statics survive an in-play scene load)
@@ -89,7 +89,7 @@ namespace FoilLab.EditorTools
             _idx++; SessionState.SetInt(IdxKey, _idx); _phase = 1;
         }
 
-        static void Fail(string why) { Debug.LogError("BoatRealismCapture: " + why); SessionState.SetBool(Key, false); EditorApplication.Exit(1); }
+        static void Fail(string why) { Debug.LogError("BoatRealismCapture: " + why); SessionState.SetBool(Key, false); CaptureExit.Done("BoatRealismCapture", 1); }
 
         /// <summary>The five boat-local eye points and aim points (sim frame), from the boat's parameters alone.</summary>
         public static (Vector3 eye, Vector3 aim, float fov)[] Views(BoatParams b)

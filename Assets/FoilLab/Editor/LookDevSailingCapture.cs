@@ -94,7 +94,7 @@ namespace FoilLab.EditorTools
             if (!EditorApplication.isPlaying || !LookDevSailingRig.Done) return;
             SessionState.SetBool(Key, false); EditorApplication.update -= Tick;
             Debug.Log("LookDevSailingCapture: done -> " + LookDevSailingRig.OutDir);
-            if (SessionState.GetBool(ExitKey, false)) EditorApplication.Exit(0);
+            if (SessionState.GetBool(ExitKey, false)) CaptureExit.Done("LookDevSailingCapture", 0);   // quits only a -batchmode run
             else { EditorApplication.ExitPlaymode(); EditorUtility.RevealInFinder(LookDevSailingRig.OutDir); }
         }
     }
