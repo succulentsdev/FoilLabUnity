@@ -77,6 +77,7 @@ namespace FoilLab
                 yield return null;
             }
             var look = LookDevMode.Instance; look.ExternalCamera = true;
+            _run = run; run.Stepped -= HoldUpright; run.Stepped += HoldUpright;
             if (run.Sim.Boat == null || !string.Equals(FoilLabLaunch.Boat, Boat, StringComparison.OrdinalIgnoreCase)) { run.SwapBoatClass(Boat); look.OnBoatSwapped(); }
             ApplyFixedEv();
             yield return new WaitForSecondsRealtime(12f);   // glb load, sail cloth, terrain / probes
@@ -110,6 +111,16 @@ namespace FoilLab
             run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
             run.ResetInPlace(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
             run.StepManual(SettleSteps);
+        }
+
+        public float MaxHeelDeg = 10f;   // the boat is pinned in place, so in heavy air the sails would capsize it: heel is clamped to this
+        SimRunner _run;
+        void OnDestroy() { if (_run != null) _run.Stepped -= HoldUpright; }
+        void HoldUpright(SimOutput o)
+        {
+            var st = _run.Sim.St; double max = MaxHeelDeg * Mathf.Deg2Rad;
+            if (st.Ph > max) { st.Ph = max; if (st.P > 0) st.P = 0; }
+            else if (st.Ph < -max) { st.Ph = -max; if (st.P < 0) st.P = 0; }
         }
 
         static int Lee(SimRunner run)
