@@ -13,7 +13,7 @@
 //
 // Slow boats are not left with nothing, though: even at a few knots the water a transom drags along is turbulent and full of
 // fine bubbles, a faint aerated lane behind each hull (a Hobie 16 at 3 kt in a drone photo). SlowWash is that floor: it fades in
-// from a crawl to Fr 0.22 and holds a quarter of the Fr 0.5 amount, for the stern wash and the stern foam trails only (no bow or
+// from a crawl to Fr 0.22 and holds 0.8 of the Fr 0.5 amount (a quarter read as nothing in a 3 kt capture), for the stern wash and the stern foam trails only (no bow or
 // flank foam, no push). Plain C#, no allocation.
 using System;
 
@@ -30,7 +30,7 @@ namespace FoilLab
         /// <summary>Soft upper limit of Visible: the most foam a hull makes, as a multiple of its Fr 0.5 foam.</summary>
         public const double Cap = 3;
         /// <summary>SlowWash: the Froude range it fades in over, and its level as a share of the Fr 0.5 amount.</summary>
-        public const double SlowLo = 0.08, SlowHi = 0.22, SlowFloor = 0.25;
+        public const double SlowLo = 0.08, SlowHi = 0.22, SlowFloor = 0.8;
 
         /// <summary>0..1: share of the wave-making work that goes into breaking water at this Froude number.</summary>
         public static double Breaking(double froude) => Smooth(OnsetLo, OnsetHi, froude);
