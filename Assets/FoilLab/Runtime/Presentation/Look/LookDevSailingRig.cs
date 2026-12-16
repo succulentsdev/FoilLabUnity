@@ -41,10 +41,28 @@ namespace FoilLab
     {
         // BoatKt: the forward speed held through the settle and the shots (the boat really travels, so the wake, bow wave and spray are in
         // frame; moored, none of them exist). FOILLAB_LOOKDEV_SPEED overrides it for every preset (0 = moored).
-        public struct Preset { public string Name; public float Kt, BoatKt; public Func<WaterLook> Look; public Preset(string n, float k, float b, Func<WaterLook> l) { Name = n; Kt = k; BoatKt = b; Look = l; } }
+        // Amp: optional wave-height scale (WaveModel.SetAmpScale, 1 = 0.6 m); NaN keeps the one Test Mode's wind slider gives (WaveM / 0.6)
+        public struct Preset
+        {
+            public string Name; public float Kt, BoatKt, Amp; public Func<WaterLook> Look;
+            public Preset(string n, float k, float b, Func<WaterLook> l, float amp = float.NaN) { Name = n; Kt = k; BoatKt = b; Look = l; Amp = amp; }
+        }
         public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy),
             // the catamaran wake set (FoilLab > LookDev > Catamaran wake, one menu item each): each wind / sea with its own boat speed; named only on request
-            new Preset("wake_slow", 6f, 3f, WaterLook.Calm), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy) };
+            new Preset("wake_slow", 5f, 3f, LightAirSea, 0.12f), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy) };
+
+        /// <summary>wake_slow's sea, matched to a drone photo of a Hobie 16 in a light breeze on sheltered water: no swell, only short, low
+        /// wind wavelets (a few cm) with soft rounded facets, faint gust patches, a glossy surface, deep teal, no whitecaps.</summary>
+        public static WaterLook LightAirSea() => new WaterLook
+        {
+            WindKt = 5f, SwellHeightM = 0f, SwellWavelengthM = 20f, Choppiness = 0.45f, DirectionalSpreadDeg = 40f, PeakSpreadFrac = 0.6f,
+            CrossSwellWeight = 0f, CrossSwellAngleDeg = 35f, SwellAngleFromWindDeg = 0f, WindSeaScale = 0.5f, GroupAmp = 0.05f,
+            CapillaryStrength = 0.7f, CapillaryScale = 1.2f, CapillaryScroll = 0.5f, CapillaryFade = 110f, WindCouple = 0.1f,
+            GustStrength = 0.7f, GustScale = 40f, SpecAA = 1f, RoughFloor = 0.0015f, MinSmooth = 0.88f, MaxSmooth = 0.96f,
+            Turbidity = 0.9f, SSSIntensity = 0.8f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
+            OnsetKt = 20f, ThresholdSigma = 5f, Coverage = 0f, BreakScale = 35f, LaceContrast = 3f, StreakLength = 3f,
+            FoamDecaySec = 1.5f, FoamSmoothness = 0.25f, TrailOpacity = 0f, DebugMask = 0,
+        };
 
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft" };
         const int DefaultViews = 6;   // 7 / 8 (the wake pair) only when FOILLAB_LOOKDEV_VIEWS asks for them
@@ -152,6 +170,7 @@ namespace FoilLab
         void Lock(SimRunner run, LookDevMode look, Preset p)
         {
             look.CaptureSetupKt(LocalHour, p.Kt, true);
+            if (!float.IsNaN(p.Amp) && run.Waves != null) run.Waves.SetAmpScale(p.Amp);   // before the tuner rebuilds the sea
             var tuner = FindFirstObjectByType<WaterVisualTuner>();
             if (tuner != null) { tuner.Preset = WaterPresetKind.Custom; tuner.Look = p.Look(); tuner.OverrideSea = true; tuner.Apply(); }
             else Debug.LogWarning("LookDevSailingRig: no WaterVisualTuner, preset water look not applied");
@@ -341,7 +360,7 @@ namespace FoilLab
             j.Open();
             j.Kv("preset", p.Name); j.Kv("look", LookName); j.Kv("wind_kt", p.Kt); j.Kv("boat_kt", _boatKt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
             j.Kv("resolution", $"{w}x{h}"); j.Kv("sea_time_s", run.Sim.Out.T); j.Kv("sea_seed", (double)WaveModel.SEA.Seed);
-            j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("water_look", p.Look().ToCode()); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
+            j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("wave_amp_scale", run.Waves != null ? run.Waves.AmpScale : double.NaN); j.Kv("water_look", p.Look().ToCode()); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
             var ws = WeatherDriver.Instance.Weather;
             j.Key("sun"); j.Open(); j.Kv("day_of_year", ws.Clock.DayOfYear); j.Kv("local_hours", ws.Clock.LocalHours); j.Kv("azimuth_deg", ws.Sun.AzimuthDeg); j.Kv("elevation_deg", ws.Sun.ElevationDeg); j.Close();
             j.Key("cameras"); j.Open();
