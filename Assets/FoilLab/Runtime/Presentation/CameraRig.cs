@@ -476,6 +476,7 @@ namespace FoilLab
         {
             if (_rigView != null) _rigView.SetFirstPerson(fpvOn);
             CatamaranCrewController.ActiveInstance?.SetFirstPerson(fpvOn);
+            SailorRigController.ActiveInstance?.SetFirstPerson(fpvOn);
             if (_classView != null && (fpvOn || _fpvHiddenActive))
                 _classView.SetFirstPersonOcclusion(fpvOn, eyeWorldU);
             _fpvHiddenActive = fpvOn;

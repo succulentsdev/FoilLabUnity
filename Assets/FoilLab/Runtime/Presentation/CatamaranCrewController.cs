@@ -331,7 +331,8 @@ namespace FoilLab
             }
 
             bool showHelper = showVisualHelperOnClassCats && !hobie14;
-            if (_classView != null) _classView.SetLocalCrewReplacement(showHelper && showCrewFigure);
+            bool riggedSailor = SailorRigController.DrawsCrew;   // the rigged Humanoid sailor stands in for the primitive figure
+            if (_classView != null) _classView.SetLocalCrewReplacement(showHelper && (showCrewFigure || riggedSailor));
             if (!showHelper)
             {
                 if (_visRoot != null && _visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(false);
@@ -349,8 +350,9 @@ namespace FoilLab
             var bodyU = SimToUnity.Point(cgWeb.x, cgWeb.y, cgWeb.z);
             var feetU = SimToUnity.Point(feetWeb.x, feetWeb.y, feetWeb.z);
 
-            _figure.gameObject.SetActive(showCrewFigure);
-            if (showCrewFigure) PoseSailor(bodyU, feetU, (float)o.CrewCrouch);
+            bool drawFigure = showCrewFigure && !riggedSailor;
+            _figure.gameObject.SetActive(drawFigure);
+            if (drawFigure) PoseSailor(bodyU, feetU, (float)o.CrewCrouch);
 
             Vector3 houndsU = SimToUnity.Point(_model.HoundsLocal);
             Vector3 stbdRingU = SimToUnity.Point(_model.WireRingLocal(boat, +1));

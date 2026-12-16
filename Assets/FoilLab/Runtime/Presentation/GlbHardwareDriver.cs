@@ -22,6 +22,7 @@ namespace FoilLab
         public static bool Owns(string classId, string node) => classId != null && _owned.TryGetValue(classId, out var s) && s.Contains(node);
 
         SimRunner _runner; string _classId;
+        public string ClassId => _classId;
         Transform _tiller, _furler;
         Quaternion _tiller0, _furler0;
         readonly List<(Transform t, Quaternion rest)> _rudders = new List<(Transform, Quaternion)>();
