@@ -31,6 +31,7 @@ namespace FoilLab
         readonly MeshRenderer _r;
         readonly Vector3[] _pos = new Vector3[Wings * PerWing], _nrm = new Vector3[Wings * PerWing];
         readonly Vector4[] _uv0 = new Vector4[Wings * PerWing], _uv1 = new Vector4[Wings * PerWing];
+        readonly Vector4[] _root = new Vector4[Wings * PerWing];
         static readonly Bounds Huge = new Bounds(Vector3.zero, Vector3.one * 2e5f);
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
@@ -48,7 +49,7 @@ namespace FoilLab
                     }
             _mesh = new Mesh { name = "FoilLab Bow Sheets", indexFormat = IndexFormat.UInt16 };
             _mesh.MarkDynamic();
-            _mesh.SetVertices(_pos); _mesh.SetNormals(_nrm); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1);
+            _mesh.SetVertices(_pos); _mesh.SetNormals(_nrm); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1); _mesh.SetUVs(2, _root);
             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
             _mesh.bounds = Huge;
             _go = new GameObject("BowSheets") { layer = layer };
@@ -87,6 +88,7 @@ namespace FoilLab
             _mesh.SetNormals(_nrm, 0, _nrm.Length, Quiet);
             _mesh.SetUVs(0, _uv0, 0, _uv0.Length, Quiet);
             _mesh.SetUVs(1, _uv1, 0, _uv1.Length, Quiet);
+            _mesh.SetUVs(2, _root, 0, _root.Length, Quiet);
             _mesh.bounds = Huge;
             var m = Material;
             m.SetFloat(BowSheetIds.uTime, (float)d.SeaTime);
@@ -127,7 +129,7 @@ namespace FoilLab
             var outward = e.Right * side;
             // Eleven sea queries per side, interpolated across the finer film grid.
             const int step = 6;
-            var from = e.Lip(side, 0.0, waves, time);   // root starts exactly at the stem-waterline contact
+            var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
             double climb = 0.76 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);
             for (int i = 0; i < NU; i++)
@@ -135,11 +137,12 @@ namespace FoilLab
                 if (i % step == 0 && i + step < NU)
                 {
                     from = to;
-                    to = e.Lip(side, 0.32 * (i + step) / (NU - 1), waves, time);
+                    to = e.Lip(side, 0.32 * (i + step) / (NU - 1), waves, time, includeRidge: false);
                 }
                 double u = (double)i / (NU - 1);
                 double x = u * length;
                 var root = i == NU - 1 ? to : from + (to - from) * ((double)(i % step) / step);
+                var unityRoot = SimToUnity.Point(root);
                 double phase = x - time * System.Math.Min(1.9, e.Speed * 0.24);
                 double fold = 0.10 * System.Math.Sin(9 * phase + seed)
                             + 0.058 * System.Math.Sin(19 * phase + seed * 3 + time * 3)
@@ -171,6 +174,7 @@ namespace FoilLab
                     _pos[k] = SimToUnity.Point(p);
                     _uv0[k] = new Vector4((float)u, (float)v, (float)x, (float)cosine);
                     _uv1[k] = new Vector4((float)strength, (float)radius, (float)e.Speed, (float)seed);
+                    _root[k] = new Vector4(unityRoot.x, unityRoot.y, unityRoot.z, 0);
                 }
             }
             // normals from the grid (central differences; the shader shades both faces)

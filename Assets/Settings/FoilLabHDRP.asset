@@ -32,8 +32,8 @@ MonoBehaviour:
     shaderLitMode: 0
     enableDepthPrepassWithDeferredRendering: 0
     enableTransparentPrepass: 0
-    enableMotionVectors: 0
-    enableObjectMotionVectors: 0
+    enableMotionVectors: 1
+    enableObjectMotionVectors: 1
     enableDecals: 0
     enableRoughRefraction: 0
     enableTransparentPostpass: 0
@@ -77,8 +77,8 @@ MonoBehaviour:
     shaderLitMode: 0
     enableDepthPrepassWithDeferredRendering: 0
     enableTransparentPrepass: 0
-    enableMotionVectors: 0
-    enableObjectMotionVectors: 0
+    enableMotionVectors: 1
+    enableObjectMotionVectors: 1
     enableDecals: 0
     enableRoughRefraction: 0
     enableTransparentPostpass: 0
@@ -122,8 +122,8 @@ MonoBehaviour:
     shaderLitMode: 0
     enableDepthPrepassWithDeferredRendering: 0
     enableTransparentPrepass: 0
-    enableMotionVectors: 0
-    enableObjectMotionVectors: 0
+    enableMotionVectors: 1
+    enableObjectMotionVectors: 1
     enableDecals: 0
     enableRoughRefraction: 0
     enableTransparentPostpass: 0
@@ -268,7 +268,7 @@ MonoBehaviour:
     supportHighQualityLineRendering: 0
     highQualityLineRenderingMemoryBudget: 128
     msaaSampleCount: 1
-    supportMotionVectors: 0
+    supportMotionVectors: 1
     supportScreenSpaceLensFlare: 0
     supportDataDrivenLensFlare: 0
     supportDitheringCrossFade: 0
@@ -364,10 +364,11 @@ MonoBehaviour:
       lutFormat: 48
       bufferFormat: 74
     dynamicResolutionSettings:
-      enabled: 0
+      enabled: 1
       useMipBias: 0
       advancedUpscalersByPriority: 
       advancedUpscalerNames:
+      - DLSS
       - STP
       DLSSPerfQualitySetting: 0
       DLSSInjectionPoint: 0
@@ -389,8 +390,8 @@ MonoBehaviour:
       fsrOverrideSharpness: 0
       fsrSharpness: 0.92
       maxPercentage: 100
-      minPercentage: 100
-      dynResType: 1
+      minPercentage: 50
+      dynResType: 0
       upsampleFilter: 1
       forceResolution: 0
       forcedPercentage: 100

@@ -14,6 +14,7 @@ Shader "FoilLab/FantasySpray"
         {
             Name "FantasySpray"
             Tags { "LightMode" = "ForwardOnly" }
+            Stencil { WriteMask 2 Ref 2 Comp Always Pass Replace }   // HDRP ExcludeFromTUAndAA: no TAA history, so no ghost trails
             Blend SrcAlpha One
             ZWrite Off
             Cull Off

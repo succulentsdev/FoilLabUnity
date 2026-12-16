@@ -13,8 +13,9 @@ namespace FoilLab
         readonly JibRig _rig; readonly GameObject _go, _clothA, _clothB; readonly Mesh _a, _b, _roll;
         readonly Vector3[] _v, _nA, _nB, _rv, _rn; readonly Material _rollMat;
         float _lastFurl = float.NaN; bool _first = true;
+        Material[] _own; Material _paneMat; GameObject _paneGo;   // the window's private cloth copies and its clear pane
 
-        public static ClassJib Create(Transform parent, Vector3 tack, Mesh src, MeshRenderer[] baked)
+        public static ClassJib Create(Transform parent, Vector3 tack, Mesh src, MeshRenderer[] baked, bool window = false)
         {
             var verts = src.vertices; if (verts.Length < 8) return null;
             Vector3 head = verts[0]; for (int i = 1; i < verts.Length; i++) if (verts[i].y > head.y) head = verts[i];
@@ -25,20 +26,41 @@ namespace FoilLab
             var T = new double[] { tack.x, tack.y, -tack.z };
             var H = new double[] { tack.x + head.x, tack.y + head.y, -(tack.z + head.z) };
             var C = new double[] { tack.x + clew.x, tack.y + clew.y, -(tack.z + clew.z) };
-            return new ClassJib(parent, new JibRig(T, H, C), baked);
+            var rig = new JibRig(T, H, C);
+            float footAspect = clew.magnitude * 0.95f / Mathf.Max(0.5f, (float)rig.LuffLength);   // chord at the window's height (low in the foot panel) over the luff
+            return new ClassJib(parent, rig, baked, window ? footAspect : 0f);
         }
 
-        ClassJib(Transform parent, JibRig rig, MeshRenderer[] baked)
+        ClassJib(Transform parent, JibRig rig, MeshRenderer[] baked, float windowAspect)
         {
             _rig = rig;
             _go = new GameObject(ObjectName); _go.transform.SetParent(parent, false);
             var matA = baked[0].sharedMaterial; var matB = baked.Length > 1 ? baked[1].sharedMaterial : matA;
+            Material paneMat = null;
+            if (windowAspect > 0f)
+            {   // the competition jib's clear telltale window (the Hobie 16's): private copies of the cloth materials with the window cut, and a clear plastic pane over the same mesh
+                float L = Mathf.Max(0.5f, (float)rig.LuffLength), fw = 0.02f / L, rad = 0f;
+                matA = new Material(matA); matB = new Material(matB); _own = new[] { matA, matB };
+                foreach (var m in _own) { m.SetVector("_SailWindow", new Vector4(0.28f, 0.88f, 0.045f, 0.105f)); m.SetVector("_SailWindowB", new Vector4(fw, 0f, windowAspect, rad)); }
+                paneMat = new Material(matA) { name = "jib window pane", renderQueue = 3000 };
+                paneMat.SetVector("_SailWindowB", new Vector4(fw, 1f, windowAspect, rad));
+                paneMat.SetVector("_Cloth", Vector4.zero); paneMat.SetVector("_Glass", new Vector4(1f, 0.1f, 0.9f, 0f)); paneMat.SetVector("_Detail", Vector4.zero);
+                paneMat.SetVector("_BaseColor", new Vector4(0.8f, 0.92f, 1f, 1f)); paneMat.SetOverrideTag("RenderType", "Transparent");
+                paneMat.SetFloat("_SrcBlend", 1f); paneMat.SetFloat("_DstBlend", 10f); paneMat.SetFloat("_ZWrite", 0f); paneMat.SetFloat("_Cull", 0f);
+                _paneMat = paneMat;
+            }
             int n = JibRig.Rows * JibRig.Cols; _v = new Vector3[n]; _nA = new Vector3[n]; _nB = new Vector3[n];
             var tris = (int[])rig.Index.Clone(); SimToUnity.FlipWinding(tris);
             var rev = new int[tris.Length]; for (int i = 0; i < tris.Length; i += 3) { rev[i] = tris[i]; rev[i + 1] = tris[i + 2]; rev[i + 2] = tris[i + 1]; }
             var uv = new Vector2[n]; for (int i = 0; i < n; i++) uv[i] = new Vector2(rig.Coord[i * 2], rig.Coord[i * 2 + 1]);
             var bounds = new Bounds(Vector3.zero, Vector3.one * (float)rig.LuffLength * 2.2f);
             _a = Cloth("jibA", tris, uv, bounds, matA, out _clothA); _b = Cloth("jibB", rev, uv, bounds, matB, out _clothB);
+            if (paneMat != null)
+            {
+                var pg = new GameObject("jibWindow"); pg.transform.SetParent(_go.transform, false);
+                pg.AddComponent<MeshFilter>().sharedMesh = _a; var pr = pg.AddComponent<MeshRenderer>(); pr.sharedMaterial = paneMat; pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _paneGo = pg;
+            }
             _rv = new Vector3[rig.RollPos.Length / 3]; _rn = new Vector3[_rv.Length];
             _roll = new Mesh { name = "jibRoll" }; _roll.MarkDynamic(); _roll.vertices = _rv;
             var rt = (int[])rig.RollIndex.Clone(); SimToUnity.FlipWinding(rt); _roll.triangles = rt; _roll.bounds = bounds;
@@ -64,7 +86,7 @@ namespace FoilLab
             });
             _first = false;
             bool vis = _rig.Visible;
-            if (_clothA.activeSelf != vis) { _clothA.SetActive(vis); _clothB.SetActive(vis); }
+            if (_clothA.activeSelf != vis) { _clothA.SetActive(vis); _clothB.SetActive(vis); if (_paneGo != null) _paneGo.SetActive(vis); }
             if (vis)
             {
                 var p = _rig.Pos; var nn = _rig.Normal;
@@ -87,7 +109,7 @@ namespace FoilLab
         public void Dispose()
         {
             if (_a != null) Object.Destroy(_a); if (_b != null) Object.Destroy(_b); if (_roll != null) Object.Destroy(_roll);
-            if (_rollMat != null) Object.Destroy(_rollMat); if (_go != null) Object.Destroy(_go);
+            if (_rollMat != null) Object.Destroy(_rollMat); if (_paneMat != null) Object.Destroy(_paneMat); if (_own != null) foreach (var m in _own) if (m != null) Object.Destroy(m); if (_go != null) Object.Destroy(_go);
         }
     }
 }

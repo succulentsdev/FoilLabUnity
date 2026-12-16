@@ -3,6 +3,9 @@
 float _FLBowCount;
 float4 _FLBowData[9]; // three rows per wet hull, packed by EnvironmentView
 
+// The foam collar is shaded separately. There is no independent collar displacement.
+float4 FL_Collar(float2 pointXZ) { return 0; }
+
 float4 FL_Bow(float2 pointXZ)
 {
     float4 result = 0;
@@ -15,7 +18,7 @@ float4 FL_Bow(float2 pointXZ)
         float aft = -dot(delta, pose.zw);
         float across = dot(delta, rightDir);
         float runM = shape.x, width = shape.w;
-        [branch] if (aft <= -width || aft >= runM ||
+        [branch] if (runM <= 0.0 || width <= 0.0 || aft <= -width || aft >= runM ||
             abs(across) > shape.y + shape.z * runM + 3.5 * width) continue;
 
         // Round the ridge through the stem to keep its shading slope continuous.

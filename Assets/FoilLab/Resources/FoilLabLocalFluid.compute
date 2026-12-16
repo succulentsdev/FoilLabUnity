@@ -17,6 +17,7 @@ float _Dt;
 float _Depth;
 float2 _Origin;
 int _HullCount;
+float4 _HullPressure; // residual pressure share of each wet render hull
 float _Fraction;
 // WakeDiagnostics.localSource - 1 (LocalHullFluid sets it every frame; 0 = no change): scales the hull's height forcing, not its foam.
 float _SourceGainDelta;
@@ -59,6 +60,8 @@ float2 HullForcing(float2 position)
     [loop]
     for (int hull = 0; hull < _HullCount; ++hull)
     {
+        float residual = _HullPressure[hull];
+        if (residual <= 0.0) continue;
         int start = hull * StationCount * 2;
         float2 stern = StationRow(start).xy;
         float2 bow = StationRow(start + (StationCount - 1) * 2).xy;
@@ -67,22 +70,26 @@ float2 HullForcing(float2 position)
         float2 forwardDir = (bow - stern) / span;
         float2 right = float2(-forwardDir.y, forwardDir.x);
         float axial = dot(position - stern, forwardDir);
-        // A transom can retain a finite submerged area at station zero.
-        // Close it with a virtual dry section so translation also draws water
-        // back in at the stern instead of continuously adding net volume.
+        // A wet transom can retain finite area at station zero. Close its
+        // swept section over two stations to spread the return flow aft.
         float station = axial * (StationCount - 1) / span;
-        if (station < -1.0 || station >= StationCount - 1) continue;
+        if (station <= -2.0 || station >= StationCount) continue;
         bool transom = station < 0.0;
+        bool stem = station >= StationCount - 1;
         int index = max(0, (int)station);
         int address = start + index * 2;
         float4 a = StationRow(address);
-        float4 b = StationRow(address + 2);
+        float4 b = StationRow(address + (stem ? 0 : 2));
+        if (stem) b.w = 0.0;
         float fraction = station - index;
+        float derivative = 1.0;
         if (transom)
         {
             b = a;
             a.w = 0.0;
-            fraction = station + 1.0;
+            fraction = 1.0 + station * 0.5;
+            derivative = 3.0 * fraction * (1.0 - fraction);
+            fraction *= fraction * (3.0 - 2.0 * fraction);
         }
         float4 section = lerp(a, b, fraction);
         if (section.z <= 0.001 || section.w <= 0.00001)
@@ -95,7 +102,7 @@ float2 HullForcing(float2 position)
             continue;
 
         float4 velocity = StationRow(address + 1);
-        if (!transom)
+        if (!transom && !stem)
         {
             // Dry samples have no measured water velocity. Use the adjacent wet
             // velocity through the partial interval instead of halving its flux.
@@ -108,11 +115,11 @@ float2 HullForcing(float2 position)
         float profile = (15.0 / 16.0) * shape * shape / width;
         float profileSlope = -(15.0 / 4.0) * lateral * shape / (width * width);
         float widthSlope = section.z > _Dx * 1.5 ? (b.z - a.z) / spacing : 0.0;
-        float axialSlope = (b.w - a.w) / spacing * profile
+        float axialSlope = derivative * (b.w - a.w) / spacing * profile
             - section.w * widthSlope / width * (profile + lateral * width * profileSlope);
         float compression = -velocity.x * axialSlope - velocity.y * section.w * profileSlope
             + velocity.z * (2.0 * section.z) * profile;
-        forcing.x += compression * (1.0 + _SourceGainDelta);
+        forcing.x += compression * residual * (1.0 + _SourceGainDelta);
         forcing.y += max(0.0, compression);
     }
 

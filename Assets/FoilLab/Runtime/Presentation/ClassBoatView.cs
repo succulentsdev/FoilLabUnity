@@ -35,7 +35,7 @@ namespace FoilLab
         [Serializable] sealed class Extra { public int node; public int face = -1; public int swapAt = -1; }
         [Serializable] sealed class MapInfo { public int map = -1; }
         // a sail's [front, back] pair: face 0 shows map A and face 1 map B, traded while the node's z scale has the sign swapAt
-        internal sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; public float Height; }
+        internal sealed class SailFaces { public int Node, SwapAt; public Material Front, Back; public Texture A, B; public bool Swapped; public float Height; public readonly List<MeshRenderer> Rs = new List<MeshRenderer>(); }
 
         internal struct Trs { public Vector3 p; public Quaternion q; public Vector3 s; }
         internal sealed class Track { public char Driver; public float[] Xs; public Trs[] S; }
@@ -44,6 +44,7 @@ namespace FoilLab
             public Transform Root; public Transform[] Nodes; public Trs[] Rest; public List<(int node, Track t)> Tracks = new List<(int, Track)>(); public float Tau;
             public float Side = 1; public bool Init;
             public ClassJib Jib; public int JibState;   // the procedural furling jib (0 not tried, 1 built, 2 none)
+            public readonly List<ClassSailCloth> Cloth = new List<ClassSailCloth>(); public bool ClothTried;   // fabric sail simulation on the baked sails
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> LocalCrew = new List<MeshRenderer>();
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
@@ -160,7 +161,7 @@ namespace FoilLab
                 var ch = go.transform.GetChild(i);
                 if (ch.name.StartsWith("glb-")) { ch.gameObject.SetActive(false); Destroy(ch.gameObject); }
             }
-            foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // the copy shows the baked jib at rest
+            foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName || x.name == ClassSailCloth.ObjectName) Destroy(x.gameObject);   // the copy shows the baked sails at rest
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = true;   // undo HideMeshes / first-person hiding
             go.SetActive(true);
             return go;
@@ -177,6 +178,8 @@ namespace FoilLab
         static void FreeAssets(Model m)
         {
             if (m.Jib != null) { m.Jib.Dispose(); m.Jib = null; m.JibState = 0; }
+            foreach (var c in m.Cloth) c.Dispose();
+            m.Cloth.Clear(); m.ClothTried = false;
             foreach (var x in m.Meshes) if (x != null) Destroy(x);
             foreach (var x in m.Mats) if (x != null) Destroy(x);
             foreach (var x in m.Texs) if (x != null) Destroy(x);
@@ -280,6 +283,7 @@ namespace FoilLab
                 if (ex != null && ex.face >= 0)
                 {   // the sail's two faces (front, back) come as two entries on the same node; pair them up by node
                     var sf = m.Sails.Find(q => q.Node == ex.node) ?? AddSail(m, ex);
+                    sf.Rs.Add(mr);
                     sf.Height = Mathf.Max(sf.Height, go.GetComponent<MeshFilter>().sharedMesh.bounds.size.y);
                     if (ex.face == 0) { sf.Front = mr.sharedMaterial; sf.A = MapOf(e.Material); } else { sf.Back = mr.sharedMaterial; sf.B = MapOf(e.Material); }
                 }
@@ -312,9 +316,12 @@ namespace FoilLab
                 if (sf.B != null) sf.B.wrapModeU = TextureWrapMode.Clamp;
                 var cloth = new Vector4(1f, Mathf.Min(sailCloth.x, 36f), sailCloth.y, sailCloth.z);   // 36 cycles/m max: 90/m weave mips to flat before trapezed-out distance
                 var clothB = new Vector4(sf.Height >= tallest - 0.01f ? mainBattens : 0f, 1f, 0f, 0f);
+                bool sailJib = false; foreach (var (jn, jt) in m.Tracks) if (jt.Driver == 'J' && (m.Nodes[sf.Node] == m.Nodes[jn] || m.Nodes[sf.Node].IsChildOf(m.Nodes[jn]))) sailJib = true;
+                var fabric = SailFabric.ForClass(m.Root.name, sailJib, sf.Rs.Count > 0 ? sf.Rs[0].name : null);
                 foreach (var mat in new[] { sf.Front, sf.Back })
                 {
                     if (mat == null) continue;
+                    if (SailFabric.Apply(mat, fabric, true)) { var cz = mat.GetVector("_Cloth"); cloth.z = cz.z; cloth.w = cz.w; }
                     mat.SetVector("_BaseMap_ST", st);
                     mat.SetVector("_Cloth", cloth);
                     mat.SetVector("_ClothB", clothB);
@@ -450,6 +457,23 @@ namespace FoilLab
                 if (t.Driver == 'J' && m.JibState == 0) InitJib(m, node, t);   // the first J track is the jib's group
             }
             m.Jib?.Update(o, dt);
+            if (!m.ClothTried) InitCloth(m);
+            for (int i = 0; i < m.Cloth.Count; i++) m.Cloth[i].Update(o, dt);
+        }
+
+        /// <summary>Fabric simulation for every baked fabric sail the procedural jib did not replace (wings stay rigid).</summary>
+        static void InitCloth(Model m)
+        {
+            m.ClothTried = true;
+            var jNodes = new List<Transform>();
+            foreach (var (n, tr) in m.Tracks) if (tr.Driver == 'J') jNodes.Add(m.Nodes[n]);
+            foreach (var sf in m.Sails)
+            {
+                var node = m.Nodes[sf.Node]; bool jib = false;
+                foreach (var j in jNodes) if (node == j || node.IsChildOf(j)) { jib = true; break; }
+                var c = ClassSailCloth.Create(node, sf.Rs, jib, m.Root.name);
+                if (c != null) m.Cloth.Add(c);
+            }
         }
 
         /// <summary>Swap the baked jib for the procedural furling jib (ClassJib): its corners come from the baked jib mesh, its group's origin is the tack.</summary>
@@ -461,7 +485,7 @@ namespace FoilLab
             foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // a copy's twin of another model's jib
             var baked = m.Nodes[meshIdx].GetComponentsInChildren<MeshRenderer>(true); var mf = m.Nodes[meshIdx].GetComponentInChildren<MeshFilter>(true);
             if (baked.Length == 0 || mf == null || mf.sharedMesh == null || t.S.Length == 0) return;
-            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked);
+            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, m.Root.name == "hobie16");   // the Hobie 16 competition jib has a clear telltale window
             if (m.Jib != null) m.JibState = 1;
         }
 

@@ -106,8 +106,21 @@ namespace FoilLab
         }
 
         /// <summary>Outside rendering (LateUpdate, or a test / editor tool): run a pending environment bake.</summary>
+        static Camera _aaCam;
+
+        /// <summary>The saved AA choice must reach the main camera even when SkyWeatherController is not driving it (it only applies it from FindCamera).</summary>
+        static void EnsureMainCameraAa()
+        {
+            var c = Camera.main;
+            if (c == null || c == _aaCam) return;
+            if (!c.TryGetComponent<HDAdditionalCameraData>(out var hd)) return;
+            _aaCam = c;
+            HdrpCameraSetup.ApplyAntialiasing(hd, HdrpCameraSetup.SavedAa);
+        }
+
         public static void Tick()
         {
+            EnsureMainCameraAa();
             if (PhysicalOverride) { _bakeRequested = false; return; }
             if (_bakeRequested && !_baking) { _bakeRequested = false; BakeEnvironment(); }
         }
@@ -279,7 +292,7 @@ namespace FoilLab
 
     sealed class FoilLabPipelineRunner : MonoBehaviour
     {
-        void LateUpdate() => FoilLabPipelineGlobals.Tick();
+        void LateUpdate() { FoilLabPipelineGlobals.Tick(); BoatReflectionCube.Tick(); }
     }
 
     /// <summary>Frame-settings overrides for FoilLab's capture cameras (planar mirror, environment cube): no post, shadows, volumetrics, volumetric clouds or screen-space effects.</summary>
@@ -308,6 +321,79 @@ namespace FoilLab
             hd.renderingPathCustomFrameSettings = fs;
             hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.None;
             hd.volumeLayerMask = 0;
+        }
+
+        /// <summary>Re-applies the saved AA and upscaling choices to Camera.main (for callers that cannot reference the HDRP assembly, e.g. the Settings form's bridge).</summary>
+        public static void ApplySavedToMainCamera()
+        {
+            var cam = Camera.main;
+            if (cam == null || !cam.TryGetComponent<HDAdditionalCameraData>(out var hd)) return;
+            ApplyAntialiasing(hd, SavedAa);
+            ApplyUpscaling(hd, SavedUpscale);
+        }
+
+        public enum UpscaleMode { Off, Quality, Balanced, Performance }
+        const string UpscalePref = "FoilLab.Upscale";
+        static readonly float[] UpscalePct = { 100f, 67f, 58f, 50f };
+        static float _upscalePct = 100f;
+        static bool _scalerSet;
+
+        public static UpscaleMode SavedUpscale
+        {
+            get => (UpscaleMode)Mathf.Clamp(PlayerPrefs.GetInt(UpscalePref, (int)UpscaleMode.Off), 0, 3);
+            set => PlayerPrefs.SetInt(UpscalePref, (int)value);
+        }
+
+        /// <summary>Dynamic-resolution upscaling for the main camera: DLSS on NVIDIA, STP elsewhere (asset's upscaler list). The UI Toolkit overlay is composited after the upscaler at native size.</summary>
+        public static void ApplyUpscaling(HDAdditionalCameraData hd, UpscaleMode mode)
+        {
+            if (hd == null) return;
+            _upscalePct = UpscalePct[(int)mode];
+            if (!_scalerSet)
+            {
+                DynamicResolutionHandler.SetDynamicResScaler(() => _upscalePct, DynamicResScalePolicyType.ReturnsPercentage);
+                _scalerSet = true;
+            }
+            hd.allowDynamicResolution = mode != UpscaleMode.Off;
+            hd.allowDeepLearningSuperSampling = true;
+            hd.deepLearningSuperSamplingUseCustomQualitySettings = mode != UpscaleMode.Off;
+            // NVIDIA quality levels: 0 MaxPerf, 1 Balanced, 2 MaxQuality
+            hd.deepLearningSuperSamplingQuality = mode == UpscaleMode.Quality ? 2u : mode == UpscaleMode.Balanced ? 1u : 0u;
+        }
+
+        public enum AaMode { Off, SMAA, TAA }
+        const string AaPref = "FoilLab.AA";
+
+        public static AaMode SavedAa
+        {
+            get => (AaMode)Mathf.Clamp(PlayerPrefs.GetInt(AaPref, (int)AaMode.SMAA), 0, 2);
+            set => PlayerPrefs.SetInt(AaPref, (int)value);
+        }
+
+        /// <summary>Main-camera AA. TAA needs the camera's motion vectors, so they are forced on in its frame settings.</summary>
+        public static void ApplyAntialiasing(HDAdditionalCameraData hd, AaMode mode)
+        {
+            if (hd == null) return;
+            if (mode == AaMode.TAA)
+            {
+                hd.customRenderingSettings = true;
+                var mask = hd.renderingPathCustomFrameSettingsOverrideMask;
+                var fs = hd.renderingPathCustomFrameSettings;
+                mask.mask[(uint)FrameSettingsField.MotionVectors] = true;
+                fs.SetEnabled(FrameSettingsField.MotionVectors, true);
+                hd.renderingPathCustomFrameSettingsOverrideMask = mask;
+                hd.renderingPathCustomFrameSettings = fs;
+                hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+                hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+                hd.taaSharpenStrength = 0.4f;
+                hd.taaHistorySharpening = 0.35f;
+                hd.taaAntiFlicker = 0.5f;
+                hd.taaAntiHistoryRinging = true;
+            }
+            else
+                hd.antialiasing = mode == AaMode.SMAA
+                    ? HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing
+                    : HDAdditionalCameraData.AntialiasingMode.None;
         }
     }
 }

@@ -163,12 +163,27 @@ float4 _FlSpecCube_HDR;
 // HDRP's sky cube (GGX-convolved per mip, radiance), pre-exposed here. Used in physical mode in place of _FlSpecCube.
 float3 FL_SkyRadiance(float3 dirWS, float mip) { return SampleSkyTexture(dirWS, mip, 0).rgb * FL_Exposure(); }
 
+// BoatReflectionCube.cs: the solid things round the boat (sails, the other hull, the shore) as a premultiplied cube, alpha = coverage
+TEXTURECUBE(_FlBoatCube); SAMPLER(sampler_FlBoatCube);
+float _FlBoatCubeOn, _FlBoatCubeExposure;
+
 half3 GlossyEnvironmentReflection(half3 reflectVector, half perceptualRoughness, half occlusion)
 {
     half mip = perceptualRoughness * (1.7 - 0.7 * perceptualRoughness) * UNITY_SPECCUBE_LOD_STEPS;
-    if (FL_IsPhysical()) return FL_SkyRadiance(reflectVector, mip) * occlusion;
-    half4 enc = SAMPLE_TEXTURECUBE_LOD(_FlSpecCube, sampler_FlSpecCube, reflectVector, mip);
-    return DecodeHDREnvironment(enc, _FlSpecCube_HDR) * occlusion;
+    half3 env;
+    if (FL_IsPhysical()) env = FL_SkyRadiance(reflectVector, mip);
+    else
+    {
+        half4 enc = SAMPLE_TEXTURECUBE_LOD(_FlSpecCube, sampler_FlSpecCube, reflectVector, mip);
+        env = DecodeHDREnvironment(enc, _FlSpecCube_HDR);
+    }
+    if (_FlBoatCubeOn > 0.5)
+    {
+        float4 bc = SAMPLE_TEXTURECUBE_LOD(_FlBoatCube, sampler_FlBoatCube, reflectVector, min(mip, 6.0));
+        if (FL_IsPhysical() && _FlBoatCubeExposure > 0.0) bc.rgb *= GetCurrentExposureMultiplier() / _FlBoatCubeExposure;
+        env = env * (1.0 - saturate(bc.a)) + bc.rgb;
+    }
+    return env * occlusion;
 }
 
 // ---- fog (RenderSettings, as URP's unity_FogParams / unity_FogColor) ----------------------------------------------
@@ -266,6 +281,7 @@ struct SurfaceData
 // Occlusion of the main light's direct term (1 = none): BoatLit / BoatSail set it from HDRP's screen-space AO
 // (directLightingStrength) before calling UniversalFragmentPBR, standing in for the contact shadows these passes don't get.
 static half FL_DirectOcclusion = 1.0;
+
 
 half4 UniversalFragmentPBR(InputData d, SurfaceData s)
 {

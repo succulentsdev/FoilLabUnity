@@ -27,6 +27,21 @@ namespace SailingSim.UI
             set { Load(); _quality = Mathf.Clamp(value, 0, QualitySettings.names.Length - 1); Commit(); }
         }
 
+        // main-camera AA (0 Off, 1 SMAA, 2 TAA) and upscaling (0 Off, 1 Quality, 2 Balanced, 3 Performance). The HDRP camera setup
+        // (HdrpCameraSetup, in FoilLab.Runtime) reads the same PlayerPrefs keys, so they are stored there directly; SailingSim.UI cannot
+        // reference that assembly. GraphicsSettingsBridge applies a change to the camera.
+        public const string AaKey = "FoilLab.AA", UpscaleKey = "FoilLab.Upscale";
+        public static int AntiAliasing
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(AaKey, 1), 0, 2);
+            set { PlayerPrefs.SetInt(AaKey, Mathf.Clamp(value, 0, 2)); Changed?.Invoke(); }
+        }
+        public static int Upscaling
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(UpscaleKey, 0), 0, 3);
+            set { PlayerPrefs.SetInt(UpscaleKey, Mathf.Clamp(value, 0, 3)); Changed?.Invoke(); }
+        }
+
         static void Load()
         {
             if (_loaded) return;

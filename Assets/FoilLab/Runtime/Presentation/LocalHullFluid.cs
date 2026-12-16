@@ -142,7 +142,7 @@ namespace FoilLab
         void Advance(FoilSim sim, WaterUniformDriver driver)
         {
             var output = sim.Out;
-            int count = output.HullCount;
+            int count = driver.HullFxCount;
             if (count <= 0 || count > FoilSim.MaxHullEmitters) { Hide(); return; }
             if (!_program) Allocate();
             if (_failed) return;
@@ -156,15 +156,23 @@ namespace FoilLab
             if (!_read.IsCreated() && !_read.Create()) throw new System.InvalidOperationException("Water state lost");
             if (!_write.IsCreated() && !_write.Create()) throw new System.InvalidOperationException("Water scratch lost");
 
-            for (int i = 0; i < count * FoilSim.SectionCount; ++i)
+            var hullPressure = Vector4.zero;
+            for (int h = 0; h < count; ++h)
             {
-                var s = output.HullSections[i];
-                _rows[2*i] = new Vector4((float)s.X, (float)s.Z, (float)s.HalfBeam, (float)s.Area);
-                _rows[2*i+1] = new Vector4((float)s.Surge, (float)s.Sway, (float)s.Down, (float)s.Spacing);
+                var hull = driver.Hulls[h];
+                if (hull.Wet) hullPressure[h] = (float)BowMound.ResidualFraction(hull.AttachedPressureFraction);
+                int start = h * FoilSim.SectionCount;
+                for (int i = start; i < start + FoilSim.SectionCount; ++i)
+                {
+                    var s = driver.RenderHullSections[i];
+                    _rows[2*i] = new Vector4((float)s.X, (float)s.Z, (float)s.HalfBeam, (float)s.Area);
+                    _rows[2*i+1] = new Vector4((float)s.Surge, (float)s.Sway, (float)s.Down, (float)s.Spacing);
+                }
             }
             if (reset) System.Array.Copy(_rows, 0, _rows, Rows, Rows);
             _sections.SetData(_rows);
             _program.SetInt("_HullCount", count);
+            _program.SetVector("_HullPressure", hullPressure);
             _program.SetFloat("_SourceGainDelta", SourceGain - 1f);
             _program.SetFloat("_FoamGainDelta", FoamGain - 1f);
             _program.SetVector("_Origin", new Vector4(x * Dx, z * Dx, 0, 0));

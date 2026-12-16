@@ -6,21 +6,41 @@
 //   [1..3] per cascade (N / L, origin in grid cells x, z, N): grid coordinate = (mesh-local position) · N / L + origin
 //   [4..5] per ridden cascade (mean k, 1 / Ks(ref), swell share, slope variance)
 //   [6] (detail slope variance, detail on, 0, 0)
+//   [7..8] cascades 3 and 4 (normal-only ripple bands, _FftS3_n / _FftS4_n, RG half mip chains) as [1..3]
+//   [9] (cascade 3 slope variance, cascade 4 slope variance, finer cascades on, 0)
+// Every cascade c also has _FftMc_0 / _FftMc_1: the mip chain of (Sx², Sz², SxSz) for LEAN mapping (Olano and Baker 2010):
+// mip(S²) − mip(S)² is the slope covariance inside the pixel's footprint, the anisotropic roughness the sun glitter and the
+// reflection blur are built on (FL_FftShadeLean).
 // FL_FftFactors / FL_FftDisp mirror SpectralOcean.Factors / DispJ term for term: periodic bilinear with exact weights from
 // Load, the two grids blended first, as the CPU. GerstnerGpuParityTests runs them in a compute shader against
 // WaveModel.SampleWave. Include after FoilLabGerstner.hlsl (FL_ShelterFields, FL_Shoal).
 #ifndef FOILLAB_FFT_INCLUDED
 #define FOILLAB_FFT_INCLUDED
 
-uniform float4 uFft[7];
+uniform float4 uFft[10];
 TEXTURE2D_FLOAT(_FftD0_0); TEXTURE2D_FLOAT(_FftD0_1);
 TEXTURE2D_FLOAT(_FftD1_0); TEXTURE2D_FLOAT(_FftD1_1);
 TEXTURE2D(_FftN0_0); TEXTURE2D(_FftN0_1);
 TEXTURE2D(_FftN1_0); TEXTURE2D(_FftN1_1);
 TEXTURE2D(_FftS2_0); TEXTURE2D(_FftS2_1);
+TEXTURE2D(_FftS3_0); TEXTURE2D(_FftS3_1);
+TEXTURE2D(_FftS4_0); TEXTURE2D(_FftS4_1);
+TEXTURE2D(_FftM0_0); TEXTURE2D(_FftM0_1);
+TEXTURE2D(_FftM1_0); TEXTURE2D(_FftM1_1);
+TEXTURE2D(_FftM2_0); TEXTURE2D(_FftM2_1);
+TEXTURE2D(_FftM3_0); TEXTURE2D(_FftM3_1);
+TEXTURE2D(_FftM4_0); TEXTURE2D(_FftM4_1);
 SAMPLER(sampler_FftN0_0);   // trilinear, repeat, aniso 4: shared by every FFT texture (one sampler slot)
 
 bool FL_FftOn() { return uFft[0].x > 0.5; }
+// the two finer normal-only cascades (3, 4) are being uploaded (quality tier "detail" on)
+bool FL_FftExtraOn() { return uFft[9].z > 0.5; }
+
+// LEAN mapping strength: 0 = the analytic isotropic variance of the scales a pixel cannot resolve (the old roughness), 1 = the
+// anisotropic covariance measured from the cascades' own slope moments. WaterRealistic defines it as its "LEAN slope statistics" slider.
+#ifndef FL_LEAN_K
+#define FL_LEAN_K 1.0
+#endif
 
 // SpectralOcean.Factor: the cascade's blend of wind-sea and swell attenuation × shoaling at its mean k, under the cap
 float FL_FftFactor(int c, float aw, float asw, float hs, float cap)
@@ -56,7 +76,8 @@ float4 FL_FftBilerp(TEXTURE2D(a), TEXTURE2D(b), float2 g, int n, float w)
     return r0 + (r1 - r0) * fr.y;
 }
 
-float2 FL_FftGrid(int c, float2 lm) { float4 cc = uFft[1 + c]; return lm * cc.x + cc.yz; }
+float4 FL_FftCasc(int c) { return uFft[c < 3 ? 1 + c : 4 + c]; }   // (N / L, origin x, origin z, N) of cascade c
+float2 FL_FftGrid(int c, float2 lm) { float4 cc = FL_FftCasc(c); return lm * cc.x + cc.yz; }
 
 // SpectralOcean.DispJ (displacement only) at mesh-local lm with factors f0 / f1. spacing: the mesh's cell size there; a
 // cascade fades out where the mesh cannot carry its shortest waves (4 cells), 0 = all (the physics / the parity test)
@@ -71,10 +92,18 @@ float3 FL_FftDisp(float2 lm, float f0, float f1, float spacing)
     return d;
 }
 
-// one ridden cascade's slope / Jacobian terms, filtered by the pixel's footprint (mips + aniso), and the slope variance
-// the filter removed (it goes to the roughness so far water stays a rough sea, not a mirror)
-void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d1), int c, float2 lm, float2 dpx, float2 dpy,
-                        float f, float w, inout float4 acc, inout float jxz, inout float slopeVar)
+// the slope covariance of a footprint: mip(S²) − mip(S)² from the blended moment and mean slope, scaled by the cascade factor²
+float3 FL_FftCov(TEXTURE2D(m0), TEXTURE2D(m1), float2 uv, float2 gx, float2 gy, float w, float2 mean, float f)
+{
+    float3 mA = SAMPLE_TEXTURE2D_GRAD(m0, sampler_FftN0_0, uv, gx, gy).xyz, mB = SAMPLE_TEXTURE2D_GRAD(m1, sampler_FftN0_0, uv, gx, gy).xyz;
+    float3 mm = mA + (mB - mA) * w;
+    return f * f * float3(max(mm.x - mean.x * mean.x, 0.0), max(mm.y - mean.y * mean.y, 0.0), mm.z - mean.x * mean.y);
+}
+
+// one ridden cascade's slope / Jacobian terms, filtered by the pixel's footprint (mips + aniso), the slope variance
+// the filter removed (analytic: it goes to the roughness so far water stays a rough sea, not a mirror) and the LEAN covariance
+void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d1), TEXTURE2D(m0), TEXTURE2D(m1), int c, float2 lm, float2 dpx, float2 dpy,
+                        float f, float w, inout float4 acc, inout float jxz, inout float slopeVar, inout float3 cov)
 {
     float4 cc = uFft[1 + c];
     float2 uv = (FL_FftGrid(c, lm) + 0.5) / cc.w;
@@ -82,10 +111,27 @@ void FL_FftCascadeShade(TEXTURE2D(n0), TEXTURE2D(n1), TEXTURE2D(d0), TEXTURE2D(d
     float rho = max(length(dpx), length(dpy)) * cc.x;   // grid cells per pixel
     float lost = smoothstep(0.7, 3.0, rho);
     float4 nA = SAMPLE_TEXTURE2D_GRAD(n0, sampler_FftN0_0, uv, gx, gy), nB = SAMPLE_TEXTURE2D_GRAD(n1, sampler_FftN0_0, uv, gx, gy);
-    acc += f * (nA + (nB - nA) * w);
+    float4 nm = nA + (nB - nA) * w;
+    acc += f * nm;
     float jA = SAMPLE_TEXTURE2D_LOD(d0, sampler_FftN0_0, uv, 0.0).w, jB = SAMPLE_TEXTURE2D_LOD(d1, sampler_FftN0_0, uv, 0.0).w;
     jxz += f * (jA + (jB - jA) * w) * (1.0 - lost);
     slopeVar += f * f * uFft[4 + c].w * lost;
+    cov += FL_FftCov(m0, m1, uv, gx, gy, w, nm.xy, f);
+}
+
+// one normal-only cascade (2, 3, 4): slopes Sx, Sz scaled by fd, plus the same two variance terms
+void FL_FftDetailCascade(TEXTURE2D(s0), TEXTURE2D(s1), TEXTURE2D(m0), TEXTURE2D(m1), int c, float anaVar, float2 lm, float2 dpx, float2 dpy,
+                         float fd, float w, inout float4 acc, inout float slopeVar, inout float3 cov)
+{
+    float4 cc = FL_FftCasc(c);
+    float2 uv = (FL_FftGrid(c, lm) + 0.5) / cc.w;
+    float2 gx = dpx * (cc.x / cc.w), gy = dpy * (cc.x / cc.w);
+    float lost = smoothstep(0.7, 3.0, max(length(dpx), length(dpy)) * cc.x);
+    float2 sA = SAMPLE_TEXTURE2D_GRAD(s0, sampler_FftN0_0, uv, gx, gy).xy, sB = SAMPLE_TEXTURE2D_GRAD(s1, sampler_FftN0_0, uv, gx, gy).xy;
+    float2 sm = sA + (sB - sA) * w;
+    acc.xy += fd * sm;
+    slopeVar += fd * fd * anaVar * lost;
+    cov += FL_FftCov(m0, m1, uv, gx, gy, w, sm, fd);
 }
 
 // fold-safe wave normal. The displaced surface's normal is cross(B, T), and its height component is the Jacobian, so where a
@@ -106,37 +152,48 @@ float3 FL_FoldSafeNormal(float3 T, float3 Bv, float k)
     return normalize(lerp(ns * rsqrt(dot(ns, ns)), nc, w));
 }
 
-// normal (web frame), Jacobian and unresolved slope variance at mesh-local lm; detailK scales the normal-only cascade
-// (with the cascade-1 factor). dpx / dpy: ddx / ddy of the position.
-void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float3 nRes, out float jac, out float slopeVar)
+// normal (web frame), Jacobian, unresolved slope variance and its LEAN covariance (Sx², Sz², SxSz of what the pixel cannot
+// resolve) at mesh-local lm; detailK scales the normal-only cascades (with the cascade-1 factor). dpx / dpy: ddx / ddy of the position.
+void FL_FftShadeLean(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float3 nRes, out float jac, out float slopeVar, out float3 cov)
 {
     float w = uFft[0].y;
     float4 acc = 0;   // (Sx, Sz, Jxx, Jzz)
     float jxz = 0;
     slopeVar = 0;
-    FL_FftCascadeShade(_FftN0_0, _FftN0_1, _FftD0_0, _FftD0_1, 0, lm, dpx, dpy, f0, w, acc, jxz, slopeVar);
-    FL_FftCascadeShade(_FftN1_0, _FftN1_1, _FftD1_0, _FftD1_1, 1, lm, dpx, dpy, f1, w, acc, jxz, slopeVar);
-    // the wave normal before the normal-only detail cascade: what a planar mirror should follow (nRes)
+    cov = 0;
+    FL_FftCascadeShade(_FftN0_0, _FftN0_1, _FftD0_0, _FftD0_1, _FftM0_0, _FftM0_1, 0, lm, dpx, dpy, f0, w, acc, jxz, slopeVar, cov);
+    FL_FftCascadeShade(_FftN1_0, _FftN1_1, _FftD1_0, _FftD1_1, _FftM1_0, _FftM1_1, 1, lm, dpx, dpy, f1, w, acc, jxz, slopeVar, cov);
+    // the wave normal before the normal-only detail cascades: what a planar mirror should follow (nRes)
     {
         float3 Tr = float3(1 + acc.z, acc.x, jxz), Br = float3(jxz, acc.y, 1 + acc.w);
         nRes = FL_FoldSafeNormal(Tr, Br, FL_FOLD_SAFE_K);
     }
     if (uFft[6].y > 0.5)
     {
-        float4 cc = uFft[3];
-        float2 uv = (FL_FftGrid(2, lm) + 0.5) / cc.w;
-        float2 gx = dpx * (cc.x / cc.w), gy = dpy * (cc.x / cc.w);
-        float lost = smoothstep(0.7, 3.0, max(length(dpx), length(dpy)) * cc.x);
-        float2 sA = SAMPLE_TEXTURE2D_GRAD(_FftS2_0, sampler_FftN0_0, uv, gx, gy).xy, sB = SAMPLE_TEXTURE2D_GRAD(_FftS2_1, sampler_FftN0_0, uv, gx, gy).xy;
         float fd = f1 * detailK;
-        acc.xy += fd * (sA + (sB - sA) * w);
-        slopeVar += fd * fd * uFft[6].x * lost;
+        FL_FftDetailCascade(_FftS2_0, _FftS2_1, _FftM2_0, _FftM2_1, 2, uFft[6].x, lm, dpx, dpy, fd, w, acc, slopeVar, cov);
+        if (FL_FftExtraOn())
+        {
+            FL_FftDetailCascade(_FftS3_0, _FftS3_1, _FftM3_0, _FftM3_1, 3, uFft[9].x, lm, dpx, dpy, fd, w, acc, slopeVar, cov);
+            FL_FftDetailCascade(_FftS4_0, _FftS4_1, _FftM4_0, _FftM4_1, 4, uFft[9].y, lm, dpx, dpy, fd, w, acc, slopeVar, cov);
+        }
     }
+    // LEAN on: the measured anisotropic covariance replaces the analytic isotropic one (slopeVar = its trace, as before the total variance)
+    float lean = saturate(FL_LEAN_K);
+    float3 anaCov = float3(0.5 * slopeVar, 0.5 * slopeVar, 0.0);
+    cov = lerp(anaCov, cov, lean);
+    slopeVar = lerp(slopeVar, cov.x + cov.y, lean);
     // SpectralOcean.Sample: tangents (1 + Jxx, Sx, Jxz) and (Jxz, Sz, 1 + Jzz)
     float3 T = float3(1 + acc.z, acc.x, jxz);
     float3 Bv = float3(jxz, acc.y, 1 + acc.w);
     nWeb = FL_FoldSafeNormal(T, Bv, FL_FOLD_SAFE_K);
     jac = (1 + acc.z) * (1 + acc.w) - jxz * jxz;
+}
+
+void FL_FftShadeEx(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float3 nRes, out float jac, out float slopeVar)
+{
+    float3 cov;
+    FL_FftShadeLean(lm, dpx, dpy, f0, f1, detailK, nWeb, nRes, jac, slopeVar, cov);
 }
 
 void FL_FftShade(float2 lm, float2 dpx, float2 dpy, float f0, float f1, float detailK, out float3 nWeb, out float jac, out float slopeVar)

@@ -1250,9 +1250,9 @@ void water_fs_main() {
       col = lerp(col, DW_SSS, DW_SSSK * clamp(sss * (0.4 + 0.6 * crestH) * 2.5, 0.0, 1.0) * shd * (1.0 - 0.7 * float(DW_PHYS) * dwK));   
       { 
         
-        float backLight = pow(clamp(dot(V, -L + Nd * 0.4), 0.0, 1.0), 3.0);   
+        float backLight = pow(saturate(dot(V, -L)), 3.0);   // V = surface->camera, so this is dot(-ViewDir, SunDir)   
         float dynamicSSS = uSSSIntensity * lerp(0.15, 1.15, smoothstep(0.15, 0.85, windFactor()));
-        col += uSSSColor * (backLight * 0.9 + 0.000) * crestMaskF() * dynamicSSS     * smoothstep(-0.02, 0.08, L.y) * (1.0 - smoothstep(400.0, 1500.0, dist));
+        col += srgb2lin(float3(14.0, 90.0, 88.0) / 255.0) * 2.5 * backLight * crestMaskF() * dynamicSSS /* emerald #0E5A58 */     * smoothstep(-0.02, 0.08, L.y) * (1.0 - smoothstep(400.0, 1500.0, dist));
       }
       
       { float lb = dot(col, float3(0.2126, 0.7152, 0.0722)), la = max(dot(uAtmHor, float3(0.2126, 0.7152, 0.0722)), 1e-4);

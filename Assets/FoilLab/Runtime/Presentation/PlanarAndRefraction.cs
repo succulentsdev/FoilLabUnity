@@ -47,7 +47,7 @@ namespace FoilLab
 
         public PlanarAndRefraction(Camera main, Material water, bool refraction, bool planar, int noReflectLayer)
         {
-            _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer;
+            _main = main; _water = water; _planar = planar; _noReflectLayer = noReflectLayer; BoatReflectionCube.ExcludeLayer = noReflectLayer;
             if (refraction) { water.EnableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 1); }
             else { water.DisableKeyword("_FL_REFR"); water.SetFloat(PlanarAndRefractionIds.uRefrOn, 0); }
             ViewCamera = _main;

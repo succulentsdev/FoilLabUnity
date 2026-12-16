@@ -41,6 +41,10 @@ namespace FoilLab
             public bool Morning;                  // solve the time on the morning side of solar noon (else the afternoon)
             public float ExposureComp;            // SkyWeatherController.exposureCompensation (EV; higher = brighter)
             public float Contrast, Saturation, Temperature, Tint, Vignette;
+            // Colour grade beyond ColorAdjustments / WhiteBalance. Every default is neutral, so a look that sets none of these is unchanged.
+            public Color ShadowTint = Color.gray, HighlightTint = Color.gray;   // SplitToning (grey = no tint)
+            public float SplitBalance;                                         // SplitToning balance, -100 (shadows) .. +100 (highlights)
+            public Color LiftTint = Color.white, GammaTint = Color.white, GainTint = Color.white;   // LiftGammaGain (white = no change)
             public float HazeM;                   // > 0: the fog's mean free path in metres (2500 thick haze, 30000 rain-washed); 0 = the sim's
         }
 
@@ -48,42 +52,66 @@ namespace FoilLab
         {
             new Look { Name = "Clear Midday", Weather = WeatherKind.FairCumulus, Coverage = 0.12, SunElevationDeg = 58, ExposureComp = 0.4f,
                 Contrast = 12, Saturation = 8, Temperature = -3, Vignette = 0.15f,
+                ShadowTint = new Color(0.42f, 0.50f, 0.62f), HighlightTint = new Color(0.55f, 0.53f, 0.50f), SplitBalance = 0,
+                GainTint = new Color(1f, 0.99f, 0.97f),
                 Blurb = "High sun, deep blue sky with a few small volumetric cumulus, crisp far shore, bright sparkle on the water." },
             new Look { Name = "Cumulus Afternoon", Weather = WeatherKind.FairCumulus, SunElevationDeg = 36, ExposureComp = 0.5f,
                 Contrast = 14, Saturation = 6, Temperature = 2, Vignette = 0.18f,
+                ShadowTint = new Color(0.44f, 0.50f, 0.60f), HighlightTint = new Color(0.57f, 0.53f, 0.47f), SplitBalance = 10,
+                GainTint = new Color(1f, 0.98f, 0.95f),
                 Blurb = "Fair-weather cumulus, cloud shadows sliding over the water and hills, afternoon sun." },
             new Look { Name = "Golden Hour", Weather = WeatherKind.FairCumulus, Coverage = 0.22, SunElevationDeg = 6, ExposureComp = 0.3f,
                 Contrast = 14, Saturation = 12, Temperature = 12, Vignette = 0.25f,
+                ShadowTint = new Color(0.34f, 0.44f, 0.62f), HighlightTint = new Color(0.78f, 0.55f, 0.30f), SplitBalance = 15,
+                LiftTint = new Color(0.94f, 0.97f, 1f), GammaTint = new Color(1f, 0.99f, 0.97f), GainTint = new Color(1f, 0.92f, 0.80f),
                 Blurb = "Low evening sun, orange light on the shore, long shadows, a gold path on the water." },
             new Look { Name = "Morning Glass", Weather = WeatherKind.Clear, SunElevationDeg = 18, Morning = true, ExposureComp = 0.4f,
                 Contrast = 10, Saturation = 4, Temperature = -6, Vignette = 0.15f, HazeM = 9000,
+                ShadowTint = new Color(0.38f, 0.48f, 0.66f), HighlightTint = new Color(0.50f, 0.55f, 0.60f), SplitBalance = -20,
+                GainTint = new Color(0.96f, 0.98f, 1f),
                 Blurb = "Cool, still morning: soft blue light, a little haze over the far shore, the sun low in the east." },
             new Look { Name = "Sunrise", Weather = WeatherKind.FairCumulus, Coverage = 0.1, SunElevationDeg = 2, Morning = true, ExposureComp = 0.2f,
                 Contrast = 12, Saturation = 14, Temperature = 8, Tint = 4, Vignette = 0.3f,
+                ShadowTint = new Color(0.45f, 0.40f, 0.62f), HighlightTint = new Color(0.80f, 0.58f, 0.45f), SplitBalance = 10,
+                LiftTint = new Color(0.97f, 0.95f, 1f), GainTint = new Color(1f, 0.92f, 0.86f),
                 Blurb = "The sun just up: pink and gold sky, a few lit clouds, a bright road of light across the water." },
             new Look { Name = "Sunset Afterglow", Weather = WeatherKind.FairCumulus, Coverage = 0.3, SunElevationDeg = 1, ExposureComp = 0.1f,
                 Contrast = 10, Saturation = 16, Temperature = 14, Tint = 3, Vignette = 0.3f,
+                ShadowTint = new Color(0.50f, 0.36f, 0.58f), HighlightTint = new Color(0.84f, 0.48f, 0.28f), SplitBalance = 20,
+                LiftTint = new Color(0.97f, 0.94f, 1f), GainTint = new Color(1f, 0.87f, 0.78f),
                 Blurb = "Sun on the horizon, cloud undersides glowing orange, warm dim light on the boats." },
             new Look { Name = "High Summer Noon", Weather = WeatherKind.FairCumulus, Coverage = 0.1, SunElevationDeg = 70, ExposureComp = 0.2f,
                 Contrast = 16, Saturation = 10, Temperature = 0, Vignette = 0.12f,
+                ShadowTint = new Color(0.46f, 0.49f, 0.55f), HighlightTint = new Color(0.55f, 0.54f, 0.50f), SplitBalance = 0,
                 Blurb = "Midsummer sun almost overhead, hard bright light, short shadows, glare on the water." },
             new Look { Name = "Hazy Summer Afternoon", Weather = WeatherKind.FairCumulus, Coverage = 0.14, SunElevationDeg = 42, ExposureComp = 0.4f,
                 Contrast = 6, Saturation = -6, Temperature = 6, Vignette = 0.15f, HazeM = 2500,
+                ShadowTint = new Color(0.55f, 0.50f, 0.45f), HighlightTint = new Color(0.66f, 0.60f, 0.46f), SplitBalance = 10,
+                LiftTint = new Color(1f, 0.98f, 0.94f), GainTint = new Color(1f, 0.97f, 0.90f),
                 Blurb = "Warm, milky air: the far hills fade into haze, soft shadows, a pale sky near the horizon." },
             new Look { Name = "Building Cumulus", Weather = WeatherKind.FairCumulus, Coverage = 0.55, Density = 0.9, SunElevationDeg = 48, ExposureComp = 0.5f,
                 Contrast = 14, Saturation = 6, Temperature = 0, Vignette = 0.18f,
+                ShadowTint = new Color(0.38f, 0.45f, 0.58f), HighlightTint = new Color(0.55f, 0.53f, 0.50f), SplitBalance = -5,
                 Blurb = "Big piled-up cumulus with dark bases, patches of sun and shade racing over the water." },
             new Look { Name = "Overcast Grey", Weather = WeatherKind.Overcast, SunElevationDeg = 35, ExposureComp = 0.8f,
                 Contrast = 6, Saturation = -8, Temperature = -4, Vignette = 0.2f,
+                ShadowTint = new Color(0.45f, 0.50f, 0.55f), HighlightTint = new Color(0.52f, 0.52f, 0.52f), SplitBalance = -10,
+                GainTint = new Color(0.97f, 0.98f, 1f),
                 Blurb = "Full grey cloud deck, flat soft light, steel-coloured water." },
             new Look { Name = "Squall Line", Weather = WeatherKind.Squall, SunElevationDeg = 30, ExposureComp = 0.7f,
                 Contrast = 18, Saturation = -4, Temperature = -6, Vignette = 0.3f,
+                ShadowTint = new Color(0.36f, 0.50f, 0.45f), HighlightTint = new Color(0.50f, 0.55f, 0.42f), SplitBalance = -10,
+                GammaTint = new Color(0.96f, 1f, 0.97f), GainTint = new Color(0.93f, 1f, 0.95f),
                 Blurb = "A dark storm front with rain shafts, gusty water and the last sun breaking through behind it." },
             new Look { Name = "Marine Layer Morning", Weather = WeatherKind.MarineFog, SunElevationDeg = 12, Morning = true, ExposureComp = 0.7f,
                 Contrast = 4, Saturation = -10, Temperature = -5, Vignette = 0.2f,
+                ShadowTint = new Color(0.46f, 0.52f, 0.56f), HighlightTint = new Color(0.53f, 0.55f, 0.58f), SplitBalance = -20,
+                LiftTint = new Color(0.97f, 0.99f, 1f),
                 Blurb = "Low sea fog over the water, the shore fading in and out, a pale sun through the grey." },
             new Look { Name = "Clearing After Rain", Weather = WeatherKind.FairCumulus, Coverage = 0.45, Density = 0.8, SunElevationDeg = 22, ExposureComp = 0.4f,
                 Contrast = 16, Saturation = 12, Temperature = -2, Vignette = 0.2f, HazeM = 30000,
+                ShadowTint = new Color(0.35f, 0.50f, 0.60f), HighlightTint = new Color(0.60f, 0.58f, 0.46f), SplitBalance = 5,
+                GainTint = new Color(0.98f, 1f, 0.96f),
                 Blurb = "Rain-washed air, every hill sharp, bright clouds breaking up, deep colours on the water." },
         };
 
@@ -100,6 +128,7 @@ namespace FoilLab
 
         Volume _volume; VolumeProfile _profile;
         Fog _fog; ColorAdjustments _ca; WhiteBalance _wb; Vignette _vig; FilmGrain _grain;
+        SplitToning _split; ShadowsMidtonesHighlights _smh; LiftGammaGain _lgg;
 
         // what the scene had before the first pick, for Ctrl+F7
         bool _saved; string _fwPreset; bool _fwWater, _envDay = true; WaterStyleControls.Style _waterStyle; float _expComp = 0f; double _timeScale = 1.0;
@@ -269,12 +298,31 @@ namespace FoilLab
             _wb.temperature.Override(look.Temperature);
             _wb.tint.Override(look.Tint);
             _vig.intensity.Override(look.Vignette);
+            ApplyGrade(look);
             // haze: only the global fog's mean free path; SkyWeatherController keeps the colour, height, anisotropy and
             // the mist / marine-layer slabs
             _fog.active = _baseHazeM > 0f;
             if (_baseHazeM > 0f) _fog.meanFreePath.Override(_baseHazeM / Mathf.Max(_fogMul, 0.05f));
             _volume.gameObject.SetActive(true);
         }
+
+        // the per-look grade: split toning carries the shadow / highlight colours, a half-strength copy of them goes through
+        // ShadowsMidtonesHighlights (multiplicative, so it follows the exposure), and lift / gamma / gain add the overall cast
+        void ApplyGrade(Look look)
+        {
+            _split.shadows.Override(look.ShadowTint);
+            _split.highlights.Override(look.HighlightTint);
+            _split.balance.Override(look.SplitBalance);
+            _smh.shadows.Override(Mult(look.ShadowTint));
+            _smh.highlights.Override(Mult(look.HighlightTint));
+            _lgg.lift.Override(Wheel(look.LiftTint));
+            _lgg.gamma.Override(Wheel(look.GammaTint));
+            _lgg.gain.Override(Wheel(look.GainTint));
+        }
+
+        static Vector4 Wheel(Color c) => new Vector4(c.r, c.g, c.b, 0f);
+        // grey (0.5) is neutral for split toning; map it to (1,1,1) and halve the distance for the multiplicative wheels
+        static Vector4 Mult(Color c) => new Vector4(Mathf.Lerp(1f, c.r * 2f, 0.5f), Mathf.Lerp(1f, c.g * 2f, 0.5f), Mathf.Lerp(1f, c.b * 2f, 0.5f), 0f);
 
         /// <summary>Apply F4 GraphicsTuningPanel contrast/saturation/fog adjustments on top of the active F7 preset volume (priority 200).</summary>
         public void ApplyLookBias(float contrastBias, float saturationBias, float fogMul)
@@ -334,6 +382,9 @@ namespace FoilLab
             _wb = _profile.Add<WhiteBalance>(false);
             _vig = _profile.Add<Vignette>(false);
             _grain = _profile.Add<FilmGrain>(false);
+            _split = _profile.Add<SplitToning>(false);
+            _smh = _profile.Add<ShadowsMidtonesHighlights>(false);
+            _lgg = _profile.Add<LiftGammaGain>(false);
             // `profile`, not `sharedProfile`: other scripts read Volume.profile while searching the scene for a Bloom, and on a
             // volume that only has a shared profile that getter swaps in a copy, which would leave the edits below unseen
             _volume.profile = _profile;

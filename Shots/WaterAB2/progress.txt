@@ -1,0 +1,6 @@
+A_base exit 0
+E_all_off exit 0
+B_specAA_off exit 0
+C_hidden_off exit 0
+D_fold_off exit 0
+done

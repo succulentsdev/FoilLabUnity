@@ -61,7 +61,7 @@ namespace FoilLab.Sim
         {
             public const double WindKt = 10, FetchKm = 8, Gamma = 3.3, DirX = 0.71, DirZ = 0.71, LamMax = 10, LamMin = 0.8;
             public const uint Seed = 40;
-            public const double SMax = 10, Choppiness = 1.0, MaxKH = 0.7, ChopGain = 1.35;
+            public const double SMax = 10, Choppiness = 1.2, MaxKH = 0.7, ChopGain = 1.35;
         }
 
         public readonly struct SeaComp

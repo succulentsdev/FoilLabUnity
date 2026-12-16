@@ -82,6 +82,7 @@ namespace FoilLab
             {
                 var s = FoilLabPanel.Section(scroll, sec.label);
                 foreach (var k in sec.keys) Row(s, Array.Find(Sliders, d => d.Key == k));
+                if (sec.label == "Post-Processing") { AaRow(s); UpscaleRow(s); }
             }
             if (environment != null) _lastDay = environment.Day;
         }
@@ -119,6 +120,36 @@ namespace FoilLab
             _sl[d.Key] = sl;
         }
 
+        void AaRow(VisualElement parent)
+        {
+            var row = FoilLabPanel.Row(); row.style.justifyContent = Justify.SpaceBetween; row.style.alignItems = Align.Center; row.style.marginBottom = 6; parent.Add(row);
+            row.Add(FoilLabPanel.Text("Anti-aliasing", 13, FoilLabPanel.Ink));
+            var dd = new DropdownField(new List<string> { "Off", "SMAA", "TAA" }, (int)HdrpCameraSetup.SavedAa);
+            dd.tooltip = "TAA steadies rigging, foil edges and glints; SMAA is spatial only (no ghosting).";
+            dd.RegisterValueChangedCallback(_ =>
+            {
+                var m = (HdrpCameraSetup.AaMode)dd.index;
+                HdrpCameraSetup.SavedAa = m;
+                if (Camera.main != null && Camera.main.TryGetComponent<HDAdditionalCameraData>(out var hd)) HdrpCameraSetup.ApplyAntialiasing(hd, m);
+            });
+            row.Add(dd);
+        }
+
+        void UpscaleRow(VisualElement parent)
+        {
+            var row = FoilLabPanel.Row(); row.style.justifyContent = Justify.SpaceBetween; row.style.alignItems = Align.Center; row.style.marginBottom = 6; parent.Add(row);
+            row.Add(FoilLabPanel.Text("Upscaling", 13, FoilLabPanel.Ink));
+            var dd = new DropdownField(new List<string> { "Off", "Quality", "Balanced", "Performance" }, (int)HdrpCameraSetup.SavedUpscale);
+            dd.tooltip = "Renders at a lower resolution and upscales (DLSS on NVIDIA, STP elsewhere). Needs TAA motion vectors; the UI stays native.";
+            dd.RegisterValueChangedCallback(_ =>
+            {
+                var m = (HdrpCameraSetup.UpscaleMode)dd.index;
+                HdrpCameraSetup.SavedUpscale = m;
+                if (Camera.main != null && Camera.main.TryGetComponent<HDAdditionalCameraData>(out var hd)) HdrpCameraSetup.ApplyUpscaling(hd, m);
+            });
+            row.Add(dd);
+        }
+
         static string Fmt(L d, float v) => v.ToString(d.Fmt, CultureInfo.InvariantCulture) + (d.Unit ?? "");
 
         void ResetAll()
@@ -128,6 +159,11 @@ namespace FoilLab
 
         void Update()
         {
+            // slide right of the F4 Graphics Tuning and Water look panels while those are open, so they never overlap
+            float x = GraphicsTuningPanel.LeftInset + WaterVisualTuner.OpenWidth;
+            if (_panel != null && _panel.style.left.value.value != x) _panel.style.left = x;
+            if (_btn != null && _btn.style.left.value.value != x) _btn.style.left = x;
+
             // EnvironmentView re-applies its baked look on Day / Night: put the tuned values back on top
             if (environment != null && environment.Day != _lastDay)
             {

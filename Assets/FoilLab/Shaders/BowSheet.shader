@@ -17,6 +17,7 @@ Shader "FoilLab/BowSheet"
         {
             Name "FoilLabBowSheet"
             Tags { "LightMode" = "SRPDefaultUnlit" }
+            Stencil { WriteMask 2 Ref 2 Comp Always Pass Replace }   // HDRP ExcludeFromTUAndAA: no TAA history, so no ghost trails
             Blend One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
@@ -28,12 +29,21 @@ Shader "FoilLab/BowSheet"
             #pragma fragment Frag
 
             #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabWaterPressure.hlsl"
 
             float4 _ShallowColor, _FoamColor;
             float _Brightness, _Opacity, _FoamAmount;
             uniform float uTime, uTM, uAtmExposure;
+            float _FLUseRealisticPressure, _WakeDebug;
 
-            struct Attr { float3 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv0 : TEXCOORD0; float4 uv1 : TEXCOORD1; };
+            struct Attr
+            {
+                float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float4 uv0 : TEXCOORD0;
+                float4 uv1 : TEXCOORD1;
+                float4 rootWS : TEXCOORD2;   // absolute Unity position of the sheet section's root
+            };
             struct V2F
             {
                 float4 positionCS : SV_POSITION;
@@ -48,6 +58,16 @@ Shader "FoilLab/BowSheet"
             {
                 V2F o;
                 o.posWS = TransformObjectToWorld(v.positionOS);   // absolute world (FoilLabHDRP.hlsl)
+                [branch] if (v.uv1.x > 0.0)
+                {
+                    float2 root = float2(v.rootWS.x, -v.rootWS.z);
+                    // The foil-scale core fully resolves pressure at 25 cm and finer.
+                    const float spacing = 0.25;
+                    o.posWS.y += _FLUseRealisticPressure > 0.5 ? FL_PressureHeight(root, spacing, _WakeDebug)
+                        : FL_Bow(root).x + FL_LegacyPressureHeight(root, spacing);
+                    float2 fromCamera = v.rootWS.xz - _WorldSpaceCameraPos.xz;
+                    o.posWS.y -= dot(fromCamera, fromCamera) * 9.76e-8;
+                }
                 o.positionCS = TransformWorldToHClip(o.posWS);
                 o.nWS = normalize(v.normalOS);                     // the object sits at the origin, unrotated
                 o.uv0 = v.uv0; o.uv1 = v.uv1;

@@ -66,7 +66,7 @@ namespace FoilLab
             var cv = GetComponent<ClassBoatView>();   // phase 7a: a class boat's own model replaces every stand-in part
             bool cls = cv != null && cv.ReplacesDebug;
             bool glbOnly = cv != null && cv.GlbOnly;   // a glb alone replaces hull and rig; the stand-in sails and foils stay
-            if (!cls && (baked == null || !baked.ReplacesDebugHull)) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
+            if (!cls && (baked == null || !baked.ReplacesDebugHull)) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.66f, 0.65f, 0.62f)));   // warm off-white (sRGB ~#D4D2CD), never pure white
             var sv = GetComponent<BoatSailsView>();   // phase 6b-1: boat.js's mast and sails replace the stand-in rig and sails
             bool realRig = sv != null && sv.ReplacesDebugRig;
             Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f))).gameObject.SetActive(!realRig && !cls);

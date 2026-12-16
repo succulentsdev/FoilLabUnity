@@ -1,0 +1,546 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 35556)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.3/staging' branch; Version is '6000.3.30f1 (2fdaaa454674) revision 3136170'; Using compiler version '194234433'; Build Type 'Release'
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant" at "2026-12-15T08:07:29.2506058Z"
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'en' Physical Memory: 16300 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-12-15T08:07:29Z
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Unity.exe
+-batchmode
+-projectPath
+C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp
+-executeMethod
+FoilLab.EditorTools.ShotTool.Begin
+-logFile
+C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Shots\WaterAB4\C_hidden_off\unity.log
+Successfully changed project path to: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp
+C:/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [20932]  Target information:
+
+Player connection [20932]  * "[IP] 25.10.42.173 [Port] 55504 [Flags] 2 [Guid] 2378968573 [EditorId] 2378968573 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [20932]  * "[IP] 192.168.1.20 [Port] 55504 [Flags] 2 [Guid] 2378968573 [EditorId] 2378968573 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-E1DLMVG) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [20932] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [20932] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 11820, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.3.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              363067d8dfbe440f8da2ced253659a0c
+  Correlation Id:          d01032c1c7733ea6e15f2c48bae47ba6
+  External correlation Id: 2246984836663927378
+  Machine Id:              6FDFKvdppVzZ6WDZFfy4HHcpe9o=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-Grant" (connect: 0.00s, validation: 0.01s, handshake: 0.18s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-Grant-notifications" at "2026-12-15T08:07:29.4329748Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 1376042154747-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.20s
+[Package Manager] Connected to IPC stream "Upm-18388" after 0.3 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 3.79 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.30f1 (2fdaaa454674)
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 3080 (ID=0x2216)
+    Vendor:          NVIDIA
+    VRAM:            10053 MB
+    App VRAM Budget: 9285 MB
+    Driver:          32.0.16.1088
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56388
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.006684 seconds.
+- Loaded All Assemblies, in  0.625 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  0.505 seconds
+Domain Reload Profiling: 1125ms
+	BeginReloadAssembly (257ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (7ms)
+	RebuildCommonClasses (47ms)
+	RebuildNativeTypeToScriptingClass (14ms)
+	initialDomainReloadingComplete (65ms)
+	LoadAllAssembliesAndSetupDomain (236ms)
+		LoadAssemblies (246ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (232ms)
+			TypeCache.Refresh (229ms)
+				TypeCache.ScanAssembly (211ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (506ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (462ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (60ms)
+			SetLoadedEditorAssemblies (4ms)
+			BeforeProcessingInitializeOnLoad (93ms)
+			ProcessInitializeOnLoadAttributes (162ms)
+			ProcessInitializeOnLoadMethodAttributes (142ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 60 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.cinemachine@3.1.5 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.cinemachine@5342685532bb)
+    com.unity.cloud.draco@5.6.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.cloud.draco@8c9b4bbac715)
+    com.unity.cloud.gltfast@6.21.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.cloud.gltfast@15da4aaf9675)
+    com.unity.ide.rider@3.1.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.burst@1.8.31 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.nuget.mono-cecil@1.11.6 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.test-framework.performance@3.7.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.test-framework.performance@abb028105431)
+    com.unity.collections@2.7.1 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.mathematics@1.3.3 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.splines@2.9.2 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.splines@c3dd4719f1ee)
+    com.unity.searcher@4.9.5 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.settings-manager@2.1.2 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.settings-manager@a15de55d281e)
+  Built-in packages:
+    com.unity.modules.accessibility@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.xr)
+    com.unity.render-pipelines.high-definition@17.3.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.render-pipelines.high-definition@eb479e583536)
+    com.unity.test-framework@1.6.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.ugui@ffec242061fd)
+    com.unity.ext.nunit@2.0.5 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.render-pipelines.core@cdeabe1348fc)
+    com.unity.shadergraph@17.3.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.visualeffectgraph@17.3.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.visualeffectgraph@5f6f9e6a6ea4)
+    com.unity.render-pipelines.high-definition-config@17.3.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.render-pipelines.high-definition-config@a5eed8fc07b1)
+    com.unity.modules.subsystems@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.unity.modules.hierarchycore)
+  Git packages:
+    com.coplaydev.unity-mcp@https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity (location: C:\Users\Grant\Desktop\FoilLabUnity\FoilLab-hdrp\Library\PackageCache\com.coplaydev.unity-mcp@1ad11fdf82e5)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.02 seconds
+Starting: C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: C:/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 0s548ms
+[678/868    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+*** Tundra build success (0.49 seconds), 1 items updated, 868 evaluated
+AssetDatabase: script compilation time: 1.036323s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  1.154 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 13.21 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Refreshing native plugins compatible for Editor in 6.07 ms, found 1 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  4.323 seconds
+Domain Reload Profiling: 5467ms
+	BeginReloadAssembly (348ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (50ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (146ms)
+	RebuildCommonClasses (40ms)
+	RebuildNativeTypeToScriptingClass (15ms)
+	initialDomainReloadingComplete (35ms)
+	LoadAllAssembliesAndSetupDomain (705ms)
+		LoadAssemblies (562ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (258ms)
+			TypeCache.Refresh (173ms)
+				TypeCache.ScanAssembly (160ms)
+			BuildScriptInfoCaches (67ms)
+			ResolveRequiredComponents (14ms)
+	FinalizeReload (4324ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (4049ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (31ms)
+			SetLoadedEditorAssemblies (7ms)
+			BeforeProcessingInitializeOnLoad (195ms)
+			ProcessInitializeOnLoadAttributes (2739ms)
+			ProcessInitializeOnLoadMethodAttributes (1059ms)
+			AfterProcessingInitializeOnLoad (17ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (58ms)
+Asset Pipeline Refresh (id=8c42f2fdbf234b541b243f7724b294bc): Total: 7.531 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=5171 ms
+		Asset DB Callback time: managed=73 ms, native=20 ms
+		Scripting: domain reloads=1, domain reload time=1154 ms, compile time=1038 ms, other=72 ms
+		Project Asset Count: scripts=1834, non-scripts=4735
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 24.021ms
+	ApplyChangesToAssetFolders: 0.729ms
+	Scan: 307.078ms
+	OnSourceAssetsModified: 0.002ms
+	CategorizeAssetsWithTransientArtifact: 53.221ms
+	ProcessAssetsWithTransientArtifactChanges: 98.520ms
+	CategorizeAssets: 135.714ms
+	ImportOutOfDateAssets: 4366.267ms (3322.978ms without children)
+		CompileScripts: 1037.748ms
+		ReloadNativeAssets: 0.045ms
+		UnloadImportedAssets: 3.137ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.349ms
+		InitializingProgressBar: 0.001ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.010ms
+	PostProcessAllAssets: 73.296ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.003ms
+	UnloadStreamsBegin: 3.238ms
+	PersistCurrentRevisions: 0.434ms
+	UnloadStreamsEnd: 0.002ms
+	GenerateScriptTypeHashes: 3.444ms
+	Untracked: 2467.992ms
+
+Application.AssetDatabase Initial Refresh End
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.03 seconds
+Scanning for USB devices : 3.067ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Foil Lab
+Unloading 19 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 6191 unused Assets / (6.4 MB). Loaded Objects now: 7342.
+Memory consumption went from 355.9 MB to 349.6 MB.
+Total: 12.202700 ms (FindLiveObjects: 0.713300 ms CreateObjectMapping: 0.959900 ms MarkObjects: 7.667400 ms  DeleteObjects: 2.861000 ms)
+
+Opening scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+Unloading 43 Unused Serialized files (Serialized files now loaded: 0)
+Loaded scene 'Assets/FoilLab/Scenes/FoilLab.unity'
+	Deserialize:            76.260 ms
+	Integration:            381.656 ms
+	Integration of assets:  13.988 ms
+	Thread Wait Time:       0.257 ms
+	Total Operation Time:   472.161 ms
+Unloading 2 unused Assets / (1.3 KB). Loaded Objects now: 7498.
+Memory consumption went from 371.9 MB to 371.9 MB.
+Total: 8.052200 ms (FindLiveObjects: 0.381900 ms CreateObjectMapping: 0.297900 ms MarkObjects: 7.284400 ms  DeleteObjects: 0.087000 ms)
+
+FoilLab: The Dreaming River (dreaming-river) is ready: all ten worlds are filled.
+FoilLab: filled 13 lakes and 10 maps on 3 component(s) in the open scene (save the scene).
+[Project] Loading completed in 12.672 seconds
+	Project init time: 				11.687 seconds
+		Template init time: 		0.000 seconds
+		Package Manager init time: 		0.332 seconds
+		Asset Database init time: 		0.726 seconds
+		Global illumination init time: 	0.009 seconds
+		Assemblies load time: 			1.161 seconds
+		Unity extensions init time: 	0.049 seconds
+		Asset Database refresh time: 	7.531 seconds
+	Scene opening time: 			0.808 seconds
+##utp:{"type":"ProjectInfo","version":2,"phase":"Immediate","time":1797322061897,"processId":18388,"projectLoad":12.6724487,"projectInit":11.6870316,"templateInit":0.0,"packageManagerInit":0.3320432,"assetDatabaseInit":0.7264361,"globalIlluminationInit":0.0085439,"assembliesLoad":1.160825,"unityExtensionsInit":0.0488321,"assetDatabaseRefresh":7.5306372,"sceneOpening":0.8081355}
+##utp:{"type":"EditorInfo","version":2,"phase":"Immediate","time":1797322061897,"processId":18388,"editorVersion":"6000.3.30f1 (2fdaaa454674)","branch":"6000.3/staging","buildType":"Release","platform":"Windows"}
+Reloading assemblies for play mode.
+Reloading assemblies after forced synchronous recompile.
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.841 seconds
+Refreshing native plugins compatible for Editor in 5.85 ms, found 1 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+[Licensing::Client] Successfully resolved entitlement details
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.818 seconds
+Domain Reload Profiling: 2652ms
+	BeginReloadAssembly (501ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (52ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (265ms)
+	RebuildCommonClasses (42ms)
+	RebuildNativeTypeToScriptingClass (17ms)
+	initialDomainReloadingComplete (36ms)
+	LoadAllAssembliesAndSetupDomain (238ms)
+		LoadAssemblies (171ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (188ms)
+			TypeCache.Refresh (7ms)
+				TypeCache.ScanAssembly (0ms)
+			BuildScriptInfoCaches (163ms)
+			ResolveRequiredComponents (14ms)
+	FinalizeReload (1818ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1338ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (36ms)
+			SetLoadedEditorAssemblies (5ms)
+			BeforeProcessingInitializeOnLoad (223ms)
+			ProcessInitializeOnLoadAttributes (499ms)
+			ProcessInitializeOnLoadMethodAttributes (562ms)
+			AfterProcessingInitializeOnLoad (13ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (110ms)
+Asset Pipeline Refresh (id=e7501e9aec27b6d4487276d0acb489ba): Total: 2.916 seconds - Initiated by StopAssetImportingV2(ForceSynchronousImport | ForceDomainReload)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=2016 ms
+		Asset DB Callback time: managed=35 ms, native=0 ms
+		Scripting: domain reloads=1, domain reload time=861 ms, compile time=1 ms, other=0 ms
+		Project Asset Count: scripts=1834, non-scripts=4735
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 2.217ms
+	ApplyChangesToAssetFolders: 0.285ms
+	Scan: 0.001ms
+	OnSourceAssetsModified: 0.002ms
+	CategorizeAssetsWithTransientArtifact: 0.003ms
+	ProcessAssetsWithTransientArtifactChanges: 4.065ms
+	CategorizeAssets: 124.476ms
+	ImportOutOfDateAssets: 1843.026ms (1834.032ms without children)
+		CompileScripts: 1.466ms
+		CollectScriptTypesHashes: 3.397ms
+		ReloadNativeAssets: 2.227ms
+		UnloadImportedAssets: 0.104ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.266ms
+		InitializingProgressBar: 0.000ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.534ms
+	PostProcessAllAssets: 35.610ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.261ms
+	UnloadStreamsBegin: 0.069ms
+	PersistCurrentRevisions: 0.226ms
+	UnloadStreamsEnd: 0.001ms
+	GenerateScriptTypeHashes: 7.493ms
+	Untracked: 905.419ms
+
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            3.773 ms
+	Integration:            629.833 ms
+	Integration of assets:  0.002 ms
+	Thread Wait Time:       0.009 ms
+	Total Operation Time:   633.617 ms
+[FoilLab] Map profile: Alpine_CoeurdAlene (AlpineLake), waves in sync: True
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[Licensing::Client] Successfully resolved entitlement details
+Unloading 27 Unused Serialized files (Serialized files now loaded: 0)
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+Start Indexing on Editor startup
+[Indexing] Starting Initial Indexing for Assets
+UnloadTime: 27.741100 ms
+Refreshing native plugins compatible for Editor in 6.35 ms, found 1 plugins.
+Preloading 1 native plugins for Editor in 0.66 ms.
+d3d12: upload buffer was too small for the requested resource! Size: 16777216. Requested: 29027560.
+d3d12: upload buffer was too small for the requested resource! Size: 29360128. Requested: 34675200.
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            1.910 ms
+	Integration:            1479.540 ms
+	Integration of assets:  0.001 ms
+	Thread Wait Time:       202.300 ms
+	Total Operation Time:   1683.750 ms
+Unloading 43 unused Assets / (1.4 KB). Loaded Objects now: 11699.
+Memory consumption went from 0.52 GB to 0.52 GB.
+Total: 10.452100 ms (FindLiveObjects: 0.683900 ms CreateObjectMapping: 0.338400 ms MarkObjects: 9.358800 ms  DeleteObjects: 0.070400 ms)
+
+VenueHouses(sandiego): 3296 of 3297 house footprints drawn as library houses
+HarborLights: crown light on Manchester Grand Hyatt Harbor Tower at 109 m
+HarborLights: crown light on Manchester Grand Hyatt Seaport Tower at 100 m
+HarborLights: crown light on Marriott Marquis North Tower at 81 m
+HarborLights: crown light on Marriott Marquis South Tower at 81 m
+HarborLights: crown light on One America Plaza at 110 m
+San Diego facade trim: 4806 beams
+VenueHeroes: sandiego 19 heroes, 18397 tris, 19 keep-outs
+SanDiegoWaterfront: 0 beach rock patches
+SanDiegoWaterfront: 0 breakwater_coast segments
+SanDiegoWaterfront: seawall + riprap 52152 tris in 12 draws (0 rocks), 290 palms 0 tris in 0 draws
+VenueRoads(sandiego): 81095 road segments in 397 chunks, 507 parks, 39314 trees
+HarborLights: 159 lights
+San Diego slips: 3012 moored boats
+SanDiegoSetPieces: cruise_ship at B Street Cruise Terminal, 18 m off the berth face, 124 m long
+SanDiegoSetPieces: ferry_cruise at B Street Pier south slip, 21 m off the berth face, 153 m long
+SanDiegoSetPieces: destroyer_modern at Naval Base San Diego Pier 4 (south), 24 m off the berth face, 108 m long
+SanDiegoSetPieces: frigate at Naval Base San Diego, 18 m off the berth face, 95 m long
+SanDiegoSetPieces: no clear water for aircraft_carrier at NAS North Island
+SanDiegoSetPieces: 4 harbour ships placed
+PropInstancer(sandiego): 49279 library instances: house_mid_v5 284, house_mid_v5_far 284, house_mid_v1b 313, house_mid_v3b 308, house_ca_v3 248, house_mid_v3 294, house_mid_v4b 303, house_mid_v1b_far 313, house_mid_v3b_far 308, house_mid_v3_far 294, house_mid_v4b_far 303, house_mid_v5b 286, house_ca_v2 23, house_mid_v1 317, house_mid_v2 335, house_mid_v4 281, house_mid_v2b 292, house_mid_v5b_far 286, house_mid_v1_far 317, house_mid_v2_far 335, house_mid_v4_far 281, house_mid_v2b_far 292, house_ca_v1 12, palm_short 63, palm_windmill 81, palm_alt 14618, palm_fan 14399, shrub_bush 10453, rope_coil 269, sailboat_cruiser 2286, motor_yacht_small 589, channel_buoy 63, j80_sailboat 123, motor_yacht_40m 14, cruise_ship 1, ferry_cruise 1, destroyer_modern 1, dolphin_bottlenose 6, turtle_green 2, frigate 1
+LakeShoreProps(sandiego): 1607 prop meshes built
+[FoilLab] Look 3/13: Golden Hour Low evening sun, orange light on the shore, long shadows, a gold path on the water.
+[FoilLab] Map profile: Coastal_SanDiego (CoastalBay), waves in sync: True
+[FoilLab startup 4s] venue=sandiego inGame=True gfx=high look=default boat=hobie | pipeline=FoilLabHDRP | water=on tris=2889600 | envView=on | renderers=1775 | res=640x480 | editor compiling=False
+Created GICache directory at C:/Users/Grant/AppData/LocalLow/Unity/Caches/GiCache. Took: 0.043s, timestamps: [17.304 - 17.347]
+[perf] t=8s FoilLab fps=0.2 avg=4745.5ms worst=8100.6ms >50ms=2/2 sim=51.63ms wave=10.01ms gc=729367KB/frame lake=sandiego boat=(25,-117) 1.6kt ride=-0.11 capsized=False wind=13.0kt seaRebuilds+6
+d3d12: upload buffer was too small for the requested resource! Size: 35651584. Requested: 67108864.
+ShotTool: HdriSkyManager.Shown = null, requested (none)
+LakeShoreProps: USS Midway glb in (121 renderers, 32 under-deck non-casters, shader Shader Graphs/glTF-pbrMetallicRoughness)
+[FoilLab] Water state: shader FoilLab/Water, style Realistic_Tropical, passes ForwardOnly=False SRPDefaultUnlit=True, keywords [_FL_PLANAR _FL_REFR _FL_WAKE _TONEMAP_ON], meshes drawn 1/1, queue 2990, physical sky True, shallow RGBA(0.080, 0.550, 0.550, 1.000), brightness 1, uSSSIntensity 0.6, uMoonDir (-0.26, 0.79, 0.56, 0.00)
+[perf] t=13s FoilLab fps=21.2 avg=47.2ms worst=225.9ms >50ms=24/106 sim=3.07ms wave=0.02ms gc=19KB/frame lake=sandiego boat=(37,-120) 8.8kt ride=-0.34 capsized=False wind=15.1kt seaRebuilds+5
+[perf] t=18s FoilLab fps=38.4 avg=26.1ms worst=67.2ms >50ms=2/192 sim=1.80ms wave=0.03ms gc=18KB/frame lake=sandiego boat=(63,-129) 11.2kt ride=-0.34 capsized=False wind=15.1kt seaRebuilds+1
+[FoilLab startup 20s] venue=sandiego inGame=True gfx=high look=default boat=hobie | pipeline=FoilLabHDRP | water=on tris=2889600 | envView=on | renderers=1894 | res=640x480 | editor compiling=False
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf shot_0_12s.png: render 26.5 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool suncam 0: sun az -179, view az -129, boat heading 22
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf sunboat_0.png: render 42.7 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool suncam 1: sun az -179, view az 131, boat heading 22
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf sunboat_1.png: render 66.6 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 128
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf look0.png: render 123.8 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 128
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf look1.png: render 46.6 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool water _HiddenFacetFix = 0
+ShotTool lighting: climate Bay, sun 6.92, clarity 8, SSS 1.1
+ShotTool probe: Embarcadero reflections texture 128
+ShotTool sea: profile Coastal_SanDiego, lake sandiego, regime Bay, swell Hs 0.5, tws 15.0 kt
+ShotTool perf look2.png: render 104.5 ms, batches 654, draw calls 654, setpass 58, tris 2.47 M, trees lod0 0 lod1 0 far 0
+ShotTool shot 0: frame 398 simT 11.2 speedKt 11.3 ride -0.21
+[perf] t=35s FoilLab fps=5.8 avg=172.0ms worst=14881.4ms >50ms=1/98 sim=3.43ms wave=0.02ms gc=18KB/frame lake=sandiego boat=(73,-134) 11.3kt ride=-0.21 capsized=False wind=15.1kt seaRebuilds+0
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-Grant-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-Grant channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+VBCSCompilerServerWatchdog: requested VBCSCompiler shutdown
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1797322105258,"processId":18388,"allocatedMemory":20495164,"memoryLabels":[{"Default":29313},{"Permanent":15236},{"NewDelete":70203},{"Thread":4237960},{"Manager":1417580},{"VertexData":8},{"Geometry":816},{"Texture":296},{"Shader":98325},{"Material":24},{"GfxDevice":60816},{"Animation":392},{"Audio":2664},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":296},{"Input":14984},{"JobScheduler":33024},{"TextLib":280},{"Mono":32},{"MonoCode":256},{"ScriptingNativeRuntime":155060},{"BaseObject":1645792},{"Resource":1336},{"Renderer":3000},{"Transform":4685},{"File":3937},{"WebCam":616},{"Culling":32},{"Terrain":11394},{"Wind":24},{"STL":40},{"String":27334},{"DynamicArray":129739},{"HashMap":284207},{"Utility":2659766},{"Curl":2696},{"PoolAlloc":2584},{"AI":80},{"TypeTree":5341},{"ScriptManager":512},{"RuntimeInitializeOnLoadManager":64},{"SpriteAtlas":112},{"GI":7792},{"Director":8240},{"CloudService":9640},{"WebRequest":552},{"VR":48034},{"SceneManager":504},{"Video":208},{"LazyScriptCache":32},{"Camera":17},{"Secure":2377},{"SerializationCache":1576},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":608},{"CoreStats":13192},{"Identifiers":6480},{"Gui":96},{"EditorUtility":153478},{"VersionControl":4},{"Undo":947},{"AssetDatabase":8924282},{"EditorGi":328},{"UnityConnect":29232},{"Upm":1896},{"AssetCompliance":96},{"DrivenProperties":72},{"LocalIPC":211},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3498},{"Licensing":840},{"AssetReference":32},{"IPCStream":32}]}

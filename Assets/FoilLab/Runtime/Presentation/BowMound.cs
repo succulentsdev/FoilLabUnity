@@ -18,6 +18,21 @@ namespace FoilLab
         /// old mound across Fr 0.35-0.5.</summary>
         public const double MoundPerLoad = 4.2;
 
+        public const double MaxAttachedPressureFraction = 0.4;
+
+        /// <summary>Share of incoming displacement flux reserved for the attached ridge, film and droplets.
+        /// Dynamic head approaches the immersion head smoothly so a skimming stem cannot consume the residual wake.</summary>
+        public static double AttachedFlowFraction(double bowSurge, double entryDown, double immersion, double fade)
+        {
+            double u = Math.Max(0, bowSurge), w = Math.Max(0, entryDown);
+            double speed2 = u * u + w * w;
+            if (!(immersion > 0) || !(speed2 > 0)) return 0;
+            double head = 2 * 9.81 * immersion;
+            return MaxAttachedPressureFraction * speed2 / (speed2 + head) * Smooth(0, 0.06, immersion) * Clamp(fade, 0, 1);
+        }
+
+        internal static double ResidualFraction(double attached) => 1 - Clamp(attached, 0, MaxAttachedPressureFraction);
+
         readonly double[] _k, _speed, _load, _ease;
 
         public BowMound(int hulls)
@@ -80,16 +95,20 @@ namespace FoilLab
                     accel += budget * (MoundPerLoad * load * ease / (2 * Math.PI * 0.16 * L * hb) - accel);
                 if (budget > 0 ? !(accel >= 1e-6) : !(k >= 1e-3)) continue;
                 double slam = 1 + SlamGain * Clamp(e.Slam, 0, 1);
+                accel *= ResidualFraction(e.AttachedPressureFraction);
                 double fx = e.Fwd.x, fz = e.Fwd.z;
                 double rate = 2 * Math.PI * Math.Max(u / 3, 1) / Math.Max(0.3 * L, 1.5);
                 for (int part = 0; part < 2; part++)
                 {
-                    double off = part == 0 ? 0.12 : 0.62;   // mound just abaft the stem's waterline, trough past mid-hull
+                    // Release at the wet exit. A fine run recovers gradually while a full transom sheds at its edge.
+                    double off = part == 0 ? 0.12 : 0.62 + budget * (0.17 + 0.17 * Smooth(0.1, 1, e.ExitBeam / hb));
+                    double pulse = part == 0 ? slam : 1;
                     output[n++] = new WakeImpulse
                     {
                         X = e.Bow.x - fx * off * L, Z = e.Bow.z - fz * off * L, DirX = fx, DirZ = fz,
-                        RAlong = 0.16 * L, RAcross = hb,
-                        Accel = part == 0 ? accel * slam : -accel,
+                        // Concentrate the slam without changing the integrated lift of the budgeted pair.
+                        RAlong = 0.16 * L / (1 + budget * (pulse - 1)), RAcross = hb,
+                        Accel = part == 0 ? accel * pulse : -accel,
                         Foam = 0, Bub = 0,
                         Osc = hullOsc, OscRate = rate, Phase = h,
                     };

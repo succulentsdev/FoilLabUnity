@@ -1,6 +1,6 @@
 // SpectralOcean.cs — the multi-cascade FFT ocean (Tessendorf, JONSWAP / TMA, Hasselmann-type spreading). Pure C#.
 //
-// Cascades (OceanCascade): 0 swell / long sea and 1 wind sea, 128² each, displaced and ridden; 2 detail, 64², normals only
+// Cascades (OceanCascade): 0 swell / long sea and 1 wind sea, 128² each, displaced and ridden; 2, 3, 4 detail, 64², normals only (3 and 4: the ripple bands, 4 m and 0.6 m patches in the Ocean regime)
 // (DetailEnabled, the quality-tier hook). Patch sides are non-harmonic (ratio ≈ 6.4) so the tiles never line up:
 //   Ocean 1013 / 157.3 / 24.6 m, Lake and Bay 331 / 51.7 / 8.13 m. Each carries the wave vectors from its parent's
 //   four-cells-per-wavelength limit up to its own (π·N / 2L), so no wave is counted twice.
@@ -34,7 +34,9 @@ namespace FoilLab.Sim
         public const int Lead = 4;
         /// <summary>Grid steps the worker computes ahead of the newest queried time.</summary>
         public const int Lookahead = 2;
-        public static readonly int[] Sizes = { 128, 128, 64 };
+        public static readonly int[] Sizes = { 128, 128, 64, 64, 64 };
+        /// <summary>Normal-only cascades (2..4): the detail band, then two finer ones carrying the ripples the old procedural layers faked.</summary>
+        public const int DetailCascades = 3;
 
         public readonly OceanCascade[] Cascades;
         public readonly bool Synchronous;
@@ -118,10 +120,10 @@ namespace FoilLab.Sim
         public ShelterGrid Grid => _grid;
 
         /// <summary>The patch sides (m) for a regime (times the debug length scale).</summary>
-        public static void PatchSizes(SeaRegime r, out double l0, out double l1, out double l2)
+        public static void PatchSizes(SeaRegime r, out double l0, out double l1, out double l2, out double l3, out double l4)
         {
-            if (r == SeaRegime.Ocean) { l0 = 1013; l1 = 157.3; l2 = 24.6; }
-            else { l0 = 331; l1 = 51.7; l2 = 8.13; }
+            if (r == SeaRegime.Ocean) { l0 = 1013; l1 = 157.3; l2 = 24.6; l3 = 3.92; l4 = 0.62; }
+            else { l0 = 331; l1 = 51.7; l2 = 8.13; l3 = 1.55; l4 = 0.41; }
         }
 
         /// <summary>Lay out the cascades for a sea state (patch sides, bands, random fields). Drops every grid and spectrum: a
@@ -149,8 +151,8 @@ namespace FoilLab.Sim
         void LayoutCascades()
         {
             var p = Params;
-            PatchSizes(p.Regime, out double l0, out double l1, out double l2);
-            double[] l = { l0 * _len, l1 * _len, l2 * _len };
+            PatchSizes(p.Regime, out double l0, out double l1, out double l2, out double l3, out double l4);
+            double[] l = { l0 * _len, l1 * _len, l2 * _len, l3 * _len, l4 * _len };
             uint seed = 0xf17u + (uint)p.Regime * 104729u;
             double lo = 0;
             for (int i = 0; i < Cascades.Length; i++)
@@ -587,12 +589,14 @@ namespace FoilLab.Sim
         // with Load and exact bilinear weights in the vertex stage, as Sample reads the arrays) and a normal texture (RGBA half
         // mip chain: Sx, Sz, Jxx, Jzz; filtered in the fragment stage); the detail cascade one RG half mip chain (Sx, Sz).
         // Two of each (grids n and n+1), blended by the same weight as a query at the render time.
-        /// <summary>Floats in FillGpu's uniform block (7 float4):
+        /// <summary>Floats in FillGpu's uniform block (10 float4):
         ///   [0] (1 = on, blend weight, cap coefficient, reference depth)
         ///   [1..3] per cascade (N / L, origin grid x, origin grid z, N)
         ///   [4..5] per ridden cascade (mean k, 1/Ks_ref, swell share, slope variance)
-        ///   [6] (detail slope variance, 1 = detail on, 0, 0)</summary>
-        public const int GpuFloats = 28;
+        ///   [6] (detail slope variance, 1 = detail on, 0, 0)
+        ///   [7..8] cascades 3 and 4 as [1..3]
+        ///   [9] (cascade 3 slope variance, cascade 4 slope variance, 1 = the two finer cascades on, 0)</summary>
+        public const int GpuFloats = 40;
 
         /// <summary>The grid index at or before t and the blend weight toward the next.</summary>
         public static long GridIndex(double t, out float w)
@@ -616,7 +620,7 @@ namespace FoilLab.Sim
                 var cc = Cascades[c];
                 double nl = cc.N / cc.L, gx = ox * nl, gz = oz * nl;
                 gx -= cc.N * Math.Floor(gx / cc.N); gz -= cc.N * Math.Floor(gz / cc.N);
-                int o = 4 + 4 * c;
+                int o = c < 3 ? 4 + 4 * c : 28 + 4 * (c - 3);
                 cfg[o] = (float)nl; cfg[o + 1] = (float)gx; cfg[o + 2] = (float)gz; cfg[o + 3] = cc.N;
             }
             for (int c = 0; c < 2; c++)
@@ -625,6 +629,7 @@ namespace FoilLab.Sim
                 cfg[o] = (float)sp.KMean[c]; cfg[o + 1] = (float)sp.InvKsRef[c]; cfg[o + 2] = (float)sp.SwellShare[c]; cfg[o + 3] = (float)sp.SlopeVar[c];
             }
             cfg[24] = (float)sp.SlopeVar[2]; cfg[25] = _detail ? 1 : 0; cfg[26] = 0; cfg[27] = 0;
+            cfg[36] = (float)sp.SlopeVar[3]; cfg[37] = (float)sp.SlopeVar[4]; cfg[38] = _detail ? 1 : 0; cfg[39] = 0;
         }
 
         /// <summary>Length of a mip chain of an n² texture with `ch` channels (elements).</summary>
@@ -678,6 +683,44 @@ namespace FoilLab.Sim
                             nrm[off + (y * h + x) * ch + k] = Half(v);
                         }
                 off += h * h * ch;
+                size = h;
+            }
+        }
+
+        /// <summary>Pack the second moments of cascade c's slope at grid n for LEAN mapping: the half mip chain of (Sx², Sz², SxSz, 0),
+        /// box-filtered like the slopes themselves, so mip(Sx²) − mip(Sx)² is the slope variance inside a pixel's footprint
+        /// (Olano and Baker 2010). Zero when the detail cascades are off. mom = MipChainLength(N, 4) elements. Main thread.</summary>
+        public void PackMoments(long n, int c, ushort[] mom)
+        {
+            var cc = Cascades[c];
+            int nn = cc.N, m = nn * nn;
+            if (_mipF == null || _mipF.Length < m * 4) _mipF = new float[m * 4];
+            var mf = _mipF;
+            if (!cc.Ridden && !_detail) { Array.Clear(mom, 0, MipChainLength(nn, 4)); return; }
+            int si = Need(n, -1);
+            lock (_gate) _pinA = si;
+            var f = _slots[si].F[c];
+            float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz];
+            for (int i = 0; i < m; i++)
+            {
+                int o = 4 * i;
+                mf[o] = sx[i] * sx[i]; mf[o + 1] = sz[i] * sz[i]; mf[o + 2] = sx[i] * sz[i]; mf[o + 3] = 0;
+            }
+            for (int i = 0; i < m * 4; i++) mom[i] = Half(mf[i]);
+            int size = nn, off = m * 4;
+            while (size > 1)
+            {
+                int h = size >> 1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < h; x++)
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float v = 0.25f * (mf[((2 * y) * size + 2 * x) * 4 + k] + mf[((2 * y) * size + 2 * x + 1) * 4 + k]
+                                             + mf[((2 * y + 1) * size + 2 * x) * 4 + k] + mf[((2 * y + 1) * size + 2 * x + 1) * 4 + k]);
+                            mf[(y * h + x) * 4 + k] = v;
+                            mom[off + (y * h + x) * 4 + k] = Half(v);
+                        }
+                off += h * h * 4;
                 size = h;
             }
         }

@@ -26,7 +26,7 @@ namespace FoilLab.Sim
 
         readonly double[] _t, _h, _c;                 // tack, head, clew
         readonly double _luff, _size;                 // luff length, m; size relative to the Hobie 14's jib (flutter and roll scale with it)
-        double _awsS = -1, _gust, _sdByLee; int _sdSide;
+        double _awsS = -1, _gust, _sdByLee, _shake, _slack; int _sdSide;
         double _rollLastF = double.NaN; bool _rollWound;
 
         public readonly float[] Pos, Normal, Coord, RollPos, RollNormal;
@@ -78,6 +78,7 @@ namespace FoilLab.Sim
         {
             double dt = Clamp(double.IsFinite(s.Dt) ? s.Dt : 1 / 60.0, 0, 0.1), t = double.IsFinite(s.T) ? s.T : 0;
             int windSide = s.CrewSide < 0 ? -1 : 1;
+            _shake = SailShake.Amount(s.Tws); _slack = SailShake.Slack(s.Tws);
             double twsKt = s.Tws / KT, aws = s.Aws > 0 ? s.Aws : twsKt * KT;
             if (_awsS < 0 || !(dt > 0)) _awsS = aws; else _awsS += (aws - _awsS) * (1 - Math.Exp(-dt / 2.5));
             _gust = Clamp((aws - _awsS) / Math.Max(_awsS, 0.5), -0.3, 0.3);
@@ -139,8 +140,21 @@ namespace FoilLab.Sim
                 n -= P.LeeS * L * cl * 0.05 * lf * lf;
             }
             n += _size * (0.004 + 0.02 * L) * Math.Pow(f, 4) * Math.Sin(P.T * 9 + v * 6);
+            n += SailShake.Offset(_shake, P.T + 3.1, v, f, 0.6 * _size) + SailShake.Baggy(_slack, P.T + 1.9, v, f, 0.7 * _size, P.LeeS);
             n *= LuffPin(f);
             ox = jl[0] + rx * (f * F) + nx * n; oy = jl[1] + ry * (f * F) + ny * n; oz = jl[2] + rz * (f * F) + nz * n;
+            // the clew (foot, leech end): the sheet draws the cloth into the corner, so the foot and leech curve in toward where the rope attaches
+            double R = 0.2 * Math.Min(_luff, chordLen) * F, dd = Math.Sqrt(v * _luff * v * _luff + (1 - f) * cl * (1 - f) * cl);
+            double w = SailShake.CornerW(dd, R);
+            if (w > 0)
+            {
+                double rl = Math.Sqrt(rx * rx + ry * ry + rz * rz); if (rl < 1e-9) return;
+                double px = rx / rl - ax, py = ry / rl - ay, pz = rz / rl - az, pl = Math.Sqrt(px * px + py * py + pz * pz); if (pl < 1e-9) return;
+                double pull = SailShake.CornerPull(P.Load) * R * w * (1 - 0.5 * L) / pl;
+                ox += px * pull; oy += py * pull; oz += pz * pull;
+                double ripple = 0.03 * R * w * (0.3 + P.Load) * Math.Sin(dd / R * 14 - P.T * 0.4) * (1 - w * 0.5);   // radial creases fanning out from the corner
+                ox += nx * ripple; oy += ny * ripple; oz += nz * ripple;
+            }
         }
 
         void UpdateRoll(double F)

@@ -850,6 +850,9 @@ MonoBehaviour:
   preset: 0
   shake: 0
   manageFov: 1
+  realisticLenses: 1
+  chaseVerticalFov: 47
+  waterlineVerticalFov: 55
   introOnLoad: 1
   surfaceClearance: 0.35
   waveSlamShake: 1
@@ -930,7 +933,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   volumeAnchorOverride: {fileID: 0}
-  antialiasing: 2
+  antialiasing: 3
   SMAAQuality: 2
   dithering: 0
   stopNaNs: 0
@@ -1374,6 +1377,18 @@ MonoBehaviour:
   refraction: 1
   planarReflection: 1
   noReflectLayer: 4
+  localHullWater: 1
+  showHullFluidBudget: 0
+  wakeDiagnostics:
+    bowMound: 1
+    acrossAccel: 1
+    localSource: 1
+    localComposite: 1
+    oldLocalOverlap: 0
+    attachedRidge: 1
+    physicsFeedback: 1
+    log: 0
+    logEvery: 0.5
 --- !u!4 &1752018771
 Transform:
   m_ObjectHideFlags: 0
@@ -1496,6 +1511,7 @@ MonoBehaviour:
   settings: {fileID: 11400000, guid: 276a0256f84c6464caca575e9c21a846, type: 2}
   liveControls: 1
   paused: 0
+  experimentalHullPressure: 0
   tuning: {fileID: 0}
   speedKt: 0
   rideM: 0

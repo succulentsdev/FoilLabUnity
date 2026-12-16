@@ -23,13 +23,28 @@ namespace FoilLab
             { Shader.PropertyToID("_FftN0_0"), Shader.PropertyToID("_FftN0_1") },
             { Shader.PropertyToID("_FftN1_0"), Shader.PropertyToID("_FftN1_1") },
         };
-        static readonly int[] SId = { Shader.PropertyToID("_FftS2_0"), Shader.PropertyToID("_FftS2_1") };
+        // normal-only cascades 2..4 (Sx, Sz) and, for every cascade, the slope moments (Sx², Sz², SxSz) for LEAN mapping
+        static readonly int[,] SId =
+        {
+            { Shader.PropertyToID("_FftS2_0"), Shader.PropertyToID("_FftS2_1") },
+            { Shader.PropertyToID("_FftS3_0"), Shader.PropertyToID("_FftS3_1") },
+            { Shader.PropertyToID("_FftS4_0"), Shader.PropertyToID("_FftS4_1") },
+        };
+        static readonly int[,] MId =
+        {
+            { Shader.PropertyToID("_FftM0_0"), Shader.PropertyToID("_FftM0_1") },
+            { Shader.PropertyToID("_FftM1_0"), Shader.PropertyToID("_FftM1_1") },
+            { Shader.PropertyToID("_FftM2_0"), Shader.PropertyToID("_FftM2_1") },
+            { Shader.PropertyToID("_FftM3_0"), Shader.PropertyToID("_FftM3_1") },
+            { Shader.PropertyToID("_FftM4_0"), Shader.PropertyToID("_FftM4_1") },
+        };
 
         readonly Texture2D[,] _d = new Texture2D[2, 2], _n = new Texture2D[2, 2];
-        readonly Texture2D[] _s = new Texture2D[2];
+        readonly Texture2D[,] _s = new Texture2D[SpectralOcean.DetailCascades, 2];
+        readonly Texture2D[,] _m = new Texture2D[5, 2];
         readonly long[] _held = { long.MinValue, long.MinValue };
         readonly float[] _dBuf;
-        readonly ushort[] _nBuf, _sBuf;
+        readonly ushort[] _nBuf, _sBuf, _mBuf;
         readonly float[] _cfg = new float[SpectralOcean.GpuFloats];
         readonly Vector4[] _cfgV = new Vector4[SpectralOcean.GpuFloats / 4];
         SpectralOcean _owner;
@@ -54,6 +69,10 @@ namespace FoilLab
         public FftOceanUpload()
         {
             int n0 = SpectralOcean.Sizes[0], n1 = SpectralOcean.Sizes[1], n2 = SpectralOcean.Sizes[2], nr = Math.Max(n0, n1);
+            for (int c = 0; c < 5; c++)
+                for (int l = 0; l < 2; l++)
+                    _m[c, l] = new Texture2D(SpectralOcean.Sizes[c], SpectralOcean.Sizes[c], TextureFormat.RGBAHalf, true, true)
+                    { name = $"FFT ocean M{c}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             for (int c = 0; c < 2; c++)
                 for (int l = 0; l < 2; l++)
                 {
@@ -63,10 +82,12 @@ namespace FoilLab
                     _n[c, l] = new Texture2D(n, n, TextureFormat.RGBAHalf, true, true)
                     { name = $"FFT ocean N{c}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
                 }
-            for (int l = 0; l < 2; l++)
-                _s[l] = new Texture2D(n2, n2, TextureFormat.RGHalf, true, true)
-                { name = $"FFT ocean S2.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            for (int c = 0; c < SpectralOcean.DetailCascades; c++)
+                for (int l = 0; l < 2; l++)
+                    _s[c, l] = new Texture2D(n2, n2, TextureFormat.RGHalf, true, true)
+                    { name = $"FFT ocean S{c + 2}.{l}", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             _dBuf = new float[nr * nr * 4];
+            _mBuf = new ushort[SpectralOcean.MipChainLength(nr, 4)];
             _nBuf = new ushort[SpectralOcean.MipChainLength(nr, 4)];
             _sBuf = new ushort[SpectralOcean.MipChainLength(n2, 2)];
         }
@@ -79,8 +100,7 @@ namespace FoilLab
             Prepare(ocean, t, ox, oz);
             if (m != _boundMat)
             {
-                for (int c = 0; c < 2; c++) for (int l = 0; l < 2; l++) { m.SetTexture(DId[c, l], _d[c, l]); m.SetTexture(NId[c, l], _n[c, l]); }
-                for (int l = 0; l < 2; l++) m.SetTexture(SId[l], _s[l]);
+                BindTextures(m);
                 _boundMat = m;
             }
             m.SetVectorArray(uFft, _cfgV);
@@ -91,9 +111,15 @@ namespace FoilLab
         public void Bind(Material m)
         {
             if (m == null) return;
-            for (int c = 0; c < 2; c++) for (int l = 0; l < 2; l++) { m.SetTexture(DId[c, l], _d[c, l]); m.SetTexture(NId[c, l], _n[c, l]); }
-            for (int l = 0; l < 2; l++) m.SetTexture(SId[l], _s[l]);
+            BindTextures(m);
             m.SetVectorArray(uFft, _cfgV);
+        }
+
+        void BindTextures(Material m)
+        {
+            for (int c = 0; c < 2; c++) for (int l = 0; l < 2; l++) { m.SetTexture(DId[c, l], _d[c, l]); m.SetTexture(NId[c, l], _n[c, l]); }
+            for (int c = 0; c < SpectralOcean.DetailCascades; c++) for (int l = 0; l < 2; l++) m.SetTexture(SId[c, l], _s[c, l]);
+            for (int c = 0; c < 5; c++) for (int l = 0; l < 2; l++) m.SetTexture(MId[c, l], _m[c, l]);
         }
 
         void StepFoam(SpectralOcean ocean, double t, Material water)
@@ -144,7 +170,8 @@ namespace FoilLab
         public void Apply(ComputeShader cs, int kernel)
         {
             for (int c = 0; c < 2; c++) for (int l = 0; l < 2; l++) { cs.SetTexture(kernel, DId[c, l], _d[c, l]); cs.SetTexture(kernel, NId[c, l], _n[c, l]); }
-            for (int l = 0; l < 2; l++) cs.SetTexture(kernel, SId[l], _s[l]);
+            for (int c = 0; c < SpectralOcean.DetailCascades; c++) for (int l = 0; l < 2; l++) cs.SetTexture(kernel, SId[c, l], _s[c, l]);
+            for (int c = 0; c < 5; c++) for (int l = 0; l < 2; l++) cs.SetTexture(kernel, MId[c, l], _m[c, l]);
             cs.SetVectorArray(uFft, _cfgV);
         }
 
@@ -181,11 +208,20 @@ namespace FoilLab
                 t.Apply(false, false);
             }
             if (o.DetailEnabled)
+                for (int c = 2; c < 2 + SpectralOcean.DetailCascades; c++)
+                {
+                    int sz = SpectralOcean.Sizes[c];
+                    o.PackGrid(n, c, _dBuf, _sBuf);
+                    var t = _s[c - 2, layer];
+                    for (int lv = 0, s = sz; s >= 1; lv++, s >>= 1) t.SetPixelData(_sBuf, lv, SpectralOcean.MipOffset(sz, 2, lv));
+                    t.Apply(false, false);
+                }
+            for (int c = 0; c < 5; c++)
             {
-                int sz = SpectralOcean.Sizes[2];
-                o.PackGrid(n, 2, _dBuf, _sBuf);
-                var t = _s[layer];
-                for (int lv = 0, s = sz; s >= 1; lv++, s >>= 1) t.SetPixelData(_sBuf, lv, SpectralOcean.MipOffset(sz, 2, lv));
+                int sz = SpectralOcean.Sizes[c];
+                o.PackMoments(n, c, _mBuf);
+                var t = _m[c, layer];
+                for (int lv = 0, s = sz; s >= 1; lv++, s >>= 1) t.SetPixelData(_mBuf, lv, SpectralOcean.MipOffset(sz, 4, lv));
                 t.Apply(false, false);
             }
             _held[layer] = n;
@@ -196,6 +232,7 @@ namespace FoilLab
             foreach (var t in _d) Kill(t);
             foreach (var t in _n) Kill(t);
             foreach (var t in _s) Kill(t);
+            foreach (var t in _m) Kill(t);
             if (_fa != null) { _fa.Release(); UnityEngine.Object.Destroy(_fa); _fa = null; }
             if (_fb != null) { _fb.Release(); UnityEngine.Object.Destroy(_fb); _fb = null; }
             if (_fd != null) { _fd.Release(); UnityEngine.Object.Destroy(_fd); _fd = null; }

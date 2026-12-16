@@ -23,7 +23,7 @@ namespace FoilLab
         Transform _root;
         Mesh _mast, _main, _jib, _batten, _roll;
         Material[] _mainMats; Material _jibMat;   // the cloth materials (BoatSail): the per-frame motion inputs go here
-        GameObject _jibGo;
+        GameObject _jibGo, _jibPaneGo; Material _jibPaneMat, _mainPaneMat;   // the jib and its clear window pane
         Vector3[] _mastV, _mastN, _mainV, _mainN, _jibV, _jibN, _battenV, _battenN, _rollV, _rollN;
         readonly System.Collections.Generic.List<Material> _mats = new System.Collections.Generic.List<Material>();
 
@@ -46,7 +46,7 @@ namespace FoilLab
         {
             bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
             if (_root != null) _root.gameObject.SetActive(hobie);
-            if (hobie) { _sails = new HobieSails(); _rollTris = false; Feed(0, true); }   // a fresh sail state: boat.js's first update snaps (dt 0)
+            if (hobie) { _sails = new HobieSails { WindShake = true }; _rollTris = false; Feed(0, true); }   // a fresh sail state: boat.js's first update snaps (dt 0)
             var dbg = GetComponent<BoatDebugView>();
             if (dbg != null) dbg.RebuildIfNeeded();
         }
@@ -89,10 +89,27 @@ namespace FoilLab
             }
             _mainMats = mats; SetCoords(_main, s.MainCoord);
             var mgo = Part("mainsail", _main, mats[0]); mgo.GetComponent<MeshRenderer>().sharedMaterials = mats;
+            // the mainsail's clear telltale window, low in the blue foot panel (the real sail plan): cut in every band's cloth, a clear pane over the same mesh
+            float ml = (float)HobieSails.MainLuffH;
+            foreach (var bm in mats) { bm.SetVector("_SailWindow", new Vector4(0.31f, 0.69f, 0.025f, 0.07f)); bm.SetVector("_SailWindowB", new Vector4(0.025f / ml, 0f, 1f, 0f)); }
+            _mainPaneMat = new Material(mats[0]) { name = "boat main window pane", renderQueue = 3000 }; _own.Add(_mainPaneMat);
+            _mainPaneMat.SetVector("_SailWindowB", new Vector4(0.025f / ml, 1f, 1f, 0f));
+            _mainPaneMat.SetVector(BoatSailsViewIds._BaseColor, new Vector4(0.8f, 0.92f, 1f, 1f)); _mainPaneMat.SetOverrideTag("RenderType", "Transparent");
+            _mainPaneMat.SetFloat("_SrcBlend", (float)BlendMode.One); _mainPaneMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); _mainPaneMat.SetFloat("_ZWrite", 0f);
+            var mpg = Part("mainWindow", _main, _mainPaneMat); mpg.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             _jib = Dyn("jib", s.JibPos.Length / 3, s.JibIndex, out _jibV, out _jibN);
             _jibMat = SailMat(Hex(0xf2c200), 0, 1, (float)HobieSails.JibLuffL, 0.04f, 1.9f);   // RIG.cloth.seamSlopeJib; boat.js's jib phase 1.9
             _jibGo = Part("jib", _jib, _jibMat); SetCoords(_jib, s.JibCoord);
+            // the competition jib's clear telltale window: the cloth is open there, a clear plastic pane (same mesh, transparent) fills it; Hobie 14 jib luff 5.2 m
+            float jl = (float)HobieSails.JibLuffL;
+            _jibMat.SetVector("_SailWindow", new Vector4(0.28f, 0.88f, 0.045f, 0.105f));   // low in the foot panel, as on the real sail plan
+            _jibMat.SetVector("_SailWindowB", new Vector4(0.02f / jl, 0f, 1f, 0f));
+            _jibPaneMat = new Material(_jibMat) { name = "boat jib window pane", renderQueue = 3000 }; _own.Add(_jibPaneMat);
+            _jibPaneMat.SetVector("_SailWindowB", new Vector4(0.02f / jl, 1f, 1f, 0f));
+            _jibPaneMat.SetVector(BoatSailsViewIds._BaseColor, new Vector4(0.8f, 0.92f, 1f, 1f)); _jibPaneMat.SetOverrideTag("RenderType", "Transparent");
+            _jibPaneMat.SetFloat("_SrcBlend", (float)BlendMode.One); _jibPaneMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha); _jibPaneMat.SetFloat("_ZWrite", 0f);
+            _jibPaneGo = Part("jibWindow", _jib, _jibPaneMat); _jibPaneGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
             _batten = Dyn("battens", s.BattenPos.Length / 3, s.BattenIndex, out _battenV, out _battenN);
             Part("battens", _batten, Mat(sh, Hex(0x1b2027), 0.7f, 0f, true)).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
@@ -139,7 +156,7 @@ namespace FoilLab
             SetRollTriangles();
             Upload(_sails.RollPos, _sails.RollNormal, _rollV, _rollN, _roll);
             DriveCloth();
-            _jibGo.SetActive(_sails.JibVisible);
+            _jibGo.SetActive(_sails.JibVisible); if (_jibPaneGo != null) _jibPaneGo.SetActive(_sails.JibVisible);
             if (_sails.JibVisible) Upload(_sails.JibPos, _sails.JibNormal, _jibV, _jibN, _jib);
         }
 
@@ -156,6 +173,7 @@ namespace FoilLab
             m.SetVector(BoatSailsViewIds._SailTape, new Vector4(0.045f, 0.025f, 0.025f, 0));                  // tapeLuff, tapeLeech, tapeFoot
             m.SetVector(BoatSailsViewIds._SailMotion, new Vector4(0.5f, 0.3f, phase, 0));
             m.SetFloat(BoatSailsViewIds._SailTrans, 0.30f); m.SetFloat(BoatSailsViewIds._SailLobe, 1.6f); m.SetVector(BoatSailsViewIds._SailBack, new Vector4(1.35f, 2.5f, 0, 0));
+            SailFabric.Apply(m, SailFabric.Kind.Polyester, false);   // the Hobie 14's Dacron: real polyester weave with parallax depth
             _own.Add(m); return m;
         }
         readonly List<Object> _own = new List<Object>();
@@ -173,6 +191,8 @@ namespace FoilLab
             SetTension(new[] { _jibMat }, (float)(s.Jib.Load * (1.0 - s.Jib.LuffV)));
             SetClothMotion(_jibMat, s.JibPressure, s.JibFlutter, s.Jib.LuffV);
             var jb = _jibMat.GetVector(BoatSailsViewIds._SailBand); _jibMat.SetVector(BoatSailsViewIds._SailBand, new Vector4(jb.x, jb.y, jb.z, Mathf.Max((float)s.Jib.Furl, 0.05f)));   // chord scale: the furled jib's seams
+            if (_mainPaneMat != null) foreach (var id in new[] { BoatSailsViewIds._SailMotion, BoatSailsViewIds._SailTension }) _mainPaneMat.SetVector(id, _mainMats[0].GetVector(id));   // the main's pane rides the cloth too
+            if (_jibPaneMat != null) foreach (var id in new[] { BoatSailsViewIds._SailMotion, BoatSailsViewIds._SailTension, BoatSailsViewIds._SailBand }) _jibPaneMat.SetVector(id, _jibMat.GetVector(id));   // the pane rides the cloth exactly
         }
 
         /// <summary>Sheet tension (0 eased, 1 hard) from the sail's load and luffing: flattens the belly, fans creases out of the tack and clew, untwists the leech.</summary>

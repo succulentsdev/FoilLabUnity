@@ -19,6 +19,7 @@ Shader "FoilLab/FantasyTrail"
         {
             Name "FantasyTrail"
             Tags { "LightMode" = "ForwardOnly" }
+            Stencil { WriteMask 2 Ref 2 Comp Always Pass Replace }   // HDRP ExcludeFromTUAndAA: no TAA history, so no ghost trails
             Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
             Cull Off

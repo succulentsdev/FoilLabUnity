@@ -1,0 +1,12 @@
+tag mild_stbd_custom
+water pass: custom
+start tack 1  boat hobie  venue sandiego  gfx ultra  quality level 0
+TWS 12 kt  sea slider 0.4  wind seed 12345  gust 0  fixed dt 0.008333334  captureFramerate 30  every 10 frames  steerSign 1
+helm camera fov 60.63  exposure: see volume  frames 3359
+schedule:
+  0.0s  close-hauled, build speed  (target TWA 55, power 0.9)
+  16.0s  bear away to a beam reach: lift off  (target TWA 90, power 1)
+  40.0s  hold the reach through the chop  (target TWA 100, power 1)
+  60.0s  bear away hard: the turn, the old wake stays behind  (target TWA 140, power 0.8)
+  78.0s  head back up to the reach  (target TWA 100, power 1)
+  94.0s  sheets out, coast down  (target TWA 95, power 0)

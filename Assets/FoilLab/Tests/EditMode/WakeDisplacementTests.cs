@@ -99,6 +99,29 @@ namespace FoilLab.Tests
             Assert.AreEqual(Math.Pow(0.85 / 0.17, -WakeWavePlanner.FlankBeamExp), wide.flank / slim.flank, 0.05);
         }
 
+        [Test] public void AttachedFlowLeavesOneResidualBudgetForWideHullPressure()
+        {
+            var p = new WakeWavePlanner(false);
+            var hull = Hull(0.08, 0.42);
+            var full = Push(p, hull);
+            hull.AttachedPressureFraction = BowMound.AttachedFlowFraction(3, 0.5, hull.Immersion, 1);
+            hull.Slam = 1;
+            double residual = 1 - hull.AttachedPressureFraction;
+            var shared = Push(p, hull);
+            Assert.That(hull.AttachedPressureFraction, Is.InRange(0.01, BowMound.MaxAttachedPressureFraction));
+            Assert.AreEqual(0, BowMound.AttachedFlowFraction(3, 0.5, 0, 1));
+            Assert.AreEqual(full.mound * residual, shared.mound, 1e-12);
+            Assert.AreEqual(full.flank * residual, shared.flank, 1e-12);
+
+            var stamps = new WakeImpulse[16];
+            p.BuildImpulses(new[] { hull }, 1, Array.Empty<WakeSource>(), 0, stamps);
+            Assert.Greater(stamps[0].Accel, 0);
+            Assert.Less(stamps[1].Accel, 0);
+            Assert.That(stamps[1].X, Is.InRange(hull.Stern.x, hull.Stern.x + 0.2 * hull.Length));
+            Assert.AreEqual(0, stamps[0].Accel * stamps[0].RAlong * stamps[0].RAcross
+                + stamps[1].Accel * stamps[1].RAlong * stamps[1].RAcross, 1e-12);
+        }
+
         [Test] public void NoSectionKeepsTheOldLaw()
         {
             var p = new WakeWavePlanner(false); var q = new WakeWavePlanner(false) { DisplacementBudget = 0 };

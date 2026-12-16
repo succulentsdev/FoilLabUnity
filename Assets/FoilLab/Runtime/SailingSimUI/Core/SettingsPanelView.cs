@@ -26,6 +26,8 @@ namespace SailingSim.UI
             UIKit.Size(UIKit.Eyebrow(root, "Graphics", UIKit.Accent).rectTransform, -1, 26);
             var names = new List<string>(QualitySettings.names);
             UIKit.MakeStepper(root, "Quality", names, SailingSettings.QualityLevel, i => SailingSettings.QualityLevel = i);
+            UIKit.MakeStepper(root, "Anti-aliasing", new List<string> { "Off", "SMAA", "TAA" }, SailingSettings.AntiAliasing, i => SailingSettings.AntiAliasing = i);
+            UIKit.MakeStepper(root, "Upscaling (DLSS)", new List<string> { "Off", "Quality", "Balanced", "Performance" }, SailingSettings.Upscaling, i => SailingSettings.Upscaling = i);
 
             UIKit.Size(UIKit.Eyebrow(root, "Camera & HUD", UIKit.Accent).rectTransform, -1, 26);
             UIKit.MakeSlider(root, "Camera sensitivity", 0.2f, 2f, SailingSettings.CameraSensitivity,
@@ -35,6 +37,6 @@ namespace SailingSim.UI
         }
 
         /// <summary>Height the form needs, for sizing its host panel.</summary>
-        public const float PreferredHeight = 26 * 3 + 62 * 4 + 54 + 46 + 12 * 8;
+        public const float PreferredHeight = 26 * 3 + 62 * 6 + 54 + 46 + 12 * 10;
     }
 }

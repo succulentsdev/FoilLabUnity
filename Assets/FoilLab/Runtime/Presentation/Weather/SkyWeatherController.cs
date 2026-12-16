@@ -552,10 +552,8 @@ namespace FoilLab
             _cam = Camera.main;
             _camHd = null;
             if (_cam != null) _cam.TryGetComponent(out _camHd);
-            // TAA needs motion vectors the custom foliage/water shaders don't write: trees and water reflections ghost and
-            // jitter every frame. SMAA is spatial only, so it is stable under camera motion.
-            if (_camHd != null && _camHd.antialiasing == HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing)
-                _camHd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            // main-camera AA comes from the Graphics panel's saved choice (default SMAA until TAA is verified over water)
+            HdrpCameraSetup.ApplyAntialiasing(_camHd, HdrpCameraSetup.SavedAa); HdrpCameraSetup.ApplyUpscaling(_camHd, HdrpCameraSetup.SavedUpscale);
             if (_camHd != null && _applied)
             {
                 if (!_camSaved) { _camClear = _camHd.clearColorMode; _camSaved = true; }

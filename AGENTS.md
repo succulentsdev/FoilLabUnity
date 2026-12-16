@@ -116,3 +116,5 @@ At the end of a task, report the checkout, behavior changed, tests and renders, 
 ## Further reading
 
 [Boat materials](Docs/HDRP_BOAT_MATERIALS.md) · [Deck walking](Docs/HDRP_DECK_WALK.md) · [Water and dynamics](Docs/HDRP_WATER_AND_6DOF.md) · [Sky and weather](Docs/HDRP_SKY_WEATHER.md) · [Visual presets](Docs/HDRP_VISUAL_PRESETS.md) · [UI](Docs/SailingSimUI.md) · [Boat pipeline](Tools/BoatPipeline/README.md) · [Class boat bakes](Tools/ClassBoatBake/README.md)
+
+- Water look (2026-12-15): wave Choppiness 1.0 -> 1.2 (SeaState presets and WaveModel.SEA; MaxKH cap 0.8 unchanged, so the surface still cannot fold). WaterFS.hlsl crest SSS is a fixed emerald #0E5A58 masked by crestMaskF() * pow(saturate(dot(V, -SunDir)), 3), independent of uSSSColor. WaterFS.hlsl is generated from foil-lab-src env.js; port the same edit there when the generator is next run, or this one is overwritten.

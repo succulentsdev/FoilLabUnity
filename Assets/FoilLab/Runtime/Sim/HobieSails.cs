@@ -68,6 +68,8 @@ namespace FoilLab.Sim
         public const double MainLuffH = MainHeadY - MainTackY;
         public static readonly double JibLuffL = Math.Sqrt((JH[0] - JT[0]) * (JH[0] - JT[0]) + (JH[1] - JT[1]) * (JH[1] - JT[1]) + (JH[2] - JT[2]) * (JH[2] - JT[2]));
         public double MainPressure, MainFlutter, JibPressure, JibFlutter;
+        /// <summary>Wind shake / turbulence on the cloth from 10 kt (SailShake). Off by default so boat.js's golden parity holds; the view turns it on.</summary>
+        public bool WindShake; double _shake, _slack;   // WindShake also gates the baggy light-air slack (SailShake.Slack)
         public double MastRotation => _mastRot;
         public double MastBend => _mastBend;
         public (double x, double y, double z) Clew { get; private set; }
@@ -206,6 +208,7 @@ namespace FoilLab.Sim
         void Dynamics(in SailInput s, int windSide, double dt, double t)
         {
             double twsKt = (s.HasTws ? s.Tws : 15 * KT) / KT;
+            _shake = WindShake ? SailShake.Amount(twsKt * KT) : 0; _slack = WindShake ? SailShake.Slack(twsKt * KT) : 0;
             double aws = s.HasAws ? s.Aws : twsKt * KT;
             if (_awsS < 0 || !(dt > 0)) _awsS = aws; else _awsS += (aws - _awsS) * (1 - Math.Exp(-dt / 2.5));
             _gust = Clamp((aws - _awsS) / Math.Max(_awsS, 0.5), -0.3, 0.3);
@@ -375,8 +378,20 @@ namespace FoilLab.Sim
             }
             n += (0.006 + 0.03 * L) * Math.Pow(f, 4) * Math.Sin(t * 8.5 + v * 7.0);
             n += SP.LeeS * 0.004 * Math.Sin(t * 1.3 + v * 2.0) * CamberShape(f);
+            n += SailShake.Offset(_shake, t, v, f, 1.0) + SailShake.Baggy(_slack, t, v, f, 1.2, SP.LeeS);
             n *= LuffPin(f);
             ox = lx - ct * c * f + st * n; oy = y; oz = lz + st * c * f + ct * n;
+            if (WindShake)
+            {   // the clew: the mainsheet draws the cloth into the corner, so the foot and leech curve in toward where the rope attaches (aft and down), creases fan out
+                double R = 0.2 * Math.Min(MainLuffH, MainFootLen), dd = Math.Sqrt(v * MainLuffH * v * MainLuffH + (1 - f) * c * (1 - f) * c), w = SailShake.CornerW(dd, R);
+                if (w > 0)
+                {
+                    double px = -ct, py = -1, pz = st, pl = Math.Sqrt(px * px + py * py + pz * pz);
+                    double pull = SailShake.CornerPull(SP.Load) * R * w * (1 - 0.5 * L) / pl;
+                    double ripple = 0.03 * R * w * (0.3 + SP.Load) * Math.Sin(dd / R * 14 - t * 0.4) * (1 - w * 0.5);
+                    ox += px * pull + st * ripple; oy += py * pull; oz += pz * pull + ct * ripple;
+                }
+            }
         }
 
         void UpdateMain()
@@ -486,6 +501,7 @@ namespace FoilLab.Sim
                 n -= P.LeeS * L * cl * 0.05 * lf * lf;
             }
             n += (0.004 + 0.02 * L) * Math.Pow(f, 4) * Math.Sin(P.T * 9 + v * 6);
+            n += SailShake.Offset(_shake, P.T + 3.1, v, f, 0.6) + SailShake.Baggy(_slack, P.T + 1.9, v, f, 0.7, P.LeeS);
             n *= LuffPin(f);
             ox = jl[0] + rx * (f * F) + nx * n; oy = jl[1] + ry * (f * F) + ny * n; oz = jl[2] + rz * (f * F) + nz * n;
         }

@@ -154,7 +154,7 @@ namespace FoilLab
                     double x = s.X - mx * back, z = s.Z - mz * back;
                     double ra = Math.Max(s.RAlong * inv, 1.2), rc = Math.Max(s.RAcross * inv, 1.2);
                     // a source narrower than the grid is widened: keep its total push (the Gaussian's area) the same
-                    double area = Math.Max(s.RAlong * inv, 0.3) * Math.Max(s.RAcross * inv, 0.3) / (ra * rc);
+                    double area = Math.Max(s.RAlong * inv, 0) * Math.Max(s.RAcross * inv, 0) / (ra * rc);
                     double pulse = s.Osc > 0 ? (1 - s.Osc) + s.Osc * 1.6 * Math.Sin(s.OscRate * _t + s.Phase) : 1;
                     double dl = Math.Sqrt(s.DirX * s.DirX + s.DirZ * s.DirZ);
                     double dxn = dl > 1e-6 ? s.DirX / dl : 1, dzn = dl > 1e-6 ? s.DirZ / dl : 0;
@@ -197,8 +197,9 @@ namespace FoilLab
                     double energy = atRef * FoilLab.WhiteWater.Visible(FoilLab.WhiteWater.Power(e.Speed, length, e.Immersion));
                     shear += white * (energy - shear);
                 }
-                double load = BowMound.DisplacementLoad(e.Speed, e.Immersion, e.SectionArea, length);
+                double load = BowMound.DisplacementLoad(Math.Min(e.Speed, 12), e.Immersion, e.SectionArea, length);
                 double budget = load > 0 ? Clamp(DisplacementBudget, 0, 1) : 0;
+                double residual = BowMound.ResidualFraction(e.AttachedPressureFraction);
                 for (int j = 0; j < 3 && n + 2 <= output.Length; j++)
                 {
                     double beam = j == 0 ? e.ShoulderBeam : j == 1 ? e.MidBeam : e.ExitBeam;
@@ -220,7 +221,7 @@ namespace FoilLab
                         double reply = Math.Pow(FlankBeamRef / gap, FlankBeamExp);
                         push += budget * (FlankPerLoad * reply * load * weight / 2.25 / (2 * Math.Sqrt(Math.PI) * 0.16 * length * width) - push);
                     }
-                    double outward = HullGain * AcrossAccelGain * push * Smooth(0.3, 1.2, e.Speed);
+                    double outward = residual * HullGain * AcrossAccelGain * push * Smooth(0.3, 1.2, e.Speed);
                     double rate = shear * Smooth(0, 0.18, beam) * (j == 0 ? 1 + e.Slam : j == 1 ? 0.38 : 0.16);
                     for (int side = -1; side <= 1; side += 2)
                         output[n++] = new WakeImpulse

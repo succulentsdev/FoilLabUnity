@@ -219,16 +219,21 @@ namespace FoilLab
                 case Kind.Gelcoat:   // moulded white fibreglass: liquid-glossy under a full clear coat, faint roughness breakup (water spots, buffing streaks), normals near flat; albedo capped ~0.82
                     m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
                     m.SetVector(_Detail, new Vector4(0.04f, 4f, 0.16f, 0f));   // mould waviness slope 0.04
-                    m.SetFloat(_Roughness, 0.32f); m.SetFloat(_Metalness, 0f);   // softer resin base (smoothness 0.68) under the crisp glaze
-                    m.SetVector(_Coat, new Vector4(1f, 0.91f, 0.66f, 1f));   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
+                    m.SetFloat(_Roughness, 0.28f); m.SetFloat(_Metalness, 0f);   // resin base smoothness 0.72 under the glaze
+                    m.SetVector(_Coat, new Vector4(1f, 0.75f, 0.66f, 1f));   // coat smoothness 0.75 mean, broken up +-0.07 by _Macro.w below (0.68 salt-dulled .. 0.82 fresh wax), not the old 0.91-0.93 mirror   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
                     if (m.name.IndexOf("gelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(_BaseColor))
                         m.SetColor(_BaseColor, new Color(0.63f, 0.645f, 0.62f, 1f));   // marine gelcoat off-white, linear 0.63 = sRGB ~#D0D2CE (was 0.84 = #ECECE9, which clipped the midday tonemapper and flattened the curves)
-                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.045f, 1.8f, 0f, 0f));   // faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
+                    else if (m.HasProperty(_BaseColor))   // any other white hull / coachroof (e.g. Livery_Hull): never pure white, clamp the baked base to the same 0.66 linear ceiling
+                    {
+                        var bc = m.GetColor(_BaseColor);
+                        m.SetColor(_BaseColor, new Color(Mathf.Min(bc.r, 0.66f), Mathf.Min(bc.g, 0.67f), Mathf.Min(bc.b, 0.66f), bc.a));
+                    }
+                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.045f, 1.8f, 0f, 0.07f));   // w: clear-coat smoothness +-0.07; faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
                     if (m.name.IndexOf("f27_whitegelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // Corsair F27: a cooler, cleaner white (sRGB ~#D5D8D9) so sail shade doesn't turn it clay-grey, a touch more sky in the gloss and fill, +-0.04 roughness breakup
                         m.SetColor(_BaseColor, new Color(0.67f, 0.69f, 0.70f, 1f));
                         m.SetFloat("_EnvIntensity", 1.25f);
-                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.04f, 1.8f, 0f, 0f));
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.04f, 1.8f, 0f, 0.07f));
                     }
                     break;
                 case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture

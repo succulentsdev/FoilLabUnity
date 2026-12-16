@@ -14,6 +14,7 @@ Shader "FoilLab/FineSpray"
         {
             Name "FoilLabFineSpray"
             Tags { "LightMode" = "SRPDefaultUnlit" }
+            Stencil { WriteMask 2 Ref 2 Comp Always Pass Replace }   // HDRP ExcludeFromTUAndAA: no TAA history, so no ghost trails
             Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
             Cull Off

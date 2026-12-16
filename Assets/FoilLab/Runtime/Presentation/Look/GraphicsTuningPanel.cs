@@ -103,11 +103,16 @@ namespace FoilLab
             _prevLook = look;
         }
 
+        /// <summary>Left edge (px) the other top-left UI (GFX button / Graphics settings panel) must start at so it clears this panel while it is open.</summary>
+        public static float LeftInset => _open ? 12f + W + 12f : 16f;
+        static bool _open;
+
         void Update()
         {
 #if FOILLAB_INPUT_SYSTEM
             if (Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame) visible = !visible;
 #endif
+            _open = visible;
             // look for the scene's pieces once a second, at most 20 times a scene (a scene without a Bloom volume must not search forever)
             if ((_sky == null || _env == null || _maps == null || _presets == null || _bloom == null) && _tries < 20 && Time.unscaledTime >= _nextFind)
             { _nextFind = Time.unscaledTime + 1f; _tries++; Find(); }

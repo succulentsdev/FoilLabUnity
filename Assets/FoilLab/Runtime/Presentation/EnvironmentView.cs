@@ -66,6 +66,7 @@ namespace FoilLab
 
         Material _water, _sky, _atm, _atmBake;
         Mesh _waterMesh;
+        WaterStyleControls _waterStyle;
         Transform _skyT, _atmT;
         Renderer _skyR, _atmR;
         float _t0;
@@ -257,7 +258,9 @@ namespace FoilLab
         void Awake()
         {
             if (FoilLabLaunch.DeferWorldForMenu) { enabled = false; return; }
-            if (GetComponent<WaterStyleControls>() == null) gameObject.AddComponent<WaterStyleControls>();   // select this object in Play Mode: Water Style Controls
+            _waterStyle = GetComponent<WaterStyleControls>();
+            if (_waterStyle == null) _waterStyle = gameObject.AddComponent<WaterStyleControls>();
+            if (GetComponent<WaterVisualTuner>() == null) gameObject.AddComponent<WaterVisualTuner>();   // F4: sailing-texture and whitecap sliders
             if (GetComponent<HdrpOceanSwitch>() == null) gameObject.AddComponent<HdrpOceanSwitch>();         // F12: FoilLab water / HDRP Water (custom by default)
             if (viewCamera == null) viewCamera = Camera.main;
             if (FoilLabLaunch.Gfx != null) quality = FoilLabLaunch.Gfx == "mobile" ? WaterQuality.Lite : WaterQuality.High;   // menu.js: graphics is baked in at start
@@ -268,6 +271,8 @@ namespace FoilLab
             if (quality == WaterQuality.Lite) _water.EnableKeyword("_FL_WATER_LITE");
             _sky = new Material(ss) { name = "FoilLab Sky (runtime)" };
             _driver = new WaterUniformDriver(quality != WaterQuality.High);
+            _tier = ResolveMeshTier(meshTier);
+            _driver.RefineHullGrid = quality == WaterQuality.High && _tier != WaterMeshTier.SteamDeck;
             // wakefield.js 'small': a short screen side under 700 px or at most 4 cores
             bool smallDevice = Mathf.Min(Screen.width, Screen.height) < 700 || SystemInfo.processorCount <= 4;
             _wake = new WakeFieldView(smallDevice, wakeShader != null ? wakeShader : Shader.Find("Hidden/FoilLab/WakeSim"));
@@ -281,7 +286,7 @@ namespace FoilLab
             // wake.js foam trails and fine foil spray (fed by the driver, drawn here)
             // A small docked Game view can still render high resolution HDRP
             // cameras. Use the selected quality tier for the spray budget.
-            bool smallSpray = quality != WaterQuality.High || ResolveMeshTier(meshTier) == WaterMeshTier.SteamDeck;
+            bool smallSpray = quality != WaterQuality.High || _tier == WaterMeshTier.SteamDeck;
             _fx = new FoamSprayView(transform, smallDevice,
                 foamTrailShader != null ? foamTrailShader : Shader.Find("FoilLab/FoamTrails"),
                 fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1, smallSpray);
@@ -334,7 +339,7 @@ namespace FoilLab
 
             var water = new GameObject("Water");
             water.transform.SetParent(transform, false);
-            _waterMesh = BuildWaterGrid(quality != WaterQuality.High, FoilLabLaunch.TestMode ? TestPatchHalfExtent : waterExtent, ResolveMeshTier(meshTier));
+            _waterMesh = BuildWaterGrid(quality != WaterQuality.High, FoilLabLaunch.TestMode ? TestPatchHalfExtent : waterExtent, _tier);
             water.AddComponent<MeshFilter>().sharedMesh = _waterMesh;
             var wr = water.AddComponent<MeshRenderer>();
             wr.sharedMaterial = _water;
@@ -654,7 +659,8 @@ namespace FoilLab
             if (_waveSim != null) _waveSim.Diagnostics = diag;
             Shader.SetGlobalFloat(LocalComposeDeltaId, diag.localComposite - 1f);
             Shader.SetGlobalFloat(LocalOverlapId, diag.oldLocalOverlap ? 1f : 0f);   // unset reads 0: the partition
-            _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime);
+            runner.GetInterpolatedPose(out var hullPosition, out var hullRotation);
+            _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime, RenderWaterPose.FromUnity(hullPosition, hullRotation));
             var d = _driver;
             if (waveOn)
             {
@@ -729,20 +735,31 @@ namespace FoilLab
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
-            _sheets?.Push(d, w, runner.Waves);
             UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
             {
                 var hull = d.Hulls[i];
                 var e = hull.Entry;
-                if (e.Run <= 0) continue;
+                if (!hull.Wet) continue;
+                double length = SimMath.Hypot(hull.Bow.x - hull.Stern.x, hull.Bow.z - hull.Stern.z);
+                if (length <= 0.05) continue;
+                bool hasRidge = e.Run > 0 && e.Port + e.Starboard > 0;
+                if (!hasRidge)
+                {
+                    // A wet hull still needs a local-field corridor when its analytic ridge is absent.
+                    e.Run = 0;
+                    e.Beam = System.Math.Max(hull.ShoulderBeam, hull.MidBeam);
+                    e.Width = System.Math.Max(0.1, 0.3 * e.Beam);
+                    e.Spread = e.Station = 0;
+                    e.Port = e.Starboard = 0;
+                }
                 int j = 3 * count++;
                 _bowData[j] = new Vector4((float)hull.Bow.x, (float)hull.Bow.z, (float)hull.Fwd.x, (float)hull.Fwd.z);
                 _bowData[j + 1] = new Vector4((float)e.Run, (float)e.Beam, (float)e.Spread, (float)e.Width);
                 float ridge = wakeDiagnostics != null ? wakeDiagnostics.attachedRidge : 1f;   // diagnostics: the attached ridge's height only
                 _bowData[j + 2] = new Vector4((float)e.Port * ridge, (float)e.Starboard * ridge, (float)hull.Slam, (float)e.Station);
-                double wetLength = hull.Wet && (wakeDiagnostics == null || !wakeDiagnostics.oldLocalOverlap) ? System.Math.Sqrt((hull.Bow.x - hull.Stern.x) * (hull.Bow.x - hull.Stern.x) + (hull.Bow.z - hull.Stern.z) * (hull.Bow.z - hull.Stern.z)) : 0;
+                double wetLength = diag.oldLocalOverlap ? 0 : length;
                 _hullSpan[count - 1] = new Vector4((float)wetLength, (float)LocalWideHandover.Handover(wetLength), 0, 0);
             }
             w.SetFloat("_FLBowCount", count);
@@ -774,6 +791,26 @@ namespace FoilLab
             w.SetFloat(EnvironmentViewIds.uCamUnder, d.CamUnder ? 1 : 0);
             _under?.Update(viewCamera, w, runner.Waves, d.SeaTime);
             w.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
+            if (_sheets != null)
+            {
+                var material = _sheets.Material;
+                material.SetFloat("_FLBowCount", count);
+                if (count > 0)
+                {
+                    material.SetVectorArray("_FLBowData", _bowData);
+                    material.SetVectorArray("_FLHullSpan", _hullSpan);
+                }
+                material.SetFloat("_WakeDebug", w.HasFloat("_WakeDebug") ? w.GetFloat("_WakeDebug") : 0f);
+                material.SetFloat("_FLUseRealisticPressure", w.GetShaderPassEnabled("SRPDefaultUnlit") ? 1f : 0f);
+                if (waveOn || _waterStyle == null || !_waterStyle.wakeField)
+                    material.SetFloat(WakeFieldViewIds.uWakeOn, 0);
+                else
+                {
+                    _wake.Publish(material);
+                    material.SetFloat("uWakeHeight", _waterStyle.wakeHeight);
+                }
+                _sheets.Push(d, w, runner.Waves);
+            }
             w.SetVector(EnvironmentViewIds.uBoatPos, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
             w.SetVector(EnvironmentViewIds.uBoatFwd, new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
             // the sun's shadow on the near water: by day, on 'high', when the light casts (URP's map stands in for three's)

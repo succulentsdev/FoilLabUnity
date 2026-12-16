@@ -53,7 +53,7 @@ namespace FoilLab
         void Awake()
         {
             Time.fixedDeltaTime = 1f / FoilSim.Hz;
-            Time.maximumDeltaTime = 0.05f;   // caps catch-up at 6 steps/frame; mirrors ProjectSettings/TimeManager.asset
+            Time.maximumDeltaTime = 0.025f;   // caps catch-up at 3 steps/frame (sim runs slow-mo when overloaded instead of spiralling to ~15 fps); mirrors ProjectSettings/TimeManager.asset
             if (settings == null) settings = ScriptableObject.CreateInstance<FoilLabSimSettings>();
             Build();
         }
@@ -116,7 +116,7 @@ namespace FoilLab
 
         /// <summary>Main-thread time spent in SimRunner.FixedUpdate (every runner: player and AI) and the number of
         /// steps, summed since the FPS counter last read them. Read and cleared by FpsCounter once a frame.</summary>
-        public static long SimTicks, SimSteps;
+        public static long SimTicks, SimSteps, WaveTicks, CoreTicks, HookTicks;   // per-frame sim cost breakdown for the FPS overlay
 
         void FixedUpdate()
         {
@@ -142,11 +142,14 @@ namespace FoilLab
             }
             if (Sim.Model != settings.physicsModel) Sim.Model = settings.physicsModel;   // live switch; Realism's added mass ramps in over ~0.05 s
             if (_tuning != null && _tuning.Revision != _tuningRev) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
+            long a0 = System.Diagnostics.Stopwatch.GetTimestamp();
             using (MkWaves.Auto()) Waves?.Update(H, Sim.Ctl.Tws * SimMath.KT, -Math.PI / 2);
+            long a1 = System.Diagnostics.Stopwatch.GetTimestamp(); WaveTicks += a1 - a0;
             var restore = WindBegin?.Invoke(Sim, (float)H);   // a fantasy map bends the wind for this step (FantasyMapView.WindBegin); undone after
             SimOutput o;
             using (MkStep.Auto()) o = Sim.Step(H);
             restore?.Invoke();
+            long a2 = System.Diagnostics.Stopwatch.GetTimestamp(); CoreTicks += a2 - a1;
             if (!IsFinite(o))
             {
                 Debug.LogError($"FoilLab: non-finite sim state at t={o.T}; resetting the boat.");
@@ -158,6 +161,7 @@ namespace FoilLab
             SimToUnity.BoatPose(o, out _currPos, out _currRot);
             Mirror(o);
             Stepped?.Invoke(o);
+            HookTicks += System.Diagnostics.Stopwatch.GetTimestamp() - a2;
         }
 
         static bool IsFinite(SimOutput o)

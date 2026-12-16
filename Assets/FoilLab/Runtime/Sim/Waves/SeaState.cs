@@ -54,7 +54,7 @@ namespace FoilLab.Sim
             WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 40,
             SwellSlots = 0, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.08, DetailLamMax = 1.4, DetailMinWindMs = 1.2,
-            Choppiness = 1.0, MaxKH = 0.8, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, GroupAmp = 0.17,
         };
 
         public static SeaStateParams Bay() => new SeaStateParams
@@ -64,7 +64,7 @@ namespace FoilLab.Sim
             SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 14,
             SwellAngleFromWindDeg = 55, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.1, DetailLamMax = 1.8, DetailMinWindMs = 1.5,
-            Choppiness = 1.0, MaxKH = 0.8, CrossSwellDeg = 32, CrossSwellEnergy = 0.45, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 32, CrossSwellEnergy = 0.45, GroupAmp = 0.17,
         };
 
         public static SeaStateParams Ocean() => new SeaStateParams
@@ -74,7 +74,7 @@ namespace FoilLab.Sim
             SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 15,
             SwellAngleFromWindDeg = 25, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.15, DetailLamMax = 2.6, DetailMinWindMs = 2,
-            Choppiness = 1.0, MaxKH = 0.8, CrossSwellDeg = 40, CrossSwellEnergy = 0.4, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 40, CrossSwellEnergy = 0.4, GroupAmp = 0.17,
         };
 
         public static SeaStateParams For(SeaRegime r) => r == SeaRegime.Bay ? Bay() : r == SeaRegime.Ocean ? Ocean() : Lake();

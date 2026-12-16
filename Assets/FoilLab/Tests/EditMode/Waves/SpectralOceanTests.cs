@@ -322,5 +322,25 @@ namespace FoilLab.Tests
             float sMax = 0; for (int i = 0; i < 64 * 64 * 2; i++) sMax = Math.Max(sMax, Math.Abs(HalfToFloat(det[i])));
             Assert.That(sMax, Is.GreaterThan(0.01), "the detail cascade carries slopes");
         }
+
+        /// <summary>LEAN moments: the coarsest mip of (Sx², Sz²) is the cascade's whole slope variance, which is the analytic Σk²a²/2 the
+        /// spectrum reports (so mip(S²) − mip(S)² is the footprint variance the shader reads), for all five cascades.</summary>
+        [TestCase(SeaRegime.Lake, 15)]
+        [TestCase(SeaRegime.Ocean, 20)]
+        public void SlopeMoments_TopMip_MatchTheSpectrumSlopeVariance(SeaRegime r, double kt)
+        {
+            var o = Make(r, kt);
+            Assert.That(o.Cascades.Length, Is.EqualTo(5));
+            var mom = new ushort[SpectralOcean.MipChainLength(128, 4)];
+            for (int c = 0; c < o.Cascades.Length; c++)
+            {
+                int n = o.Cascades[c].N, lv = 0; for (int s = n; s > 1; s >>= 1) lv++; int top = SpectralOcean.MipOffset(n, 4, lv);
+                o.PackMoments(100, c, mom);
+                double v = HalfToFloat(mom[top]) + HalfToFloat(mom[top + 1]);
+                double expect = o.Spectrum.SlopeVar[c];
+                Assert.That(v, Is.EqualTo(expect).Within(0.2 * expect + 1e-5), $"{r} cascade {c}");
+            }
+            o.Dispose();
+        }
     }
 }
