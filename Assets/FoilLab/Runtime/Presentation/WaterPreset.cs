@@ -71,7 +71,7 @@ namespace FoilLab
 
         public static WaterLook Medium() => new WaterLook
         {
-            WindKt = 14f, SwellHeightM = 0.9f, SwellWavelengthM = 90f, Choppiness = 1.05f, DirectionalSpreadDeg = 50f, PeakSpreadFrac = 0.65f,
+            WindKt = 14f, SwellHeightM = 1.07391f, SwellWavelengthM = 85f, Choppiness = 1.05f, DirectionalSpreadDeg = 50f, PeakSpreadFrac = 0.65f,
             CrossSwellWeight = 0.4f, CrossSwellAngleDeg = 40f, SwellAngleFromWindDeg = 0f, WindSeaScale = 1f, GroupAmp = 0.12f,
             CapillaryStrength = 1f, CapillaryScale = 1.2f, CapillaryScroll = 0.6f, CapillaryFade = 110f, WindCouple = 0.25f,
             GustStrength = 0.8f, GustScale = 40f, SpecAA = 1f, RoughFloor = 0.0035f, MinSmooth = 0.8f, MaxSmooth = 0.92f,
@@ -82,13 +82,13 @@ namespace FoilLab
 
         public static WaterLook Stormy() => new WaterLook
         {
-            WindKt = 26f, SwellHeightM = 2.2f, SwellWavelengthM = 140f, Choppiness = 1.3f, DirectionalSpreadDeg = 60f, PeakSpreadFrac = 0.75f,
-            CrossSwellWeight = 0.5f, CrossSwellAngleDeg = 50f, SwellAngleFromWindDeg = 0f, WindSeaScale = 1.15f, GroupAmp = 0.12f,
-            CapillaryStrength = 1.1f, CapillaryScale = 1.2f, CapillaryScroll = 0.6f, CapillaryFade = 110f, WindCouple = 0.3f,
-            GustStrength = 1.4f, GustScale = 40f, SpecAA = 1.2f, RoughFloor = 0.005f, MinSmooth = 0.72f, MaxSmooth = 0.88f,
-            Turbidity = 1.2f, SSSIntensity = 2.2f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
-            OnsetKt = 8f, ThresholdSigma = 1.2f, Coverage = 0.85f, BreakScale = 45f, LaceContrast = 3.5f, StreakLength = 8f,
-            FoamDecaySec = 4.5f, FoamSmoothness = 0.2f, TrailOpacity = 0.5f, DebugMask = 0,
+            WindKt = 11.30435f, SwellHeightM = 1.94203f, SwellWavelengthM = 70f, Choppiness = 1.05f, DirectionalSpreadDeg = 50f, PeakSpreadFrac = 0.65f,
+            CrossSwellWeight = 0.4f, CrossSwellAngleDeg = 40f, SwellAngleFromWindDeg = 0f, WindSeaScale = 1f, GroupAmp = 0.12f,
+            CapillaryStrength = 1f, CapillaryScale = 1.2f, CapillaryScroll = 0.6f, CapillaryFade = 110f, WindCouple = 0.25f,
+            GustStrength = 0.8f, GustScale = 40f, SpecAA = 1f, RoughFloor = 0.0035f, MinSmooth = 0.8f, MaxSmooth = 0.92f,
+            Turbidity = 1f, SSSIntensity = 1.6f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
+            OnsetKt = 10f, ThresholdSigma = 1.8f, Coverage = 0.55f, BreakScale = 35f, LaceContrast = 3f, StreakLength = 4f,
+            FoamDecaySec = 2.6f, FoamSmoothness = 0.22f, TrailOpacity = 0.3f, DebugMask = 0,
         };
 
         public static WaterLook For(WaterPresetKind k) => k == WaterPresetKind.Calm ? Calm() : k == WaterPresetKind.Stormy ? Stormy() : Medium();

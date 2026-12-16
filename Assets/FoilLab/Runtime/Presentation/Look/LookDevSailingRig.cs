@@ -31,11 +31,8 @@ namespace FoilLab
     public sealed class LookDevSailingRig : MonoBehaviour
     {
         public struct Preset { public string Name; public float Kt; public Func<WaterLook> Look; public Preset(string n, float k, Func<WaterLook> l) { Name = n; Kt = k; Look = l; } }
-        public static readonly Preset[] Presets = { new Preset("calm", 6f, WaterLook.Calm), new Preset("medium", 12f, MediumLook), new Preset("heavy", 20f, HeavyLook) };
+        public static readonly Preset[] Presets = { new Preset("calm", 6f, WaterLook.Calm), new Preset("medium", 12f, WaterLook.Medium), new Preset("heavy", 20f, WaterLook.Stormy) };
 
-        // Grant's tuned looks (F4 water tuner, Copy values). Only the swell height / wavelength (and heavy's sea-building wind) differ between them.
-        static WaterLook MediumLook() { var l = WaterLook.Medium(); l.WindKt = 14f; l.SwellHeightM = 1.07391f; l.SwellWavelengthM = 85f; return l; }
-        static WaterLook HeavyLook() { var l = WaterLook.Medium(); l.WindKt = 11.30435f; l.SwellHeightM = 1.94203f; l.SwellWavelengthM = 70f; return l; }
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro" };
 
         public string Boat = "hobie";

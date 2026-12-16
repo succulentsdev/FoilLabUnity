@@ -8,6 +8,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/FoilLab/Scenes/FoilLab.unity
     guid: 2cdda8c8b9add2b4fa631b8322e8232f
+  - enabled: 1
+    path: Assets/FoilLab/Scenes/LookDev_Sailing.unity
+    guid: bf025259d0e916949a3e18f6c2d44131
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
