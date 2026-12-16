@@ -33,17 +33,20 @@ namespace FoilLab
 {
     public sealed class LookDevSailingRig : MonoBehaviour
     {
-        public struct Preset { public string Name; public float Kt; public Func<WaterLook> Look; public Preset(string n, float k, Func<WaterLook> l) { Name = n; Kt = k; Look = l; } }
-        public static readonly Preset[] Presets = { new Preset("calm", 6f, WaterLook.Calm), new Preset("medium", 12f, WaterLook.Medium), new Preset("heavy", 20f, WaterLook.Stormy) };
+        // BoatKt: the forward speed held through the settle and the shots (the boat really travels, so the wake, bow wave and spray are in
+        // frame; moored, none of them exist). FOILLAB_LOOKDEV_SPEED overrides it for every preset (0 = moored).
+        public struct Preset { public string Name; public float Kt, BoatKt; public Func<WaterLook> Look; public Preset(string n, float k, float b, Func<WaterLook> l) { Name = n; Kt = k; BoatKt = b; Look = l; } }
+        public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy) };
 
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit" };
 
         public string Boat = "hobie16";
-        public string LookName = "Cumulus Afternoon";   // the F7 look whose weather and grade the captures use
         public float LocalHour = 15.5f;
         public int DayOfYear = 172;
+        public string LookName = "Cumulus Afternoon";   // the F7 look whose weather and grade the captures use
         public double SeaTime = 100.0;
         public int SettleSteps = 20 * FoilSim.Hz;   // 20 s of sim from the reset, so heave / pitch / roll and the sea's smoothing settle
+        public double LiveSeconds = 14.0;           // moving boat: seconds sailed live before the shots (wake length = speed x this)
         public int TaaFrames = 8;                   // renders per shot, so temporal AA / history converge on the new view
 
         /// <summary>Set by the capture once every preset is written (the editor driver exits on it).</summary>
@@ -97,6 +100,16 @@ namespace FoilLab
             {
                 if (Array.IndexOf(want, p.Name) < 0) continue;
                 Lock(run, look, p);
+                if (_boatKt > 0.05f)
+                {   // the wake field, foam trails and spray advance per rendered frame, so a moving boat has to sail live for them to
+                    // exist: run unfrozen up to the capture time, then freeze and land on the exact step (the sea stays repeatable)
+                    look.Freeze = false;
+                    float w0 = Time.realtimeSinceStartup;
+                    while (run.Sim.St.T < SeaTime - 0.1 && Time.realtimeSinceStartup - w0 < 90f) yield return null;
+                    look.Freeze = true; run.Paused = true;
+                    int left = Mathf.RoundToInt((float)((SeaTime - run.Sim.St.T) * FoilSim.Hz));
+                    if (left > 0) run.StepManual(left);
+                }
                 for (int i = 0; i < 3; i++) yield return null;   // EnvironmentView / boat views pick up the new state
                 yield return new WaitForEndOfFrame();
                 PlaceMarks(run);
@@ -130,12 +143,15 @@ namespace FoilLab
             else Debug.LogWarning("LookDevSailingRig: no WaterVisualTuner, preset water look not applied");
             var clk = WeatherDriver.Instance.Weather.Clock; clk.Paused = true; clk.DayOfYear = DayOfYear; clk.SetLocalHours(LocalHour);
             run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
-            run.ResetInPlace(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
-            run.StepManual(SettleSteps);
+            var sp = Env("FOILLAB_LOOKDEV_SPEED", ""); _boatKt = sp.Length > 0 ? F(sp) : p.BoatKt;
+            look.SpeedKt = _boatKt;
+            run.ResetInPlace(new ResetOptions { U0 = _boatKt * 0.514444, Px = 0.0, Pz = 0.0 });
+            if (_boatKt > 0.05f) { run.Sim.St.T = SeaTime - LiveSeconds; run.StepManual(1); }   // sailed live from here (Start)
+            else run.StepManual(SettleSteps);
         }
 
         public float MaxHeelDeg = 10f;   // the boat is pinned in place, so in heavy air the sails would capsize it: heel is clamped to this
-        SimRunner _run;
+        SimRunner _run; float _boatKt;
         void OnDestroy() { if (_run != null) _run.Stepped -= HoldUpright; }
         void HoldUpright(SimOutput o)
         {
@@ -268,7 +284,7 @@ namespace FoilLab
         {
             var j = new Json(); var (w, h) = Size();
             j.Open();
-            j.Kv("preset", p.Name); j.Kv("look", LookName); j.Kv("wind_kt", p.Kt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
+            j.Kv("preset", p.Name); j.Kv("look", LookName); j.Kv("wind_kt", p.Kt); j.Kv("boat_kt", _boatKt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
             j.Kv("resolution", $"{w}x{h}"); j.Kv("sea_time_s", run.Sim.Out.T); j.Kv("sea_seed", (double)WaveModel.SEA.Seed);
             j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("water_look", p.Look().ToCode()); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
             var ws = WeatherDriver.Instance.Weather;

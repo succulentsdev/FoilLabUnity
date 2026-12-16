@@ -135,9 +135,13 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float fragments = smoothstep(0.34, 0.62, bubN + 0.30 * (patch - 0.5));
     // Keep water visible through the dense core while the stretched strand survives outside it.
     float pores = smoothstep(0.28, 0.52, bubN);
-    float sheet = smoothstep(0.44, 0.82, dens) * smoothstep(0.35, 0.69, medN + (bubN - 0.5) * 0.3)
-                * lerp(0.22, 0.88, pores);
-    float foam = max(strand * fragments * smoothstep(0.012, 0.15, dens), sheet);
+    // centimetre bubble grain: frays the sheet's rim and breaks its face, so dense wake foam is not a smooth white blob
+    float fineN = FLW_VNoise(lp / (0.04 * scale) + 11.3);
+    fineN = lerp(fineN, 0.5, smoothstep(0.02 * scale, 0.07 * scale, footprint));
+    float sheet = smoothstep(0.44, 0.82, dens) * smoothstep(0.38, 0.66, medN + (bubN - 0.5) * 0.46 + (fineN - 0.5) * 0.26)
+                * lerp(0.22, 0.88, pores) * lerp(0.42, 1.0, smoothstep(0.25, 0.62, 0.6 * fineN + 0.4 * bubN));
+    // thin foam must fade, not survive as a full-white contour line (those drew closed loops on open water)
+    float foam = max(strand * fragments * smoothstep(0.04, 0.26, dens) * lerp(0.6, 1.0, saturate(dens * 2.2)), sheet);
     float avg = 0.34 * saturate(dens * 1.45);
     foam = lerp(foam, avg, smoothstep(0.035 * scale, 0.14 * scale, footprint));
     o.foam = saturate(foam);
@@ -149,7 +153,7 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float clouds = 0.18 * nm + 0.42 * nh + 0.40 * medN;
     float breakup = smoothstep(0.38, 0.68, clouds + 0.05 * youth);
     breakup = lerp(breakup, 0.36, smoothstep(0.16 * scale, 0.6 * scale, footprint));
-    float dilution = lerp(1.0, 0.12, smoothstep(0.02, 0.65, ageN));
+    float dilution = lerp(0.8, 0.08, smoothstep(0.02, 0.45, ageN));   // the bubble plume clears sooner: long uniform pale ribbons read as paint
     o.air = airC * breakup * dilution * tailK;
     o.airDepth = lerp(0.13, 0.62, ageN) * lerp(1.25, 0.75, clouds);
     o.youth = youth;

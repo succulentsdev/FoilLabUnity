@@ -137,16 +137,17 @@ Shader "FoilLab/BowSheet"
                 float crown = smoothstep(0.48,0.95,v + 0.39*(cell-0.5));
                 float froth = saturate(crown * (0.58 * rim + 0.48 * smoothstep(0.48,0.77,cell))) * _FoamAmount;
                 float3 tint = lerp(_ShallowColor.rgb * float3(0.52,0.69,0.83), _FoamColor.rgb,
-                                   0.055 + 0.40 * transmission * transmission);
+                                   0.03 + 0.12 * transmission * transmission);   // a thin film is clear, not milky
                 float3 glass = lerp(light * tint, SkyAt(R,0.13), fresnel);
                 // Thin glass can have little diffuse opacity, but its grazing edge
                 // still reflects the sky. Keep this narrow so the face stays clear.
                 float edgeReflection = (0.18 + 0.22 * rim) * fresnel * smoothstep(0.48, 0.92, v);
                 float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
-                float body = 1 - smoothstep(0.24, 0.74, v);
-                float alpha = edge * saturate(amp) * lerp(coverage, 1, body) * _Opacity
-                            * saturate(0.13 + 0.54*(1-transmission) + 0.22*body + 0.5*fresnel + 0.48*froth + 0.27*shine);
-                alpha = max(alpha, edge * sqrt(saturate(amp)) * coverage * edgeReflection * _Opacity);
+                float body = 1 - smoothstep(0.10, 0.50, v);   // the film tears into holes sooner: a solid sheet to the lip read as a plastic sail
+                float lip = 1 - 0.85 * smoothstep(0.62, 1.0, v + 0.45 * (folds - 0.5));   // ragged, thinning lip instead of the mesh's straight edge
+                float alpha = edge * lip * saturate(amp) * lerp(coverage, 1, body) * _Opacity
+                            * saturate(0.04 + 0.30*(1-transmission) + 0.10*body + 0.6*fresnel + 0.62*froth + 0.27*shine);
+                alpha = max(alpha, edge * lip * sqrt(saturate(amp)) * coverage * edgeReflection * _Opacity);
                 float3 outC = ToneMap(col);
                 outC = MixFog(outC, i.fog);
                 outC = FL_HdrpFog(outC, i.posWS);

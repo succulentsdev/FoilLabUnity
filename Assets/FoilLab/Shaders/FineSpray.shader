@@ -69,7 +69,7 @@ Shader "FoilLab/FineSpray"
                         float mist = 1 - smoothstep(0.18, 0.40, -aP.w);
                         float pixels = aP.z * (1 + 0.6 * life * mist) * 0.5 * _ScreenSize.y
                                      * abs(UNITY_MATRIX_P[1][1]) / max(0.05, _glPosition.w);
-                        _glPointSize = clamp(pixels, 1.65, 20.0);
+                        _glPointSize = clamp(pixels, 1.65, 9.0);   // 20 px beads read as confetti ovals close to the lens
                         float coverage = saturate(pixels / _glPointSize);
                         vAlpha = smoothstep(0, lerp(0.009, 0.032, mist), age)
                                * (1-smoothstep(0.55,1,life)) * coverage * coverage;
@@ -78,7 +78,7 @@ Shader "FoilLab/FineSpray"
                         float2 motion = (tangent.xy - _glPosition.xy * tangent.w / max(0.05, _glPosition.w))
                                       * float2(1.0, _ProjectionParams.x) * _ScreenSize.xy;
                         float2 axis = normalize(motion + float2(0.001, 0.0));
-                        float stretch = 1 + (1-mist) * 1.7 * smoothstep(0.5, 4.0, length(v));
+                        float stretch = 1 + (1-mist) * 2.6 * smoothstep(0.5, 4.0, length(v));
                         offset = axis * (corner.x * stretch) + float2(-axis.y, axis.x) * corner.y;
                         vAlpha /= sqrt(stretch);
                         [branch] if (IN.aVel.w > -1e5 && age > 0.065 && v.y < 0.4)

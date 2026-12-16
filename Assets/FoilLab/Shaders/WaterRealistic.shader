@@ -343,6 +343,17 @@ Shader "FoilLab/WaterRealistic"
             }
 
             // ---- noise: value noise with analytic derivatives (iq) -------------------------------------------------
+            // twinkling point glints, mean 1 over space and time (see the LEAN glitter): each cell holds one facet that flashes ~25 % of the time
+            float FL_Sparkle(float2 q)
+            {
+                float2 c = floor(q), f = frac(q) - 0.5;
+                float3 p3 = frac(float3(c.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33);
+                float h = frac((p3.x + p3.y) * p3.z), h2 = frac((p3.x + p3.z) * p3.y);
+                f += (float2(h, h2) - 0.5) * 0.5;
+                float a = frac(h + _Time.y * (0.6 + 1.5 * h2));
+                float pulse = saturate(1.0 - abs(a - 0.5) * 8.0);
+                return saturate(1.0 - dot(f, f) * 7.0) * pulse * 35.0;
+            }
             float hash12(float2 p) { float3 p3 = frac(float3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float3 noised(float2 x)
             {
@@ -515,7 +526,8 @@ Shader "FoilLab/WaterRealistic"
                 q += (float2(noised(q * 0.23).x, noised(q * 0.23 + 7.3).x) - 0.5) * 1.6 * warpFade;
                 float clump = noised(q * 0.07 + 3.1).x * 0.65 + noised(q * 0.19 + 8.4).x * 0.35;
                 thin = saturate(thin + (clump - 0.5) * 0.9 * warpFade);
-                float gaps = FLW_BubbleLayer(q * 0.133 + 2.1, lerp(0.1, 0.42, thin), 0.05, cellsPerPixel * 0.133);
+                // big gaps: soft-edged thinning, not punched circles (half-metre round holes made every patch a doily)
+                float gaps = lerp(1.0, FLW_BubbleLayer(q * 0.133 + 2.1, lerp(0.04, 0.34, thin), 0.30, cellsPerPixel * 0.133), 0.75);
                 float mid = FLW_BubbleLayer(q, lerp(0.16, 0.44, thin), 0.08, cellsPerPixel);
                 float fine = FLW_BubbleLayer(q * 2.6 + 5.3, lerp(0.18, 0.42, thin), 0.1, cellsPerPixel * 2.6);
                 return gaps * mid * lerp(1.0, fine, 0.6);
@@ -631,7 +643,8 @@ Shader "FoilLab/WaterRealistic"
                     float fadeW = (1.0 - smoothstep(0.5 * _WVCapFade, _WVCapFade, dist)) * i.shoreAndFog.x;
                     float keepW = 1.0 - smoothstep(0.12, 0.45, footprint * tl * 2.0);
                     float windW = lerp(1.0, lerp(0.35, 1.0, saturate(uWindSpeed / 14.0)), wCouple);
-                    capSlope += RnmSlope(sAw, sBw) * (_WVCapStrength * windW * gustMod * (1.0 + 0.8 * pawMix) * fadeW * keepW);
+                    // with the real FFT capillary cascades on, the value-noise ripples only fill in (their round cells read as rings in the glitter)
+                    capSlope += RnmSlope(sAw, sBw) * (_WVCapStrength * windW * gustMod * (1.0 + 0.8 * pawMix) * fadeW * keepW * (1.0 - 0.65 * realK));
                 }
                 // the boat's GPU wake field: R = height (its slope shades the surface), B = foam, A = entrained bubbles
                 float4 wk = 0;
@@ -774,7 +787,18 @@ Shader "FoilLab/WaterRealistic"
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(posWS));
                 float3 L = mainLight.direction;
-                mainLight.shadowAttenuation *= FL_SunVisibility(i.positionCS, posWS, float3(0, 1, 0));
+                // boat / sail shadow on the water: light scatters in the water column, so the edge is soft. One tap showed the shadow
+                // map's texels as hard blocks on the surface; average a 0.35 m rotated cross instead.
+                {
+                    float sa = hash12(i.positionCS.xy) * 6.2831853;
+                    float2 so = float2(cos(sa), sin(sa)) * 0.35;
+                    float vis = FL_SunVisibility(i.positionCS, posWS, float3(0, 1, 0)) * 0.34;
+                    vis += 0.165 * FL_SunVisibility(i.positionCS, posWS + float3(so.x, 0, so.y), float3(0, 1, 0));
+                    vis += 0.165 * FL_SunVisibility(i.positionCS, posWS - float3(so.x, 0, so.y), float3(0, 1, 0));
+                    vis += 0.165 * FL_SunVisibility(i.positionCS, posWS + float3(-so.y, 0, so.x), float3(0, 1, 0));
+                    vis += 0.165 * FL_SunVisibility(i.positionCS, posWS - float3(-so.y, 0, so.x), float3(0, 1, 0));
+                    mainLight.shadowAttenuation *= vis;
+                }
                 float3 sunCol = mainLight.color * mainLight.shadowAttenuation;
                 float NdotV = max(dot(N, V), 0.03);
                 float3 amb = SampleSH(float3(0, 1, 0));
@@ -817,7 +841,7 @@ Shader "FoilLab/WaterRealistic"
                     // irradiance reflectance: ~2 % clear ocean, rising with suspended sediment to ~6 % in a turbid bay.
                     float3 deepLin = max(_DeepColor.rgb, 1e-5);
                     float deepLum = dot(deepLin, float3(0.2126, 0.7152, 0.0722));
-                    float rDeep = clamp(0.02 + 0.022 * turb, 0.02, 0.07);
+                    float rDeep = clamp(0.032 + 0.03 * turb, 0.032, 0.10);   // lifted: at 2-4 % the body crushed to navy-black under ACES
                     float3 deepAlb = min(deepLin * (rDeep / deepLum), 0.25);
                     float3 alb = lerp(lerp(deepAlb,max(_ShallowColor.rgb,deepAlb),exp(-0.48*turb)), deepAlb, depthK);
                     // sun into the water (cos θ / π: radiance from irradiance) + the sky's ambient probe (already irradiance / π);
@@ -965,11 +989,22 @@ Shader "FoilLab/WaterRealistic"
                     float Gs = 1.0 / (1.0 + lamV + lamL);
                     float specL = FL_WaterF(dot(V, H)) * Dm * Gs / (4.0 * max(Vw.y, 0.02)) * smoothstep(-0.01, 0.06, L.y);
                     spec = lerp(spec, specL, saturate(_LeanGlitter));
+                    // discrete glints: the lobe above is the pixel's MEAN radiance, which near the camera paints a smooth molten sheet.
+                    // Real glitter is that same energy in a few facets, so redistribute it (mean-preserving) into twinkling points
+                    // sized ~2.5 px in world space; fades out where the sheet is the right answer (far field).
+                    {
+                        float lf = log2(max(footprint * 2.5, 0.01));
+                        float l0 = floor(lf);
+                        float c0 = exp2(l0);
+                        float sp = lerp(FL_Sparkle(p / c0), FL_Sparkle(p / (2.0 * c0) + 31.7), lf - l0);
+                        float spK = 0.72 * saturate(_LeanGlitter) * (1.0 - smoothstep(120.0, 700.0, dist));
+                        spec *= lerp(1.0, sp, spK);
+                    }
                 }
                  // Compress bright highlights before applying visibility so a partial sail
                 // shadow still dims a glint that would otherwise saturate the shoulder.
                 float3 glint = mainLight.color * spec * _GlintIntensity;
-                glint /= 1.0 + glint * 0.2;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does (peak 5 sun units)
+                glint /= 1.0 + glint * 0.125;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does (peak 5 sun units)
 
                 glint *= mainLight.shadowAttenuation;
 
@@ -1026,7 +1061,7 @@ Shader "FoilLab/WaterRealistic"
                     nA += (noised(lq * 5.3 + 13.1).x - 0.5) * 0.16 * (1.0 - smoothstep(0.2, 0.7, fpCells * 5.3));
                     nA = lerp(nA, 0.5, fade);
                     float thrA = 1.0 - saturate(maskA * 1.3);
-                    float blob = smoothstep(thrA - 0.05, thrA + 0.05, nA);
+                    float blob = smoothstep(thrA - 0.09, thrA + 0.10, nA);   // feathered rim: the hard edge read as a decal
                     laceA = FLV_Lace(lq * 0.5, 1.0, 1.0, fpCells * 0.5);
                     float eps = 0.06;
                     float lx = FLV_Lace(lq * 0.5 + float2(eps, 0), 1.0, 1.0, fpCells * 0.5);
@@ -1042,7 +1077,7 @@ Shader "FoilLab/WaterRealistic"
                     // density: thin over a wide band inside the rim (holes open toward the edge), dense only deep in the patch
                     float dense = smoothstep(thrA - 0.02, thrA + 0.3, nA);
                     float bub = FLW_FlowingBubbles(pw, vel, 7.5, 1.0 - dense, footprint * 7.5);
-                    capA = saturate(blob * bub);
+                    capA = saturate(blob * bub) * lerp(0.5, 1.0, dense);   // thin, see-through foam at the rim; opaque only in the core
                     float2 sq2 = float2(pw.x * 0.035, pw.y * 0.11);
                     float streakM = saturate(smoothstep(0.25, 0.75, noised(sq2).x * 0.65 + noised(sq2 * 2.3 + 7.7).x * 0.35) * 1.5);
                     capA *= lerp(1.0, streakM, foamAge);
@@ -1066,7 +1101,8 @@ Shader "FoilLab/WaterRealistic"
                     float regionB = smoothstep(thrB - 0.18, thrB + 0.12, nB);
                     // old foam: open lace of bubbles drifting downwind
                     float2 qr = float2(alongB / lerp(1.0, streakLen, 0.5), dot(p, wdP));
-                    laceB = regionB * FLW_Bubbles(qr * 6.0 + 9.1, lerp(0.55, 0.85, 1.0 - regionB), footprint * 6.0) * 0.8;
+                    // sparse regions used to open into isolated cell walls (thin white rings on open water): keep the lace less open and fade it out there
+                    laceB = regionB * smoothstep(0.12, 0.6, regionB) * FLW_Bubbles(qr * 6.0 + 9.1, lerp(0.5, 0.72, 1.0 - regionB), footprint * 6.0) * 0.8;
                 }
                 float trailB = saturate(laceB) * (1.0 - capA);
                 float cap = 0.0;   // the old soft crest foam is replaced by the two laceA layers above; they composite separately
@@ -1117,10 +1153,11 @@ Shader "FoilLab/WaterRealistic"
                     float mid = noised(warped * 2.5 + posWS.y * 5.0).x;
                     float fine = noised(warped * 6.2 - posWS.y * 9.0).x;
                     float strand = abs(0.66*mid + 0.34*coarse + 0.15*(fine-0.5) - 0.5);
-                    float lace = 1.0 - smoothstep(0.012, 0.074, strand);
+                    float bk = smoothstep(0.05, 0.30, breaker);   // a faint breaker drew its lace contours as thin closed loops all round the boat
+                    float lace = 1.0 - smoothstep(0.012, 0.074 * lerp(0.7, 1.7, bk), strand);
                     float flecks = smoothstep(0.51, 0.78, 0.38*coarse + 0.46*fine + 0.16*fn);
                     float cover = lerp(max(flecks, lace * (0.44 + 0.56*fine)), 0.30, smoothstep(0.006, 0.05, footprint));
-                    wakeFoam = max(wakeFoam, saturate(0.92 * breaker * cover * _WakeFoam));
+                    wakeFoam = max(wakeFoam, saturate(0.92 * breaker * bk * cover * _WakeFoam));
                     wakeAir = max(wakeAir, saturate(0.20 * breaker * (0.5+coarse) * _WakeFoam));
                 }
                 float contact = 0;
