@@ -7,8 +7,8 @@
 //   reset at the origin), optionally a fixed exposure (EV100).
 //   Not locked: cloud drift (WeatherDriver advances clouds on real time even with the clock paused); spectral-ocean FFT thread timing.
 // Views (sim boat frame: +x bow, +y up, +z starboard; leeward from the apparent wind's side):
-//   1 sky       wide, 30° vertical FOV, 4 m up behind the boat, looking toward the sun's azimuth just above the horizon (glint path, haze)
-//   2 bow       1.5 m off the leeward bow at the waterline, looking aft along the hull (crests, foam, hull/water contact)
+//   1 sky       wide, 30° vertical FOV, 4 m up behind the boat, looking toward the sun's azimuth just above the horizon (glint path, haze); the boat is hidden
+//   2 bow       1.5 m off the leeward bow, 0.8 m + 0.6 x wave height above the water (stays dry in heavy), looking aft along the hull (crests, foam, hull/water contact)
 //   3 helm      eye height on the windward rail, forward over the deck / trampoline to mast, telltales and leech
 //   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
 //   5 water low ~0.9 m (3 ft) off the surface, 12 m out to windward, looking out to sea; the boat is hidden for this shot
@@ -128,7 +128,7 @@ namespace FoilLab
             var views = new (Vector3 e, Vector3 a, float fov)[]
             {
                 (Vector3.zero, Vector3.zero, 30f),                                                                                            // 1 sky: placed in world below
-                (new Vector3(0.48f * L, 0.12f, lee * (half + 1.5f)), new Vector3(0.1f * L, 0.05f, lee * half * 0.85f), 55f),                    // 2 bow
+                (new Vector3(0.48f * L, 0.8f + 0.6f * (LookDevMode.Instance != null ? LookDevMode.Instance.WaveMetres : 0.5f), lee * (half + 1.5f)), new Vector3(0.1f * L, 0.05f, lee * half * 0.85f), 55f),                    // 2 bow
                 (new Vector3(hx, hy + eye, -lee * rail), new Vector3(mastX + 0.4f * L, deckY + 0.35f * (mastTop - deckY), 0f), 75f),         // 3 helm
                 (new Vector3(mastX - 1.1f, deckY + 1.0f, lee * 0.9f), new Vector3(mastX, deckY + 0.45f, 0f), 32f),                           // 4 macro
                 (Vector3.zero, Vector3.zero, 60f),                                                                                            // 5 water low: placed in world below
@@ -199,8 +199,8 @@ namespace FoilLab
             var (w, h) = Size();
             var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
             cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
-            var cbv = v == 4 ? FindFirstObjectByType<ClassBoatView>() : null; var boat = cbv != null ? cbv.ActiveRoot : null;
-            bool boatWas = boat != null && boat.gameObject.activeSelf; if (boat != null) boat.gameObject.SetActive(false);   // 5_water_low: water only
+            var cbv = v == 0 || v == 4 ? FindFirstObjectByType<ClassBoatView>() : null; var boat = cbv != null ? cbv.ActiveRoot : null;
+            bool boatWas = boat != null && boat.gameObject.activeSelf; if (boat != null) boat.gameObject.SetActive(false);   // 1_sky and 5_water_low: no boat in frame
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = cam.targetTexture; cam.targetTexture = rt;
             for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
