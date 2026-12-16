@@ -57,7 +57,7 @@ namespace FoilLab
         public const double FlankBeamRef = 0.17, FlankBeamExp = 0.87;
         /// <summary>0..1 blend from the speed-gated hull foam (0: foam from a slow walk, full by Fr 0.48) to white water driven
         /// by the hull's breaking power (1, WhiteWater.Power): next to none below Fr 0.3, the old amount at Fr 0.5, up to three
-        /// times it fast, plus a churned wash behind each stern. Only foam and bubbles change; no stamp's push does.</summary>
+        /// times it fast, plus a churned wash behind each stern (a faint aerated one even slow, WhiteWater.SlowWash). Only foam and bubbles change; no stamp's push does.</summary>
         public double WhiteWater = 1;
         /// <summary>Last BuildImpulses: impulses written for BowMound, for the hull flanks, for foil / point sources and for the
         /// stern washes (foam and bubbles only, written last so they are the first left out when the stamps run short).</summary>
@@ -251,7 +251,8 @@ namespace FoilLab
             PointImpulses = n - MoundImpulses - FlankImpulses;
             if (WhiteWater > 0)
                 for (int h = 0; h < hullCount && n < output.Length; h++)
-                {   // the churned wash behind each stern: foam and bubbles, no push (the dipole and flanks already make the waves)
+                {   // the churned wash behind each stern: foam and bubbles, no push (the dipole and flanks already make the waves);
+                    // never under the slow boat's aerated lane (WhiteWater.SlowWash)
                     var e = hulls[h];
                     if (!e.Wet || !(e.Immersion > 0) || !(e.Speed > 0.3) || !(e.ExitBeam > 0.005)) continue;
                     double dx = e.Stern.x - e.Bow.x, dz = e.Stern.z - e.Bow.z;
@@ -259,8 +260,9 @@ namespace FoilLab
                     if (!(length > 0.05)) continue;
                     double fr = e.Speed / Math.Sqrt(9.81 * length);
                     double atRef = Math.Min(FoilLab.WhiteWater.FrRef * Math.Sqrt(9.81 * length), 14) * Smooth(0, 0.15, e.Immersion) * HullGain;
-                    double rate = Clamp(WhiteWater, 0, 1) * atRef * FoilLab.WhiteWater.Visible(FoilLab.WhiteWater.Power(e.Speed, length, e.Immersion))
-                        * FoilLab.WhiteWater.SternWash(fr) * Smooth(0, 0.18, e.ExitBeam) * 0.3;
+                    double churn = FoilLab.WhiteWater.Visible(FoilLab.WhiteWater.Power(e.Speed, length, e.Immersion)) * FoilLab.WhiteWater.SternWash(fr);
+                    double rate = Clamp(WhiteWater, 0, 1) * atRef * Math.Max(churn, FoilLab.WhiteWater.SlowWash(fr))
+                        * Smooth(0, 0.18, e.ExitBeam) * 0.3;
                     if (!(rate > 1e-3)) continue;
                     output[n++] = new WakeImpulse
                     {

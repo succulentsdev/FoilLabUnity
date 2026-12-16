@@ -1,5 +1,6 @@
 // WhiteWaterTests.cs — white water from breaking power (WhiteWater, WakeWavePlanner.WhiteWater): calm at a walk, the old foam at
-// Froude 0.5, more and softly limited above it, a churned stern wash only at speed, and no change to any stamp's push.
+// Froude 0.5, more and softly limited above it, a churned stern wash at speed over a faint aerated one when slow, and no change
+// to any stamp's push.
 using System;
 using FoilLab.Sim;
 using NUnit.Framework;
@@ -65,6 +66,7 @@ namespace FoilLab.Tests
             var newP = new WakeWavePlanner(false) { WhiteWater = 1 };
             var a = new WakeImpulse[32];
             var b = new WakeImpulse[32];
+            double slowWash = 0;
             foreach (double fr in new[] { 0.2, 0.3, 0.5, 0.9 })
             {
                 var hull = new[] { Hull(fr) };
@@ -88,9 +90,25 @@ namespace FoilLab.Tests
                     Assert.Zero(b[i].AcrossAccel);
                     Assert.Greater(b[i].Bub, b[i].Foam, "mostly bubbles: the turquoise wash");
                 }
-                if (fr <= 0.3) Assert.AreEqual(0, newP.SternImpulses, $"no stern wash at Fr {fr}");
-                if (fr == 0.9) Assert.AreEqual(1, newP.SternImpulses, "a churned wash behind the stern when fast");
+                Assert.AreEqual(1, newP.SternImpulses, $"a wash behind the stern at Fr {fr}");
+                if (fr == 0.2) slowWash = b[flank].Bub;
+                if (fr == 0.9) Assert.Greater(b[flank].Bub, 3 * slowWash, "the slow wash is faint next to the fast churn");
             }
+        }
+
+        [Test]
+        public void SlowWashFadesInFromACrawlAndFloorsTheTrails()
+        {
+            Assert.Zero(WhiteWater.SlowWash(0.05), "none at a crawl");
+            Assert.AreEqual(WhiteWater.SlowFloor, WhiteWater.SlowWash(0.22), 1e-12);
+            Assert.AreEqual(WhiteWater.SlowFloor, WhiteWater.SlowWash(0.9), 1e-12, "a floor, not a peak");
+            // a Hobie 16 (5 m wet) at 3 kt: Fr 0.22, no breaking power, but the trails still get the floor
+            var h = Hull(1.543 / Math.Sqrt(9.81 * 5.04), 0.15, 5.04);
+            Assert.Zero(WhiteWater.Power(h.Speed, 5.04, 0.15));
+            Assert.AreEqual(WhiteWater.SlowFloor, WhiteWater.BoatVisible(new[] { h }, 1), 0.01);
+            Assert.AreEqual(1, WhiteWater.BoatVisible(new[] { Hull(0.5) }, 1), 1e-9, "Fr 0.5 unchanged");
+            var still = Hull(0.5); still.Speed = 0;
+            Assert.Zero(WhiteWater.BoatVisible(new[] { still }, 1));
         }
 
         [Test]

@@ -9,7 +9,12 @@
 //
 // Power is given relative to the same hull at Froude 0.5 (where the old speed-gated law reached full strength), so at Fr 0.5
 // every hull makes the foam it made before; below it much less (Fr 0.3: about 2 %), above it more, softly limited (Visible) so
-// a fast boat churns a wider, longer white trail instead of painting the whole wake white. Plain C#, no allocation.
+// a fast boat churns a wider, longer white trail instead of painting the whole wake white.
+//
+// Slow boats are not left with nothing, though: even at a few knots the water a transom drags along is turbulent and full of
+// fine bubbles, a faint aerated lane behind each hull (a Hobie 16 at 3 kt in a drone photo). SlowWash is that floor: it fades in
+// from a crawl to Fr 0.22 and holds a quarter of the Fr 0.5 amount, for the stern wash and the stern foam trails only (no bow or
+// flank foam, no push). Plain C#, no allocation.
 using System;
 
 namespace FoilLab
@@ -24,12 +29,18 @@ namespace FoilLab
         public const double SternLo = 0.3, SternHi = 0.65;
         /// <summary>Soft upper limit of Visible: the most foam a hull makes, as a multiple of its Fr 0.5 foam.</summary>
         public const double Cap = 3;
+        /// <summary>SlowWash: the Froude range it fades in over, and its level as a share of the Fr 0.5 amount.</summary>
+        public const double SlowLo = 0.08, SlowHi = 0.22, SlowFloor = 0.25;
 
         /// <summary>0..1: share of the wave-making work that goes into breaking water at this Froude number.</summary>
         public static double Breaking(double froude) => Smooth(OnsetLo, OnsetHi, froude);
 
         /// <summary>0..1: how churned the water leaving the stern is.</summary>
         public static double SternWash(double froude) => Smooth(SternLo, SternHi, froude);
+
+        /// <summary>The aerated wash any moving wet hull leaves behind its stern, as a share of the Fr 0.5 amount (0 still, SlowFloor
+        /// from Fr 0.22 up). A floor under the breaking-power law: callers take the larger of the two.</summary>
+        public static double SlowWash(double froude) => SlowFloor * Smooth(SlowLo, SlowHi, froude);
 
         /// <summary>Breaking power relative to the same hull at Froude 0.5: (U / U_ref)^3 times the breaking share (0 dry or
         /// still). wetLength in m; immersion only says whether the hull is in the water (callers taper by depth).</summary>
@@ -69,7 +80,8 @@ namespace FoilLab
             return 1 + amount * (g - 1);
         }
 
-        /// <summary>The most churned wet hull's Visible power (for the stern foam trails; 0 when no hull is wet).</summary>
+        /// <summary>The most churned wet hull's Visible power, never under its SlowWash (for the stern foam trails; 0 when no hull is
+        /// wet).</summary>
         public static double BoatVisible(WaterUniformDriver.HullFx[] hulls, int count)
         {
             double v = 0;
@@ -77,7 +89,10 @@ namespace FoilLab
             for (int i = 0; i < count && i < hulls.Length; i++)
             {
                 var e = hulls[i];
-                if (e.Wet) v = Math.Max(v, Visible(Power(e.Speed, WetLength(e), e.Immersion)));
+                if (!e.Wet) continue;
+                double L = WetLength(e);
+                double slow = L > 0.05 && e.Speed > 0 ? SlowWash(e.Speed / Math.Sqrt(9.81 * L)) : 0;
+                v = Math.Max(v, Math.Max(Visible(Power(e.Speed, L, e.Immersion)), slow));
             }
             return v;
         }
