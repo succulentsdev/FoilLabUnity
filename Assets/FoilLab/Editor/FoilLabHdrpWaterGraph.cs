@@ -1,4 +1,4 @@
-// FoilLabHdrpWaterGraph.cs: keeps the HDRP Water material that HdrpOceanSwitch (F12) draws the ocean with, so nobody wires
+// FoilLabHdrpWaterGraph.cs: keeps the HDRP Water material (no longer drawn: the F12 HDRP Water switch was removed), so nobody wires
 // Shader Graph by hand. It runs by itself after a script reload when the graph or the material is missing or out of date;
 // FoilLab > HDRP > HDRP Water > Build forces a fresh copy (after an HDRP upgrade). Docs/HDRP_WATER_TOGGLE.md.
 //   1. Resources/FoilLabSeaWater.shadergraph is HDRP 17.3's default Water.shadergraph rewired to FoilLabSeaWaterSG.hlsl
@@ -19,9 +19,9 @@ namespace FoilLab
     public static class FoilLabHdrpWaterGraph
     {
         public const string Folder = "Assets/FoilLab/Shaders/HdrpWater";
-        public const string GraphPath = "Assets/FoilLab/Resources/" + HdrpOceanSwitch.ShaderResource + ".shadergraph";
+        public const string GraphPath = "Assets/FoilLab/Resources/" + "FoilLabSeaWater.shadergraph";
         public const string HlslPath = Folder + "/FoilLabSeaWaterSG.hlsl";
-        public const string MaterialPath = "Assets/FoilLab/Resources/" + HdrpOceanSwitch.MaterialResource + ".mat";
+        public const string MaterialPath = "Assets/FoilLab/Resources/" + "FoilLabHdrpOcean.mat";
         const string HdrpPackage = "Packages/com.unity.render-pipelines.high-definition";
         // keyed by patch version, so a fixed patch retries in an editor session where an older one failed
         static readonly string AutoFailedKey = "FoilLab.HdrpWaterGraph.AutoFailed." + FoilLabShaderGraphPatch.Version;
@@ -79,7 +79,7 @@ namespace FoilLab
                 string errors = ShaderErrors(shader);
 
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-                if (mat == null) { mat = new Material(shader) { name = HdrpOceanSwitch.MaterialResource }; AssetDatabase.CreateAsset(mat, MaterialPath); }
+                if (mat == null) { mat = new Material(shader) { name = "FoilLabHdrpOcean" }; AssetDatabase.CreateAsset(mat, MaterialPath); }
                 else mat.shader = shader;
                 ValidateHdrpMaterial(mat);
                 EditorUtility.SetDirty(mat);

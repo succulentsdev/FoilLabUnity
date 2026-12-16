@@ -44,6 +44,12 @@ namespace FoilLab.Sim
         /// <summary>Wave groups: amplitude of each of the two envelope terms per band (the band's amplitude varies by up to
         /// ±2·GroupAmp over 80–250 m patches, so crests are finite). 0 = infinite straight crests.</summary>
         public double GroupAmp;
+        /// <summary>Fraction of WindSpreadDeg kept at the wind sea's spectral peak (the spread opens to the full value 2.5x off the
+        /// peak). Real seas keep ~0.5-0.7 there; 0.35 (the old value) runs the dominant waves as parallel rows. 0 = the old 0.35.</summary>
+        public double PeakSpreadFrac;
+        /// <summary>Wind-sea height multiplier on the growth law, independent of the swell (0 = 1). Sizes the chop without
+        /// touching the wind that drives the micro detail.</summary>
+        public double WindSeaScale;
 
         public int Displaced => WindSlots + SwellSlots;
         public int Total => WindSlots + SwellSlots + DetailSlots;
@@ -54,7 +60,7 @@ namespace FoilLab.Sim
             WindSlots = 18, WindLamMin = 1.5, WindLamMax = 18, WindGamma = 3.3, WindSpreadDeg = 40,
             SwellSlots = 0, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.08, DetailLamMax = 1.4, DetailMinWindMs = 1.2,
-            Choppiness = 1.2, MaxKH = 0.8, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, GroupAmp = 0.17, PeakSpreadFrac = 0.6, WindSeaScale = 1,
         };
 
         public static SeaStateParams Bay() => new SeaStateParams
@@ -64,7 +70,7 @@ namespace FoilLab.Sim
             SwellSlots = 6, SwellLamMin = 20, SwellLamMax = 60, SwellHs = 0.5, SwellTp = 5.2, SwellGamma = 5, SwellSpreadDeg = 14,
             SwellAngleFromWindDeg = 55, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.1, DetailLamMax = 1.8, DetailMinWindMs = 1.5,
-            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 32, CrossSwellEnergy = 0.45, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 32, CrossSwellEnergy = 0.45, GroupAmp = 0.17, PeakSpreadFrac = 0.6, WindSeaScale = 1,
         };
 
         public static SeaStateParams Ocean() => new SeaStateParams
@@ -74,7 +80,7 @@ namespace FoilLab.Sim
             SwellSlots = 6, SwellLamMin = 60, SwellLamMax = 260, SwellHs = 1.6, SwellTp = 11, SwellGamma = 4, SwellSpreadDeg = 15,
             SwellAngleFromWindDeg = 25, SwellTowardRad = double.NaN,
             DetailSlots = 8, DetailLamMin = 0.15, DetailLamMax = 2.6, DetailMinWindMs = 2,
-            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 40, CrossSwellEnergy = 0.4, GroupAmp = 0.17,
+            Choppiness = 1.2, MaxKH = 0.8, CrossSwellDeg = 40, CrossSwellEnergy = 0.4, GroupAmp = 0.17, PeakSpreadFrac = 0.6, WindSeaScale = 1,
         };
 
         public static SeaStateParams For(SeaRegime r) => r == SeaRegime.Bay ? Bay() : r == SeaRegime.Ocean ? Ocean() : Lake();
@@ -95,6 +101,35 @@ namespace FoilLab.Sim
             p.CrossSwellDeg = SimMath.Clamp(Num(p.CrossSwellDeg, 0), -90, 90); p.CrossSwellEnergy = SimMath.Clamp(Num(p.CrossSwellEnergy, 0), 0, 1);
             p.GroupAmp = SimMath.Clamp(Num(p.GroupAmp, 0), 0, 0.3);
             p.DetailMinWindMs = Math.Max(0, Num(p.DetailMinWindMs, 0));
+            p.PeakSpreadFrac = p.PeakSpreadFrac > 0 ? SimMath.Clamp(Num(p.PeakSpreadFrac, 0.35), 0.1, 1) : 0.35;
+            p.WindSeaScale = p.WindSeaScale > 0 ? SimMath.Clamp(Num(p.WindSeaScale, 1), 0.05, 3) : 1;
+            return p;
+        }
+
+        /// <summary>Deep-water peak period (s) of a wave of this length (m): T = sqrt(2πλ/g).</summary>
+        public static double TpFromWavelength(double lam) => Math.Sqrt(2 * Math.PI * Math.Max(1, lam) / SimMath.G);
+
+        /// <summary>A copy with a remote swell of significant height hs (m) peaking at wavelengthM, heading angleFromWindDeg off
+        /// the wind. Adds a 6-slot swell band when the regime had none (taken from the wind sea's slots, so the totals still fit).
+        /// hs &lt;= 0 removes the swell's energy but keeps the layout.</summary>
+        public SeaStateParams WithSwell(double hs, double wavelengthM, double angleFromWindDeg)
+        {
+            var p = this;
+            double lam = SimMath.Clamp(Num(wavelengthM, 60), 8, 400);
+            p.SwellHs = Math.Max(0, Num(hs, 0));
+            p.SwellTp = TpFromWavelength(lam);
+            p.SwellLamMin = lam * 0.5; p.SwellLamMax = lam * 1.9;
+            p.SwellAngleFromWindDeg = Num(angleFromWindDeg, 0);
+            p.SwellTowardRad = double.NaN;
+            if (p.SwellGamma < 1) p.SwellGamma = 4;
+            if (p.SwellSpreadDeg <= 0) p.SwellSpreadDeg = 15;
+            if (p.SwellSlots == 0 && p.SwellHs > 0)
+            {
+                p.SwellSlots = 6;
+                p.WindSlots = Math.Min(p.WindSlots, SeaField.MaxDisplaced - p.SwellSlots);
+            }
+            // the wind sea must stay shorter than the swell band, or the two would double count the same wavelengths
+            if (p.SwellSlots > 0 && p.WindLamMax > p.SwellLamMin) p.WindLamMax = Math.Max(p.WindLamMin * 1.5, p.SwellLamMin);
             return p;
         }
 

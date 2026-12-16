@@ -79,6 +79,9 @@ namespace FoilLab.Sim
         /// <summary>Breaking cap coefficient 0.78 / Hs_total (the cap is CapCoef·h).</summary>
         public double CapCoef { get; private set; } = 1e6;
         public double SwellToward { get; private set; }
+        /// <summary>rms of the crest compression 1 − J over the displaced slots (open water, reference depth): the unit the
+        /// whitecap threshold is set in (σ), so whitecaps track the sea instead of an absolute steepness it may never reach.</summary>
+        public double FoldRms { get; private set; }
         public int Revision { get; private set; }
 
         ShelterGrid _grid;
@@ -229,7 +232,7 @@ namespace FoilLab.Sim
             Bands(SwellCount, WindCount, 0, U, F, 0, p.WindGamma, Math.Min(0.5 * wpW, 0.5 * Om[SwellCount]), double.NaN);
             {   // the spectrum gives the shape, the growth law the height (JONSWAP alone overshoots PM when fully developed)
                 double m0 = 0; for (int s = SwellCount; s < SwellCount + WindCount; s++) m0 += _energy[s];
-                double hs = SeaSpectrum.WindSeaHs(U, F), sc = m0 > 0 ? (hs / 4) * (hs / 4) / m0 : 0;
+                double hs = SeaSpectrum.WindSeaHs(U, F) * p.WindSeaScale, sc = m0 > 0 ? (hs / 4) * (hs / 4) / m0 : 0;
                 for (int s = SwellCount; s < SwellCount + WindCount; s++) _energy[s] *= sc;
             }
             int d0 = Displaced;
@@ -259,6 +262,8 @@ namespace FoilLab.Sim
                 if (s < d0) kh += K[s] * Ha[s];
             }
             if (kh > p.MaxKH) { double f = p.MaxKH / kh; for (int s = 0; s < d0; s++) Ha[s] *= f; }
+            double fold2 = 0; for (int s = 0; s < d0; s++) fold2 += 0.5 * (K[s] * Ha[s]) * (K[s] * Ha[s]);
+            FoldRms = Math.Sqrt(fold2);
             HsWind = 4 * Math.Sqrt(ew / 2); HsSwell = 4 * Math.Sqrt(es / 2); HsTotal = Math.Sqrt(HsWind * HsWind + HsSwell * HsSwell);
             K0Wind = wpW * wpW / G; K0Swell = wpS * wpS / G;
             InvKsRefWind = 1 / SeaSpectrum.Shoaling(K0Wind, h);
@@ -288,7 +293,7 @@ namespace FoilLab.Sim
             {
                 int s = SwellCount + j;
                 double x = wp > 0 ? Math.Abs(Math.Log(Om[s] / wp)) / ln : 1;
-                double g = 0.35 + 0.65 * SimMath.Clamp(x, 0, 1);
+                double g0 = p.PeakSpreadFrac, g = g0 + (1 - g0) * SimMath.Clamp(x, 0, 1);
                 Off[s] = (j % 2 == 0 ? 1 : -1) * p.WindSpreadDeg * SimMath.D2R * g * (0.4 + 0.6 * _r1[s]);
             }
         }
