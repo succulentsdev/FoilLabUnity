@@ -1,7 +1,7 @@
 // Illuminance.cs — how much light reaches the water, in lux, and the colour temperature of the beam.
 //   Sun, clear sky: the ESRA clear-sky model (Rigollier, Bauer & Wald 2000) driven by the Linke turbidity factor, with
 //   Kasten & Young's (1989) relative optical air mass and Kasten's (1996) Rayleigh optical thickness. The model is
-//   written for irradiance; scaling it by the extraterrestrial illuminance (128 klx at 1 AU) treats the luminous
+//   written for irradiance; scaling it by the extraterrestrial illuminance (133.1 klx at 1 AU) treats the luminous
 //   efficacy of beam and sky as equal, which holds to about ±10 % for a clear daytime sky.
 //   Twilight: a log-linear fit of measured sky illuminance between sunset (≈400 lx) and astronomical night.
 //   Moon: 0.267 lx at full moon at mean distance (Allen), the Krisciunas & Schaefer (1991) phase law, the same
@@ -36,7 +36,7 @@ namespace FoilLab.Sim.Weather
 
     public static class Illuminance
     {
-        public const double SolarConstantLux = 128000.0;
+        public const double SolarConstantLux = 133100.0;   // 1361 W/m² × 97.8 lm/W: ≈129 klx at the June aphelion, ≈137 klx in January
         public const double FullMoonLux = 0.267;
         public const double NightSkyLux = 0.0012;          // starlight + airglow, moonless clear night
         public const double MeterCalibration = 250.0;

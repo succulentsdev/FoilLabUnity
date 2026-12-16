@@ -15,7 +15,8 @@
 //   6 orbit     ~6 m (20 ft) up on the windward aft quarter at the orbit camera's default distance, looking at the boat
 // Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
-//   FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing).
+//   FOILLAB_LOOKDEV_LOOK (the F7 look, "Cumulus Afternoon"), FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing),
+//   FOILLAB_LOOKDEV_CLOUDSHADOW_AB (1: every view again with the cloud shadow off, <view>_nocloudshadow.png).
 using System;
 using System.Collections;
 using System.Globalization;
@@ -38,6 +39,7 @@ namespace FoilLab
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit" };
 
         public string Boat = "hobie16";
+        public string LookName = "Cumulus Afternoon";   // the F7 look whose weather and grade the captures use
         public float LocalHour = 15.5f;
         public int DayOfYear = 172;
         public double SeaTime = 100.0;
@@ -80,6 +82,12 @@ namespace FoilLab
             _run = run; run.Stepped -= HoldUpright; run.Stepped += HoldUpright;
             if (run.Sim.Boat == null || !string.Equals(FoilLabLaunch.Boat, Boat, StringComparison.OrdinalIgnoreCase)) { run.SwapBoatClass(Boat); look.OnBoatSwapped(); }
             ApplyFixedEv();
+            // Test Mode pins the Golden Hour look (a 6° sun); Lock() then moves the clock, so the capture must name the look whose
+            // weather it wants. The grade itself follows the sun's real height (VisualPresets.GradeWeight).
+            LookName = Env("FOILLAB_LOOKDEV_LOOK", LookName);
+            yield return null; yield return null;   // VisualPresets.Start pins Test Mode's default look on its first frame: pick after it
+            var vp = FindFirstObjectByType<VisualPresets>();
+            if (vp == null || !vp.SelectByName(LookName, false)) Debug.LogWarning("LookDevSailingRig: look '" + LookName + "' not applied");
             yield return new WaitForSecondsRealtime(12f);   // glb load, sail cloth, terrain / probes
 
             OutDir = Path.Combine(Env("FOILLAB_LOOKDEV_DIR", "Temp/LookDevSailing"), DateTime.Now.ToString("yyyyMMdd_HHmmss"));
@@ -95,6 +103,19 @@ namespace FoilLab
                 var cam = Camera.main;
                 for (int v = 0; v < ViewNames.Length; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
                 File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
+                if (Env("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", "") == "1")
+                {   // the same views again with HDRP's volumetric cloud shadow off (the cloud shapes drift a little in between: real-time wind)
+                    var sky = FindFirstObjectByType<SkyWeatherController>();
+                    if (sky != null)
+                    {
+                        sky.cloudShadows = false;
+                        for (int i = 0; i < 4; i++) yield return null;
+                        yield return new WaitForEndOfFrame();
+                        for (int v = 0; v < ViewNames.Length; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}_nocloudshadow.png"));
+                        sky.cloudShadows = true;
+                        for (int i = 0; i < 4; i++) yield return null;
+                    }
+                }
                 Debug.Log($"LookDevSailingRig: {p.Name} ({p.Kt} kt) -> {OutDir}");
             }
             Done = true;
@@ -247,7 +268,7 @@ namespace FoilLab
         {
             var j = new Json(); var (w, h) = Size();
             j.Open();
-            j.Kv("preset", p.Name); j.Kv("wind_kt", p.Kt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
+            j.Kv("preset", p.Name); j.Kv("look", LookName); j.Kv("wind_kt", p.Kt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
             j.Kv("resolution", $"{w}x{h}"); j.Kv("sea_time_s", run.Sim.Out.T); j.Kv("sea_seed", (double)WaveModel.SEA.Seed);
             j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("water_look", p.Look().ToCode()); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
             var ws = WeatherDriver.Instance.Weather;

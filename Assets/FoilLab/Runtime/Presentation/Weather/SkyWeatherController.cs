@@ -53,6 +53,10 @@ namespace FoilLab
         public float lightShaftTopM = 1200f;
         [Tooltip("Light shafts: forward scattering of the haze (0 = even, 0.9 = a tight glow around the sun).")]
         [Range(0f, 0.9f)] public float lightShaftAnisotropy = 0.7f;
+        [Tooltip("Light shafts under a high sun (full by 35°): the haze floor relaxes to this mean free path (m), so the daytime horizon stays a crisp line with a thin pale band instead of a milky wall.")]
+        public float lightShaftMeanFreePathHighSunM = 36000f;
+        [Tooltip("Seconds between re-renders of HDRP's sky cube (what the water and the gelcoat reflect, drifting clouds included).")]
+        public float skyReflectionPeriodS = 1f;
         public SkyQualityTier quality = SkyQualityTier.HighPC;
         [Tooltip("Added to the metered exposure, EV (positive brightens). Was +0.5, which with the low sun's bright sky and a glittering water sheet read as blown out; 0 keeps ACES' shoulder room.")]
         public float exposureCompensation = 0f;
@@ -71,8 +75,13 @@ namespace FoilLab
         public float middayContrast = 10f, middaySaturation = 10f;
         [Tooltip("High sun: share of the aerosol (haze) density removed so the midday sky reads clean blue, not grey-blue.")]
         [Range(0f, 0.6f)] public float middayAerosolCut = 0.3f;
+        /// <summary>Set by the F7 look (VisualPresets): a scale on the sky's aerosol density and a ceiling on the haze's forward
+        /// scattering (sky aerosol and volumetric fog). The defaults change nothing.</summary>
+        [System.NonSerialized] public float presetAerosolMul = 1f, presetAnisotropyCap = 0.95f;
         [Tooltip("Strength of the cloud shadow on the FoilLab shaders (water, boat): 1 blocks the sun fully, lower lets the sky fill show.")]
         [Range(0f, 1f)] public float cloudShadowStrength = 0.7f;
+        [Tooltip("Cloud shadow strength under a full deck (the Overcast and Stormy presets): the sun's beam is all but gone, the sky lights the scene.")]
+        [Range(0f, 1f)] public float overcastShadowStrength = 0.93f;
         [Tooltip("Seconds for the exposure to settle (the eye's adaptation).")]
         public float exposureAdaptSeconds = 1.5f;
         [Range(0f, 2f)] public float indirectDiffuseMultiplier = 1.4f, reflectionMultiplier = 1f;
@@ -200,6 +209,9 @@ namespace FoilLab
 
             _pb.type.Override(PhysicallyBasedSkyModel.EarthAdvanced);
             _pb.atmosphericScattering.Override(true);
+            // the water and the boats reflect HDRP's sky cube (clouds included). OnChanged only re-renders it when a sky parameter or the
+            // sun moves, so with the clock held the clouds drifted on screen while the gelcoat kept reflecting where they had been
+            _pb.updateMode.Override(EnvironmentUpdateMode.Realtime); _pb.updatePeriod.Override(skyReflectionPeriodS);
             _pb.groundTint.Override(new Color(0.03f, 0.075f, 0.10f));   // the sky cube's lower hemisphere (what the boats reflect below the horizon) is dark sea, not HDRP's default tan ground: curved white hulls pick up a blue band
 
             _vc.enable.Override(false);
@@ -211,7 +223,7 @@ namespace FoilLab
             // Retain more low-density edges in sunset light.
             _vc.shapeFactor.Override(0.94f); _vc.shapeScale.Override(32f);
             _vc.erosionFactor.Override(0.76f); _vc.erosionScale.Override(172f);
-            _vc.multiScattering.Override(0.65f); _vc.powderEffectIntensity.Override(0.4f);
+            _vc.multiScattering.Override(0.8f); _vc.powderEffectIntensity.Override(0.25f);
             _vc.scatteringTint.Override(new Color(0f, 0f, 0f));
             _vc.altitudeDistortion.Override(0.25f);
             _vc.shadowDistance.Override(8000f);
@@ -700,9 +712,9 @@ namespace FoilLab
             SetOverride(_pb.airDensityG, (float)(1.0 - System.Math.Exp(-13.5e-6 * air)));
             SetOverride(_pb.airDensityB, (float)(1.0 - System.Math.Exp(-33.1e-6 * air)));
             // aerosol: zenith opacity from the optical depth, layer depth from the haze scale height (HDRP's 0.144765 factor)
-            SetOverride(_pb.aerosolDensity, Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth)) * look.fogMul * (1f - middayAerosolCut * Smooth01(15f, 35f, (float)w.Sun.ElevationDeg))));
+            SetOverride(_pb.aerosolDensity, Mathf.Clamp01((float)(1.0 - System.Math.Exp(-a.AerosolOpticalDepth)) * look.fogMul * presetAerosolMul * (1f - middayAerosolCut * Smooth01(15f, 35f, (float)w.Sun.ElevationDeg))));
             SetOverride(_pb.aerosolMaximumAltitude, (float)(System.Math.Max(a.HazeScaleHeightM, 200.0) / 0.144765), 0.1f);
-            SetOverride(_pb.aerosolAnisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, 0.95f));
+            SetOverride(_pb.aerosolAnisotropy, Mathf.Clamp((float)a.AerosolAnisotropy, 0f, Mathf.Min(0.95f, presetAnisotropyCap)));
             SetOverride(_pb.aerosolTint, AerosolTint(a.Aerosol));
 
             // global wind = the cumulus deck's drift (HDRP: orientation from +x toward +z, km/h of real time)
@@ -735,7 +747,7 @@ namespace FoilLab
             var va = VenueAtmosphere.For(FoilLabLaunch.Lake);   // coastal venues: a cooler, denser marine haze (aerial perspective across the bay)
             bool shafts = volumetricLighting && !_hdriWas;
             float mfp = (float)System.Math.Min(1.0 / ext, 400000.0);
-            if (shafts) mfp = Mathf.Min(mfp, lightShaftMeanFreePathM);   // enough haze for the sun to show its shafts
+            if (shafts) mfp = Mathf.Min(mfp, Mathf.Lerp(lightShaftMeanFreePathM, Mathf.Max(lightShaftMeanFreePathHighSunM, lightShaftMeanFreePathM), Smooth01(15f, 35f, (float)w.Sun.ElevationDeg)));   // enough haze for the sun to show its shafts
             SetOverride(_fog.meanFreePath, mfp / Mathf.Max(look.fogMul * va.HazeMul, 0.01f), 0.1f);
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
             double top = baseH + System.Math.Max(System.Math.Max(a.HazeScaleHeightM, 150.0), va.MinHazeTop);
@@ -744,7 +756,7 @@ namespace FoilLab
             if (shafts) top = System.Math.Max(top, lightShaftTopM);
             SetOverride(_fog.baseHeight, (float)baseH, 0.05f);
             SetOverride(_fog.maximumHeight, (float)top, 0.1f);
-            SetOverride(_fog.anisotropy, Mathf.Clamp(shafts ? Mathf.Max((float)a.AerosolAnisotropy, lightShaftAnisotropy) : (float)a.AerosolAnisotropy, 0f, 0.9f));
+            SetOverride(_fog.anisotropy, Mathf.Clamp(shafts ? Mathf.Max((float)a.AerosolAnisotropy, lightShaftAnisotropy) : (float)a.AerosolAnisotropy, 0f, Mathf.Min(0.9f, presetAnisotropyCap)));
             SetOverride(_fog.albedo, a.Rain > 0.05 ? new Color(0.85f, 0.87f, 0.9f) : va.Albedo);
             SetOverride(_fog.globalLightProbeDimmer, 1f);
 
@@ -931,6 +943,8 @@ namespace FoilLab
             }
             SetOverride(_vc.enable, true);
             SetOverride(_vc.shadows, cloudShadows);
+            // a full deck (Overcast / Stormy) takes nearly all of the beam; a cumulus field keeps the softer fair-weather strength
+            SetOverride(_vc.shadowOpacity, want >= (int)VolumetricClouds.CloudPresets.Overcast ? overcastShadowStrength : cloudShadowStrength);
 
             // a gentle, real-time drift along the wind aloft (not sped up with the clock), at most 40 km/h
             var cu = w.Clouds.Cumulus;

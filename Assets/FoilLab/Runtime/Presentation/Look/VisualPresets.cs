@@ -45,6 +45,8 @@ namespace FoilLab
             public Color ShadowTint = Color.gray, HighlightTint = Color.gray;   // SplitToning (grey = no tint)
             public float SplitBalance;                                         // SplitToning balance, -100 (shadows) .. +100 (highlights)
             public Color LiftTint = Color.white, GammaTint = Color.white, GainTint = Color.white;   // LiftGammaGain (white = no change)
+            public float AerosolMul = 1f;         // the sky's aerosol density scale (< 1: cleaner air, a crisper horizon)
+            public float AnisotropyCap = 0.95f;   // ceiling on the haze's forward scattering: lower shrinks the milky glow round the sun
             public float HazeM;                   // > 0: the fog's mean free path in metres (2500 thick haze, 30000 rain-washed); 0 = the sim's
         }
 
@@ -56,6 +58,7 @@ namespace FoilLab
                 GainTint = new Color(1f, 0.99f, 0.97f),
                 Blurb = "High sun, deep blue sky with a few small volumetric cumulus, crisp far shore, bright sparkle on the water." },
             new Look { Name = "Cumulus Afternoon", Weather = WeatherKind.FairCumulus, SunElevationDeg = 36, ExposureComp = 0.5f,
+                AerosolMul = 0.8f, AnisotropyCap = 0.62f,   // was a milky band on the sun's side of the horizon (aerosol g 0.72, fog g 0.72)
                 Contrast = 14, Saturation = 6, Temperature = 2, Vignette = 0.18f,
                 ShadowTint = new Color(0.44f, 0.50f, 0.60f), HighlightTint = new Color(0.57f, 0.53f, 0.47f), SplitBalance = 10,
                 GainTint = new Color(1f, 0.98f, 0.95f),
@@ -194,6 +197,13 @@ namespace FoilLab
             Toast($"Look {i + 1}/{Looks.Length}: {Looks[i].Name}\n{Looks[i].Blurb}");
         }
 
+        /// <summary>Switch to the look called <paramref name="name"/>; false when there is none.</summary>
+        public bool SelectByName(string name, bool persist = true)
+        {
+            for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i, persist); return true; }
+            return false;
+        }
+
         /// <summary>Back to the map's own look: the saved palette, water style, the day script and the profile's sky.</summary>
         public void Off()
         {
@@ -201,6 +211,7 @@ namespace FoilLab
             PlayerPrefs.DeleteKey(PrefKey); PlayerPrefs.Save();
             if (_volume != null) _volume.gameObject.SetActive(false);
             Bind(true);
+            if (_sky != null) { _sky.presetAerosolMul = 1f; _sky.presetAnisotropyCap = 0.95f; }
             if (_saved)
             {
                 if (_fw != null && _fw.P != null) { _fw.SetSky(_fwPreset ?? "morning"); _fw.SetWaterMode(_fwWater); }
@@ -238,11 +249,28 @@ namespace FoilLab
             int cv = _driver != null ? _driver.ConfigVersion : 0;
             var prof = _maps != null ? _maps.Active : null;
             if (cv != _seenConfig || !ReferenceEquals(prof, _seenProfile)) { _seenConfig = cv; _seenProfile = prof; _pending = true; }
-            if (!_pending) return;
-            _pending = false;
-            var look = Looks[Current];
-            ApplyRealistic(look);
+            if (_pending)
+            {
+                _pending = false;
+                ApplyRealistic(Looks[Current]);
+            }
+            // the clock can leave the look's hour (F3 time slider, 60x time, a capture rig): keep the cast tied to the real sun
+            if (_volume != null && _driver != null)
+            {
+                float k = GradeWeight(Looks[Current], _driver.Weather.Sun.ElevationDeg);
+                if (Mathf.Abs(k - _gradeK) > 0.01f) ApplyGrade(Looks[Current], k);
+            }
         }
+
+        /// <summary>How much of a look's colour cast (white balance, split tones, lift / gamma / gain) applies with the sun at
+        /// <paramref name="sunElevationDeg"/>: all of it within 5° of the height the look was graded for, none 20° away. Contrast,
+        /// saturation and the vignette stay. A sunset grade over a 40° sun was the yellow sky, clouds and water of the look-dev captures.</summary>
+        public static float GradeWeight(Look look, double sunElevationDeg)
+        {
+            float t = Mathf.Clamp01(((float)System.Math.Abs(sunElevationDeg - look.SunElevationDeg) - 5f) / 15f);
+            return 1f - t * t * (3f - 2f * t);
+        }
+        float _gradeK = -1f;
 
         void Keys()
         {
@@ -277,6 +305,7 @@ namespace FoilLab
             }
             _sky.physical = true;
             _sky.exposureCompensation = look.ExposureComp;
+            _sky.presetAerosolMul = look.AerosolMul; _sky.presetAnisotropyCap = look.AnisotropyCap;
             if (_env != null && !_env.Day) _env.Day = true;
 
             var w = _driver.Weather;
@@ -295,10 +324,8 @@ namespace FoilLab
             _contrastBias = lk.contrast; _saturationBias = lk.saturation; _fogMul = lk.fogMul;
             _ca.contrast.Override(Mathf.Clamp(_baseContrast + _contrastBias, -100f, 100f));
             _ca.saturation.Override(Mathf.Clamp(_baseSaturation + _saturationBias, -100f, 100f));
-            _wb.temperature.Override(look.Temperature);
-            _wb.tint.Override(look.Tint);
             _vig.intensity.Override(look.Vignette);
-            ApplyGrade(look);
+            ApplyGrade(look, GradeWeight(look, w.Sun.ElevationDeg));
             // haze: only the global fog's mean free path; SkyWeatherController keeps the colour, height, anisotropy and
             // the mist / marine-layer slabs
             _fog.active = _baseHazeM > 0f;
@@ -308,16 +335,20 @@ namespace FoilLab
 
         // the per-look grade: split toning carries the shadow / highlight colours, a half-strength copy of them goes through
         // ShadowsMidtonesHighlights (multiplicative, so it follows the exposure), and lift / gamma / gain add the overall cast
-        void ApplyGrade(Look look)
+        void ApplyGrade(Look look, float k)
         {
-            _split.shadows.Override(look.ShadowTint);
-            _split.highlights.Override(look.HighlightTint);
-            _split.balance.Override(look.SplitBalance);
-            _smh.shadows.Override(Mult(look.ShadowTint));
-            _smh.highlights.Override(Mult(look.HighlightTint));
-            _lgg.lift.Override(Wheel(look.LiftTint));
-            _lgg.gamma.Override(Wheel(look.GammaTint));
-            _lgg.gain.Override(Wheel(look.GainTint));
+            _gradeK = k;
+            Color sh = Color.Lerp(Color.gray, look.ShadowTint, k), hl = Color.Lerp(Color.gray, look.HighlightTint, k);
+            _wb.temperature.Override(look.Temperature * k);
+            _wb.tint.Override(look.Tint * k);
+            _split.shadows.Override(sh);
+            _split.highlights.Override(hl);
+            _split.balance.Override(look.SplitBalance * k);
+            _smh.shadows.Override(Mult(sh));
+            _smh.highlights.Override(Mult(hl));
+            _lgg.lift.Override(Wheel(Color.Lerp(Color.white, look.LiftTint, k)));
+            _lgg.gamma.Override(Wheel(Color.Lerp(Color.white, look.GammaTint, k)));
+            _lgg.gain.Override(Wheel(Color.Lerp(Color.white, look.GainTint, k)));
         }
 
         static Vector4 Wheel(Color c) => new Vector4(c.r, c.g, c.b, 0f);

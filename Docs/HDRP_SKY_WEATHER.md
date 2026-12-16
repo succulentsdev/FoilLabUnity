@@ -17,7 +17,7 @@ writes it into HDRP every frame. Nothing here needs a paid asset or a scene edit
 
 ## Units
 
-- Sun illuminance in lux: extraterrestrial 128 000 / (Earth–Sun distance)², with HDRP's PB sky doing the
+- Sun illuminance in lux: extraterrestrial 133 100 / (Earth–Sun distance)², with HDRP's PB sky doing the
   atmospheric extinction. Clear-sky noon at sea level lands near 100–120 klx.
 - Moon in lux at the top of the atmosphere (about 0.1–0.3 lx at full moon), with phase and earthshine.
 - Colour temperature in kelvin for the main light the custom shaders read.

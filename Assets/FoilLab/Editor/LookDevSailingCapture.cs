@@ -1,6 +1,8 @@
 // LookDevSailingCapture.cs — builds the LookDev_Sailing scene and drives its capture (see LookDevSailingRig for what is locked and shot).
 //   Menu: FoilLab > LookDev > Create LookDev_Sailing scene   (copies FoilLab.unity, adds the rig, lists the scene in Build Settings)
 //         FoilLab > LookDev > Capture sailing (all presets)  (opens the scene, plays, writes PNG + JSON to Temp/LookDevSailing/<stamp>, stops)
+//         FoilLab > LookDev > Capture sailing (calm only)
+//         FoilLab > LookDev > Capture overcast cloud-shadow check (calm)  (Overcast Grey, EV100 13, each view with and without the cloud shadow)
 //   Batch (editor closed): Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.LookDevSailingCapture.Batch
 //         (no -nographics; env vars as in LookDevSailingRig, e.g. FOILLAB_LOOKDEV_PRESETS=calm, FOILLAB_LOOKDEV_SIZE=2560x1440)
 using System.Linq;
@@ -33,7 +35,25 @@ namespace FoilLab.EditorTools
         }
 
         [MenuItem("FoilLab/LookDev/Capture sailing (all presets)")]
-        public static void Capture() => Start(false);
+        public static void Capture() => Menu(null, null, null, false);
+
+        [MenuItem("FoilLab/LookDev/Capture sailing (calm only)")]
+        public static void CaptureCalm() => Menu(null, "calm", null, false);
+
+        // an overcast day meters about a stop under full sun, hence EV100 13; the A/B pair shows what the deck's shadow takes off the
+        // water and sails (sun glint, hard shadows)
+        [MenuItem("FoilLab/LookDev/Capture overcast cloud-shadow check (calm)")]
+        public static void CaptureOvercast() => Menu("Overcast Grey", "calm", "13", true);
+
+        // menu runs set the rig's env vars in this editor process (they outlive the play-mode domain reload); null clears one
+        static void Menu(string look, string presets, string ev, bool cloudShadowAb)
+        {
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_LOOK", look);
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_PRESETS", presets);
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_EV100", ev);
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", cloudShadowAb ? "1" : null);
+            Start(false);
+        }
 
         public static void Batch() => Start(true);
 
