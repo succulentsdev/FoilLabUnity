@@ -13,7 +13,7 @@
 //   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
 //   5 water low ~0.9 m (3 ft) off the surface, 12 m out to windward, looking out to sea; the boat is hidden for this shot
 //   6 orbit     ~6 m (20 ft) up on the windward aft quarter at the orbit camera's default distance, looking at the boat
-// Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
+// Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
 //   FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing).
 using System;
@@ -37,7 +37,7 @@ namespace FoilLab
 
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit" };
 
-        public string Boat = "hobie";
+        public string Boat = "hobie16";
         public float LocalHour = 15.5f;
         public int DayOfYear = 172;
         public double SeaTime = 100.0;

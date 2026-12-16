@@ -198,7 +198,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f9ed18c42dd6a224b97af6e2e54f2cb7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FoilLab.Runtime::FoilLab.LookDevSailingRig
-  Boat: hobie
+  Boat: hobie16
   LocalHour: 15.5
   DayOfYear: 172
   SeaTime: 100
