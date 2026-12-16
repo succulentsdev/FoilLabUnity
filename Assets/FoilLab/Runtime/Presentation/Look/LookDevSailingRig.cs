@@ -42,7 +42,7 @@ namespace FoilLab
         // frame; moored, none of them exist). FOILLAB_LOOKDEV_SPEED overrides it for every preset (0 = moored).
         public struct Preset { public string Name; public float Kt, BoatKt; public Func<WaterLook> Look; public Preset(string n, float k, float b, Func<WaterLook> l) { Name = n; Kt = k; BoatKt = b; Look = l; } }
         public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy),
-            // the catamaran wake set (FoilLab > LookDev > Capture catamaran wake): each wind / sea with its own boat speed; named only on request
+            // the catamaran wake set (FoilLab > LookDev > Catamaran wake, one menu item each): each wind / sea with its own boat speed; named only on request
             new Preset("wake_slow", 6f, 3f, WaterLook.Calm), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy) };
 
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft" };
