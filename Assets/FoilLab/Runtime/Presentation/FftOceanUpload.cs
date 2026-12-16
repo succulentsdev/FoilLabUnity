@@ -56,7 +56,10 @@ namespace FoilLab
         /// <summary>Persistent crest-foam decay time (s); &lt;= 0 = FoamTau. Set by WaterVisualTuner's presets.</summary>
         public static float FoamTauOverride;
         /// <summary>Whitecap threshold in σ of the sea's crest compression (WaveModel.FoldRms), shared with WaterRealistic's _WVCapThr.</summary>
-        public static float CapThresholdSigma = 2.2f;
+        public static float CapThresholdSigma = 1.8f;
+        /// <summary>Whitecap coverage 0..1, onset wind (kt) and cluster scale (m): WaterVisualTuner's values, read by the crest spray
+        /// (WaterUniformDriver.SprayFromCrests) so spray flies where FoilLabSeaWaterSG.hlsl draws the breaking foam.</summary>
+        public static float CapCoverage = 0.55f, CapOnsetKt = 10f, CapBreakScale = 35f;
         static readonly int IdFoamTex = Shader.PropertyToID("_FftFoam"), IdFoamOn = Shader.PropertyToID("uFoamOn"), IdFoamDt = Shader.PropertyToID("_FoamDt"),
             IdFoamTau = Shader.PropertyToID("_FoamTau"), IdFoamGrow = Shader.PropertyToID("_FoamGrow"), IdFoamThr = Shader.PropertyToID("_FoamThr"),
             IdFoamSoft = Shader.PropertyToID("_FoamSoft"), IdFoamF = Shader.PropertyToID("_FoamF"), IdFoamPrev = Shader.PropertyToID("_FoamPrev"), IdFoamTexel = Shader.PropertyToID("_FoamTexel"), IdFoamK = Shader.PropertyToID("_FoamK");
@@ -111,13 +114,17 @@ namespace FoilLab
             StepFoam(ocean, t, m);
         }
 
-        /// <summary>Set this frame's grids and uFft on a second material (HdrpOceanSwitch's HDRP Water material), after Update.</summary>
+        /// <summary>Set this frame's grids and uFft on a second material (the unused HDRP Water material), after Update.</summary>
         public void Bind(Material m)
         {
             if (m == null) return;
             BindTextures(m);
             m.SetVectorArray(uFft, _cfgV);
+            // the persistent crest foam too (HDRP Water's whitecaps read it)
+            if (_foamLive && _fd != null) { m.SetTexture(IdFoamTex, _fd); m.SetFloat(IdFoamOn, 1); } else m.SetFloat(IdFoamOn, 0);
         }
+
+        bool _foamLive;
 
         void BindTextures(Material m)
         {
@@ -130,6 +137,7 @@ namespace FoilLab
         {
             // every regime: the threshold is in σ of the sea's own compression, so a lake chop breaks as readily as an ocean sea
             bool on = ocean != null;
+            _foamLive = false;
             if (!on) { water.SetFloat(IdFoamOn, 0); _foamT = double.NaN; return; }
             if (_foamMat == null)
             {
@@ -159,6 +167,7 @@ namespace FoilLab
                 _foamT = t;
             }
             water.SetTexture(IdFoamTex, _fd); water.SetFloat(IdFoamOn, 1);
+            _foamLive = true;
         }
 
         static RenderTexture MakeFoam(string tag, bool mips)

@@ -34,7 +34,7 @@ namespace FoilLab
 
         const int W = 640, H = 360, HelmW = 1280, HelmH = 720;
         public int Every = 5;
-        float _hour = 14f; int _tack = 1; string _tag, _dir; SimRunner _runner; Camera _cam; ManualHelm _helm; HdrpOceanSwitch _ocean;
+        float _hour = 14f; int _tack = 1; string _tag, _dir; SimRunner _runner; Camera _cam; ManualHelm _helm;
         RenderTexture _rt, _rtHelm; Texture2D _quad, _helmTex; StringBuilder _csv = new StringBuilder(); float _t0; bool _t0Set; int _frame, _seg = -1, _every;
         float _tws, _sea; bool _hdrp; double _lastLogT = -1;
         readonly List<string> _events = new List<string>();
@@ -80,7 +80,7 @@ namespace FoilLab
 
         void Start()
         {
-            _runner = FindFirstObjectByType<SimRunner>(); _cam = Camera.main; _helm = FindFirstObjectByType<ManualHelm>(); _ocean = FindFirstObjectByType<HdrpOceanSwitch>();
+            _runner = FindFirstObjectByType<SimRunner>(); _cam = Camera.main; _helm = FindFirstObjectByType<ManualHelm>();
             _dir = Path.Combine("Shots", "HelmSequence", _tag); Directory.CreateDirectory(_dir);
             foreach (var f in Directory.GetFiles(_dir)) File.Delete(f);   // a re-run replaces its own tag only
             var ld = LookDevMode.Instance;   // Test Mode: the sandbox's own small water patch, no venue to load
@@ -92,7 +92,6 @@ namespace FoilLab
             if (ld != null) { ld.CaptureSetup(_hour, _sea, false); ld.SetMode(LookDevMode.CamMode.Helm); _tws = (float)_runner.Sim.Ctl.Tws; }   // Test Mode: slider = wind + sea, clock held at the chosen hour
             var w = ld != null ? null : _runner.Waves;
             if (w != null) { float m = _sea < 0.5f ? Mathf.Lerp(0.04f, 0.6f, _sea * 2f) : Mathf.Lerp(0.6f, 1.5f, (_sea - 0.5f) * 2f); w.SetAmpScale(m / 0.6f); w.SetMode(m > 1.2f ? WaveMode.Chop : WaveMode.Calm); }
-            if (_ocean != null && _ocean.hdrpWater != _hdrp) _ocean.Set(_hdrp);
             var rig = FindFirstObjectByType<CameraRig>(); if (rig != null) { rig.enabled = true; rig.Choose(CameraRig.Preset.Fpv); }   // the helm frame is first person
             Time.captureFramerate = 30;
             _rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32); _rt.Create();
@@ -169,7 +168,7 @@ namespace FoilLab
             File.WriteAllText(Path.Combine(_dir, "telemetry.csv"), _csv.ToString());
             var m = new StringBuilder();
             var c = _runner.Settings.controls;
-            m.AppendLine($"tag {_tag}").AppendLine($"water pass: {(_hdrp ? "F12 HDRP Water" : "custom")}").AppendLine($"start tack {_tack}  boat {_runner.Sim.Boat.Id}  venue {FoilLabLaunch.Lake}  gfx {FoilLabLaunch.Gfx}  quality level {QualitySettings.GetQualityLevel()}")
+            m.AppendLine($"tag {_tag}").AppendLine($"water pass: custom").AppendLine($"start tack {_tack}  boat {_runner.Sim.Boat.Id}  venue {FoilLabLaunch.Lake}  gfx {FoilLabLaunch.Gfx}  quality level {QualitySettings.GetQualityLevel()}")
                 .AppendLine($"local hour {_hour}  TWS {_runner.Sim.Ctl.Tws:0.0} kt  sea slider {_sea}  wind seed {c.WindSeed}  gust {c.Gust}  fixed dt {Time.fixedDeltaTime}  captureFramerate 30  every {Every} frames  steerSign {SteerSign}")
                 .AppendLine($"helm camera fov {f0(_cam)}  exposure: see volume  frames {_frame}").AppendLine("schedule:");
             foreach (var e in _events) m.AppendLine("  " + e);

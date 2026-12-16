@@ -322,26 +322,69 @@ namespace FoilLab
             }
         }
 
-        // Open Ocean / Heavy Swell: wind-blown spray torn off the breaking crests around the camera. The crests are where the CPU wave field's crest factor
-        // (1 - Jacobian, the same value CrestFoam accumulates and the whitecaps read) is high, so spray, foam and the ridden surface agree. Budgeted: 24 probes
-        // and at most 18 droplets a frame, only on the Ocean regime in a strong wind; nothing runs in a calm venue.
+        // Spray off spilling breakers: droplets and mist torn off the crests that are breaking right now, around the camera. A probe breaks
+        // by the same test FoilLabSeaWaterSG.hlsl draws its fresh whitecaps with: crest compression (1 - J) past the threshold in sigma of
+        // this sea (FoldRms), inside the slow downwind clusters (the shader's noise, ported below), on the front face, above the onset
+        // wind. So spray, foam and the ridden surface agree. Grows with the wind: a few wisps at 15 kt, spume past ~28 kt. Budgeted.
         readonly System.Random _crestRng = new System.Random(8731);
-        const double CrestSprayMin = 0.5;
         void SprayFromCrests(WaveModel waves, double dt)
         {
-            if (waves == null || waves.Ocean == null || waves.Ocean.Params.Regime != SeaRegime.Ocean) return;
-            double k = SimMath.Clamp((WindKt - 14) / 10, 0, 1); if (k <= 0) return;
-            double wx = WindDirX * WindKt * SimMath.KT, wz = WindDirZ * WindKt * SimMath.KT;
-            int budget = 18;
-            for (int i = 0; i < 24 && budget > 0; i++)
+            if (waves == null) return;
+            double onset = FftOceanUpload.CapOnsetKt;
+            double windK = SimMath.Clamp((WindKt - onset) / 18.0, 0, 1);
+            if (windK <= 0) return;
+            double rms = Math.Max(waves.FoldRms, 0.02), thr = FftOceanUpload.CapThresholdSigma;
+            double wl = Math.Sqrt(WindDirX * WindDirX + WindDirZ * WindDirZ);
+            double wdx = wl > 1e-6 ? WindDirX / wl : 0.707, wdz = wl > 1e-6 ? WindDirZ / wl : 0.707;
+            double wx = wdx * WindKt * SimMath.KT, wz = wdz * WindKt * SimMath.KT;
+            double covLo = 0.7 - 0.5 * SimMath.Clamp(FftOceanUpload.CapCoverage, 0, 1), scale = Math.Max(FftOceanUpload.CapBreakScale, 1f);
+            double rate = SimMath.Clamp(dt * 30, 0, 2);   // probes are per frame: keep the emission per second steady
+            int budget = 150 + (int)(250 * windK);
+            for (int i = 0; i < 48 && budget > 0; i++)
             {
-                double x = GridOffX + (_crestRng.NextDouble() - 0.5) * 120, z = GridOffZ + (_crestRng.NextDouble() - 0.5) * 120;
+                double x = GridOffX + (_crestRng.NextDouble() - 0.5) * 90, z = GridOffZ + (_crestRng.NextDouble() - 0.5) * 90;
+                double along = x * wdx + z * wdz, across = -x * wdz + z * wdx;
+                double bqx = (along - SeaTime * 1.2) / scale, bqz = across / scale;
+                double breakN = Noise(bqx, bqz) * 0.6 + Noise(bqx * 2.3 + 4.4, bqz * 2.3 + 4.4) * 0.4;
+                _sprayProbes++;
+                if (breakN < covLo + 0.05) continue;
+                _sprayCluster++;
                 waves.SampleWave(x, z, SeaTime, false, out var s);
-                if (s.CrestFactor < CrestSprayMin || _crestRng.NextDouble() > k) continue;
-                int n = Math.Min(budget, 2 + (int)(3 * (s.CrestFactor - CrestSprayMin) / (1 - CrestSprayMin) + 0.5));
-                Spray.CrestSpray(new V3(x, s.Height, z), n, wx, wz, 1.2 + 1.5 * s.CrestFactor);
-                budget -= n;
+                double foldN = s.CrestFactor / rms;
+                if (foldN < thr - 0.2) continue;   // the shader starts foaming at thr - 0.3
+                _sprayFold++;
+                if (s.Normal.x * wdx + s.Normal.z * wdz < 0.0) continue;   // back face: not spilling here
+                double strength = SimMath.Clamp((foldN - thr + 0.2) / 1.5, 0, 1);
+                if (_crestRng.NextDouble() > rate * (0.25 + 0.75 * windK)) continue;
+                int n = Math.Min(budget, 12 + (int)(36 * (0.3 + windK) * (0.5 + strength) + _crestRng.NextDouble()));
+                Spray.CrestSpray(new V3(x, s.Height, z), n, wx, wz, 0.8 + 2.2 * windK * (0.5 + 0.5 * strength));
+                budget -= n; _sprayDrops += n;
             }
+            if (UnityEngine.Time.unscaledTime >= _sprayLogAt)
+            {   // one line every 10 s: is the crest spray firing, and which test stops it
+                _sprayLogAt = UnityEngine.Time.unscaledTime + 10f;
+                UnityEngine.Debug.Log($"[FoilLab] crest spray 10s: probes {_sprayProbes}, in clusters {_sprayCluster}, past threshold {_sprayFold}, drops {_sprayDrops} (wind {WindKt:0.0} kt, onset {onset:0} kt, thr {thr:0.0} sigma, FoldRms {rms:0.000})");
+                _sprayProbes = _sprayCluster = _sprayFold = _sprayDrops = 0;
+            }
+        }
+        int _sprayProbes, _sprayCluster, _sprayFold, _sprayDrops;
+        float _sprayLogAt;
+
+        // FoilLabSeaWaterSG.hlsl's FLSG_Hash / FLSG_Noise in float, so the clusters match the shader's
+        static float Hash(float qx, float qy)
+        {
+            qx = Frac(qx * 123.34f); qy = Frac(qy * 456.21f);
+            float d = qx * (qx + 45.32f) + qy * (qy + 45.32f);
+            qx += d; qy += d;
+            return Frac(qx * qy);
+        }
+        static float Frac(float v) => v - (float)Math.Floor(v);
+        static double Noise(double x, double y)
+        {
+            float qx = (float)x, qy = (float)y, ix = (float)Math.Floor(qx), iy = (float)Math.Floor(qy), fx = qx - ix, fy = qy - iy;
+            float ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+            float a = Hash(ix, iy), b = Hash(ix + 1, iy), c = Hash(ix, iy + 1), d = Hash(ix + 1, iy + 1);
+            return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
         }
 
         // env.js "wakes": the field keeps the churn by the boat (FIELD_FOAM of it); wake.js draws the long foam trail
@@ -880,6 +923,9 @@ namespace FoilLab
         /// <summary>FoilSim.Events (Realism) → spray: a slam throws a sheet off the bow, a hull re-entry splashes round the boat, a
         /// foil breaking the surface throws a plume on its side (its ventilation flash is drawn by the foam). Reads every event
         /// newer than the last one seen (the ring is shared with the camera; nothing here clears it). Allocates nothing.</summary>
+        /// <summary>V angle of the hull bottom at the slam (deg): sets the slam jet's speed (Wagner: (pi/2) vn / tan deadrise).</summary>
+        public static double SlamDeadriseDeg = 20;
+
         void SprayFromEvents(FoilSim sim, WaveModel waves, V3 fwd)
         {
             var ev = sim != null ? sim.Events : null;
@@ -930,10 +976,17 @@ namespace FoilLab
                         x = RenderHullSections[hitSection].X;
                         z = RenderHullSections[hitSection].Z;
                         double y = waves != null ? waves.HeightAt(x, z, SeaTime) : 0;
-                        double m = SimMath.Clamp(e.Magnitude, slam ? 0.5 : 0.3, slam ? 3 : 4);
-                        double up = slam ? 1.15 + 0.9 * m : 0.8 + 0.6 * m;
-                        double lateral = slam ? 1.0 + 0.65 * m : 0.75 + 0.55 * m;
-                        Spray.Burst(new V3(x, y, z), (int)((slam ? 26 : 22) * m), up, lateral, 0.65, atWaterline: true, contactHalfBeam: contactHalfBeam);
+                        // the hull's closing speed into the water at the hit section (orbital motion removed) drives the jet (Wagner entry)
+                        double vn = Math.Max(0, RenderHullSections[hitSection].Down);
+                        if (vn > 0.2)
+                            Spray.SlamSpray(new V3(x, y, z), vn, Math.Max(contactHalfBeam, 0.05), SlamDeadriseDeg * SimMath.D2R, 0.65);
+                        else
+                        {
+                            double m = SimMath.Clamp(e.Magnitude, slam ? 0.5 : 0.3, slam ? 3 : 4);
+                            double up = slam ? 1.15 + 0.9 * m : 0.8 + 0.6 * m;
+                            double lateral = slam ? 1.0 + 0.65 * m : 0.75 + 0.55 * m;
+                            Spray.Burst(new V3(x, y, z), (int)((slam ? 26 : 22) * m), up, lateral, 0.65, atWaterline: true, contactHalfBeam: contactHalfBeam);
+                        }
                         break;
                     }
                     case SimEventKind.FoilBreach:

@@ -46,8 +46,8 @@ namespace FoilLab
 
         [Header("Whitecaps")]
         [Range(0f, 20f)] public float OnsetKt = 10f;
-        [Range(0.5f, 5f)] public float ThresholdSigma = 2.4f;
-        [Range(0f, 1f)] public float Coverage = 0.35f;
+        [Range(0.5f, 5f)] public float ThresholdSigma = 1.8f;
+        [Range(0f, 1f)] public float Coverage = 0.55f;
         [Range(10f, 120f)] public float BreakScale = 35f;
         [Range(1f, 8f)] public float LaceContrast = 3f;
         [Range(1f, 12f)] public float StreakLength = 4f;
@@ -76,7 +76,7 @@ namespace FoilLab
             CapillaryStrength = 1f, CapillaryScale = 1.2f, CapillaryScroll = 0.6f, CapillaryFade = 110f, WindCouple = 0.25f,
             GustStrength = 0.8f, GustScale = 40f, SpecAA = 1f, RoughFloor = 0.0035f, MinSmooth = 0.8f, MaxSmooth = 0.92f,
             Turbidity = 1f, SSSIntensity = 1.6f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
-            OnsetKt = 10f, ThresholdSigma = 2.4f, Coverage = 0.35f, BreakScale = 35f, LaceContrast = 3f, StreakLength = 4f,
+            OnsetKt = 10f, ThresholdSigma = 1.8f, Coverage = 0.55f, BreakScale = 35f, LaceContrast = 3f, StreakLength = 4f,
             FoamDecaySec = 2.6f, FoamSmoothness = 0.22f, TrailOpacity = 0.3f, DebugMask = 0,
         };
 
@@ -87,7 +87,7 @@ namespace FoilLab
             CapillaryStrength = 1.1f, CapillaryScale = 1.2f, CapillaryScroll = 0.6f, CapillaryFade = 110f, WindCouple = 0.3f,
             GustStrength = 1.4f, GustScale = 40f, SpecAA = 1.2f, RoughFloor = 0.005f, MinSmooth = 0.72f, MaxSmooth = 0.88f,
             Turbidity = 1.2f, SSSIntensity = 2.2f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
-            OnsetKt = 8f, ThresholdSigma = 1.7f, Coverage = 0.7f, BreakScale = 45f, LaceContrast = 3.5f, StreakLength = 8f,
+            OnsetKt = 8f, ThresholdSigma = 1.2f, Coverage = 0.85f, BreakScale = 45f, LaceContrast = 3.5f, StreakLength = 8f,
             FoamDecaySec = 4.5f, FoamSmoothness = 0.2f, TrailOpacity = 0.5f, DebugMask = 0,
         };
 

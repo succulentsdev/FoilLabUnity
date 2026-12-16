@@ -69,7 +69,7 @@ Shader "FoilLab/WaterRealistic"
         _WVSSSInt ("Crest backlit SSS intensity", Range(0, 6)) = 1.5
         _WVSSSPow ("Crest backlit SSS power", Range(1, 8)) = 3
         _WVSSSColor ("Crest SSS colour", Color) = (0.055, 0.353, 0.345, 1)
-        _WVCapThr ("Whitecap threshold (σ of crest compression)", Range(0.5, 5)) = 2.2
+        _WVCapThr ("Whitecap threshold (σ of crest compression)", Range(0.5, 5)) = 1.8
         _WVCapCoverage ("Whitecap breakup coverage (0 sparse, 1 nearly all over-threshold crests)", Range(0, 1)) = 0.5
         _WVStreakLen ("Trailing foam streak length (x downwind)", Range(1, 12)) = 4
         _WVCapDebug ("Whitecap debug (0 off, 1 sigma heatmap, 2 final mask)", Range(0, 2)) = 0
@@ -484,6 +484,52 @@ Shader "FoilLab/WaterRealistic"
                 return float2(sqrt(d1), sqrt(d2) - sqrt(d1));
             }
             // web coverage 0..1: thin bright ridges on the cell borders, holes between; averages to a flat value as the pixel outgrows the cells
+            // ---- whitecap bubbles: Voronoi cells with random centres, three sizes -------------------------------------------------
+            float FLW_Hash(float2 q) { q = frac(q * float2(123.34, 456.21)); q += dot(q, q + 45.32); return frac(q.x * q.y); }
+            // signed distance to the nearest bubble's rim (negative inside): one jittered bubble per unit cell, each with its own radius
+            // (0.35x .. 1.65x r, most near the small end), so the holes vary in size like real foam instead of a uniform honeycomb
+            float FLW_BubbleSD(float2 q, float r)
+            {
+                float2 c = floor(q), f = q - c; float d = 8.0;
+                [unroll] for (int oy = -1; oy <= 1; oy++)
+                [unroll] for (int ox = -1; ox <= 1; ox++)
+                {
+                    float2 o = float2(ox, oy);
+                    float3 h = float3(FLW_Hash(c + o), FLW_Hash(c + o + 17.31), FLW_Hash(c + o + 41.7));
+                    float2 rr = o + 0.1 + 0.8 * h.xy - f;
+                    d = min(d, length(rr) - r * (0.35 + 1.3 * h.z * h.z));
+                }
+                return d;
+            }
+            // foam with a hole at each bubble; fades to its mean coverage once a cell is under ~3 px
+            float FLW_BubbleLayer(float2 q, float r, float soft, float cellsPerPixel)
+            {
+                return lerp(smoothstep(0.0, soft, FLW_BubbleSD(q, r)), saturate(1.0 - 1.6 * r), smoothstep(0.3, 0.8, cellsPerPixel));
+            }
+            // whitecap foam texture, 1 = solid foam: big open gaps (cells 7.5x the base), bubbles, fine bubbles (cells 1/2.6 of the base).
+            // thin (0 dense, 1 thin) opens every hole, so a patch's edge and old foam fall apart into lace. The cells are warped by noise
+            // (no lattice) and a slow clump field makes some stretches dense and others open.
+            float FLW_Bubbles(float2 q, float thin, float cellsPerPixel)
+            {
+                float warpFade = 1.0 - smoothstep(0.3, 0.8, cellsPerPixel * 0.2);
+                q += (float2(noised(q * 0.23).x, noised(q * 0.23 + 7.3).x) - 0.5) * 1.6 * warpFade;
+                float clump = noised(q * 0.07 + 3.1).x * 0.65 + noised(q * 0.19 + 8.4).x * 0.35;
+                thin = saturate(thin + (clump - 0.5) * 0.9 * warpFade);
+                float gaps = FLW_BubbleLayer(q * 0.133 + 2.1, lerp(0.1, 0.42, thin), 0.05, cellsPerPixel * 0.133);
+                float mid = FLW_BubbleLayer(q, lerp(0.16, 0.44, thin), 0.08, cellsPerPixel);
+                float fine = FLW_BubbleLayer(q * 2.6 + 5.3, lerp(0.18, 0.42, thin), 0.1, cellsPerPixel * 2.6);
+                return gaps * mid * lerp(1.0, fine, 0.6);
+            }
+            // the bubbles carried along vel (m/s, wind frame) without stretching: two copies half a period apart, each reset at zero weight
+            float FLW_FlowingBubbles(float2 pw, float2 vel, float scale, float thin, float cellsPerPixel)
+            {
+                const float period = 1.6;
+                float ph0 = frac(_Time.y / period), ph1 = frac(_Time.y / period + 0.5);
+                float b0 = FLW_Bubbles((pw - vel * ph0 * period) * scale, thin, cellsPerPixel);
+                float b1 = FLW_Bubbles((pw - vel * ph1 * period) * scale + 31.7, thin, cellsPerPixel);
+                return lerp(b1, b0, smoothstep(0.2, 0.8, 1.0 - abs(2.0 * ph0 - 1.0)));
+            }
+
             float FLV_Lace(float2 q, float width, float contrast, float footprintCells)
             {
                 float web = 1.0 - smoothstep(0.03 * width, 0.16 * width, FLV_Voro(q).y);
@@ -943,16 +989,16 @@ Shader "FoilLab/WaterRealistic"
                 float2 bq = float2(dot(p, wd) - _Time.y * 1.2, dot(p, wdP * 1.0)) / max(_WVBreakScale, 1.0);
                 float breakN = noised(bq).x * 0.6 + noised(bq * 2.3 + 4.4).x * 0.4;
                 // coverage 0 -> sparse patches (edge ~0.7), 1 -> nearly every over-threshold crest (edge ~0.25)
-                float covLo = lerp(0.7, 0.25, saturate(_WVCapCoverage));
+                float covLo = lerp(0.62, 0.05, saturate(_WVCapCoverage));
                 float breakMask = smoothstep(covLo, covLo + 0.18, breakN);
                 // large-scale cellular patches (cells ~_WVBreakScale/1.5 m): breaks the noise blobs into cell-shaped patches; fades to its mean as the pixel outgrows a cell
                 if (sea)
                 {
                     float bigCells = footprint * 1.5 / max(_WVBreakScale, 1.0);
                     float patchCell = lerp(smoothstep(0.02, 0.30, FLV_Voro(bq * 1.5 + 7.3).y), 0.7, smoothstep(0.2, 0.7, bigCells));
-                    breakMask *= lerp(1.0, patchCell, 0.6);
+                    breakMask *= lerp(1.0, patchCell, 0.35);
                 }
-                float steepA = smoothstep(_WVCapThr, _WVCapThr + 0.8, foldN + (fn - 0.5) * 0.4);
+                float steepA = smoothstep(_WVCapThr - 0.6, _WVCapThr + 0.4, foldN + (fn - 0.5) * 0.4);
                 float maskSrc = max(steepA, saturate(pfoam.x) * 0.85);
                 float windGate = smoothstep(_WhitecapOnsetKt - 4.0, _WhitecapOnsetKt + 2.0, uWindSpeed);
                 float maskA = sea ? maskSrc * breakMask * windGate : 0.0;
@@ -972,13 +1018,31 @@ Shader "FoilLab/WaterRealistic"
                 [branch] if (maskA > 0.003)
                 {
                     float2 lq = float2(pw.x / lerp(1.0, 3.5, foamAge), pw.y) * 3.0;
-                    laceA = FLV_Lace(lq, 1.0, _WVLaceContrast, fpCells);
-                    // foam bump: the laceA's own gradient tilts the foam normal a little, so strands catch the light
+                    // solid foam patches: an fbm field eroded by the mask (more compression = more of the patch is foam), soft
+                    // edges, then a faint cell texture for bubbles. The old cell-edge lace alone drew thin stick shapes.
+                    float fade = smoothstep(0.2, 0.7, fpCells);
+                    float nA = noised(lq * 0.35).x * 0.55 + noised(lq * 0.9 + 3.7).x * 0.3 + noised(lq * 2.1 + 9.2).x * 0.15;
+                    // ragged rim: a fine octave (~20 cm) on the eroded field and a sharper edge, so the patch boundary frays instead of blurring
+                    nA += (noised(lq * 5.3 + 13.1).x - 0.5) * 0.16 * (1.0 - smoothstep(0.2, 0.7, fpCells * 5.3));
+                    nA = lerp(nA, 0.5, fade);
+                    float thrA = 1.0 - saturate(maskA * 1.3);
+                    float blob = smoothstep(thrA - 0.05, thrA + 0.05, nA);
+                    laceA = FLV_Lace(lq * 0.5, 1.0, 1.0, fpCells * 0.5);
                     float eps = 0.06;
-                    float lx = FLV_Lace(lq + float2(eps, 0), 1.0, _WVLaceContrast, fpCells);
-                    float lz = FLV_Lace(lq + float2(0, eps), 1.0, _WVLaceContrast, fpCells);
-                    foamN = normalize(float3(-(lx - laceA), 1.0 / 0.35, (lz - laceA)));
-                    capA = saturate(laceA * smoothstep(0.04, 0.45, maskA) * 1.15);
+                    float lx = FLV_Lace(lq * 0.5 + float2(eps, 0), 1.0, 1.0, fpCells * 0.5);
+                    float lz = FLV_Lace(lq * 0.5 + float2(0, eps), 1.0, 1.0, fpCells * 0.5);
+                    foamN = normalize(float3(-(lx - laceA), 1.0 / 0.2, (lz - laceA)));
+                    // the foam tumbles down the front face and drifts downwind: the bubbles flow along the wind (about 45 % of it, the
+                    // speed of a spilling crest's foam) and down the local slope (the normal's tilt points downhill)
+                    float2 nw = float2(dot(nWeb.xz, wd), dot(nWeb.xz, wdP));   // web frame, like wd and p
+                    float slope = length(nw) / max(nWeb.y, 0.2);
+                    float2 vel = float2(0.3 + 0.1 * uWindSpeed * 0.514444, 0.0)   // ~1 m/s downwind at 15 kt
+                               + (slope > 1e-3 ? nw / length(nw) : float2(0.0, 0.0)) * 1.5 * saturate(slope * 4.0);
+                    // dense in the patch's middle, holes opening toward its edge; foam texture in world metres: base cells ~13 cm
+                    // density: thin over a wide band inside the rim (holes open toward the edge), dense only deep in the patch
+                    float dense = smoothstep(thrA - 0.02, thrA + 0.3, nA);
+                    float bub = FLW_FlowingBubbles(pw, vel, 7.5, 1.0 - dense, footprint * 7.5);
+                    capA = saturate(blob * bub);
                     float2 sq2 = float2(pw.x * 0.035, pw.y * 0.11);
                     float streakM = saturate(smoothstep(0.25, 0.75, noised(sq2).x * 0.65 + noised(sq2 * 2.3 + 7.7).x * 0.35) * 1.5);
                     capA *= lerp(1.0, streakM, foamAge);
@@ -986,7 +1050,7 @@ Shader "FoilLab/WaterRealistic"
                 // layer B: trailing aerated foam, a lower threshold on the breakup mask sampled behind the crest, finer laceA stretched along the wind
                 // lower sigma threshold than layer A, plus the fading (older) persistent foam; the breakup noise and lace are sampled in wind-aligned
                 // coordinates with the along-wind axis compressed by 1/_WVStreakLen (features stretch downwind into streaks) and drift downwind
-                float steepB = max(smoothstep(_WVCapThr - 0.9, _WVCapThr + 0.1, foldN + (fn - 0.5) * 0.2),
+                float steepB = max(smoothstep(_WVCapThr - 1.2, _WVCapThr - 0.2, foldN + (fn - 0.5) * 0.2),
                                    smoothstep(0.05, 0.35, pfoam.x) * 0.7);
                 float streakLen = max(_WVStreakLen, 1.0);
                 float alongB = dot(p, wd) - _Time.y * 0.35;   // slow downwind drift (m/s)
@@ -994,8 +1058,17 @@ Shader "FoilLab/WaterRealistic"
                 float maskB = sea ? steepB * smoothstep(covLo - 0.08, covLo + 0.12, noised(bqB).x * 0.6 + noised(bqB * 2.3 + 4.4).x * 0.4) * windGate : 0.0;
                 float laceB = 0.0;
                 [branch] if (maskB > 0.003)
-                    laceB = FLV_Lace(float2(alongB / streakLen, dot(p, wdP)) * 3.3 + 3.1, 0.9, _WVLaceContrast * 0.8, fpCells * 1.1);
-                float trailB = saturate(laceB * smoothstep(0.05, 0.5, maskB)) * (1.0 - capA);
+                {   // thin, streaky residual foam: the same eroded-noise patches in downwind-stretched coordinates, lower opacity
+                    float2 qB = float2(alongB / streakLen, dot(p, wdP)) * 1.2 + 3.1;
+                    float nB = noised(qB).x * 0.6 + noised(qB * 2.4 + 5.3).x * 0.4;
+                    nB = lerp(nB, 0.5, smoothstep(0.2, 0.7, fpCells * 0.4));
+                    float thrB = 1.0 - saturate(maskB * 1.1);
+                    float regionB = smoothstep(thrB - 0.18, thrB + 0.12, nB);
+                    // old foam: open lace of bubbles drifting downwind
+                    float2 qr = float2(alongB / lerp(1.0, streakLen, 0.5), dot(p, wdP));
+                    laceB = regionB * FLW_Bubbles(qr * 6.0 + 9.1, lerp(0.55, 0.85, 1.0 - regionB), footprint * 6.0) * 0.8;
+                }
+                float trailB = saturate(laceB) * (1.0 - capA);
                 float cap = 0.0;   // the old soft crest foam is replaced by the two laceA layers above; they composite separately
                 float streak = 0, shoreFoam = 0;
                 if (sea)

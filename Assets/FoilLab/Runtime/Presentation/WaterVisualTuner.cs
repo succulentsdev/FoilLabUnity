@@ -55,7 +55,7 @@ namespace FoilLab
             Wc = Shader.PropertyToID("_WVWindCouple");
 
         void OnEnable() { if (!_started) { LoadPreset(Preset, false); _started = true; } _lastPreset = Preset; Apply(); }
-        void OnDisable() { FftOceanUpload.FoamTauOverride = 0; FftOceanUpload.CapThresholdSigma = 2.2f; Clear(); if (_wavesApplied != null) { _wavesApplied.WindOverrideMs = double.NaN; } _wavesApplied = null; _waveKeyApplied = null; }
+        void OnDisable() { FftOceanUpload.FoamTauOverride = 0; FftOceanUpload.CapThresholdSigma = 1.8f; FftOceanUpload.CapCoverage = 0.55f; FftOceanUpload.CapOnsetKt = 10f; FftOceanUpload.CapBreakScale = 35f; Clear(); if (_wavesApplied != null) { _wavesApplied.WindOverrideMs = double.NaN; } _wavesApplied = null; _waveKeyApplied = null; }
 
         void OnValidate()
         {
@@ -82,6 +82,24 @@ namespace FoilLab
             _overlayOpen = _overlay;
             if (Time.unscaledTime >= _nextScan) { _nextScan = Time.unscaledTime + 2f; ApplyShader(true); if (WavesChanged()) _wavesDirty = true; }
             if (_wavesDirty && Time.unscaledTime >= _wavesAt) ApplyWaves();
+            PollCaptureRequest();
+        }
+
+        // dev capture: a file Temp/fl_capture.req (from a tool outside Unity) asks for a game-view screenshot at Temp/fl_capture.png,
+        // logged with the water look's debug and whitecap state, so the look can be checked without someone at the keyboard
+        float _captureAt;
+        void PollCaptureRequest()
+        {
+            if (!Application.isEditor || Time.unscaledTime < _captureAt) return;
+            _captureAt = Time.unscaledTime + 0.5f;
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Temp"));
+            string req = System.IO.Path.Combine(dir, "fl_capture.req");
+            if (!System.IO.File.Exists(req)) return;
+            try { System.IO.File.Delete(req); } catch (System.Exception) { return; }
+            string png = System.IO.Path.Combine(dir, "fl_capture.png");
+            ScreenCapture.CaptureScreenshot(png);
+            Debug.Log($"[FoilLab] capture -> {png}: preset {Preset}, debug {Look?.DebugMask}, thr {Look?.ThresholdSigma}, cov {Look?.Coverage}, " +
+                      $"wind {Look?.WindKt} kt, overrideSea {OverrideSea}");
         }
 
         // ---- presets -------------------------------------------------------------------------------------------------------------
@@ -123,6 +141,7 @@ namespace FoilLab
             if (Look == null) return;
             FftOceanUpload.FoamTauOverride = Look.FoamDecaySec;
             FftOceanUpload.CapThresholdSigma = Look.ThresholdSigma;
+            FftOceanUpload.CapCoverage = Look.Coverage; FftOceanUpload.CapOnsetKt = Look.OnsetKt; FftOceanUpload.CapBreakScale = Look.BreakScale;
             if (_env == null) _env = GetComponent<EnvironmentView>();
             if (_env == null) _env = FindFirstObjectByType<EnvironmentView>();
             var water = _env != null ? _env.WaterMaterial : null;
@@ -249,7 +268,7 @@ namespace FoilLab
             }
             GUILayout.EndHorizontal();
             GUILayout.Label(Preset == WaterPresetKind.Custom ? "Preset: Custom (edited)" : "Preset: " + Preset);
-            bool ov = GUILayout.Toggle(OverrideSea, " Preset drives the waves (off = venue sea, sailing wind)");
+            bool ov = GUILayout.Toggle(OverrideSea, " Panel drives the waves (off = venue sea, sailing wind; a wave slider turns it on)");
             if (ov != OverrideSea) { OverrideSea = ov; _wavesDirty = true; _wavesAt = Time.unscaledTime; }
 
             var w = CurrentWaves();
@@ -275,6 +294,7 @@ namespace FoilLab
             L.WindSeaScale = Slider("WindSeaScale", L.WindSeaScale, 0.1f, 3f);
             L.GroupAmp = Slider("GroupAmp", L.GroupAmp, 0f, 0.3f);
 
+            if (GUI.changed && !OverrideSea) { OverrideSea = true; }   // editing a wave slider hands the waves to the panel
             Head("Surface & Buffeting");
             L.CapillaryStrength = Slider("CapillaryStrength", L.CapillaryStrength, 0f, 3f);
             L.CapillaryScale = Slider("CapillaryScale", L.CapillaryScale, 0.3f, 3f);

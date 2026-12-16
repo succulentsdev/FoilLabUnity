@@ -210,21 +210,60 @@ namespace FoilLab
             }
         }
 
+        /// <summary>A normal deviate (Box-Muller) for the drop-size spread.</summary>
+        double Gauss() { double u = Math.Max(_rand.Next(), 1e-9), v = _rand.Next(); return Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * v); }
+
+        /// <summary>Drop diameter (m): log-normal about d50 (sigma 0.55), the usual spread of a breaking sheet; clamped to 0.4 .. 6 d50.</summary>
+        double DropSize(double d50) => d50 * Clamp(Math.Exp(0.55 * Gauss()), 0.4, 6);
+
+        /// <summary>Between Begin and End: the spray of a hull slamming into the water (Wagner water entry). vn: closing speed of the hull
+        /// into the local water along the surface normal (m/s, orbital motion removed); halfBeam: wetted half beam (m); deadriseRad: the
+        /// section's V angle. The jet leaves the spray root along the water surface on each side at about (pi/2) vn / tan(deadrise)
+        /// (the wetted width grows pi/2 faster than a flat cut), fanned up 8-35 deg and +-25 deg about the outward normal. The amount goes as
+        /// vn^2 times the beam (impact momentum flux); a faster jet breaks into finer drops and more mist (Weber number).</summary>
+        public void SlamSpray(V3 pos, double vn, double halfBeam, double deadriseRad, double keep)
+        {
+            if (!_emit || vn <= 0.2) return;
+            double tanB = Math.Tan(Clamp(deadriseRad, 0.12, 0.8));
+            double jet = Clamp(Math.PI * 0.5 * vn / tanB, 1.5, 14);
+            int n = Math.Min((int)(40 * vn * vn * Clamp(halfBeam / 0.3, 0.3, 2.5)), Max / 3);
+            double d50 = Clamp(0.016 * 5.0 / jet, 0.004, 0.02);
+            double mistShare = Clamp(0.1 + jet / 30, 0.1, 0.5);
+            for (int k = 0; k < n; k++)
+            {
+                double sgn = _rand.Next() < 0.5 ? -1 : 1;
+                double az = (_rand.Next() - 0.5) * 0.87;                      // +-25 deg about the outward normal
+                double el = 0.14 + 0.47 * _rand.Next() * _rand.Next();         // 8..35 deg, most low
+                double ox = _stb.x * sgn * Math.Cos(az) + _fwd.x * Math.Sin(az) * 0.8;
+                double oz = _stb.z * sgn * Math.Cos(az) + _fwd.z * Math.Sin(az) * 0.8;
+                bool mist = _rand.Next() < mistShare;
+                double sp = jet * (mist ? 0.35 + 0.35 * _rand.Next() : 0.55 + 0.45 * _rand.Next());
+                double h = Math.Cos(el) * sp;
+                double px = pos.x + _stb.x * sgn * halfBeam + (_rand.Next() - 0.5) * 0.3;
+                double pz = pos.z + _stb.z * sgn * halfBeam + (_rand.Next() - 0.5) * 0.3;
+                double size = mist ? DropSize(d50 * 2.5) : DropSize(d50);
+                double life = mist ? 0.5 + 0.5 * _rand.Next() : 0.7 + 0.7 * _rand.Next();
+                Emit(px, pos.y + 0.03, pz, ox * h + _vel.x * keep, Math.Sin(el) * sp, oz * h + _vel.z * keep, _t, life, size, mist ? 0.6 : 1.0);
+            }
+        }
+
         /// <summary>Between Begin and End: wind-blown spray torn off a breaking crest at pos (Open Ocean / Heavy Swell): n droplets thrown up a little
         /// and carried downwind at a share of the wind (windX, windZ: m/s), half of them fine mist.</summary>
         public void CrestSpray(V3 pos, int n, double windX, double windZ, double up)
         {
             if (!_emit) return;
-            n = Math.Min(n, Max / 6);
+            n = Math.Min(n, Max / 3);
             for (int k = 0; k < n; k++)
             {
-                bool mist = _rand.Next() < 0.5;
-                double sc = 0.35 + 0.5 * _rand.Next();
-                double vx = windX * sc + (_rand.Next() - 0.5) * 1.2, vz = windZ * sc + (_rand.Next() - 0.5) * 1.2;
-                double vy = up * (0.4 + 0.8 * _rand.Next());
-                double life = mist ? 1.2 + 1.0 * _rand.Next() : 0.7 + 0.8 * _rand.Next();
-                double size = mist ? 0.04 + 0.06 * _rand.Next() : 0.008 + 0.014 * _rand.Next();
-                Emit(pos.x + (_rand.Next() - 0.5) * 1.5, pos.y + 0.1 + 0.3 * _rand.Next(), pos.z + (_rand.Next() - 0.5) * 1.5, vx, vy, vz, _t, life, size, mist ? 0.55 : 0.9);
+                bool mist = _rand.Next() < 0.35;
+                // carried downwind at 35-85 % of the wind, fanned +-20 deg about it
+                double sc = 0.35 + 0.5 * _rand.Next(), ang = (_rand.Next() - 0.5) * 0.7, ca = Math.Cos(ang), sa = Math.Sin(ang);
+                double vx = (windX * ca - windZ * sa) * sc, vz = (windX * sa + windZ * ca) * sc;
+                double vy = up * (mist ? 0.2 + 0.4 * _rand.Next() : 0.4 + 0.8 * _rand.Next());   // mist hugs the crest, drops fly
+                // sizes are what reads at 10-60 m (FineSpray draws a dot of at most 20 px): mist puffs of 0.25-0.6 m, drops of 4-9 cm
+                double life = mist ? 0.5 + 0.4 * _rand.Next() : 0.5 + 0.5 * _rand.Next();
+                double size = mist ? DropSize(0.03) : DropSize(0.009);   // log-normal: mostly fine drops, a few big ones
+                Emit(pos.x + (_rand.Next() - 0.5) * 1.2, pos.y + 0.05 + 0.2 * _rand.Next(), pos.z + (_rand.Next() - 0.5) * 1.2, vx, vy, vz, _t, life, size, mist ? 0.8 : 1.0);
             }
         }
 
