@@ -30,8 +30,12 @@ namespace FoilLab
 {
     public sealed class LookDevSailingRig : MonoBehaviour
     {
-        public struct Preset { public string Name; public float Kt; public Preset(string n, float k) { Name = n; Kt = k; } }
-        public static readonly Preset[] Presets = { new Preset("calm", 6f), new Preset("medium", 12f), new Preset("heavy", 20f) };
+        public struct Preset { public string Name; public float Kt; public Func<WaterLook> Look; public Preset(string n, float k, Func<WaterLook> l) { Name = n; Kt = k; Look = l; } }
+        public static readonly Preset[] Presets = { new Preset("calm", 6f, WaterLook.Calm), new Preset("medium", 12f, MediumLook), new Preset("heavy", 20f, HeavyLook) };
+
+        // Grant's tuned looks (F4 water tuner, Copy values). Only the swell height / wavelength (and heavy's sea-building wind) differ between them.
+        static WaterLook MediumLook() { var l = WaterLook.Medium(); l.WindKt = 14f; l.SwellHeightM = 1.07391f; l.SwellWavelengthM = 85f; return l; }
+        static WaterLook HeavyLook() { var l = WaterLook.Medium(); l.WindKt = 11.30435f; l.SwellHeightM = 1.94203f; l.SwellWavelengthM = 70f; return l; }
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro" };
 
         public string Boat = "hobie";
@@ -100,6 +104,9 @@ namespace FoilLab
         void Lock(SimRunner run, LookDevMode look, Preset p)
         {
             look.CaptureSetupKt(LocalHour, p.Kt, true);
+            var tuner = FindFirstObjectByType<WaterVisualTuner>();
+            if (tuner != null) { tuner.Preset = WaterPresetKind.Custom; tuner.Look = p.Look(); tuner.OverrideSea = true; tuner.Apply(); }
+            else Debug.LogWarning("LookDevSailingRig: no WaterVisualTuner, preset water look not applied");
             var clk = WeatherDriver.Instance.Weather.Clock; clk.Paused = true; clk.DayOfYear = DayOfYear; clk.SetLocalHours(LocalHour);
             run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
             run.ResetInPlace(new ResetOptions { U0 = 0.0, Px = 0.0, Pz = 0.0 });
@@ -191,7 +198,7 @@ namespace FoilLab
             j.Open();
             j.Kv("preset", p.Name); j.Kv("wind_kt", p.Kt); j.Kv("boat", Boat); j.Kv("venue", FoilLabLaunch.Lake);
             j.Kv("resolution", $"{w}x{h}"); j.Kv("sea_time_s", run.Sim.Out.T); j.Kv("sea_seed", (double)WaveModel.SEA.Seed);
-            j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
+            j.Kv("lookdev_wind_kt", look.WindKnots); j.Kv("lookdev_wave_m", look.WaveMetres); j.Kv("water_look", p.Look().ToCode()); j.Kv("awa_deg", run.Sim.Out.Awa * Mathf.Rad2Deg); j.Kv("leeward", Lee(run) < 0 ? "port" : "starboard");
             var ws = WeatherDriver.Instance.Weather;
             j.Key("sun"); j.Open(); j.Kv("day_of_year", ws.Clock.DayOfYear); j.Kv("local_hours", ws.Clock.LocalHours); j.Kv("azimuth_deg", ws.Sun.AzimuthDeg); j.Kv("elevation_deg", ws.Sun.ElevationDeg); j.Close();
             j.Key("cameras"); j.Open();
