@@ -54,7 +54,7 @@ namespace FoilLab.EditorTools
         [MenuItem("FoilLab/LookDev/Catamaran wake - All three")]
         public static void CaptureCatWake() => CatWake("wake_slow,wake_medium,wake_fast");
 
-        static void CatWake(string presets) => Menu(null, presets, null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft");
+        static void CatWake(string presets) => Menu(null, presets, null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft,9_wake_overhead_close");
 
         [MenuItem("FoilLab/LookDev/Capture sailing (calm only)")]
         public static void CaptureCalm() => Menu(null, "calm", null, false);

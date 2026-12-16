@@ -17,7 +17,9 @@
 //                    the wake filling the lower ~60% of the frame (wake views: 7 and 8 only shoot when FOILLAB_LOOKDEV_VIEWS names them,
 //                    e.g. the "catamaran wake" menu)
 //   8 wake helm aft  first person from the helm's eye on the windward rail, looking back over the transom at the wake
-//   (the crew is hidden in both wake views)
+//   9 wake overhead close  the same drone angle 1.5x closer (frame 2.2 boat lengths tall, ~13 m up on a Hobie 16): the boat and the
+//                    first boat length or so of wake, bow still ~8% from the top
+//   (the crew is hidden in the wake views)
 // Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"),
 //   FOILLAB_LOOKDEV_VIEWS (view names, comma separated; default views 1-6), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
@@ -64,7 +66,7 @@ namespace FoilLab
             FoamDecaySec = 1.5f, FoamSmoothness = 0.25f, TrailOpacity = 0f, DebugMask = 0,
         };
 
-        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft" };
+        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft", "9_wake_overhead_close" };
         const int DefaultViews = 6;   // 7 / 8 (the wake pair) only when FOILLAB_LOOKDEV_VIEWS asks for them
 
         public string Boat = "hobie16";
@@ -216,6 +218,7 @@ namespace FoilLab
                 (Vector3.zero, Vector3.zero, 45f),                                                                                            // 6 water orbit: placed in world below
                 (Vector3.zero, Vector3.zero, 45f),                                                                                            // 7 wake overhead: placed in world below
                 (new Vector3(hx, hy + eye, -lee * rail), new Vector3(hx - L - 25f, -0.5f, lee * 3f), 75f),                                  // 8 helm aft: astern over the transom, toward the wake
+                (Vector3.zero, Vector3.zero, 45f),                                                                                            // 9 wake overhead close: placed in world below
             };
             run.GetInterpolatedPose(out var pos, out var rot);
             var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null && cbv.ActiveRoot != null) { pos = cbv.ActiveRoot.position; rot = cbv.ActiveRoot.rotation; }
@@ -230,13 +233,15 @@ namespace FoilLab
                     _marks[i].SetPositionAndRotation(e0, Quaternion.LookRotation(Quaternion.AngleAxis(-5f, Vector3.Cross(Vector3.up, toSun)) * toSun, Vector3.up));
                     continue;
                 }
-                if (i == 6)
+                if (i == 6 || i == 8)
                 {   // matched to a drone reference of a Hobie 16 (portrait 3:4): straight down, bow up, the frame ~3.3 boat lengths tall at the
                     // water, its centre (the nadir) 0.38 L astern of the transoms, so the bow sits ~8% from the top and the transoms ~38% down.
                     // With the 45° vertical FOV that puts the camera ~4 L up (~20 m on the Hobie 16; the mast head just leaves the top edge).
                     var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
-                    float height = 0.5f * 3.3f * L / Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad);
-                    var centre = new Vector3(pos.x, 0f, pos.z) - fwd * (0.5f + 0.38f) * L;   // the sim origin is mid-length (transoms at -L/2)
+                    // 9_wake_overhead_close is the same shot 1.5x closer: the frame 2.2 L tall, the bow kept ~8% from the top.
+                    float frame = i == 6 ? 3.3f : 2.2f;
+                    float height = 0.5f * frame * L / Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad);
+                    var centre = new Vector3(pos.x, 0f, pos.z) + fwd * (0.5f - 0.42f * frame) * L;   // the sim origin is mid-length (bow at +L/2)
                     _marks[i].SetPositionAndRotation(centre + Vector3.up * height, Quaternion.LookRotation(Vector3.down, fwd));
                     continue;
                 }
@@ -326,10 +331,10 @@ namespace FoilLab
             return Screen.width >= 640 ? (Screen.width, Screen.height) : (1920, 1080);
         }
 
-        /// <summary>The render size of view v: 7_wake_overhead is portrait 3:4 at the capture height (the drone reference's frame).</summary>
+        /// <summary>The render size of view v: 7_wake_overhead and 9_wake_overhead_close are portrait 3:4 at the capture height (the drone reference's frame).</summary>
         (int w, int h) Size(int v)
         {
-            var (w, h) = Size(); return v == 6 ? (Mathf.RoundToInt(h * 0.75f), h) : (w, h);
+            var (w, h) = Size(); return v == 6 || v == 8 ? (Mathf.RoundToInt(h * 0.75f), h) : (w, h);
         }
 
         /// <summary>Renders the main (HDRP) camera from mark v into an 8-bit sRGB target and writes it as PNG (lossless).</summary>
