@@ -367,38 +367,38 @@
     "hull_skiff18",
     "rack_skiff18"
    ],
-   "waterlineY": 0.13,
+   "waterlineY": 0.124,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
       0.3,
-      0.4688,
-      0
+      0.49,
+      0.0
      ]
     },
     {
      "name": "Pivot_Boom",
      "p": [
-      0.2712,
-      1.0181,
-      0
+      0.2487,
+      1.4687,
+      0.0
      ]
     },
     {
      "name": "Pivot_Rudder",
      "p": [
-      -3.395,
-      0.4,
-      0
+      -3.2203,
+      0.44,
+      0.0
      ]
     },
     {
      "name": "Pivot_Centerboard",
      "p": [
       -0.25,
-      -0.1288,
-      0
+      -0.124,
+      0.0
      ]
     }
    ]

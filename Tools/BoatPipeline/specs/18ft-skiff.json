@@ -1,28 +1,52 @@
 {
   "slug": "18ft-skiff",
   "name": "18ft Skiff",
-  "aliases": ["18ft skiff", "18ft-skiff", "skiff18", "18 footer"],
+  "aliases": [
+    "18ft skiff",
+    "18ft-skiff",
+    "skiff18",
+    "18 footer"
+  ],
   "classId": "skiff18",
-  "replace": [],
+  "replace": [
+    "hull_skiff18",
+    "rack_skiff18"
+  ],
   "type": "monohull",
-  "loa": 9.25,
-  "hullLength": 5.49,
-  "beam": 4.25,
-  "hullBeam": 1.86,
-  "hullDepth": 0.58,
-  "mastHeight": 10.2,
+  "loa": 5.486,
+  "hullLength": 5.486,
+  "beam": 4.239,
+  "hullBeam": 1.696,
+  "hullDepth": 0.832,
+  "mastHeight": 10.225,
   "draft": 1.53,
-  "waterlineOffsetY": 0.13,
+  "waterlineOffsetY": 0.124,
   "hasFoils": false,
   "foilType": "none",
   "rudderCount": 1,
   "sailType": "soft_main",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [0.3, 0.469, 0.0],
-    "Pivot_Boom": [0.271, 1.018, 0.0],
-    "Pivot_Rudder": [-3.395, 0.4, 0.0],
-    "Pivot_Centerboard": [-0.25, -0.129, 0.0]
+    "Pivot_Mast": [
+      0.3,
+      0.49,
+      0.0
+    ],
+    "Pivot_Boom": [
+      0.2487,
+      1.4687,
+      0.0
+    ],
+    "Pivot_Rudder": [
+      -3.2203,
+      0.44,
+      0.0
+    ],
+    "Pivot_Centerboard": [
+      -0.25,
+      -0.124,
+      0.0
+    ]
   },
   "tolerances": {
     "loa_pct": 5.0,
@@ -30,12 +54,20 @@
     "depth_pct": 10.0,
     "draft_pct": 8.0,
     "mast_pct": 5.0,
-    "symmetry_rms_m": 0.03
+    "symmetry_rms_m": 0.03,
+    "pivot_m": 0.02,
+    "waterline_m": 0.02
   },
   "designNotes": {
-    "bow": "Very sharp plumb skiff bow with long fixed bowsprit (total LOA w/ sprit ~9.25 m, hull 5.49 m).",
-    "sheerAndDeck": "Wide carbon tubular wing racks out to 4.25 m overall beam, flat planing afterbody.",
-    "appendages": "Deep carbon daggerboard and rudder.",
-    "rig": "Tall fractional rig with big square-top mainsail."
-  }
+    "source": "Master ArtSource/blend/18ft-skiff/18ft-skiff_master.blend (swarm rebuild 2026-12-16), notes ArtSource/blend/18ft-skiff/NOTES.md, sources Tools/BoatPipeline/workspace/18ft-skiff/SOURCES.md.",
+    "rules": "Class rules v3.08: fixed bowsprit 0.60-0.65 m fwd of stem (0.63), prod tip 3.75-3.80 (3.78), bobstay 0.100-0.130 above keel line, wings <= 2.135 m from CL (2.1195), chainplates <= 1.81 m, No.1 mast 10.225 m above sheer, gooseneck >= 0.95 m above heel.",
+    "hull": "Iain Murray one-design (Van Munster). Plumb stem, sharp forefoot, sheer 0.36 -> 0.70 m, V bottom, flared lower topsides, knuckle, near-vertical upper band; deck beam 1.70 m. Beam/depth/sections are photo estimates (no published lines).",
+    "wings": "Single-layer racks per Grant: one net plane per side (gunwale tube, elliptical outer rail, crossbars), long forward diagonal, two struts under.",
+    "loaOverall": "Stem to prod tip (5.486 hull + 3.78).",
+    "livery": "Plain white fiberglass (Grant, 2026-12-16)."
+  },
+  "loaIncludes": "hull",
+  "loaOverall": 9.266,
+  "beamIncludes": "racks",
+  "mastHeightBasis": "spar"
 }
