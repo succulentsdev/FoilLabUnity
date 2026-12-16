@@ -339,6 +339,7 @@ namespace FoilLab.Sim
         /// <summary>dt s, tws m/s, travel = world angle (atan2(z, x)) the wind blows TOWARD (the web build: −π/2).</summary>
         public void Update(double dt, double tws, double travel)
         {
+            if (!double.IsNaN(WindOverrideMs)) tws = Math.Max(0, WindOverrideMs);   // a sea preset builds its own sea; the boat still sails the true wind
             double target = _mode == WaveMode.Chop ? 1 : 0;
             double am = _amp ?? 1;
             double sc = am * 0.6 * Clamp(Math.Pow(tws / REF_CALM, 1.5), 0.15, 2.0);
@@ -361,6 +362,22 @@ namespace FoilLab.Sim
             else _shelter?.Rebuild(_base);
         }
         public void Update(double dt) => Update(dt, 14 * KT, -Math.PI / 2);
+
+        /// <summary>The wind (m/s) the sea is built from; NaN (the default) = the sailing wind passed to Update. Lets a sea-state
+        /// preset size the waves independently of the breeze. The physics rides whatever is built, so sync is unaffected.</summary>
+        public double WindOverrideMs { get; set; } = double.NaN;
+
+        /// <summary>rms of the crest compression 1 − J of the drawn (= ridden) surface: the unit of the whitecap threshold.</summary>
+        public double FoldRms
+        {
+            get
+            {
+                if (_ocean != null) return _ocean.FoldRms;
+                if (_sea) return _field.FoldRms;
+                double f = 0; foreach (var w in _active) f += 0.5 * (w.k * w.ha) * (w.k * w.ha);
+                return Math.Sqrt(f);
+            }
+        }
 
         public void SetMode(WaveMode mode) { _mode = mode; }
         public void SetAmpScale(double m) { _amp = Clamp(double.IsNaN(m) ? 0 : m, 0, 4); }

@@ -53,6 +53,10 @@ namespace FoilLab
         // by Hidden/FoilLab/CrestFoam. Foam grows on folding crests (horizontal Jacobian) and decays exponentially, so crests leave streaks.
         public const int FoamSize = 256;
         public const float FoamTau = 2.6f, FoamGrow = 30f;   // a crest sweeps a texel in ~0.05 s: grow fast, then the foam lies behind it for a few seconds
+        /// <summary>Persistent crest-foam decay time (s); &lt;= 0 = FoamTau. Set by WaterVisualTuner's presets.</summary>
+        public static float FoamTauOverride;
+        /// <summary>Whitecap threshold in σ of the sea's crest compression (WaveModel.FoldRms), shared with WaterRealistic's _WVCapThr.</summary>
+        public static float CapThresholdSigma = 2.2f;
         static readonly int IdFoamTex = Shader.PropertyToID("_FftFoam"), IdFoamOn = Shader.PropertyToID("uFoamOn"), IdFoamDt = Shader.PropertyToID("_FoamDt"),
             IdFoamTau = Shader.PropertyToID("_FoamTau"), IdFoamGrow = Shader.PropertyToID("_FoamGrow"), IdFoamThr = Shader.PropertyToID("_FoamThr"),
             IdFoamSoft = Shader.PropertyToID("_FoamSoft"), IdFoamF = Shader.PropertyToID("_FoamF"), IdFoamPrev = Shader.PropertyToID("_FoamPrev"), IdFoamTexel = Shader.PropertyToID("_FoamTexel"), IdFoamK = Shader.PropertyToID("_FoamK");
@@ -124,7 +128,8 @@ namespace FoilLab
 
         void StepFoam(SpectralOcean ocean, double t, Material water)
         {
-            bool on = ocean != null && ocean.Params.Regime == SeaRegime.Ocean;
+            // every regime: the threshold is in σ of the sea's own compression, so a lake chop breaks as readily as an ocean sea
+            bool on = ocean != null;
             if (!on) { water.SetFloat(IdFoamOn, 0); _foamT = double.NaN; return; }
             if (_foamMat == null)
             {
@@ -145,8 +150,9 @@ namespace FoilLab
             {
                 for (int c = 0; c < 2; c++) { _foamMat.SetTexture(NId[c, 0], _n[c, 0]); _foamMat.SetTexture(NId[c, 1], _n[c, 1]); _foamMat.SetTexture(DId[c, 0], _d[c, 0]); _foamMat.SetTexture(DId[c, 1], _d[c, 1]); }
                 _foamMat.SetVectorArray(uFft, _cfgV);
-                _foamMat.SetFloat(IdFoamDt, (float)dt); _foamMat.SetFloat(IdFoamTau, FoamTau); _foamMat.SetFloat(IdFoamGrow, FoamGrow);
-                _foamMat.SetFloat(IdFoamThr, 0.03f); _foamMat.SetFloat(IdFoamSoft, 0.12f); _foamMat.SetFloat(IdFoamF, 1f); _foamMat.SetFloat(IdFoamK, 16f);
+                _foamMat.SetFloat(IdFoamDt, (float)dt); _foamMat.SetFloat(IdFoamTau, FoamTauOverride > 0 ? FoamTauOverride : FoamTau); _foamMat.SetFloat(IdFoamGrow, FoamGrow);
+                float rms = (float)Math.Max(ocean.FoldRms, 0.02);   // (1 − J)/rms ≥ σ threshold: the same test as the shader's live mask
+                _foamMat.SetFloat(IdFoamThr, CapThresholdSigma); _foamMat.SetFloat(IdFoamSoft, 0.8f); _foamMat.SetFloat(IdFoamF, 1f); _foamMat.SetFloat(IdFoamK, 1f / rms);
                 _foamMat.SetFloat(IdFoamTexel, 1f / FoamSize);
                 _cmd.Clear(); _cmd.SetGlobalTexture(IdFoamPrev, _fa); _cmd.Blit(_fa, _fb, _foamMat); _cmd.Blit(_fb, _fd); _cmd.GenerateMips(_fd); Graphics.ExecuteCommandBuffer(_cmd);   // as WakeFieldView: a command buffer, executed now
                 (_fa, _fb) = (_fb, _fa);

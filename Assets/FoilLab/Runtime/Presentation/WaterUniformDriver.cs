@@ -30,6 +30,8 @@ namespace FoilLab
         public double SeaTime;
         public readonly float[] MicroA = new float[NM * 4], MicroB = new float[NM * 4];
         public readonly float[] Contacts = new float[NC * 4];
+        /// <summary>rms of the sea's crest compression 1 − J (WaveModel.FoldRms): uFoldRms, the whitecap threshold's unit.</summary>
+        public double FoldRms = 0.1;
         public double Time, WindKt = 14, RippleTime, WindDirX = 1, WindDirZ, Crest = 0.12, BaseVar = 0.0126, NoiseAmp = 1, NoiseVar = 0.011;
         public double DetailAmpX = 0.045, DetailAmpY = 0.04, Whitecap, GridOffX, GridOffZ, BoatPosX, BoatPosZ, BoatFwdX = 1, BoatFwdZ;
         public bool CamUnder;
@@ -147,6 +149,7 @@ namespace FoilLab
 
             // wind -> ripple clock, waves, glint roughness, noise
             double tws = o.Tws;   // app.js S.wind.tws: the true wind the sim sees (puffs included), m/s
+            if (waves != null && !double.IsNaN(waves.WindOverrideMs)) tws = waves.WindOverrideMs;   // a sea preset: the drawn sea's wind
             double kt = tws / KT, wf = SimMath.Clamp((kt - 4) / 16, 0, 1);
             WindKt = kt;
             _rippleT += dt * (0.45 + 0.9 * wf);
@@ -168,6 +171,7 @@ namespace FoilLab
                     WaveB[i * 4] = (float)ba[i]; WaveB[i * 4 + 1] = (float)bha[i]; WaveB[i * 4 + 2] = (float)bph[i]; WaveB[i * 4 + 3] = (float)blam[i];
                 }
                 crest = waves.Crest();
+                FoldRms = waves.FoldRms;
             }
             ApplyMicro(_waveScale * (1 + 0.8 * chop), waveBase);
             Crest = Math.Max(0.02, crest * 0.95);

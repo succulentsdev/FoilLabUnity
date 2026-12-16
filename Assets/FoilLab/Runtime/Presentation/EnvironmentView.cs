@@ -785,6 +785,8 @@ namespace FoilLab
             w.SetFloat(EnvironmentViewIds.uWindSpeed, (float)d.WindKt); w.SetFloat(EnvironmentViewIds.uRippleTime, (float)d.RippleTime);
             w.SetVector(EnvironmentViewIds.uWindDir, new Vector4((float)d.WindDirX, (float)d.WindDirZ, 0, 0));
             w.SetFloat(EnvironmentViewIds.uCrest, (float)d.Crest); w.SetFloat(EnvironmentViewIds.uBaseVar, (float)d.BaseVar);
+            w.SetFloat(EnvironmentViewIds.uFoldRms, (float)d.FoldRms);
+            if (_boundOceanTwin != null) _boundOceanTwin.SetFloat(EnvironmentViewIds.uFoldRms, (float)d.FoldRms);
             w.SetFloat(EnvironmentViewIds.uNoiseAmp, (float)d.NoiseAmp); w.SetFloat(EnvironmentViewIds.uNoiseVar, (float)d.NoiseVar);
             w.SetVector(EnvironmentViewIds.uDetailAmp, new Vector4((float)d.DetailAmpX, (float)d.DetailAmpY, 0, 0));
             w.SetFloat(EnvironmentViewIds.uWhitecap, (float)d.Whitecap);
@@ -923,6 +925,7 @@ namespace FoilLab
         public static readonly int uCloudOffset = Shader.PropertyToID("uCloudOffset");
         public static readonly int uContacts = Shader.PropertyToID("uContacts");
         public static readonly int uCrest = Shader.PropertyToID("uCrest");
+        public static readonly int uFoldRms = Shader.PropertyToID("uFoldRms");
         public static readonly int uDetailAmp = Shader.PropertyToID("uDetailAmp");
         public static readonly int uGridOffset = Shader.PropertyToID("uGridOffset");
         public static readonly int uMicroA = Shader.PropertyToID("uMicroA");

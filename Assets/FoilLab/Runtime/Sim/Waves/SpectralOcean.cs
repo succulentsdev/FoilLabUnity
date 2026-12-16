@@ -241,6 +241,8 @@ namespace FoilLab.Sim
         /// are what the sea is becoming. The grids use the spectrum in force at their own time.</summary>
         public OceanSpectrum Spectrum { get { lock (_gate) return _spec[_pending >= 0 && _pendingBuilt ? _pending : _active]; } }
         public double HsTotal => Spectrum.HsTotal;
+        /// <summary>rms of the crest compression 1 − J of the ridden surface (the whitecap threshold's unit).</summary>
+        public double FoldRms => Spectrum.FoldRms;
         public double HsWind => Spectrum.HsWind;
         public double HsSwell => Spectrum.HsSwell;
 

@@ -1,7 +1,7 @@
 // OceanSpectrum.cs — the spectral ocean's complex amplitudes c_k for one sea state, on every cascade's grid of wave vectors.
 //
 // Wind sea: JONSWAP(U10, fetch) × the TMA depth factor, spread about the wind with a Hasselmann-type cos^{2s}(θ/2)
-// whose width narrows toward the spectral peak (σ = WindSpreadDeg · (0.35 + 0.65·min(1, |ln ω/ωp| / ln 2.5)), s = 2/σ²),
+// whose width narrows toward the spectral peak (σ = WindSpreadDeg · (f + (1 − f)·min(1, |ln ω/ωp| / ln 2.5)), f = PeakSpreadFrac, s = 2/σ²),
 // scaled so the ridden cascades carry the fetch-limited growth law's Hs (as SeaField). Swell: the JONSWAP shape about Tp,
 // a narrow lobe (s = 2/σ², σ = SwellSpreadDeg) plus a cross-swell lobe CrossSwellDeg off with CrossSwellEnergy of its weight,
 // scaled to SwellHs. Detail cascade: the same wind spectrum (at least DetailMinWindMs), unscaled. Each mode's amplitude
@@ -28,7 +28,7 @@ namespace FoilLab.Sim
         public readonly double[] KMean, InvKsRef, SwellShare;
         /// <summary>Per cascade: the slope variance it carries (Σ k²a²/2): the roughness a pixel adds for what it cannot resolve.</summary>
         public readonly double[] SlopeVar;
-        public double HsWind, HsSwell, HsTotal, Chop = 1, RefDepth = 30, CapCoef = 1e6, VelDepth = OceanCascade.VelDepth;
+        public double HsWind, HsSwell, HsTotal, FoldRms, Chop = 1, RefDepth = 30, CapCoef = 1e6, VelDepth = OceanCascade.VelDepth;
 
         public OceanSpectrum(OceanCascade[] cs)
         {
@@ -81,7 +81,7 @@ namespace FoilLab.Sim
                     double jac = dwdk / k * area;   // S(ω)·D(θ)·this = the mode's energy (a²/2)
                     // wind sea
                     double x = wp > 0 ? Math.Abs(Math.Log(w / wp)) / Math.Log(2.5) : 1;
-                    double sw = SpreadS(sigW * (0.35 + 0.65 * Math.Min(1, x)));
+                    double sw = SpreadS(sigW * (p.PeakSpreadFrac + (1 - p.PeakSpreadFrac) * Math.Min(1, x)));
                     double dW = SpreadNorm(sw) * Math.Pow(Math.Abs(Math.Cos(0.5 * Wrap(ang - windToward))), 2 * sw);
                     double eW = (det ? SeaSpectrum.Jonswap(w, Ud, F, p.WindGamma) : SeaSpectrum.Jonswap(w, U, F, p.WindGamma)) * tma * dW * jac;
                     // swell
@@ -96,7 +96,7 @@ namespace FoilLab.Sim
                     if (!det) { ew += eW; es += eS; }
                 }
             }
-            double hsW = SeaSpectrum.WindSeaHs(U, F), scW = ew > 0 ? (hsW / 4) * (hsW / 4) / ew : 0;
+            double hsW = SeaSpectrum.WindSeaHs(U, F) * p.WindSeaScale, scW = ew > 0 ? (hsW / 4) * (hsW / 4) / ew : 0;
             double scS = swell && es > 0 ? (p.SwellHs / 4) * (p.SwellHs / 4) / es : 0;
             double a2 = Math.Max(0, ampScale) * Math.Max(0, ampScale);
 
@@ -157,6 +157,7 @@ namespace FoilLab.Sim
             HsWind = 4 * Math.Sqrt(vW); HsSwell = 4 * Math.Sqrt(vS); HsTotal = 4 * Math.Sqrt(vW + vS);
             double sigSlope = Math.Sqrt(slope2);   // rms slope of the ridden surface (Σ k²a²/2)
             Chop = p.Choppiness * (sigSlope > 0 ? Math.Min(1, p.MaxKH / (2.33 * sigSlope)) : 1);
+            FoldRms = Chop * sigSlope;   // rms of 1 − J = rms of the horizontal divergence, Chop·k·η summed over the ridden bands
             CapCoef = SeaField.Breaking / Math.Max(HsTotal, 0.01);
         }
 
