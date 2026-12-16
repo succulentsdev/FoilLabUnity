@@ -13,8 +13,9 @@
 //   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
 //   5 water low ~0.9 m (3 ft) off the surface, 12 m out to windward, looking out to sea; the boat is hidden for this shot
 //   6 orbit     ~6 m (20 ft) up on the windward aft quarter at the orbit camera's default distance, looking at the boat
-//   7 wake overhead  straight down from high above and astern, framing the boat and the full wake it sailed (wake views: 7 and 8 only
-//                    shoot when FOILLAB_LOOKDEV_VIEWS names them, e.g. the "catamaran wake" menu)
+//   7 wake overhead  the drone shot: portrait 3:4, straight down from ~4 boat lengths up (~20 m on a Hobie 16), bow up near the top edge,
+//                    the wake filling the lower ~60% of the frame (wake views: 7 and 8 only shoot when FOILLAB_LOOKDEV_VIEWS names them,
+//                    e.g. the "catamaran wake" menu)
 //   8 wake helm aft  first person from the helm's eye on the windward rail, looking back over the transom at the wake
 //   (the crew is hidden in both wake views)
 // Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"),
@@ -194,7 +195,7 @@ namespace FoilLab
                 (new Vector3(mastX - 1.1f, deckY + 1.0f, lee * 0.9f), new Vector3(mastX, deckY + 0.45f, 0f), 32f),                           // 4 macro
                 (Vector3.zero, Vector3.zero, 60f),                                                                                            // 5 water low: placed in world below
                 (Vector3.zero, Vector3.zero, 45f),                                                                                            // 6 water orbit: placed in world below
-                (Vector3.zero, Vector3.zero, 50f),                                                                                            // 7 wake overhead: placed in world below
+                (Vector3.zero, Vector3.zero, 45f),                                                                                            // 7 wake overhead: placed in world below
                 (new Vector3(hx, hy + eye, -lee * rail), new Vector3(hx - L - 25f, -0.5f, lee * 3f), 75f),                                  // 8 helm aft: astern over the transom, toward the wake
             };
             run.GetInterpolatedPose(out var pos, out var rot);
@@ -211,14 +212,13 @@ namespace FoilLab
                     continue;
                 }
                 if (i == 6)
-                {   // straight down, centred astern, 20% closer than the height that fits the boat and the whole wake it sailed (speed x LiveSeconds, capped),
-                    // the long axis of the frame along the track, the bow toward the frame's right edge
+                {   // matched to a drone reference of a Hobie 16 (portrait 3:4): straight down, bow up, the frame ~3.3 boat lengths tall at the
+                    // water, its centre (the nadir) 0.38 L astern of the transoms, so the bow sits ~8% from the top and the transoms ~38% down.
+                    // With the 45° vertical FOV that puts the camera ~4 L up (~20 m on the Hobie 16; the mast head just leaves the top edge).
                     var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
-                    float wake = Mathf.Clamp(_boatKt * 0.514444f * (float)LiveSeconds, 2f * L, 120f), span = wake + 2.5f * L;
-                    var (sw, sh) = Size(); float aspect = sw / (float)Mathf.Max(1, sh);
-                    float height = Mathf.Clamp(0.8f * 0.5f * span / (Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad) * aspect), 20f, 200f);
-                    var centre = new Vector3(pos.x, 0f, pos.z) - fwd * (0.5f * wake - 0.25f * L);
-                    _marks[i].SetPositionAndRotation(centre + Vector3.up * height, Quaternion.LookRotation(Vector3.down, Vector3.Cross(fwd, Vector3.up)));
+                    float height = 0.5f * 3.3f * L / Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad);
+                    var centre = new Vector3(pos.x, 0f, pos.z) - fwd * (0.5f + 0.38f) * L;   // the sim origin is mid-length (transoms at -L/2)
+                    _marks[i].SetPositionAndRotation(centre + Vector3.up * height, Quaternion.LookRotation(Vector3.down, fwd));
                     continue;
                 }
                 if (i >= 4 && i <= 5)
@@ -307,18 +307,24 @@ namespace FoilLab
             return Screen.width >= 640 ? (Screen.width, Screen.height) : (1920, 1080);
         }
 
+        /// <summary>The render size of view v: 7_wake_overhead is portrait 3:4 at the capture height (the drone reference's frame).</summary>
+        (int w, int h) Size(int v)
+        {
+            var (w, h) = Size(); return v == 6 ? (Mathf.RoundToInt(h * 0.75f), h) : (w, h);
+        }
+
         /// <summary>Renders the main (HDRP) camera from mark v into an 8-bit sRGB target and writes it as PNG (lossless).</summary>
         void Shoot(Camera cam, int v, string file)
         {
             if (cam == null) { Debug.LogError("LookDevSailingRig: no main camera"); return; }
-            var (w, h) = Size();
+            var (w, h) = Size(v);
             var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
             cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
             var hidden = v == 0 || v == 4 ? HideBoat() : v >= 6 ? HideCrew() : null;   // 1_sky and 5_water_low: no boat; the wake views: no crew
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var prev = cam.targetTexture; cam.targetTexture = rt;
+            var prev = cam.targetTexture; cam.targetTexture = rt; cam.ResetAspect();   // the target's aspect (7_wake_overhead is portrait)
             for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
-            cam.targetTexture = prev;
+            cam.targetTexture = prev; cam.ResetAspect();
             var old = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
