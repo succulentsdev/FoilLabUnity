@@ -50,6 +50,9 @@ namespace FoilLab
         internal static bool IsSceneCopyCamera(Camera c)
         {
             if (c == null || c.cameraType == CameraType.Preview || c.cameraType == CameraType.Reflection) return false;
+            // The editor screenshot tool's temporary cameras (named "__MCP_...") draw into a render texture from their own viewpoint. Without a copy
+            // of their own the water refracted the main camera's last copy: a pale, screen-fixed outline of the boat hanging in every capture.
+            if (c.cameraType == CameraType.Game && c.name.StartsWith("__MCP_", System.StringComparison.Ordinal)) return true;
             // a render-texture camera gets no copy (probes, the planar mirror), except the main camera drawn into one (ShotTool's
             // captures): without the copy the water reads no scene depth, its thickness is 0 and it draws fully transparent
             if (c.targetTexture != null && !c.CompareTag("MainCamera")) return false;

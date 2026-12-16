@@ -76,3 +76,49 @@ drawing_plan coverage warn (waived, see above). Caveat: the workspace
 `master.blend` copy was synced byte-identical, but its `//../_pbr/` relative
 paths only resolve from `ArtSource/blend/hobie-16/`; render/export from the
 ArtSource master.
+
+## Director pass (2026-12-16)
+
+Master edited in place from Grant's photos (workspace `refs/grant-personal/`,
+gitignored); the builder script no longer reproduces it. Edit scripts and
+renders are in `Tools/BoatPipeline/workspace/hobie-16/director/` (gitignored).
+
+- Hull re-lofted to the side-profile drawing (`refs/grant-personal/12_side_drawing.png`,
+  faired sub-pixel trace in `director/drawing_outline.json`, checked by
+  `director/profile_check.py`: sheer within 6 mm, stem 5 mm, keel 8 mm except the
+  raked transom corner). Deck z 0.214 amidships (was 0.39), 0.29 stern, 0.37 bow;
+  keel -0.265, flat-outboard / curved-inboard section,
+  shallow transom, convex stem, rolled deck lip with seam, livery repainted
+  at 4096x1024 (navy/blue/mauve band 0.10 m, bow kink, HOBIE 16 in the band).
+- Frame: black pylons, white deck bosses, silver corner castings, dolphin
+  striker, three-piece black woven-mesh trampoline with laced seams.
+- Rudders: gudgeons + pin, upper/lower castings, smooth paddle blade, silver
+  tiller arms. Pivots, origins and parents unchanged.
+- Sails (reference only, never ship): roach, 9 battens, seams, window.
+  Areas are under target (main 11.9 m2, jib 4.03 m2); sail number is a
+  placeholder.
+- Tramp, frame, mast step and all pivots kept at their old heights. Waterline
+  offset is now 0.265 (spec 0.245). Unity's `HobieRig.cs` shroud anchors
+  (y 0.47) sit ~0.2 m above the new deck and need lowering on registration.
+- Test export (not registered): 44,372 tris, all 7 round-trip checks pass.
+
+Later the same day: hull ends and rudder re-fitted to two higher-resolution
+close-ups of the drawing (`refs/grant-personal/13_*.png`, `14_*.png`). Targets
+are in `director/drawing_outline_v2.json`, checked by `director/profile_check2.py`
+(bow lip 3 mm, transom 7 mm, sheer 2 mm, keel 4 mm). Transom rakes 10 degrees,
+bottom aft. Rudder side silhouette follows the drawing, shifted 0.04 m aft to
+keep the pivots; blade tip z -0.63. Livery repainted from photos 10 and 04.
+Test export: 46,216 tris.
+
+### Unity look (2026-12-16, after registration)
+
+- Registered with `export hobie-16 --tri-budget 50000 --register-unity --accept-drift`
+  (drift = the two added `Pivot_Rudder_Kickup_*` manifest entries only).
+- Sails never ship from the `.blend`. The in-game sail livery (white Dacron, H,
+  sail number) is `make_unity_sail_textures.py` in this folder, written to
+  `Assets/FoilLab/Resources/SailLivery/hobie16-{main,jib}-{a,b}.png` and picked
+  up by `SailLivery.cs` / `ClassBoatView.SetupSailCloth`. Battens and seams are
+  drawn by the cloth shader, not painted.
+- `BoatMaterialDetails.cs`: the trampoline keeps its own black mesh map; the
+  hull livery map is no longer tinted to 0.66 on top of the shader's own cap;
+  `Mat_Deck_NonSkid` is treated as smooth gelcoat (the grit read as dirt).

@@ -86,9 +86,28 @@ namespace FoilLab
             _active.HasGlb = true;
             // The glb's rudders replace the bake's only when the glb carries stock pivots for GlbHardwareDriver to steer
             // (Attach runs before this call and registers ownership). No pivots: the bake's R-track rudder stays drawn.
-            if (GlbHardwareDriver.Owns(_activeId, "Pivot_Rudder")) HideBakedTrackMeshes('R');
+            if (GlbHardwareDriver.Owns(_activeId, "Pivot_Rudder")) { HideBakedTrackMeshes('R'); HideBakedRuddersAtGlbPivots(); }
             if (_activeId == "imoca") HideBakedAppendages(2.0f);
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
+        }
+
+        /// <summary>A bake whose rudders are static (no 'R' track: the Hobie 16's unnamed blades on the root node) would stay drawn beside the
+        /// glb's steered ones. Hide the bake's small meshes that hang at a glb rudder stock: within 0.3 m of it in plan, under 1.5 m across.</summary>
+        void HideBakedRuddersAtGlbPivots()
+        {
+            if (_active.Bare || _active.Root == null) return;
+            var stocks = new List<Vector3>();
+            foreach (var t in _active.Root.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Pivot_Rudder" || t.name == "Pivot_Rudder_Port" || t.name == "Pivot_Rudder_Stbd") stocks.Add(_active.Root.InverseTransformPoint(t.position));
+            if (stocks.Count == 0) return;
+            foreach (var r in _active.BakedRenderers)
+            {
+                if (r == null || !r.enabled) continue;
+                var b = r.bounds; if (b.size.magnitude > 1.5f) continue;
+                var c = _active.Root.InverseTransformPoint(b.center);
+                foreach (var p in stocks)
+                    if (Mathf.Abs(c.x - p.x) < 0.3f && Mathf.Abs(c.z - p.z) < 0.3f) { r.enabled = false; break; }
+            }
         }
 
         /// <summary>Hide the bake meshes hanging off nodes animated by one driver track (node-index based, so unnamed meshes
@@ -315,14 +334,26 @@ namespace FoilLab
                 if (sf.A != null) sf.A.wrapModeU = TextureWrapMode.Clamp;
                 if (sf.B != null) sf.B.wrapModeU = TextureWrapMode.Clamp;
                 var cloth = new Vector4(1f, Mathf.Min(sailCloth.x, 36f), sailCloth.y, sailCloth.z);   // 36 cycles/m max: 90/m weave mips to flat before trapezed-out distance
-                var clothB = new Vector4(sf.Height >= tallest - 0.01f ? mainBattens : 0f, 1f, 0f, 0f);
+                float battens = sf.Height >= tallest - 0.01f ? (m.Root.name == "hobie16" ? 9f : mainBattens) : 0f;   // the Hobie 16 main carries nine full-length battens
+                float panels = battens > 0.5f ? battens : 5f;   // seams fall between the battens; a jib is cut in five panels
+                var clothB = new Vector4(battens, 1f, panels, 0.009f * panels / Mathf.Max(sf.Height, 1f));   // seam half width 9 mm, as a fraction of a panel
                 bool sailJib = false; foreach (var (jn, jt) in m.Tracks) if (jt.Driver == 'J' && (m.Nodes[sf.Node] == m.Nodes[jn] || m.Nodes[sf.Node].IsChildOf(m.Nodes[jn]))) sailJib = true;
                 var fabric = SailFabric.ForClass(m.Root.name, sailJib, sf.Rs.Count > 0 ? sf.Rs[0].name : null);
+                // a class's own painted sail (Hobie 16: white Dacron, H insignia and sail number) in place of the baked one; SetTack swaps A and B as before
+                Texture2D livA = SailLivery.Texture(m.Root.name, sailJib, false), livB = SailLivery.Texture(m.Root.name, sailJib, true);
+                bool livery = livA != null && livB != null;
+                if (livery)
+                {
+                    sf.A = livA; sf.B = livB;
+                    if (sf.Front != null) sf.Front.SetTexture("_BaseMap", sf.Swapped ? livB : livA);
+                    if (sf.Back != null) sf.Back.SetTexture("_BaseMap", sf.Swapped ? livA : livB);
+                }
                 foreach (var mat in new[] { sf.Front, sf.Back })
                 {
                     if (mat == null) continue;
                     if (SailFabric.Apply(mat, fabric, true)) { var cz = mat.GetVector("_Cloth"); cloth.z = cz.z; cloth.w = cz.w; }
                     mat.SetVector("_BaseMap_ST", st);
+                    if (livery) mat.SetVector("_BaseMap_ST", new Vector4(1f, 1f, 0f, 0f));   // the painted sail carries its own edge tapes: no inset
                     mat.SetVector("_Cloth", cloth);
                     mat.SetVector("_ClothB", clothB);
                 }
@@ -485,7 +516,7 @@ namespace FoilLab
             foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // a copy's twin of another model's jib
             var baked = m.Nodes[meshIdx].GetComponentsInChildren<MeshRenderer>(true); var mf = m.Nodes[meshIdx].GetComponentInChildren<MeshFilter>(true);
             if (baked.Length == 0 || mf == null || mf.sharedMesh == null || t.S.Length == 0) return;
-            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, m.Root.name == "hobie16");   // the Hobie 16 competition jib has a clear telltale window
+            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, false, m.Root.name == "hobie16");   // the Hobie 16 competition jib has a clear telltale window
             if (m.Jib != null) m.JibState = 1;
         }
 

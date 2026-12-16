@@ -17,12 +17,12 @@ namespace FoilLab
 {
     public static class BoatMaterialDetails
     {
-        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple, Pebble, Braid, SailWeave }
+        public enum Pattern { NonSkid, CarbonWeave, Gelcoat, Dry, Stipple, Pebble, Braid, SailWeave, OrangePeel, TrampMesh }
         public enum Kind { None, Gelcoat, Paint, NonSkid, Carbon, Anodized, Sail, Metal, Foil, Rope }
 
         public const int Size = 256;
 
-        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid, _sailWeave;
+        static Texture2D _nonSkid, _carbon, _gelcoat, _dry, _stipple, _pebble, _braid, _sailWeave, _orangePeel, _trampMesh;
 
         static readonly int _BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int _Macro = Shader.PropertyToID("_Macro");
@@ -35,6 +35,10 @@ namespace FoilLab
         static readonly int _Transmit = Shader.PropertyToID("_Transmit");
         static readonly int _DeckMap = Shader.PropertyToID("_DeckMap");
         static readonly int _Deck = Shader.PropertyToID("_Deck");
+        static readonly int _PeelMap = Shader.PropertyToID("_PeelMap");
+        static readonly int _Peel = Shader.PropertyToID("_Peel");
+        static readonly int _PrintMap = Shader.PropertyToID("_PrintMap");
+        static readonly int _Print = Shader.PropertyToID("_Print");
 
         /// <summary>The cached map for a pattern, built on first use (and again if something destroyed it).</summary>
         public static Texture2D Get(Pattern p)
@@ -48,6 +52,8 @@ namespace FoilLab
                 case Pattern.Pebble: return _pebble != null ? _pebble : (_pebble = Build(p));
                 case Pattern.Braid: return _braid != null ? _braid : (_braid = Build(p));
                 case Pattern.SailWeave: return _sailWeave != null ? _sailWeave : (_sailWeave = Build(p));
+                case Pattern.OrangePeel: return _orangePeel != null ? _orangePeel : (_orangePeel = Build(p));
+                case Pattern.TrampMesh: return _trampMesh != null ? _trampMesh : (_trampMesh = Build(p));
                 default: return _gelcoat != null ? _gelcoat : (_gelcoat = Build(p));
             }
         }
@@ -112,10 +118,15 @@ namespace FoilLab
         static readonly PbrRule[] PbrRules =
         {
             // metal masts and booms: the scanned matte metal, tinted per boat (smoothness ~0.4, metal 0.9, a 20 cm tile of fine brushed grain)
-            new PbrRule("mast_anodized_black", "mattemetal", new Color(0.075f, 0.08f, 0.09f, 1f), 0.42f, 0.5f, 5f, 1.5f, 0.85f, 0.2f),   // Hobie 16: black-anodised alloy
+            new PbrRule("mast_anodized_black", "mattemetal", new Color(0.125f, 0.13f, 0.14f, 1f), 0.42f, 0.5f, 5f, 1.5f, 0.85f, 0.2f),   // Hobie 16: black-anodised alloy
             new PbrRule("f27_brushedmetal", "mattemetal", new Color(0.74f, 0.76f, 0.78f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.9f, 0.2f),       // Corsair F27: natural mill-finish alloy mast, boom, diamonds
             new PbrRule("anodized_spar", "mattemetal", new Color(0.70f, 0.72f, 0.75f, 1f), 0.45f, 0.5f, 5f, 1.5f, 0.88f, 0.2f),         // Laser / ILCA: silver anodised alloy
             // catamaran trampolines (Hobie 14 "tramp" mesh, GLB "Trampoline_Mesh" / "Trampoline_Net" / F27_TrampolineMesh): the scanned woven fabric, scan colour kept
+            // Hobie 16 master: hems, lacing, webbing and grommets on the trampoline keep their own colour (they would match " tramp" by part name below).
+            new PbrRule("mat_trampoline_lacing", "alttrampolinefabric", Keep, 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f),
+            new PbrRule("mat_tramp_hem", "alttrampolinefabric", Keep, 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f),
+            new PbrRule("mat_webbing_black", "alttrampolinefabric", Keep, 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f),
+            new PbrRule("mat_grommet_metal", "polishedaluminum", Keep, 0.8f, 0.15f, 14f, 2f, 0.95f, 0.2f),
             new PbrRule("trampoline_mesh", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
             new PbrRule("trampoline_net", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
             new PbrRule(" tramp", "alttrampolinefabric", new Color(1f, 1f, 1f, 1f), 0.2f, 0.9f, 28f, 1.5f, 0f, 0.5f, true),
@@ -137,8 +148,11 @@ namespace FoilLab
                 m.SetVector(_Detail, new Vector4(r.Bump, r.Tiles, r.RoughAmp, r.Cavity));
                 m.SetFloat(_Roughness, 1f - r.Smooth);
                 if (r.Metal >= 0f) m.SetFloat(_Metalness, r.Metal);
-                if (r.Tint.r >= 0f) m.SetColor(_BaseColor, r.Tint);
-                if (r.Albedo && e.albedo != null)
+                // A trampoline that ships its own cloth map (Hobie 16: black woven mesh) keeps that map and its colour; the scan only adds relief.
+                var own = r.Albedo ? m.GetTexture("_BaseMap") : null;
+                bool ownCloth = own != null && own.name.IndexOf("_tramp_", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (r.Tint.r >= 0f && !ownCloth) m.SetColor(_BaseColor, r.Tint);
+                if (r.Albedo && e.albedo != null && !ownCloth)
                 {   // the scan's own colour, tiled over the mesh UVs at the same density as the detail (a 5-25 cm weave)
                     m.SetTexture("_BaseMap", e.albedo);
                     m.SetTextureScale("_BaseMap", new Vector2(r.Tiles, r.Tiles));
@@ -192,6 +206,7 @@ namespace FoilLab
                     "shelter", "interior", "antifoul", "fallback")) return Kind.None;
             if (Has(n, "ac40_metalhardware")) return Kind.Metal;   // AC40 cockpit hardware: track car, latches, wheel hubs, hinges (before the "deck" / "gear" name rules)
             if (Has(n, "steel", "titanium", "chrome", "winch", "block", "cleat", "pedestal", "grinder", "stanchion", "lifeline", "fairlead", "shackle", "stainless") && !Has(n, "carbon")) return Kind.Metal;
+            if (Has(n, "mat_deck_nonskid")) return Kind.Gelcoat;   // Hobie 16 master: the deck is the same smooth moulded gelcoat as the hull sides, not a gritty grip (the grit read as dirt speckle)
             if (Has(n, "nonskid", "non_skid", "non-skid", "eva", "grip") || n.StartsWith("pad") || Has(n, "_pad", " pad")) return Kind.NonSkid;
             if (Has(n, "foilarm", "foil_arm", "rudder", "foil_himod", "foil_hi", "keel", "appendage") && !Has(n, "pocket", "slot")) return Kind.Foil;   // wet-sanded composite foils, ahead of the generic carbon rule
             if (Has(n, "carbon", "hi_mod", "himod", "wing_flap")) return Kind.Carbon;
@@ -214,26 +229,35 @@ namespace FoilLab
             if (m == null || !m.HasProperty(_Detail)) return;
             if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0f, 1.2f, 0f, 0f));
             if (m.HasProperty(_Deck)) m.SetVector(_Deck, Vector4.zero);   // only a gelcoat hull turns its upward faces into deck
+            if (m.HasProperty(_Peel)) { m.SetVector(_Peel, Vector4.zero); m.SetVector(_Print, Vector4.zero); }   // only gelcoat has orange peel and print-through
             switch (k)
             {
                 case Kind.Gelcoat:   // moulded white fibreglass: liquid-glossy under a full clear coat, faint roughness breakup (water spots, buffing streaks), normals near flat; albedo capped ~0.82
                     m.SetTexture(_DetailMap, Get(Pattern.Gelcoat));
                     m.SetVector(_Detail, new Vector4(0.04f, 4f, 0.16f, 0f));   // mould waviness slope 0.04
                     m.SetFloat(_Roughness, 0.28f); m.SetFloat(_Metalness, 0f);   // resin base smoothness 0.72 under the glaze
-                    m.SetVector(_Coat, new Vector4(1f, 0.75f, 0.66f, 1f));   // coat smoothness 0.75 mean, broken up +-0.07 by _Macro.w below (0.68 salt-dulled .. 0.82 fresh wax), not the old 0.91-0.93 mirror   // full clear coat, smoothness 0.93; albedo capped at 0.66 linear (sRGB #D2D4D0): true white-paint range, so midday sun leaves headroom for the coat's highlights and sky
+                    m.SetVector(_Coat, new Vector4(1f, 0.84f, 0.66f, 1f));   // 0.84: sharp enough for the orange peel below to break the highlight up (0.75 was an even satin glaze: porcelain)
+                    if (m.HasProperty(_Peel))
+                    {   // sprayed gelcoat up close: 4 mm orange-peel dimples in the coat (slope 0.035, 30% reaching the base) with fine scuff dulling, the woven roving's
+                        // 1 cm print-through under it, and a warm subsurface wrap at the terminator (polyester is translucent, porcelain is not)
+                        m.SetTexture(_PeelMap, Get(Pattern.OrangePeel)); m.SetVector(_Peel, new Vector4(0.035f, 5f, 0.10f, 0.3f));
+                        m.SetTexture(_PrintMap, Get(Pattern.SailWeave)); m.SetVector(_Print, new Vector4(0.010f, 12.5f, 0.45f, 0f));
+                    }
+                    // the coat is broken up +-0.07 by _Macro.w below (salt-dulled .. fresh wax); albedo capped at 0.66 linear (sRGB #D2D4D0), the true white-paint range
                     if (m.name.IndexOf("gelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0 && m.HasProperty(_BaseColor))
                         m.SetColor(_BaseColor, new Color(0.63f, 0.645f, 0.62f, 1f));   // marine gelcoat off-white, linear 0.63 = sRGB ~#D0D2CE (was 0.84 = #ECECE9, which clipped the midday tonemapper and flattened the curves)
+                    else if (m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) { }   // a painted livery map (Hobie 16 hull): the shader's own cap (_Coat.z) already holds its whites at 0.66, a second clamp here only greyed the stripes and lettering
                     else if (m.HasProperty(_BaseColor))   // any other white hull / coachroof (e.g. Livery_Hull): never pure white, clamp the baked base to the same 0.66 linear ceiling
                     {
                         var bc = m.GetColor(_BaseColor);
                         m.SetColor(_BaseColor, new Color(Mathf.Min(bc.r, 0.66f), Mathf.Min(bc.g, 0.67f), Mathf.Min(bc.b, 0.66f), bc.a));
                     }
-                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.045f, 1.8f, 0f, 0.07f));   // w: clear-coat smoothness +-0.07; faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
+                    if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.045f, 1.8f, 0.02f, 0.07f));   // w: clear-coat smoothness +-0.07; faint broad wax-streak / water-spot roughness (+-0.03) over ~0.5-1.5 m
                     if (m.name.IndexOf("f27_whitegelcoat", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {   // Corsair F27: a cooler, cleaner white (sRGB ~#D5D8D9) so sail shade doesn't turn it clay-grey, a touch more sky in the gloss and fill, +-0.04 roughness breakup
                         m.SetColor(_BaseColor, new Color(0.67f, 0.69f, 0.70f, 1f));
                         m.SetFloat("_EnvIntensity", 1.25f);
-                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.04f, 1.8f, 0f, 0.07f));
+                        if (m.HasProperty(_Macro)) m.SetVector(_Macro, new Vector4(0.04f, 1.8f, 0.02f, 0.07f));
                     }
                     break;
                 case Kind.Paint:     // satin marine enamel / vinyl wrap: diffuse-dominant (smoothness ~0.42), no clear coat, a faint dry micro-texture
@@ -294,12 +318,14 @@ namespace FoilLab
                     m.SetVector(_Detail, new Vector4(0.02f, 6f, 0.06f, 0f));
                     m.SetFloat(_Roughness, Mathf.Clamp(m.GetFloat(_Roughness), 0.32f, 0.42f));   // brushed satin: smoothness 0.58-0.68
                     m.SetFloat(_Metalness, Mathf.Max(m.GetFloat(_Metalness), 0.9f));
+                    MetalFloor(m);
                     m.SetVector(_Coat, new Vector4(0.5f, 0.85f, 1f, 0f));
                     break;
                 case Kind.Metal:     // deck hardware (winches, blocks, cleats, pedestals, rails): satin stainless / alloy, metallic, a faint brushing grain, smoothness ~0.66
                     m.SetTexture(_DetailMap, Get(Pattern.Dry));
                     m.SetVector(_Detail, new Vector4(0.02f, 8f, 0.1f, 0.05f));
                     m.SetFloat(_Roughness, 0.34f); m.SetFloat(_Metalness, 0.92f);
+                    MetalFloor(m);
                     m.SetVector(_Coat, new Vector4(0f, 0.95f, 1f, 0f));
                     break;
                 case Kind.Rope:      // braided dyneema line: matte, a tight diagonal plait in the normal and roughness
@@ -331,6 +357,16 @@ namespace FoilLab
             }
         }
 
+        /// <summary>A metal's base colour is its mirror reflectance: black-anodised or dark-baked alloy below ~0.13 reflects no more than black plastic.
+        /// Lift it to a cool dark grey, keeping the hue, so the sky and the sun show in it.</summary>
+        public static void MetalFloor(Material m)
+        {
+            if (m == null || !m.HasProperty(_BaseColor)) return;
+            var c = m.GetColor(_BaseColor); float lum = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+            if (lum >= 0.13f) return;
+            m.SetColor(_BaseColor, lum < 1e-3f ? new Color(0.125f, 0.13f, 0.14f, c.a) : new Color(c.r * 0.13f / lum, c.g * 0.13f / lum, Mathf.Min(1f, c.b * 0.14f / lum), c.a));
+        }
+
         // ---- maps ------------------------------------------------------------------------------------------------------------------
 
         static Texture2D Build(Pattern p)
@@ -338,7 +374,7 @@ namespace FoilLab
             var levels = GenerateMips(p, Size);
             var t = new Texture2D(Size, Size, TextureFormat.RGBA32, levels.Count, true)
             {
-                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : p == Pattern.CarbonWeave || p == Pattern.SailWeave ? -0.4f : 0f,
+                name = "BoatDetail_" + p, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16, mipMapBias = p == Pattern.Pebble ? -0.5f : p == Pattern.CarbonWeave || p == Pattern.SailWeave || p == Pattern.TrampMesh ? -0.4f : 0f,
                 hideFlags = HideFlags.DontSave
             };
             for (int i = 0; i < levels.Count; i++) t.SetPixels32(levels[i], i);
@@ -402,6 +438,8 @@ namespace FoilLab
                         case Pattern.Pebble: PebbleAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.Braid: BraidAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         case Pattern.SailWeave: SailWeaveAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.OrangePeel: OrangePeelAt(u, v, out h[i], out rough[i], out cav[i]); break;
+                        case Pattern.TrampMesh: TrampMeshAt(u, v, out h[i], out rough[i], out cav[i]); break;
                         default: GelcoatAt(u, v, out h[i], out rough[i], out cav[i]); break;
                     }
                 }
@@ -513,6 +551,41 @@ namespace FoilLab
             h = 0.35f + 0.65f * bulge * dip;
             r = Mathf.Clamp((warp ? -0.25f : 0.25f) + 0.5f * (1f - bulge), -1f, 1f);
             c = Mathf.Clamp01(0.5f + 0.5f * bulge);
+        }
+
+        // sprayed-gelcoat orange peel: rounded dimples, 48 and 96 per tile (4 mm and 2 mm at 5 tiles per m); roughness carries fine scuffs and chalking in
+        // patches, never in the dimples' own pattern, so the highlight wobbles on a clean coat and dulls where the boat has been handled
+        static void OrangePeelAt(float u, float v, out float h, out float r, out float c)
+        {
+            float a = Noise(u, v, 48, 131), b = Noise(u, v, 96, 137);
+            h = 0.72f * Smooth(0.15f, 0.85f, a) + 0.28f * b;
+            float patch = Fbm(u, v, 5, 3, 139), speck = Noise(u, v, 128, 149);
+            r = 0.75f * (2f * Smooth(0.35f, 0.75f, patch) - 1f) + 0.25f * (2f * speck - 1f);
+            c = 1f;
+        }
+
+        // catamaran trampoline mesh (vinyl-coated polyester, open weave): 16 strands each way per tile with square holes between them, each strand passing over
+        // one and under the next. Strand crowns are smooth vinyl, the holes are open (cavity near 0: they read as the dark water under the tramp)
+        static void TrampMeshAt(float u, float v, out float h, out float r, out float c)
+        {
+            const int T = 16;
+            float tu = u * T, tv = v * T;
+            int i = Mathf.FloorToInt(tu), j = Mathf.FloorToInt(tv);
+            float fu = tu - i, fv = tv - j;
+            float warp = Strand(fv), weft = Strand(fu);                      // a strand along u (profile across v) and one along v
+            bool over = ((i + j) & 1) == 0;
+            float a = warp * (over ? 1f : 0.62f), b = weft * (over ? 0.62f : 1f);
+            h = Mathf.Max(a, b);
+            float fuzz = Noise(u, v, 128, 157) - 0.5f;
+            r = Mathf.Clamp(0.7f * (1f - Mathf.Max(warp, weft)) - 0.3f * h + 0.25f * fuzz, -1f, 1f);
+            c = Mathf.Clamp01(0.06f + 1.1f * h);
+        }
+
+        // a strand's rounded cross-section: it fills the middle 64% of its cell, the rest is the gap to the next strand
+        static float Strand(float f)
+        {
+            float t = (f - 0.18f) / 0.64f;
+            return t <= 0f || t >= 1f ? 0f : Mathf.Pow(Mathf.Sin(Mathf.PI * t), 0.6f);
         }
 
         // orange peel: very low, broad undulation; roughness varies in separate, larger blotches

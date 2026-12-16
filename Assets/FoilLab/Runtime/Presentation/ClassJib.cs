@@ -13,9 +13,9 @@ namespace FoilLab
         readonly JibRig _rig; readonly GameObject _go, _clothA, _clothB; readonly Mesh _a, _b, _roll;
         readonly Vector3[] _v, _nA, _nB, _rv, _rn; readonly Material _rollMat;
         float _lastFurl = float.NaN; bool _first = true;
-        Material[] _own; Material _paneMat; GameObject _paneGo;   // the window's private cloth copies and its clear pane
+        SailHem _hem; Material[] _own; Material _paneMat; GameObject _paneGo;   // the window's private cloth copies and its clear pane
 
-        public static ClassJib Create(Transform parent, Vector3 tack, Mesh src, MeshRenderer[] baked, bool window = false)
+        public static ClassJib Create(Transform parent, Vector3 tack, Mesh src, MeshRenderer[] baked, bool window = false, bool hem = false)
         {
             var verts = src.vertices; if (verts.Length < 8) return null;
             Vector3 head = verts[0]; for (int i = 1; i < verts.Length; i++) if (verts[i].y > head.y) head = verts[i];
@@ -28,10 +28,11 @@ namespace FoilLab
             var C = new double[] { tack.x + clew.x, tack.y + clew.y, -(tack.z + clew.z) };
             var rig = new JibRig(T, H, C);
             float footAspect = clew.magnitude * 0.95f / Mathf.Max(0.5f, (float)rig.LuffLength);   // chord at the window's height (low in the foot panel) over the luff
-            return new ClassJib(parent, rig, baked, window ? footAspect : 0f);
+            return new ClassJib(parent, rig, baked, window ? footAspect : 0f, hem);
         }
 
-        ClassJib(Transform parent, JibRig rig, MeshRenderer[] baked, float windowAspect)
+        Bounds _bounds;
+        ClassJib(Transform parent, JibRig rig, MeshRenderer[] baked, float windowAspect, bool hem)
         {
             _rig = rig;
             _go = new GameObject(ObjectName); _go.transform.SetParent(parent, false);
@@ -55,6 +56,12 @@ namespace FoilLab
             var uv = new Vector2[n]; for (int i = 0; i < n; i++) uv[i] = new Vector2(rig.Coord[i * 2], rig.Coord[i * 2 + 1]);
             var bounds = new Bounds(Vector3.zero, Vector3.one * (float)rig.LuffLength * 2.2f);
             _a = Cloth("jibA", tris, uv, bounds, matA, out _clothA); _b = Cloth("jibB", rev, uv, bounds, matB, out _clothB);
+            _bounds = bounds;
+            if (hem)
+            {   // a rolled hem round the outline (found on the uv grid: the cloth's positions are not set until the first Update)
+                var flat = new Vector3[n]; for (int i = 0; i < n; i++) flat[i] = new Vector3(uv[i].x, uv[i].y, 0f);
+                _hem = SailHem.Create(_go.transform, flat, tris, uv, matA, 0.006f, 0.005f, _go.layer);
+            }
             if (paneMat != null)
             {
                 var pg = new GameObject("jibWindow"); pg.transform.SetParent(_go.transform, false);
@@ -87,6 +94,7 @@ namespace FoilLab
             _first = false;
             bool vis = _rig.Visible;
             if (_clothA.activeSelf != vis) { _clothA.SetActive(vis); _clothB.SetActive(vis); if (_paneGo != null) _paneGo.SetActive(vis); }
+            if (_hem != null) _hem.SetActive(vis);
             if (vis)
             {
                 var p = _rig.Pos; var nn = _rig.Normal;
@@ -96,6 +104,7 @@ namespace FoilLab
                     _nA[i] = new Vector3(nn[i * 3], nn[i * 3 + 1], -nn[i * 3 + 2]); _nB[i] = -_nA[i];
                 }
                 _a.SetVertices(_v); _a.SetNormals(_nA); _b.SetVertices(_v); _b.SetNormals(_nB);
+                if (_hem != null) _hem.Update(_v, _nA, _bounds);
             }
             float f = (float)o.JibFurl;
             if (f != _lastFurl)
@@ -109,7 +118,7 @@ namespace FoilLab
         public void Dispose()
         {
             if (_a != null) Object.Destroy(_a); if (_b != null) Object.Destroy(_b); if (_roll != null) Object.Destroy(_roll);
-            if (_rollMat != null) Object.Destroy(_rollMat); if (_paneMat != null) Object.Destroy(_paneMat); if (_own != null) foreach (var m in _own) if (m != null) Object.Destroy(m); if (_go != null) Object.Destroy(_go);
+            if (_rollMat != null) Object.Destroy(_rollMat); if (_paneMat != null) Object.Destroy(_paneMat); if (_own != null) foreach (var m in _own) if (m != null) Object.Destroy(m); _hem?.Dispose(); if (_go != null) Object.Destroy(_go);
         }
     }
 }
