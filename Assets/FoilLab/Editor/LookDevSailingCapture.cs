@@ -3,7 +3,7 @@
 //         FoilLab > LookDev > Capture sailing (all presets)  (opens the scene, plays, writes PNG + JSON to Temp/LookDevSailing/<stamp>, stops)
 //         FoilLab > LookDev > Capture sailing (calm only)
 //         FoilLab > LookDev > Capture overcast cloud-shadow check (calm)  (Overcast Grey, EV100 13, each view with and without the cloud shadow)
-//         FoilLab > LookDev > Catamaran wake (Hobie 16) > Slow (3 kt, calm) | Medium (9 kt) | Fast (16 kt, stormy) | All three
+//         FoilLab > LookDev > Catamaran wake - Slow (3 kt, calm) | - Medium (9 kt) | - Fast (16 kt, stormy) | - All three  (Hobie 16)
 //           (only the wake views: overhead and helm looking aft, crew hidden)
 //   Batch (editor closed): Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.LookDevSailingCapture.Batch
 //         (no -nographics; env vars as in LookDevSailingRig, e.g. FOILLAB_LOOKDEV_PRESETS=calm, FOILLAB_LOOKDEV_SIZE=2560x1440)
@@ -42,16 +42,16 @@ namespace FoilLab.EditorTools
         // the Hobie 16 at 3 / 9 / 16 kt (wake_slow in calm, wake_medium in medium, wake_fast in heavy / stormy): 7_wake_overhead (high above and astern, boat + full wake) and 8_wake_helm_aft
         // (first person from the helm, looking back at the wake)
         // each speed is its own menu item so it can be iterated on alone
-        [MenuItem("FoilLab/LookDev/Catamaran wake (Hobie 16)/Slow (3 kt, calm)")]
+        [MenuItem("FoilLab/LookDev/Catamaran wake - Slow (3 kt, calm)")]
         public static void CaptureCatWakeSlow() => CatWake("wake_slow");
 
-        [MenuItem("FoilLab/LookDev/Catamaran wake (Hobie 16)/Medium (9 kt)")]
+        [MenuItem("FoilLab/LookDev/Catamaran wake - Medium (9 kt)")]
         public static void CaptureCatWakeMedium() => CatWake("wake_medium");
 
-        [MenuItem("FoilLab/LookDev/Catamaran wake (Hobie 16)/Fast (16 kt, stormy)")]
+        [MenuItem("FoilLab/LookDev/Catamaran wake - Fast (16 kt, stormy)")]
         public static void CaptureCatWakeFast() => CatWake("wake_fast");
 
-        [MenuItem("FoilLab/LookDev/Catamaran wake (Hobie 16)/All three")]
+        [MenuItem("FoilLab/LookDev/Catamaran wake - All three")]
         public static void CaptureCatWake() => CatWake("wake_slow,wake_medium,wake_fast");
 
         static void CatWake(string presets) => Menu(null, presets, null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft");
