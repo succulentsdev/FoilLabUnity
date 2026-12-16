@@ -16,6 +16,7 @@
 //   7 wake overhead  straight down from high above and astern, framing the boat and the full wake it sailed (wake views: 7 and 8 only
 //                    shoot when FOILLAB_LOOKDEV_VIEWS names them, e.g. the "catamaran wake" menu)
 //   8 wake helm aft  first person from the helm's eye on the windward rail, looking back over the transom at the wake
+//   (the crew is hidden in both wake views)
 // Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"),
 //   FOILLAB_LOOKDEV_VIEWS (view names, comma separated; default views 1-6), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
@@ -40,7 +41,9 @@ namespace FoilLab
         // BoatKt: the forward speed held through the settle and the shots (the boat really travels, so the wake, bow wave and spray are in
         // frame; moored, none of them exist). FOILLAB_LOOKDEV_SPEED overrides it for every preset (0 = moored).
         public struct Preset { public string Name; public float Kt, BoatKt; public Func<WaterLook> Look; public Preset(string n, float k, float b, Func<WaterLook> l) { Name = n; Kt = k; BoatKt = b; Look = l; } }
-        public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy) };
+        public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy),
+            // the catamaran wake set (FoilLab > LookDev > Capture catamaran wake): each wind / sea with its own boat speed; named only on request
+            new Preset("wake_slow", 6f, 3f, WaterLook.Calm), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy) };
 
         public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft" };
         const int DefaultViews = 6;   // 7 / 8 (the wake pair) only when FOILLAB_LOOKDEV_VIEWS asks for them
@@ -208,12 +211,12 @@ namespace FoilLab
                     continue;
                 }
                 if (i == 6)
-                {   // straight down, centred astern so the frame spans the boat and the wake it sailed (speed x LiveSeconds, capped),
+                {   // straight down, centred astern, 20% closer than the height that fits the boat and the whole wake it sailed (speed x LiveSeconds, capped),
                     // the long axis of the frame along the track, the bow toward the frame's right edge
                     var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
                     float wake = Mathf.Clamp(_boatKt * 0.514444f * (float)LiveSeconds, 2f * L, 120f), span = wake + 2.5f * L;
                     var (sw, sh) = Size(); float aspect = sw / (float)Mathf.Max(1, sh);
-                    float height = Mathf.Clamp(0.5f * span / (Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad) * aspect), 20f, 200f);
+                    float height = Mathf.Clamp(0.8f * 0.5f * span / (Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad) * aspect), 20f, 200f);
                     var centre = new Vector3(pos.x, 0f, pos.z) - fwd * (0.5f * wake - 0.25f * L);
                     _marks[i].SetPositionAndRotation(centre + Vector3.up * height, Quaternion.LookRotation(Vector3.down, Vector3.Cross(fwd, Vector3.up)));
                     continue;
@@ -260,6 +263,28 @@ namespace FoilLab
             return list;
         }
 
+        /// <summary>Turns off the crew wherever it is drawn: the class glb's baked sailor (ClassBoatView's local crew), the catamaran crew
+        /// figure, and BoatCrewDraw's primitive parts (anything near the boat under a crew / sailor node or with a "crew ..." material).
+        /// Returns the renderers it turned off; the glb crew comes back through SetLocalCrewReplacement(false).</summary>
+        static System.Collections.Generic.List<Renderer> HideCrew()
+        {
+            var list = new System.Collections.Generic.List<Renderer>();
+            var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null) cbv.SetLocalCrewReplacement(true);
+            var run = FindFirstObjectByType<SimRunner>(); if (run == null || run.Sim == null) return list;
+            run.GetInterpolatedPose(out var pos, out _);
+            var b = run.Sim.Boat; float reach = (float)Math.Max(b.Hull.Length, b.Rig.MastTopY) + 4f;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if ((r.bounds.ClosestPoint(pos) - pos).magnitude > reach) continue;
+                var m = r.sharedMaterial; bool crew = m != null && m.name.StartsWith("crew ", StringComparison.Ordinal);
+                for (var t = r.transform; !crew && t != null; t = t.parent)
+                    crew = t.name.IndexOf("crew", StringComparison.OrdinalIgnoreCase) >= 0 || t.name.IndexOf("sailor", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (crew) { r.enabled = false; list.Add(r); }
+            }
+            return list;
+        }
+
         static Light SunLight()
         {
             if (RenderSettings.sun != null) return RenderSettings.sun;
@@ -289,7 +314,7 @@ namespace FoilLab
             var (w, h) = Size();
             var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
             cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
-            var hidden = v == 0 || v == 4 ? HideBoat() : null;   // 1_sky and 5_water_low: no boat in frame
+            var hidden = v == 0 || v == 4 ? HideBoat() : v >= 6 ? HideCrew() : null;   // 1_sky and 5_water_low: no boat; the wake views: no crew
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = cam.targetTexture; cam.targetTexture = rt;
             for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
@@ -299,6 +324,7 @@ namespace FoilLab
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
             File.WriteAllBytes(file, tex.EncodeToPNG()); Destroy(tex);
             if (hidden != null) foreach (var r in hidden) if (r != null) r.enabled = true;
+            if (v >= 6) { var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null) cbv.SetLocalCrewReplacement(false); }
             cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;
         }
 
