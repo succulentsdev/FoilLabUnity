@@ -72,7 +72,7 @@ namespace FoilLab
                 var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
                 int side = (w & 1) == 0 ? -1 : 1;
                 double flow = hull.FilmFlow(side);
-                double strength = Gain * flow / (flow + 0.0024);
+                double strength = Gain * BowTune.Get("sheetGain", 1f) * flow / (flow + 0.0024);
                 bool live = hull.Wet && strength > 0.015 && hull.FilmSpeed(side) > 0.25;
                 if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
                 else if (_uv1[w * PerWing].x > 0)
