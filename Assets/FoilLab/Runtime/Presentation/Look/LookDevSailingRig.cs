@@ -13,7 +13,11 @@
 //   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
 //   5 water low ~0.9 m (3 ft) off the surface, 12 m out to windward, looking out to sea; the boat is hidden for this shot
 //   6 orbit     ~6 m (20 ft) up on the windward aft quarter at the orbit camera's default distance, looking at the boat
-// Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
+//   7 wake overhead  straight down from high above and astern, framing the boat and the full wake it sailed (wake views: 7 and 8 only
+//                    shoot when FOILLAB_LOOKDEV_VIEWS names them, e.g. the "catamaran wake" menu)
+//   8 wake helm aft  first person from the helm's eye on the windward rail, looking back over the transom at the wake
+// Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie16), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"),
+//   FOILLAB_LOOKDEV_VIEWS (view names, comma separated; default views 1-6), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
 //   FOILLAB_LOOKDEV_LOOK (the F7 look, "Cumulus Afternoon"), FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing),
 //   FOILLAB_LOOKDEV_CLOUDSHADOW_AB (1: every view again with the cloud shadow off, <view>_nocloudshadow.png).
@@ -38,7 +42,8 @@ namespace FoilLab
         public struct Preset { public string Name; public float Kt, BoatKt; public Func<WaterLook> Look; public Preset(string n, float k, float b, Func<WaterLook> l) { Name = n; Kt = k; BoatKt = b; Look = l; } }
         public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy) };
 
-        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit" };
+        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit", "7_wake_overhead", "8_wake_helm_aft" };
+        const int DefaultViews = 6;   // 7 / 8 (the wake pair) only when FOILLAB_LOOKDEV_VIEWS asks for them
 
         public string Boat = "hobie16";
         public float LocalHour = 15.5f;
@@ -53,12 +58,17 @@ namespace FoilLab
         public static bool Done { get; private set; }
         public static string OutDir { get; private set; }
 
-        readonly Transform[] _marks = new Transform[6];
-        float[] _fov = new float[6];
+        readonly Transform[] _marks = new Transform[ViewNames.Length];
+        readonly float[] _fov = new float[ViewNames.Length];
         GameObject _ev;
 
         static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+        static bool Wanted(int v)
+        {
+            var e = Env("FOILLAB_LOOKDEV_VIEWS", ""); if (e.Length == 0) return v < DefaultViews;
+            return Array.IndexOf(e.Split(','), ViewNames[v]) >= 0;
+        }
 
         IEnumerator Start()
         {
@@ -114,7 +124,7 @@ namespace FoilLab
                 yield return new WaitForEndOfFrame();
                 PlaceMarks(run);
                 var cam = Camera.main;
-                for (int v = 0; v < ViewNames.Length; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
+                for (int v = 0; v < ViewNames.Length; v++) if (Wanted(v)) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
                 File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
                 if (Env("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", "") == "1")
                 {   // the same views again with HDRP's volumetric cloud shadow off (the cloud shapes drift a little in between: real-time wind)
@@ -124,7 +134,7 @@ namespace FoilLab
                         sky.cloudShadows = false;
                         for (int i = 0; i < 4; i++) yield return null;
                         yield return new WaitForEndOfFrame();
-                        for (int v = 0; v < ViewNames.Length; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}_nocloudshadow.png"));
+                        for (int v = 0; v < ViewNames.Length; v++) if (Wanted(v)) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}_nocloudshadow.png"));
                         sky.cloudShadows = true;
                         for (int i = 0; i < 4; i++) yield return null;
                     }
@@ -181,6 +191,8 @@ namespace FoilLab
                 (new Vector3(mastX - 1.1f, deckY + 1.0f, lee * 0.9f), new Vector3(mastX, deckY + 0.45f, 0f), 32f),                           // 4 macro
                 (Vector3.zero, Vector3.zero, 60f),                                                                                            // 5 water low: placed in world below
                 (Vector3.zero, Vector3.zero, 45f),                                                                                            // 6 water orbit: placed in world below
+                (Vector3.zero, Vector3.zero, 50f),                                                                                            // 7 wake overhead: placed in world below
+                (new Vector3(hx, hy + eye, -lee * rail), new Vector3(hx - L - 25f, -0.5f, lee * 3f), 75f),                                  // 8 helm aft: astern over the transom, toward the wake
             };
             run.GetInterpolatedPose(out var pos, out var rot);
             var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null && cbv.ActiveRoot != null) { pos = cbv.ActiveRoot.position; rot = cbv.ActiveRoot.rotation; }
@@ -195,7 +207,18 @@ namespace FoilLab
                     _marks[i].SetPositionAndRotation(e0, Quaternion.LookRotation(Quaternion.AngleAxis(-5f, Vector3.Cross(Vector3.up, toSun)) * toSun, Vector3.up));
                     continue;
                 }
-                if (i >= 4)
+                if (i == 6)
+                {   // straight down, centred astern so the frame spans the boat and the wake it sailed (speed x LiveSeconds, capped),
+                    // the long axis of the frame along the track, the bow toward the frame's right edge
+                    var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
+                    float wake = Mathf.Clamp(_boatKt * 0.514444f * (float)LiveSeconds, 2f * L, 120f), span = wake + 2.5f * L;
+                    var (sw, sh) = Size(); float aspect = sw / (float)Mathf.Max(1, sh);
+                    float height = Mathf.Clamp(0.5f * span / (Mathf.Tan(0.5f * views[i].fov * Mathf.Deg2Rad) * aspect), 20f, 200f);
+                    var centre = new Vector3(pos.x, 0f, pos.z) - fwd * (0.5f * wake - 0.25f * L);
+                    _marks[i].SetPositionAndRotation(centre + Vector3.up * height, Quaternion.LookRotation(Vector3.down, Vector3.Cross(fwd, Vector3.up)));
+                    continue;
+                }
+                if (i >= 4 && i <= 5)
                 {   // level frames on the boat's heading (no heel / pitch), heights above the mean sea surface (world y 0)
                     var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
                     var side = Vector3.Cross(Vector3.up, fwd) * -lee;   // windward

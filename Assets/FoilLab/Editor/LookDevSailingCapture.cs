@@ -3,6 +3,7 @@
 //         FoilLab > LookDev > Capture sailing (all presets)  (opens the scene, plays, writes PNG + JSON to Temp/LookDevSailing/<stamp>, stops)
 //         FoilLab > LookDev > Capture sailing (calm only)
 //         FoilLab > LookDev > Capture overcast cloud-shadow check (calm)  (Overcast Grey, EV100 13, each view with and without the cloud shadow)
+//         FoilLab > LookDev > Capture catamaran wake (Hobie 16)  (every wind preset, only the wake views: overhead and helm looking aft)
 //   Batch (editor closed): Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.LookDevSailingCapture.Batch
 //         (no -nographics; env vars as in LookDevSailingRig, e.g. FOILLAB_LOOKDEV_PRESETS=calm, FOILLAB_LOOKDEV_SIZE=2560x1440)
 using System.Linq;
@@ -37,6 +38,11 @@ namespace FoilLab.EditorTools
         [MenuItem("FoilLab/LookDev/Capture sailing (all presets)")]
         public static void Capture() => Menu(null, null, null, false);
 
+        // the Hobie 16 sailing at each preset's speed: 7_wake_overhead (high above and astern, boat + full wake) and 8_wake_helm_aft
+        // (first person from the helm, looking back at the wake)
+        [MenuItem("FoilLab/LookDev/Capture catamaran wake (Hobie 16)")]
+        public static void CaptureCatWake() => Menu(null, null, null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft");
+
         [MenuItem("FoilLab/LookDev/Capture sailing (calm only)")]
         public static void CaptureCalm() => Menu(null, "calm", null, false);
 
@@ -46,8 +52,10 @@ namespace FoilLab.EditorTools
         public static void CaptureOvercast() => Menu("Overcast Grey", "calm", "13", true);
 
         // menu runs set the rig's env vars in this editor process (they outlive the play-mode domain reload); null clears one
-        static void Menu(string look, string presets, string ev, bool cloudShadowAb)
+        static void Menu(string look, string presets, string ev, bool cloudShadowAb, string boat = null, string views = null)
         {
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_BOAT", boat);
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_VIEWS", views);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_LOOK", look);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_PRESETS", presets);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_EV100", ev);
