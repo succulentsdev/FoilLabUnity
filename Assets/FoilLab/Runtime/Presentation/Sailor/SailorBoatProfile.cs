@@ -13,6 +13,7 @@ namespace FoilLab
         // Keelboat-style seat (not small cats): hip x range, hip height, hip z (seated / hiking); feet on the sole
         public Vector2 HipXRange; public float SeatHipY, SeatHipZ, HikeHipZ;
         public float FeetY, FeetZ, FeetAhead;
+        public float HikeLean = 1f;        // share of the full hiking lean (1 = cat-style flat out on the straps; a coaming seat leans less)
         // Tiller extension: the glb node to swing (its mesh's far end is the grip) and, when the node's origin is not the joint,
         // a node whose bounds centre is the joint. Sheet: the block the mainsheet tail leads from (glb node), else a fixed anchor.
         public string ExtensionNode, ExtensionJointNode;
@@ -32,6 +33,7 @@ namespace FoilLab
             ClassId = "corsairF27", SmallCat = false,
             HipXRange = new Vector2(-2.30f, -1.30f), SeatHipY = 1.50f, SeatHipZ = 0.80f, HikeHipZ = 0.98f,   // coaming caps: y 1.26-1.40, z ±0.81
             FeetY = 0.87f, FeetZ = 0.30f, FeetAhead = 0.32f,                                                  // cockpit sole y 0.83
+            HikeLean = 0.4f,                                                                                 // sitting out on the coaming, not flat out
             ExtensionNode = "Tiller_Extension", ExtensionJointNode = "Tiller_Joint",
             SheetNode = "Traveler_Block_Sheave", SheetAnchor = new Vector3(-1.55f, 1.28f, 0f),
             LookAt = new Vector3(4.5f, 2.2f, 0f),

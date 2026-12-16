@@ -281,7 +281,7 @@ namespace FoilLab
             }
             // Small-cat crew-mode nodes own the baked sailor meshes. Keep the other moving gear.
             var crewNodes = new bool[m.Nodes.Length];
-            if (SmallCatBuoyancy.IsSmallCat(id))
+            if (SmallCatBuoyancy.IsSmallCat(id) || SailorBoatProfile.For(id) != null)   // the crew meshes the rigged sailor stands in for
                 foreach (var track in m.Tracks)
                     if (track.t.Driver == 'M') crewNodes[track.node] = true;
 

@@ -267,8 +267,9 @@ namespace FoilLab
             Vector3 fHike = (bowL * 0.75f - outL * 0.5f + upL * 0.3f).normalized, uHike = (upL * 0.6f + outL * 0.8f).normalized;
             Vector3 uTrap = (hipU - feetU); uTrap = uTrap.sqrMagnitude > 1e-4f ? (uTrap.normalized + outL * 0.25f).normalized : outL;
             Vector3 fTrap = Vector3.ProjectOnPlane(upL * 0.75f + bowL * 0.65f, uTrap).normalized;
-            Vector3 up = (uSeat * _w.x + uHike * _w.y + uTrap * _w.z).normalized;
-            Vector3 fwd = (fSeat * _w.x + fHike * _w.y + fTrap * _w.z);
+            float lean = _w.y * _prof.HikeLean, sit = _w.x + _w.y - lean;   // a partial hike keeps the rest of its weight on the seated frame
+            Vector3 up = (uSeat * sit + uHike * lean + uTrap * _w.z).normalized;
+            Vector3 fwd = (fSeat * sit + fHike * lean + fTrap * _w.z);
             float fold = duck * 0.55f + crouch * 0.35f;                     // radians-ish: fold the torso forward under the boom
             up = (up + fwd.normalized * fold).normalized;
             _upLocal = SailorIk.Damp(_upLocal, up, frameK, dt).normalized;
