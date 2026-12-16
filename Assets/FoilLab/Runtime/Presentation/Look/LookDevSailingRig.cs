@@ -170,6 +170,25 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Turns off every renderer on or around the boat (hull, rig, sails, cloth, crew, spray), whatever view built it: anything whose
+        /// bounds sit within the boat's reach and are not sea / sky / terrain sized. Returns them to turn back on.</summary>
+        static System.Collections.Generic.List<Renderer> HideBoat()
+        {
+            var list = new System.Collections.Generic.List<Renderer>();
+            var run = FindFirstObjectByType<SimRunner>(); if (run == null || run.Sim == null) return list;
+            run.GetInterpolatedPose(out var pos, out _);
+            var b = run.Sim.Boat; float reach = (float)Math.Max(b.Hull.Length, b.Rig.MastTopY) + 4f;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var bb = r.bounds; if (bb.size.magnitude > 3f * reach) continue;   // the sea patch, sky dome, terrain
+                var m = r.sharedMaterial; if (m != null && m.shader != null && m.shader.name.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if ((bb.ClosestPoint(pos) - pos).magnitude > reach) continue;
+                r.enabled = false; list.Add(r);
+            }
+            return list;
+        }
+
         static Light SunLight()
         {
             if (RenderSettings.sun != null) return RenderSettings.sun;
@@ -199,8 +218,7 @@ namespace FoilLab
             var (w, h) = Size();
             var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
             cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
-            var cbv = v == 0 || v == 4 ? FindFirstObjectByType<ClassBoatView>() : null; var boat = cbv != null ? cbv.ActiveRoot : null;
-            bool boatWas = boat != null && boat.gameObject.activeSelf; if (boat != null) boat.gameObject.SetActive(false);   // 1_sky and 5_water_low: no boat in frame
+            var hidden = v == 0 || v == 4 ? HideBoat() : null;   // 1_sky and 5_water_low: no boat in frame
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = cam.targetTexture; cam.targetTexture = rt;
             for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
@@ -209,7 +227,7 @@ namespace FoilLab
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
             File.WriteAllBytes(file, tex.EncodeToPNG()); Destroy(tex);
-            if (boat != null) boat.gameObject.SetActive(boatWas);
+            if (hidden != null) foreach (var r in hidden) if (r != null) r.enabled = true;
             cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;
         }
 
