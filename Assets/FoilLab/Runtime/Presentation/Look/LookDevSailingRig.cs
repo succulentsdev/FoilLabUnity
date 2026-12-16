@@ -51,7 +51,10 @@ namespace FoilLab
         }
         public static readonly Preset[] Presets = { new Preset("calm", 6f, 5f, WaterLook.Calm), new Preset("medium", 12f, 9f, WaterLook.Medium), new Preset("heavy", 20f, 13f, WaterLook.Stormy),
             // the catamaran wake set (FoilLab > LookDev > Catamaran wake, one menu item each): each wind / sea with its own boat speed; named only on request
-            new Preset("wake_slow", 5f, 3f, LightAirSea, 0.12f), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy) };
+            new Preset("wake_slow", 5f, 3f, LightAirSea, 0.18f), new Preset("wake_medium", 12f, 9f, WaterLook.Medium), new Preset("wake_fast", 20f, 16f, WaterLook.Stormy),
+            // the slow sweep (FoilLab > LookDev > Catamaran wake - Slow sweep): wake_slow's light-air sea at a drift, 1, 2 and 4 kt (3 kt is wake_slow)
+            new Preset("wake_0p5kt", 5f, 0.5f, LightAirSea, 0.18f), new Preset("wake_1kt", 5f, 1f, LightAirSea, 0.18f),
+            new Preset("wake_2kt", 5f, 2f, LightAirSea, 0.18f), new Preset("wake_4kt", 5f, 4f, LightAirSea, 0.18f) };
 
         /// <summary>wake_slow's sea, matched to a drone photo of a Hobie 16 in a light breeze on sheltered water: no swell, only short, low
         /// wind wavelets (a few cm) with soft rounded facets, faint gust patches, a glossy surface, deep teal, no whitecaps.</summary>
@@ -59,9 +62,9 @@ namespace FoilLab
         {
             WindKt = 5f, SwellHeightM = 0f, SwellWavelengthM = 20f, Choppiness = 0.45f, DirectionalSpreadDeg = 40f, PeakSpreadFrac = 0.6f,
             CrossSwellWeight = 0f, CrossSwellAngleDeg = 35f, SwellAngleFromWindDeg = 0f, WindSeaScale = 0.5f, GroupAmp = 0.05f,
-            CapillaryStrength = 0.7f, CapillaryScale = 1.2f, CapillaryScroll = 0.5f, CapillaryFade = 110f, WindCouple = 0.1f,
+            CapillaryStrength = 1.0f, CapillaryScale = 1.2f, CapillaryScroll = 0.5f, CapillaryFade = 110f, WindCouple = 0.1f,
             GustStrength = 0.7f, GustScale = 40f, SpecAA = 1f, RoughFloor = 0.0015f, MinSmooth = 0.88f, MaxSmooth = 0.96f,
-            Turbidity = 0.9f, SSSIntensity = 0.8f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
+            Turbidity = 2.2f, SSSIntensity = 0.8f, SSSPower = 3f, SSSColor = new Color(0.05f, 0.45f, 0.35f, 1f),
             OnsetKt = 20f, ThresholdSigma = 5f, Coverage = 0f, BreakScale = 35f, LaceContrast = 3f, StreakLength = 3f,
             FoamDecaySec = 1.5f, FoamSmoothness = 0.25f, TrailOpacity = 0f, DebugMask = 0,
         };
@@ -97,6 +100,10 @@ namespace FoilLab
         IEnumerator Start()
         {
             Done = false;
+#if UNITY_EDITOR
+            // a shader edited since the last run would otherwise be shot as the editor's cyan placeholder while it compiles
+            UnityEditor.ShaderUtil.allowAsyncCompilation = false;
+#endif
             Boat = Env("FOILLAB_LOOKDEV_BOAT", Boat);
             LocalHour = F(Env("FOILLAB_LOOKDEV_HOUR", LocalHour.ToString(CultureInfo.InvariantCulture)));
             DayOfYear = int.Parse(Env("FOILLAB_LOOKDEV_DOY", DayOfYear.ToString()));
@@ -148,6 +155,12 @@ namespace FoilLab
                 yield return new WaitForEndOfFrame();
                 PlaceMarks(run);
                 var cam = Camera.main;
+#if UNITY_EDITOR
+                // an edited shader's first frames are the editor's cyan placeholder: let every view ask for its variants, then wait them out
+                for (int v = 0; v < ViewNames.Length; v++) if (Wanted(v)) Shoot(cam, v, null);
+                float c0 = Time.realtimeSinceStartup;
+                while (UnityEditor.ShaderUtil.anythingCompiling && Time.realtimeSinceStartup - c0 < 180f) yield return null;
+#endif
                 for (int v = 0; v < ViewNames.Length; v++) if (Wanted(v)) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
                 File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
                 if (Env("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", "") == "1")
@@ -165,8 +178,15 @@ namespace FoilLab
                 }
                 Debug.Log($"LookDevSailingRig: {p.Name} ({p.Kt} kt) -> {OutDir}");
             }
+#if UNITY_EDITOR
+            UnityEditor.ShaderUtil.allowAsyncCompilation = true;
+#endif
             Done = true;
         }
+
+        /// <summary>LightAirSea's water tints (WaterStyleControls.deepTint / shallowTint): dark teal from overhead, green-teal toward the horizon.</summary>
+        public static readonly Color LightAirDeep = new Color(0.07f, 0.30f, 0.31f), LightAirShallow = new Color(0.14f, 0.62f, 0.50f);
+        Color _deep0, _shallow0; bool _tint0;
 
         /// <summary>The repeatable state: clock, wind and sea, then the boat reset at the origin and stepped a fixed count from a fixed sim time.</summary>
         void Lock(SimRunner run, LookDevMode look, Preset p)
@@ -176,6 +196,14 @@ namespace FoilLab
             var tuner = FindFirstObjectByType<WaterVisualTuner>();
             if (tuner != null) { tuner.Preset = WaterPresetKind.Custom; tuner.Look = p.Look(); tuner.OverrideSea = true; tuner.Apply(); }
             else Debug.LogWarning("LookDevSailingRig: no WaterVisualTuner, preset water look not applied");
+            // the light-air sea is sheltered green-teal water (the drone and helm references), not the default style's blue
+            var wsc = FindFirstObjectByType<WaterStyleControls>();
+            if (wsc != null)
+            {
+                if (!_tint0) { _deep0 = wsc.deepTint; _shallow0 = wsc.shallowTint; _tint0 = true; }
+                bool lightAir = p.Look == (Func<WaterLook>)LightAirSea;
+                wsc.deepTint = lightAir ? LightAirDeep : _deep0; wsc.shallowTint = lightAir ? LightAirShallow : _shallow0;
+            }
             var clk = WeatherDriver.Instance.Weather.Clock; clk.Paused = true; clk.DayOfYear = DayOfYear; clk.SetLocalHours(LocalHour);
             run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
             var sp = Env("FOILLAB_LOOKDEV_SPEED", ""); _boatKt = sp.Length > 0 ? F(sp) : p.BoatKt;
@@ -352,7 +380,8 @@ namespace FoilLab
             var old = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
-            File.WriteAllBytes(file, tex.EncodeToPNG()); Destroy(tex);
+            if (file != null) File.WriteAllBytes(file, tex.EncodeToPNG());
+            Destroy(tex);
             if (hidden != null) foreach (var r in hidden) if (r != null) r.enabled = true;
             if (v >= 6) { var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null) cbv.SetLocalCrewReplacement(false); }
             cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;

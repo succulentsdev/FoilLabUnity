@@ -74,6 +74,7 @@ namespace FoilLab
         WakeFieldView _wake;
         FoamSprayView _fx;
         WakeMaskView _wakeMask;
+        KelvinWakeView _kelvin;      // the slow hull's wake: track coordinates for the water's analytic Kelvin wavelets
         float _waveOffLog;
         [Tooltip("Resolve the local hull disturbance on a 24 m grid on desktop hardware.")]
         [SerializeField] bool localHullWater = true;
@@ -285,6 +286,7 @@ namespace FoilLab
             _driver.Spray = _fx.Spray;
             // the trails as a world-space wake mask: WaterRealistic draws lace foam and the bubble trail from it
             _wakeMask = new WakeMaskView(smallDevice, Shader.Find("Hidden/FoilLab/WakeMask"), _fx);
+            _kelvin = new KelvinWakeView(smallDevice, Shader.Find("Hidden/FoilLab/KelvinTrack"));
             var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
@@ -726,6 +728,7 @@ namespace FoilLab
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
             _fx.Push(d, _waveA, _waveB, viewCamera);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
+            _kelvin?.Render(d, w.GetShaderPassEnabled("SRPDefaultUnlit"));
             UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
@@ -867,6 +870,7 @@ namespace FoilLab
             FoilLab.Godrays.Stop();
             _wake?.Dispose();
             _wakeMask?.Dispose();
+            _kelvin?.Dispose();
             _fx?.Dispose();
             _localFluid?.Dispose();
             _sheets?.Dispose();

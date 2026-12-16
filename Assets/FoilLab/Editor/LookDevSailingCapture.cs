@@ -5,6 +5,7 @@
 //         FoilLab > LookDev > Capture overcast cloud-shadow check (calm)  (Overcast Grey, EV100 13, each view with and without the cloud shadow)
 //         FoilLab > LookDev > Catamaran wake - Slow (3 kt, calm) | - Medium (9 kt) | - Fast (16 kt, stormy) | - All three  (Hobie 16)
 //           (only the wake views: overhead and helm looking aft, crew hidden)
+//         FoilLab > LookDev > Catamaran wake - Slow sweep (0.5, 1, 2, 3, 4 kt)  (the same views in the light-air sea at each speed)
 //   Batch (editor closed): Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.LookDevSailingCapture.Batch
 //         (no -nographics; env vars as in LookDevSailingRig, e.g. FOILLAB_LOOKDEV_PRESETS=calm, FOILLAB_LOOKDEV_SIZE=2560x1440)
 using System.Linq;
@@ -50,6 +51,10 @@ namespace FoilLab.EditorTools
 
         [MenuItem("FoilLab/LookDev/Catamaran wake - Fast (16 kt, stormy)")]
         public static void CaptureCatWakeFast() => CatWake("wake_fast");
+
+        // the displacement range of a beach cat, where the wake is ripples and a calmed lane, not foam
+        [MenuItem("FoilLab/LookDev/Catamaran wake - Slow sweep (0.5, 1, 2, 3, 4 kt)")]
+        public static void CaptureCatWakeSweep() => CatWake("wake_0p5kt,wake_1kt,wake_2kt,wake_slow,wake_4kt");
 
         [MenuItem("FoilLab/LookDev/Catamaran wake - All three")]
         public static void CaptureCatWake() => CatWake("wake_slow,wake_medium,wake_fast");

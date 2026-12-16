@@ -152,6 +152,7 @@ Shader "FoilLab/WaterRealistic"
             #define FL_LEAN_K _LeanK                      // the "LEAN slope statistics" slider (FL_FftShadeLean)
             #include "Include/FoilLabFft.hlsl"        // uFft, the spectral ocean's grids (FftOceanUpload), FL_FftDisp / FL_FftShade
             #include "Include/FoilLabWake.hlsl"       // the trailing wake's two layers: world-space foam over submerged bubbles
+            #include "Include/FoilLabKelvin.hlsl"     // the slow hull's wake: Kelvin wavelets, the calmed lane, foam flecks
             uniform float2 uWindDir;
             uniform float uWindSpeed;    // knots
             uniform float uCrest;
@@ -737,6 +738,11 @@ Shader "FoilLab/WaterRealistic"
                     }
                     wakeCrest *= pressure.wideWeight;
                 }
+                {   // a slow hull's wake is ripples: no white water, bubbles or lit crests from the fields
+                    float whiteWater = FL_KelvinWhiteWater();
+                    wk.ba *= whiteWater;
+                    wakeCrest *= whiteWater;
+                }
                 float4 bowWave = pressure.bowWeight > 0.0 ? FL_Bow(wakeWebXZ) : 0.0;
                 float4 collarWave = pressure.bowWeight > 0.0 ? FL_Collar(wakeWebXZ) : 0.0;
                 float4 bow = pressure.bowWeight * bowWave;
@@ -754,6 +760,19 @@ Shader "FoilLab/WaterRealistic"
                 float2 attachedSlope = (bowWave.yz + collarWave.yz) * pressure.bowWeight * bowFade + blendSlope;
                 wg += attachedSlope;
                 wgR += attachedSlope;
+                // the slow hull's wake (KelvinWakeView): fine diverging wavelets, a lane of calmed, gently boiling water, flecks
+                FLKelvin kelvin = (FLKelvin)0;
+                if (_WakeDebug != 1.0)
+                {
+                    kelvin = FL_Kelvin(wakeWebXZ, uWakeMaskDrift, uTime, footprint);
+                    capSlope *= lerp(1.0, 0.6, kelvin.lane) * lerp(1.0, 0.25, kelvin.slick);
+                    slope *= lerp(1.0, 0.75, kelvin.lane) * lerp(1.0, 0.35, kelvin.slick);
+                    float2 qLane = wakeWebXZ - uWakeMaskDrift * uTime;
+                    float2 boil = noised(qLane * 1.9 + float2(0.11, -0.07) * uTime).yz * (1.0 - smoothstep(0.08, 0.4, footprint));
+                    float2 kSlope = kelvin.slope + boil * (0.035 * kelvin.lane);
+                    wg += kSlope;
+                    wgR += 0.8 * kSlope;
+                }
                 if (!fft) nRes = nWeb;
                 // reflection normal: resolved waves + footprint-filtered ripples (a quarter: the mirror cannot resolve them) + the wake
                 float3 nReflWeb = normalize(nRes + float3(-(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wgR.x, 0, -(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wgR.y));
@@ -1170,6 +1189,7 @@ Shader "FoilLab/WaterRealistic"
                 if (_WakeDebug == 1.0 || _WakeDebug == 2.0) wakeFoam = 0.0;
                 if (_WakeDebug == 1.0 || _WakeDebug == 3.0) wakeAir = 0.0;
                 if (_WakeDebug != 0.0) contact = 0.0;
+                wakeFoam = max(wakeFoam, kelvin.foam * saturate(_WakeFoam));
                 // intersection foam fades out much sooner than the rest (and at grazing angles): along a gently shelving far shore a
                 // long run of shallow water drew it as one bright line at the waterline
                 float interFade = (1.0 - smoothstep(80.0, 400.0, dist)) * smoothstep(0.02, 0.15, NdotV);
@@ -1204,6 +1224,24 @@ Shader "FoilLab/WaterRealistic"
                                    * exp(-ext * wl.airDepth / max(0.4, NdotV));
                 bodyTone = lerp(bodyTone, ToneMap(bubbleLight + 0.20 * inscatter), saturate(bubbleCoverage));
                 bodyTone *= 1.0 - 0.18 * saturate(contact + collar);
+                {   // the slow wake under the surface: a short smear of fine bubbles behind each transom, and each wavelet's face
+                    // letting a little more or less of the water's own light up to a camera overhead
+                    float3 kAir = (0.52 * amb + 0.32 * sunCol * lightIn + 0.06 * floorLight) * exp(-ext * 0.45 / max(0.4, NdotV));
+                    bodyTone = lerp(bodyTone, ToneMap(kAir + 0.20 * inscatter), saturate(0.22 * kelvin.air) * (1.0 - smoothstep(160.0, 520.0, dist)));
+                    // a wavelet face tilted toward the sun takes in more light than the one tilted away: the relief an overhead
+                    // camera reads (the mirror alone shows almost nothing straight down)
+                    float kFace = -dot(kelvin.slope, float2(L.x, -L.z)) / max(L.y, 0.3);
+                    // only for a camera looking down: at a low angle the mirror carries the relief and this drew dark stains
+                    float overK = smoothstep(0.35, 0.8, V.y);
+                    bodyTone *= 1.0 + overK * _FLKelvinLook2.z * 4.0 * clamp(kFace, -0.6, 0.6);
+                    // the ambient ripples get the same relief, or from overhead the sea around the wake is a flat sheet of colour
+                    float aFace = -dot(slope + capSlope, float2(L.x, -L.z)) / max(L.y, 0.3);
+                    bodyTone *= 1.0 + 2.0 * _FLKelvinLook2.z * clamp(aFace, -0.3, 0.3) * overK * (1.0 - smoothstep(60.0, 200.0, dist));
+                    // the stirred lane: water from a little deeper, a touch greener and clearer than the surface around it
+                    bodyTone = lerp(bodyTone, bodyTone * float3(0.86, 1.10, 1.04), 0.8 * kelvin.lane);
+                    // the glassy slick mirrors the sky evenly: paler and greyer than the rippled water round it, seen from above
+                    bodyTone = lerp(bodyTone, bodyTone * float3(1.30, 1.20, 1.14), 0.8 * overK * kelvin.slick);
+                }
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));   // the one place _ReflStrength applies (probe and planar alike)
                 if (_WakeDebug == 0.0)
                 {

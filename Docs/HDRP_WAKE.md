@@ -258,3 +258,44 @@ Play-mode checklist (not compiled or run in Unity yet):
 - Froude 0.5 (F27 about 4.5 m/s): about the same foam as before. Slide `whiteWater` 0↔1 to compare.
 - Fast reach or foiling takeoff: heavier shoulder foam, white along the tall wake arms, churned bubbly water right behind each stern fading to lace.
 - Shader compile errors in either compute shader, and `wake.log` showing `white=` near 1 at Froude 0.5.
+
+## Slow wake: Kelvin wavelets, lane and flecks (Dec 16)
+
+For a displacement hull below about Froude 0.34 (a Hobie 16 up to ~4.5 kt) the wake is ripples, not foam, and its wavelengths
+(2πU²/g: 4 cm at 0.5 kt, 1.5 m at 3 kt) are under the wave-equation wake's 23 cm texels. A separate layer draws it.
+
+- `Runtime/Presentation/KelvinWakeView.cs` keeps the path each wet hull's bow has sailed (72 m / 45 s, drifting with the current)
+  and draws it each frame as a ribbon into a float target (one 512² tile per hull over 96 m) holding track coordinates:
+  metres since the bow passed, metres to the side, the direction of travel scaled by how wet the hull was.
+  `Shaders/KelvinTrack.shader` is the raster pass.
+- `Shaders/Include/FoilLabKelvin.hlsl` (`FL_Kelvin`, called from `WaterRealistic.shader`) evaluates per pixel, from those
+  coordinates: the stationary-phase Kelvin pattern from the bow and the stern of every hull (diverging wavelets, faint
+  transverse waves from Froude 0.12), the lane behind each stern (ambient ripples calmed a little, a slow boil, a greener
+  body colour), a short bubble smear and churn at the transom, and sparse clumped foam flecks along the arms. Nothing is
+  stored, so it is sharp at any zoom, bends through turns and the hulls' fans cross.
+- Which wavelets show: a band about 0.45 m long (log-normal in wavenumber around `max(1.5 k0, 14 rad/m)`), in short
+  packets with peaked crests. A slender hull makes waves a few beams long whatever its speed, so at 4 kt the band sits
+  12-16° off the track, inside the 19.5° line, and at 1-2 kt it is the cusp itself. The 1.8 m waves on the cusp line at 4 kt
+  are left faint on purpose: weighted up they drew smooth humps with oval sun glints from overhead and mirrored the haze
+  as pale flat patches from the helm. The same goes for the transverse waves and for calming the lane too far.
+- Overhead the mirror shows almost nothing, so each wavelet face tilted toward the sun also brightens the water's body
+  colour (`BodyContrast`).
+- Speed response: no wavelets under ~0.4 kt (no gravity wave is that slow), only a faint lane; wavelength grows with U²;
+  flecks and churn from ~1.5 kt, full at 4 kt; wavelets drop to 45% between Froude 0.42 and 0.8 as the wave wake takes over.
+- `FL_KelvinWhiteWater` switches the wave-equation wake's foam, bubbles and crest tint off below Froude 0.34 (back by 0.5):
+  they drew white splats and teal bands beside a 4 kt boat. Its height and slope are unchanged. `SlowWhiteWater` = 1 restores them.
+
+Tunables (fields on `KelvinWakeView`; `EnvironmentView._kelvin`): `WaveletSlope` 0.32, `LifeSeconds` 6, `Transverse` 0.15,
+`MinWavelength` 0.12 m, `BodyContrast` 0.40, `Lane` 1, `Flecks` 1, `SternChurn` 1, `SlowWhiteWater` 0.
+
+Capture: FoilLab > LookDev > Catamaran wake - Slow sweep (0.5, 1, 2, 3, 4 kt). Checked in the editor on the Hobie 16 in the
+light-air sea, overhead and from the helm (1, 2, 3, 4 kt in `Temp/LookDevSailing/20261216_045449` and `_050216`; 0.5 kt
+not looked at since the retune). The light-air presets also set the water's tints (`LookDevSailingRig.LightAirDeep` 0.012,
+0.14, 0.125 and `LightAirShallow` 0.14, 0.62, 0.50, turbidity 1.3): the default Tropical style's deep tint rendered navy
+against the references' dark teal. No venue profile was changed.
+
+Capture cautions: the first play session after the editor starts shows a second, mastless Hobie (orange trampoline) near
+the start point, so discard that sweep (cause not found; not the wake). The editor leaks VRAM across play sessions
+(5.9 GB after four), so restart it every four sweeps. A script edit by anyone while a sweep plays reloads the domain and
+ends it early. Not checked: turns, other boats, a player build (add `Hidden/FoilLab/KelvinTrack`
+with FoilLab > Release > Refresh shader references first).
