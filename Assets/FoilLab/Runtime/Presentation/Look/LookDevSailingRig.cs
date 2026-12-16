@@ -11,6 +11,8 @@
 //   2 bow       1.5 m off the leeward bow at the waterline, looking aft along the hull (crests, foam, hull/water contact)
 //   3 helm      eye height on the windward rail, forward over the deck / trampoline to mast, telltales and leech
 //   4 macro     close on the mast foot, gelcoat and hardware, narrow FOV under direct sun
+//   5 water low ~0.9 m (3 ft) off the surface, 12 m out to windward, looking out to sea; the boat is hidden for this shot
+//   6 orbit     ~6 m (20 ft) up on the windward aft quarter at the orbit camera's default distance, looking at the boat
 // Env (all optional): FOILLAB_LOOKDEV_BOAT (hobie), FOILLAB_LOOKDEV_PRESETS ("calm,medium,heavy"), FOILLAB_LOOKDEV_HOUR (15.5),
 //   FOILLAB_LOOKDEV_DOY (172), FOILLAB_LOOKDEV_SEATIME (100 s), FOILLAB_LOOKDEV_SIZE (native game view, else 1920x1080),
 //   FOILLAB_LOOKDEV_EV100 ("auto" = the player's auto exposure; default 14), FOILLAB_LOOKDEV_DIR (Temp/LookDevSailing).
@@ -33,7 +35,7 @@ namespace FoilLab
         public struct Preset { public string Name; public float Kt; public Func<WaterLook> Look; public Preset(string n, float k, Func<WaterLook> l) { Name = n; Kt = k; Look = l; } }
         public static readonly Preset[] Presets = { new Preset("calm", 6f, WaterLook.Calm), new Preset("medium", 12f, WaterLook.Medium), new Preset("heavy", 20f, WaterLook.Stormy) };
 
-        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro" };
+        public static readonly string[] ViewNames = { "1_sky", "2_bow", "3_helm", "4_macro", "5_water_low", "6_water_orbit" };
 
         public string Boat = "hobie";
         public float LocalHour = 15.5f;
@@ -46,8 +48,8 @@ namespace FoilLab
         public static bool Done { get; private set; }
         public static string OutDir { get; private set; }
 
-        readonly Transform[] _marks = new Transform[4];
-        float[] _fov = new float[4];
+        readonly Transform[] _marks = new Transform[6];
+        float[] _fov = new float[6];
         GameObject _ev;
 
         static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
@@ -90,7 +92,7 @@ namespace FoilLab
                 yield return new WaitForEndOfFrame();
                 PlaceMarks(run);
                 var cam = Camera.main;
-                for (int v = 0; v < 4; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
+                for (int v = 0; v < ViewNames.Length; v++) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
                 File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
                 Debug.Log($"LookDevSailingRig: {p.Name} ({p.Kt} kt) -> {OutDir}");
             }
@@ -129,10 +131,12 @@ namespace FoilLab
                 (new Vector3(0.48f * L, 0.12f, lee * (half + 1.5f)), new Vector3(0.1f * L, 0.05f, lee * half * 0.85f), 55f),                    // 2 bow
                 (new Vector3(hx, hy + eye, -lee * rail), new Vector3(mastX + 0.4f * L, deckY + 0.35f * (mastTop - deckY), 0f), 75f),         // 3 helm
                 (new Vector3(mastX - 1.1f, deckY + 1.0f, lee * 0.9f), new Vector3(mastX, deckY + 0.45f, 0f), 32f),                           // 4 macro
+                (Vector3.zero, Vector3.zero, 60f),                                                                                            // 5 water low: placed in world below
+                (Vector3.zero, Vector3.zero, 45f),                                                                                            // 6 water orbit: placed in world below
             };
             run.GetInterpolatedPose(out var pos, out var rot);
             var cbv = FindFirstObjectByType<ClassBoatView>(); if (cbv != null && cbv.ActiveRoot != null) { pos = cbv.ActiveRoot.position; rot = cbv.ActiveRoot.rotation; }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < ViewNames.Length; i++)
             {
                 if (_marks[i] == null) { _marks[i] = new GameObject("Cam" + ViewNames[i]).transform; _marks[i].SetParent(transform, false); }
                 _fov[i] = views[i].fov;
@@ -141,6 +145,24 @@ namespace FoilLab
                     var sun = SunLight(); var toSun = sun != null ? -sun.transform.forward : Vector3.forward; toSun.y = 0; if (toSun.sqrMagnitude < 1e-4f) toSun = Vector3.forward;
                     toSun.Normalize(); var e0 = pos - toSun * (0.6f * L + 6f) + Vector3.up * 4f;
                     _marks[i].SetPositionAndRotation(e0, Quaternion.LookRotation(Quaternion.AngleAxis(-5f, Vector3.Cross(Vector3.up, toSun)) * toSun, Vector3.up));
+                    continue;
+                }
+                if (i >= 4)
+                {   // level frames on the boat's heading (no heel / pitch), heights above the mean sea surface (world y 0)
+                    var fwd = rot * Vector3.right; fwd.y = 0; fwd = fwd.sqrMagnitude < 1e-4f ? Vector3.forward : fwd.normalized;
+                    var side = Vector3.Cross(Vector3.up, fwd) * -lee;   // windward
+                    var flat = new Vector3(pos.x, 0f, pos.z);
+                    if (i == 4)
+                    {   // ~3 ft off the water, 12 m out on the windward beam, looking out to sea away from the boat (the boat is hidden too)
+                        var e4 = flat + side * (half + 12f) + Vector3.up * 0.9f; var d4 = (side + 0.35f * fwd).normalized;
+                        _marks[i].SetPositionAndRotation(e4, Quaternion.LookRotation(Quaternion.AngleAxis(6f, Vector3.Cross(Vector3.up, d4)) * d4, Vector3.up));
+                    }
+                    else
+                    {   // ~20 ft up on the windward aft quarter, at the orbit camera's default distance, looking at the boat
+                        float dist = Mathf.Clamp(L * 1.7f + 3f, 4f, 60f);
+                        var e5 = flat + (-fwd * 0.7f + side * 0.7f).normalized * dist + Vector3.up * 6.1f;
+                        _marks[i].SetPositionAndRotation(e5, Quaternion.LookRotation(flat + Vector3.up * 0.5f - e5, Vector3.up));
+                    }
                     continue;
                 }
                 Vector3 we = pos + rot * new Vector3(views[i].e.x, views[i].e.y, -views[i].e.z), wa = pos + rot * new Vector3(views[i].a.x, views[i].a.y, -views[i].a.z);
@@ -177,6 +199,8 @@ namespace FoilLab
             var (w, h) = Size();
             var (p0, r0, f0, n0) = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.nearClipPlane);
             cam.transform.SetPositionAndRotation(_marks[v].position, _marks[v].rotation); cam.fieldOfView = _fov[v]; cam.nearClipPlane = 0.03f;
+            var cbv = v == 4 ? FindFirstObjectByType<ClassBoatView>() : null; var boat = cbv != null ? cbv.ActiveRoot : null;
+            bool boatWas = boat != null && boat.gameObject.activeSelf; if (boat != null) boat.gameObject.SetActive(false);   // 5_water_low: water only
             var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var prev = cam.targetTexture; cam.targetTexture = rt;
             for (int i = 0; i < Mathf.Max(1, TaaFrames); i++) cam.Render();
@@ -185,6 +209,7 @@ namespace FoilLab
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
             RenderTexture.active = old; RenderTexture.ReleaseTemporary(rt);
             File.WriteAllBytes(file, tex.EncodeToPNG()); Destroy(tex);
+            if (boat != null) boat.gameObject.SetActive(boatWas);
             cam.transform.SetPositionAndRotation(p0, r0); cam.fieldOfView = f0; cam.nearClipPlane = n0;
         }
 
@@ -199,7 +224,7 @@ namespace FoilLab
             var ws = WeatherDriver.Instance.Weather;
             j.Key("sun"); j.Open(); j.Kv("day_of_year", ws.Clock.DayOfYear); j.Kv("local_hours", ws.Clock.LocalHours); j.Kv("azimuth_deg", ws.Sun.AzimuthDeg); j.Kv("elevation_deg", ws.Sun.ElevationDeg); j.Close();
             j.Key("cameras"); j.Open();
-            for (int i = 0; i < 4; i++) { j.Key(ViewNames[i]); j.Open(); j.Kv("pos", _marks[i].position.ToString("F3")); j.Kv("euler", _marks[i].eulerAngles.ToString("F2")); j.Kv("fov_v", _fov[i]); j.Close(); }
+            for (int i = 0; i < ViewNames.Length; i++) { j.Key(ViewNames[i]); j.Open(); j.Kv("pos", _marks[i].position.ToString("F3")); j.Kv("euler", _marks[i].eulerAngles.ToString("F2")); j.Kv("fov_v", _fov[i]); j.Close(); }
             j.Close();
             var env = FindFirstObjectByType<EnvironmentView>();
             var drv = env != null ? typeof(EnvironmentView).GetField("_driver", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(env) : null;
