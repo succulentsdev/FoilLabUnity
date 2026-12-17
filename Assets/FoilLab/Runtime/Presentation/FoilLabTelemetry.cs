@@ -54,6 +54,7 @@ namespace FoilLab
 
         void Update()
         {
+            if (_strip == null || _strip.panel == null || _strip.resolvedStyle.display == DisplayStyle.None || !(_strip.layout.width > 0)) return;   // hidden / detached: no formatting, no repaint
             var sim = runner != null ? runner.Sim : null;
             if (sim == null || sim.Out == null) return;
             float t = Time.time;

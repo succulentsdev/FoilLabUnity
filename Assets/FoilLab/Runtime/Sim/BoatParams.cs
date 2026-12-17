@@ -234,6 +234,8 @@ namespace FoilLab.Sim
         public double FormK = 0.15;           // ITTC-57 form factor k: friction = (1 + k)·C_f·½ρV²S
         public double ResidK = 1.0;           // scale on the residuary (wave-making) wall
         public double ResidRise = 0;          // residuary past the hump: the wall grows by 1 + this·(Fr_L − 0.6) (to Fr_L 1.8) instead of levelling off
+        public double DownwindFullK = 0;      // downwind sail shape: mast fully rotated, outhaul and downhaul eased, so the leeward
+        public double DownwindFromDeg = 60, DownwindSpanDeg = 30;   // sails carry this much more lift and drag from this AWA (full over the span)
         public bool PerHullWave = false;      // cats: wave drag per hull at its own live load (Rr ∝ Δ^1.5), so flying a hull costs drag
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
         public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)

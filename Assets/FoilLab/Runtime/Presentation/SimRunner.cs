@@ -114,6 +114,21 @@ namespace FoilLab
             Build(id, px, pz, tack);
         }
 
+        /// <summary>PlayerMarina: become class `id` lying at rest at (px, pz) on heading psi (web frame, radians), e.g. on boarding
+        /// a boat moored in a slip. Like <see cref="SwapBoatClass"/> it rebuilds the sim and sea and raises <see cref="Rebuilt"/>; it
+        /// also works for the class already sailed. Same-step pose: nothing is drawn sliding in from the class's default start.</summary>
+        public void BuildAt(string id, double px, double pz, double psi, double u0 = 0)
+        {
+            if (string.IsNullOrEmpty(id) || double.IsNaN(px + pz + psi)) return;
+            settings.boatClass = id;
+            Build(id, px, pz, null);
+            var st = Sim.St;
+            st.Psi = st.PsiTarget = psi; st.U = u0; st.W = 0; st.R = 0;
+            Sim.Step(0);
+            SimToUnity.BoatPose(Sim.Out, out _currPos, out _currRot);
+            _prevPos = _currPos; _prevRot = _currRot;
+        }
+
         /// <summary>runtime.js windBegin: set TWS / TWA for one step and return the undo. Null on the lakes.</summary>
         public Func<FoilSim, float, Action> WindBegin;
 

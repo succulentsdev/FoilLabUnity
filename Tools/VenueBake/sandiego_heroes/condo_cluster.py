@@ -95,14 +95,35 @@ def _cc_clutter(h, ring, top, m, plant=True):
     h.obox("roof", c[0] - m * 0.2, c[1] + m * 0.1, 0.0, 1.4, 1.0, top, top + 1.8)
     _cc_mast(h, c[0] + m * 0.2, c[1] - m * 0.1, top + 2.2, 6.5, 1.8)
 
-def _cc_hero(name, lat, lon, ring, H, style, body="stucco", seed=1):
+def _cc_acent(r):
+    a = 0.0; cx = cy = 0.0
+    for i in range(len(r)):
+        p, q = r[i], r[(i + 1) % len(r)]; k = p[0] * q[1] - q[0] * p[1]; a += k; cx += (p[0] + q[0]) * k; cy += (p[1] + q[1]) * k
+    return (cx / (3 * a), cy / (3 * a)) if abs(a) > 1e-9 else centroid(r)
+
+def _cc_hull(pts):
+    pts = sorted(set(pts)); cr = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); lo = []; up = []
+    for p in pts:
+        while len(lo) > 1 and cr(lo[-2], lo[-1], p) <= 0: lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) > 1 and cr(up[-2], up[-1], p) <= 0: up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+def _cc_hero(name, lat, lon, ring, H, style, body="stucco", seed=1, pods=(), minlen=6.0):
     xs = [p[0] for p in ring]; ys = [p[1] for p in ring]
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
     mlat = 6371000.0 * math.pi / 180; mlon = mlat * math.cos(math.radians(lat))
     ring = ccw([(x - cx, y - cy) for x, y in ring])
     h = Hero(name, lat + cy / mlat, lon + cx / mlon, 90.0, (max(xs) - min(xs)) / 2 + 3.0, (max(ys) - min(ys)) / 2 + 3.0)
-    wd = _cc_dir(h); c = centroid(ring); m = min(max(xs) - min(xs), max(ys) - min(ys))
+    wd = _cc_dir(h); c = _cc_acent(ring) if style == "meridian" else centroid(ring); m = min(max(xs) - min(xs), max(ys) - min(ys))
     fl = 3.05; pod = 6.0
+    for pr, ph in pods:                                                                      # low OSM podium / garage ring the keep-out also clears (inset 0.4 so its walls never share the tower's)
+        pr = _cc_off(ccw([(x - cx, y - cy) for x, y in pr]), -0.4)
+        h.prism("precast", pr, SK, ph, top_g="roof")
+        _cc_balconies(h, pr, wd, 0.0, ph, 3.3, 1, "concrete", "darkglass", 0, 0.4, 0.3, thr=0.15, minlen=6.0)
+        h.prism("stone", _cc_off(pr, 0.3), ph, ph + 0.7, top=False)
     hs = H - {"park": 17.0, "meridian": 15.0, "horizons": 14.0, "pinnacle": 8.0}[style]       # top of the typical floors
     h.prism("darkglass", ring, SK, pod, top=False)                                           # lobby / garage storey
     _cc_piers(h, "stone", ring, 0.0, pod, 4.2, 0.8, 0.45, wd, 0.15, 6.0, margin=0.2)         # lobby pilasters
@@ -112,7 +133,7 @@ def _cc_hero(name, lat, lon, ring, H, style, body="stucco", seed=1):
         _cc_balconies(h, ring, wd, pod + 0.9, hs, fl, 2, "paint", "glass", 0, 0, 0, 0.5, 0.15, 6.0)
         _cc_piers(h, "paint", ring, pod + 0.9, hs, 4.2, 0.45, 0.4, wd, 0.15, 6.0, margin=0.2)
     else:
-        _cc_balconies(h, ring, wd, pod + 0.9, hs, fl, 1, "paint", "glass", 5.2 if style != "meridian" else 4.6, 0.4, 0.5)
+        _cc_balconies(h, ring, wd, pod + 0.9, hs, fl, 1, "paint", "glass", 5.2 if style != "meridian" else 4.6, 0.4, 0.5, minlen=minlen)
     h.prism("stone", _cc_off(ring, 0.6), hs, hs + 1.0, top=False)                            # crown cornice
     z = hs + 1.0
     if style == "park":                                                                      # two setbacks, then an open pergola frame
@@ -125,10 +146,10 @@ def _cc_hero(name, lat, lon, ring, H, style, body="stucco", seed=1):
         h.box("paint", -xr, xr, -yr * 0.1 - 0.2, -yr * 0.1 + 0.2, z + 4.0, z + 4.5); h.box("paint", c[0] - 0.2, c[0] + 0.2, -yr, yr, z + 4.0, z + 4.5)
         _cc_clutter(h, r2, z, m)
     elif style == "meridian":                                                                # stepped tiers under a hipped cap
-        r1 = scale(ring, 0.86, c); r2 = scale(ring, 0.66, c)
+        r1 = scale(ring, 0.86, c); r2 = scale(_cc_hull(ring), 0.62, c)                       # the stepped (staircase) plan keeps its notches in tier 1; the hip cap sits on its convex hull
         h.prism(body, r1, z, z + 5.5, top_g="roof"); _cc_piers(h, "paint", r1, z, z + 5.5, 4.6, 0.45, 0.35, wd, 0.15, 6.0)
         h.prism("stone", _cc_off(r1, 0.4), z + 5.5, z + 6.2, top=False); z += 6.2
-        h.prism(body, r2, z, z + 3.5, top=False); h.pyramid("stone", _cc_off(r2, 0.6), z + 3.5, z + 10.5)
+        h.prism(body, r2, z, z + 3.5, top=False); h.pyramid("stone", _cc_off(r2, 0.6), z + 3.5, z + 10.5, apex=c)
         for p in r2: h.box("paint", p[0] - 0.3, p[0] + 0.3, p[1] - 0.3, p[1] + 0.3, z + 3.5, z + 6.0)   # corner finials
         _cc_clutter(h, r2, z + 10.5 - 0.01, m * 0.4, plant=False)
     elif style == "horizons":                                                                # Mediterranean: terracotta hip roof on a lantern
@@ -148,8 +169,12 @@ def _cc_hero(name, lat, lon, ring, H, style, body="stucco", seed=1):
 # ---- footprints: OSM extrusions (Resources/Skylines/sandiego.bytes idx 5676, 4303, 5678, 5677, 23049), metres east/north of the footprint centroid ----------------------
 _cc_hero("Park Place", 32.711803, -117.169450,
          [(-27.5, -4.2), (1.6, 25.9), (10.1, 17.9), (10.1, 8.4), (13.1, 7.4), (13.6, 4.3), (8.6, -0.2), (11.1, -3.2), (0.1, -15.2), (-9.5, -15.2), (-11.5, -13.2), (-20.0, -12.7)], 88.0, "park", "stucco")
+# Meridian = OSM 4303 (61x13 strip) + 5683 (61x50 stepped wedge, same 114 m) merged into one plan; OSM 5479 (33 m, 62x79) is its garage podium. Keep-out = plan bbox + 3 (67x68).
 _cc_hero("Meridian Condominiums", 32.713417, -117.165180,
-         [(-17.6, 5.7), (27.1, 5.2), (27.1, 0.7), (32.6, 0.7), (32.5, -6.8), (-28.1, -6.8), (-28.1, -2.3), (-22.6, -2.3), (-23.1, 5.7)], 114.0, "meridian", "precast")
+         [(-22.8, 5.7), (27.4, 5.2), (27.4, 0.7), (32.9, 0.7), (32.4, -50.0), (27.4, -50.0), (27.4, -56.5), (20.4, -56.5), (20.4, -50.5), (14.8, -50.5), (14.8, -45.0), (8.8, -45.0),
+          (8.3, -38.5), (2.8, -38.5), (2.8, -32.5), (-3.2, -32.5), (-3.2, -26.4), (-9.2, -26.4), (-9.2, -20.4), (-15.3, -20.4), (-15.3, -13.9), (-22.3, -13.9), (-22.3, -7.4),
+          (-27.8, -7.4), (-27.8, -2.3), (-22.3, -2.3)], 114.0, "meridian", "precast",
+         pods=[([(-28.8, -6.9), (32.9, -6.9), (32.4, -81.1), (28.9, -81.1), (28.9, -85.7), (-24.3, -85.7), (-24.3, -80.1), (-28.8, -80.1)], 33.0)], minlen=5.0)
 _cc_hero("Horizons Tower North", 32.711130, -117.164410, [(-13.3, -13.3), (-13.3, 13.3), (13.3, 13.3), (13.3, -13.3)], 88.0, "horizons", "stucco")
 _cc_hero("Horizons Tower South", 32.710712, -117.164060, [(-12.4, 15.8), (11.7, 16.3), (12.7, -15.8), (-11.9, -16.3)], 88.0, "horizons", "stucco")
 _cc_hero("Pinnacle Tower II", 32.715454, -117.154420, [(-10.5, 16.2), (11.0, 16.2), (10.5, -16.4), (-11.0, -15.9)], 97.0, "pinnacle", "precast")

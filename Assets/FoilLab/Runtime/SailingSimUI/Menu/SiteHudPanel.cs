@@ -17,7 +17,7 @@ namespace SailingSim.UI
         const string DrivenAuto = "Autopilot on the shoreline loop — touch any control to take over";
         const string DrivenDemo = "Demo driving — touch any control to take over";
 
-        RectTransform _panel, _pill, _banner, _viewport, _content, _section;
+        RectTransform _panel, _pill, _drivenBox, _viewport, _content, _section;
         TMP_Text _eyebrow, _pillSum, _bannerText; Image _bannerDot;
         float _pillSumX; string _eyebrowFor, _pillFor;
         bool _panelOpen = true;
@@ -27,7 +27,7 @@ namespace SailingSim.UI
 
         void BuildPanel()
         {
-            var p = SiteKit.Box(_root, "Panel", 16, Glass, SiteKit.Line, true);
+            var p = SiteKit.Box(_cvPanel, "Panel", 16, Glass, SiteKit.Line, true);
             _panel = p.rectTransform;
             _panel.anchorMin = new Vector2(1, 0); _panel.anchorMax = new Vector2(1, 1); _panel.pivot = new Vector2(1, 0.5f);
             _panel.offsetMin = new Vector2(-Edge - PanelW, Edge); _panel.offsetMax = new Vector2(-Edge, -Edge);
@@ -43,13 +43,13 @@ namespace SailingSim.UI
             SiteKit.Clickable(col.gameObject, () => SetPanelOpen(false));
 
             // .fl-driven: the dashed accent banner with its pulsing dot (drawn solid here)
-            _banner = UIKit.Rect("Driven", _panel); SiteKit.At(_banner, PadX, HeadH, InnerW, BannerH);
-            var bb = SiteKit.Box(_banner, "Box", 10, SiteKit.A(SiteKit.Accent, 0.08f), SiteKit.AccentLine); UIKit.Stretch(bb.rectTransform);
-            _bannerDot = UIKit.Img(_banner, "Dot", UIKit.Circle(), SiteKit.Accent); _bannerDot.rectTransform.sizeDelta = new Vector2(8, 8);
+            _drivenBox = UIKit.Rect("Driven", _panel); SiteKit.At(_drivenBox, PadX, HeadH, InnerW, BannerH);
+            var bb = SiteKit.Box(_drivenBox, "Box", 10, SiteKit.A(SiteKit.Accent, 0.08f), SiteKit.AccentLine); UIKit.Stretch(bb.rectTransform);
+            _bannerDot = UIKit.Img(_drivenBox, "Dot", UIKit.Circle(), SiteKit.Accent); _bannerDot.rectTransform.sizeDelta = new Vector2(8, 8);
             CentreAt(_bannerDot.rectTransform, 16, BannerH / 2);
-            _bannerText = SiteKit.Text(_banner, DrivenAuto, 12.5f, SiteKit.Ink2); _bannerText.textWrappingMode = TextWrappingModes.Normal;
+            _bannerText = SiteKit.Text(_drivenBox, DrivenAuto, 12.5f, SiteKit.Ink2); _bannerText.textWrappingMode = TextWrappingModes.Normal;
             SiteKit.At(_bannerText.rectTransform, 30, 0, InnerW - 40, BannerH);
-            _banner.gameObject.SetActive(false);
+            _drivenBox.gameObject.SetActive(false);
 
             // the scrolling body
             _viewport = UIKit.Rect("View", _panel); UIKit.Stretch(_viewport, 0, HeadH, 0, 6);
@@ -63,7 +63,7 @@ namespace SailingSim.UI
             sr.horizontal = false; sr.content = _content; sr.viewport = _viewport; sr.scrollSensitivity = 30; sr.movementType = ScrollRect.MovementType.Clamped;
 
             // collapsed: the Controls pill, top right
-            var pl = Btn(_root, "Controls", 20, Glass, SiteKit.Line, out _);
+            var pl = Btn(_cvPanel, "Controls", 20, Glass, SiteKit.Line, out _);
             _pill = pl.rectTransform;
             CentreAt(SiteIcons.Sliders(pl.transform, 16, SiteKit.Accent), 22, 20);
             var ct = SiteKit.Text(pl.transform, "Controls", 13.5f, SiteKit.Ink, true);
@@ -80,7 +80,7 @@ namespace SailingSim.UI
             _panelOpen = open;
             _panel.gameObject.SetActive(open);
             _pill.gameObject.SetActive(!open);
-            _pillFor = null;
+            _pillFor = null; _dockKey = -1; _panelSlowAt = 0;
         }
 
         void PlacePill(string summary)
@@ -93,23 +93,22 @@ namespace SailingSim.UI
 
         void UpdatePanel(bool slow)
         {
-            for (int i = 0; i < _fast.Count; i++) _fast[i]();
-            if (_banner.gameObject.activeSelf)
-                _bannerDot.color = SiteKit.A(SiteKit.Accent, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f));
+            if (_panelOpen) for (int i = 0; i < _fast.Count; i++) _fast[i]();   // hover / pressed states: dirty-checked colour writes
             if (!slow) return;
-            for (int i = 0; i < _slow.Count; i++) _slow[i]();
+            if (_panelOpen) for (int i = 0; i < _slow.Count; i++) _slow[i]();
 
             string boat = _host.BoatName ?? "";
             if (boat != _eyebrowFor) { _eyebrowFor = boat; _eyebrow.text = boat.ToUpperInvariant(); }
             string driven = _host.Driven;
             bool show = driven != null;
-            if (_banner.gameObject.activeSelf != show)
+            if (_drivenBox.gameObject.activeSelf != show)
             {
-                _banner.gameObject.SetActive(show);
+                _drivenBox.gameObject.SetActive(show);
                 UIKit.Stretch(_viewport, 0, show ? HeadH + BannerH + 8 : HeadH, 0, 6);
             }
             if (show) { string bt = driven == "demo" ? DrivenDemo : DrivenAuto; if (_bannerText.text != bt) _bannerText.text = bt; }
-            if (!_panelOpen) { string s = _host.Summary ?? ""; if (s != _pillFor) { _pillFor = s; PlacePill(s); } }
+            // the collapsed pill's summary is only read while the pill is what you see
+            if (!_panelOpen) { string s = _host.Summary ?? ""; if (!ReferenceEquals(s, _pillFor) && s != _pillFor) { _pillFor = s; PlacePill(s); } }
         }
 
         // ------------------------------------------------------------------ the host's builders
@@ -148,9 +147,13 @@ namespace SailingSim.UI
                 b.gameObject.AddComponent<HoverFlag>().Set = h => hover = h;
                 int k = i;
                 SiteKit.Clickable(b.gameObject, () => pick(k));
+                int last = -1;
                 _fast.Add(() =>
                 {
                     bool on = current() == k;
+                    int st = on ? 2 : hover ? 1 : 0;
+                    if (st == last) return;
+                    last = st;
                     b.color = on ? SiteKit.AccentSoft : hover ? SiteKit.A(SiteKit.Ink, 0.05f) : UIKit.Clear;
                     border.color = on ? SiteKit.AccentLine : UIKit.Clear;
                     t.color = on || hover ? SiteKit.Ink : SiteKit.Muted;
@@ -169,8 +172,10 @@ namespace SailingSim.UI
             var lo = SiteKit.Text(row, endLo, 10.5f, SiteKit.Muted); SiteKit.At(lo.rectTransform, 0, 45, InnerW / 2, 13);
             var hi = SiteKit.Text(row, endHi, 10.5f, SiteKit.Muted, false, TextAlignmentOptions.MidlineRight); SiteKit.At(hi.rectTransform, InnerW / 2, 45, InnerW / 2, 13);
             s.Set(get()); v.text = fmt(s.Value);
-            s.Changed = x => { set(x); v.text = fmt(x); };
-            _slow.Add(() => { if (!s.Dragging) s.Set(get()); v.text = fmt(s.Value); });
+            float shown = s.Value;
+            s.Changed = x => { set(x); shown = x; v.text = fmt(x); };
+            // the value label is formatted (a string) only when the slider value actually moved
+            _slow.Add(() => { if (!s.Dragging) { float g = get(); if (g != s.Value) s.Set(g); } if (s.Value != shown) { shown = s.Value; v.text = fmt(shown); } });
             return row;
         }
 
@@ -179,7 +184,7 @@ namespace SailingSim.UI
         {
             var row = Row(26, label);
             var l = SiteKit.Text(row, label, 13, SiteKit.Ink2); SiteKit.At(l.rectTransform, 0, 0, 110, 26);
-            var s = SiteSelect.Build(row, InnerW - 120, options, Mathf.Max(0, current()), _root);
+            var s = SiteSelect.Build(row, InnerW - 120, options, Mathf.Max(0, current()), _cvOverlay);
             SiteKit.At((RectTransform)s.transform, 120, 0, InnerW - 120, 26);
             s.Picked = pick;
             _slow.Add(() => { int c = current(); if (c >= 0 && c != s.Index) s.Select(c); });
@@ -227,7 +232,7 @@ namespace SailingSim.UI
             SiteKit.At(rt.rectTransform, rx + 20, 0, rw + 4, 34);
             var rh = rb.gameObject.AddComponent<SiteKit.Hover>(); rh.UseColours = true; rh.Box = rb; rh.Normal = rb.color; rh.Hot = SiteKit.A(SiteKit.Ink, 0.1f);
             SiteKit.Clickable(rb.gameObject, reset);
-            _fast.Add(() => pb.color = playing() ? SiteKit.A(SiteKit.Accent, 0.6f) : SiteKit.Accent);
+            _fast.Add(() => SetCol(pb, playing() ? SiteKit.A(SiteKit.Accent, 0.6f) : SiteKit.Accent));
 
             var pips = Row(6, "Pips");
             float w = (InnerW - 6 * (stages - 1)) / stages;
@@ -238,7 +243,7 @@ namespace SailingSim.UI
                 _fast.Add(() =>
                 {
                     int s = stage();
-                    pip.color = k < s ? SiteKit.Accent : k == s && playing() ? SiteKit.A(SiteKit.Accent, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 5f)) : Track;
+                    SetCol(pip, k < s ? SiteKit.Accent : k == s && playing() ? SiteKit.A(SiteKit.Accent, 0.75f) : Track);   // steady: a pulse would dirty the canvas every frame
                 });
             }
             return row;

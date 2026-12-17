@@ -94,10 +94,22 @@ namespace SailingSim.UI.Bridge
         }
     }
 
-    /// <summary>Maps the UI's conditions onto the live FoilLab sim (wind speed, wind angle to the boat, sea state).</summary>
+    /// <summary>Maps the UI's conditions onto the live FoilLab sim (wind speed, wind angle to the boat, sea state and, for the Helm menu, the sun).</summary>
     public static class SailingConditionsApplier
     {
+        /// <summary>Set by the Helm menu: Apply also moves the sun to the picked time of day (the legacy menu leaves the sky to EnvironmentView).</summary>
+        public static bool HonorTime;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() { HonorTime = false; }
+
         public static void Apply(SimRunner runner, SailingConditions c)
+        {
+            ApplyWindSea(runner, c);
+            if (HonorTime) ApplyTime(c.timeOfDay);
+        }
+
+        public static void ApplyWindSea(SimRunner runner, SailingConditions c)
         {
             if (runner == null || runner.Sim == null) return;
             float twa = Mathf.Clamp(Mathf.Abs(Mathf.DeltaAngle(0f, c.windDirectionDeg)), 35f, 175f);
@@ -107,6 +119,18 @@ namespace SailingSim.UI.Bridge
                 runner.Waves.SetAmpScale(c.waveHeightM / 0.6f);
                 runner.Waves.SetMode(c.waveHeightM > 1.2f ? WaveMode.Chop : WaveMode.Calm);
             }
+        }
+
+        /// <summary>Hours -> sun: before 9.5 sunrise (6 deg, morning side), after 16.5 sunset (7 deg, afternoon side), else midday (55 deg).
+        /// Uses the same solver as ShotTool (VisualPresets.SetSunElevation) and holds the sim clock there.</summary>
+        public static void ApplyTime(float hours)
+        {
+            var wd = UnityEngine.Object.FindFirstObjectByType<WeatherDriver>();
+            if (wd == null || wd.Weather == null) return;
+            if (hours < 9.5f) VisualPresets.SetSunElevation(wd.Weather, 6.0, true);
+            else if (hours > 16.5f) VisualPresets.SetSunElevation(wd.Weather, 7.0, false);
+            else VisualPresets.SetSunElevation(wd.Weather, 55.0, false);
+            wd.Weather.Clock.Paused = true;
         }
     }
 }

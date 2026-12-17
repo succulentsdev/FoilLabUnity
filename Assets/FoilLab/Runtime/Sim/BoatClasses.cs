@@ -81,7 +81,7 @@ namespace FoilLab.Sim
                 HullFromModel = true, Stations = 15, PerHullWave = true,
                 // speed calibration 2026-12-17 (no published H16 polar; anchors: ~22.5 kt advertised top speed, 20–22 kt GPS reports):
                 // sails at 1.15 of the VPP lift, and wave drag that keeps climbing past the hump
-                SailClK = 1.15, ResidRise = 1.0,
+                SailClK = 1.15, ResidRise = 1.0, DownwindFullK = 0.4,
                 // dynamic lift past the hump, bow-weighted: towed, she squats ~6 cm by Fr 0.6, is back at her rest draft by ~Fr 1.2 and
                 // trims a little bow-up beyond, as slender semi-displacement hulls do. Without it she trimmed bow-down with speed and
                 // pitchpoled broad reaching in 20 kt

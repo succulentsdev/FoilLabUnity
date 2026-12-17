@@ -167,6 +167,8 @@ float3 FL_SkyRadiance(float3 dirWS, float mip) { return SampleSkyTexture(dirWS, 
 TEXTURECUBE(_FlBoatCube); SAMPLER(sampler_FlBoatCube);
 float _FlBoatCubeOn, _FlBoatCubeExposure;
 
+static half FL_BoatCubeK = 1.0;
+
 half3 GlossyEnvironmentReflection(half3 reflectVector, half perceptualRoughness, half occlusion)
 {
     half mip = perceptualRoughness * (1.7 - 0.7 * perceptualRoughness) * UNITY_SPECCUBE_LOD_STEPS;
@@ -177,7 +179,9 @@ half3 GlossyEnvironmentReflection(half3 reflectVector, half perceptualRoughness,
         half4 enc = SAMPLE_TEXTURECUBE_LOD(_FlSpecCube, sampler_FlSpecCube, reflectVector, mip);
         env = DecodeHDREnvironment(enc, _FlSpecCube_HDR);
     }
-    if (_FlBoatCubeOn > 0.5)
+    // The cube is captured at the boat's centre and includes the boat itself, so thin parts (sails, alloy beams, rigging) would reflect a
+    // blurred, parallax-wrong copy of themselves. FL_BoatCubeK is 0 for those (set in UniversalFragmentPBR); hulls and decks keep it.
+    if (_FlBoatCubeOn > 0.5 && FL_BoatCubeK > 0.0)
     {
         float4 bc = SAMPLE_TEXTURECUBE_LOD(_FlBoatCube, sampler_FlBoatCube, reflectVector, min(mip, 6.0));
         if (FL_IsPhysical() && _FlBoatCubeExposure > 0.0) bc.rgb *= GetCurrentExposureMultiplier() / _FlBoatCubeExposure;
@@ -296,6 +300,13 @@ half4 UniversalFragmentPBR(InputData d, SurfaceData s)
     half grazingTerm = saturate(s.smoothness + reflectivity);
 
     half3 N = d.normalWS, V = d.viewDirectionWS;
+#ifdef FL_NO_BOAT_CUBE
+    FL_BoatCubeK = 0.0;
+#else
+    // only clear-coated gelcoat (hull, deck) reflects the cube: sail cloth (BoatLit cloth mode), trampoline, metal beams, masts and rigging
+    // would reflect a blurred, mirrored copy of themselves (the far side's lettering showed through the sail)
+    FL_BoatCubeK = (s.metallic < 0.5 && s.clearCoatMask > 0.0) ? 1.0 : 0.0;
+#endif
     // GlobalIllumination: SH diffuse + environment specular with URP's EnvironmentBRDF
     half NoV = saturate(dot(N, V));
     half fresnelTerm = Pow4(1.0 - NoV);

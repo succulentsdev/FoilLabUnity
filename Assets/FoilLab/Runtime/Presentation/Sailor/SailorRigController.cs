@@ -38,7 +38,9 @@ namespace FoilLab
         readonly Transform[] _ul = new Transform[2], _ll = new Transform[2], _foot = new Transform[2], _ua = new Transform[2], _la = new Transform[2], _hand = new Transform[2];
         Transform[] _posed; Quaternion[] _restLocal; Vector3 _hipsRestLocalPos;
         readonly Quaternion[] _footRootRel = new Quaternion[2];
-        Vector3 _headFwdLocal; float _ankleH;
+        Vector3 _headFwdLocal; float _ankleH, _hipAnkleMax;
+        readonly Transform[][] _fing = new Transform[2][];   // index..little × proximal, intermediate, distal
+        readonly Vector3[] _fingerLocal = new Vector3[2], _palmLocal = new Vector3[2];
         SkinnedMeshRenderer _smr; LineRenderer _rope; Material _ropeMat;
         bool _drawing, _firstPerson;
 
@@ -109,13 +111,29 @@ namespace FoilLab
             var toes = anim.GetBoneTransform(HumanBodyBones.LeftToes);
             anim.enabled = false;   // posed by hand; an Animator without a controller would otherwise hold the bind pose
 
-            _posed = new[] { _hips, _spine, _chest, _neck, _head, _ul[0], _ll[0], _foot[0], _ul[1], _ll[1], _foot[1], _ua[0], _la[0], _hand[0], _ua[1], _la[1], _hand[1] };
+            for (int i = 0; i < 2; i++)
+            {
+                _fing[i] = new Transform[12];
+                for (int k = 0; k < 12; k++) _fing[i][k] = anim.GetBoneTransform((HumanBodyBones)((i == 0 ? 24 : 39) + 3 + k));   // skip the thumb
+            }
+            var posed = new System.Collections.Generic.List<Transform> { _hips, _spine, _chest, _neck, _head, _ul[0], _ll[0], _foot[0], _ul[1], _ll[1], _foot[1], _ua[0], _la[0], _hand[0], _ua[1], _la[1], _hand[1] };
+            for (int i = 0; i < 2; i++) posed.AddRange(_fing[i]);
+            _posed = posed.ToArray();
             _restLocal = new Quaternion[_posed.Length];
             for (int i = 0; i < _posed.Length; i++) _restLocal[i] = _posed[i] != null ? _posed[i].localRotation : Quaternion.identity;
             _hipsRestLocalPos = _hips.localPosition;
             _root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             for (int i = 0; i < 2; i++) _footRootRel[i] = _foot[i].rotation;
             _headFwdLocal = Quaternion.Inverse(_head.rotation) * Vector3.forward;
+            _hipAnkleMax = Vector3.Distance(_hips.position, (_foot[0].position + _foot[1].position) * 0.5f);
+            for (int i = 0; i < 2; i++)   // A-pose: fingers along the hand, palm facing down and in toward the thigh
+            {
+                var mid = anim.GetBoneTransform(i == 0 ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+                Vector3 fd = (mid != null ? mid.position - _hand[i].position : _hand[i].position - _la[i].position).normalized;
+                Vector3 inward = new Vector3(_hips.position.x - _hand[i].position.x, 0f, 0f).normalized;
+                Vector3 pn = Vector3.ProjectOnPlane(Vector3.down * 0.7f + inward * 0.7f, fd).normalized;
+                _fingerLocal[i] = _hand[i].InverseTransformDirection(fd); _palmLocal[i] = _hand[i].InverseTransformDirection(pn);
+            }
             float sole = toes != null ? toes.position.y - 0.03f : 0f;
             _ankleH = Mathf.Max(0.04f, _foot[0].position.y - sole);
 
@@ -224,6 +242,15 @@ namespace FoilLab
                 Vector3 hike = new Vector3(pos.x, tram + _prof.HikeAboveTramp, side * (rail + _prof.HikeOutboardOfRail));
                 hipT = stance == SailorStance.Trapeze ? hook : stance == SailorStance.Hiking ? hike : seat;
                 feetT = V(m.FeetLocal);
+                if (!float.IsNaN(_prof.TrampY))
+                {   // stand on what the glb really has: the fabric inside the tramp edge, the hull deck outboard of it
+                    float half = sc != null ? (float)sc.TrampHalfZ : 0.97f;
+                    float onHull = Mathf.SmoothStep(0f, 1f, (Mathf.Abs(feetT.z) - half) / 0.06f);
+                    feetT.y = Mathf.Lerp(_prof.TrampY, _prof.HullTopY, onHull);
+                    seat.y = hike.y = _prof.TrampY + _prof.SeatAboveTramp;
+                    hike.y = _prof.TrampY + _prof.HikeAboveTramp;
+                    hipT = stance == SailorStance.Trapeze ? hook : stance == SailorStance.Hiking ? hike : seat;
+                }
             }
             else
             {
@@ -284,6 +311,11 @@ namespace FoilLab
             float t = Time.time;
             hipAdj += Vector3.Cross(upL, fwdOrtho).normalized * (0.006f * Mathf.Sin(t * 0.9f));   // balance micro-sway
 
+            {   // legs only reach so far: bring the hips to the planted feet rather than lifting the feet off the deck
+                Vector3 ankleMid = feetU + upL * _ankleH, toH = hipAdj - ankleMid; float maxD = _hipAnkleMax * 0.985f;
+                if (toH.magnitude > maxD) hipAdj = ankleMid + toH.normalized * maxD;
+            }
+
             // --- pose: reset to bind, then root, spine, legs, arms, head ---
             for (int i = 0; i < _posed.Length; i++) if (_posed[i] != null) _posed[i].localRotation = _restLocal[i];
             _hips.localPosition = _hipsRestLocalPos;
@@ -319,30 +351,38 @@ namespace FoilLab
                 _foot[i].rotation = Quaternion.LookRotation(toeDir, surfUp) * _footRootRel[i];
             }
 
-            // arms: the aft hand steers, the forward hand trims
-            int helm = Vector3.Dot(_ua[0].position - _ua[1].position, bowW) < 0 ? 0 : 1, trim = 1 - helm;
+            // arms: the hand nearer the tiller steers, the other trims, so neither arm crosses the body
+            bool haveExt = _ext != null && _extLen > 0.05f;
+            Vector3 pivotW = haveExt ? (_ext.parent != null ? _ext.parent.TransformPoint(_extPivotInParent) : _extPivotInParent) : boatPos;
+            int helm = Vector3.Dot(pivotW - _hips.position, bodyRight) >= 0f ? 1 : 0, trim = 1 - helm;
             Vector3 helmShoulder = _ua[helm].position;
+            Vector3 helmPole = helmShoulder - upW * 0.5f - _root.forward * 0.15f + (helm == 0 ? -bodyRight : bodyRight) * 0.35f;
             Vector3 natural = helmShoulder - upW * 0.42f + _root.forward * 0.18f - bowW * 0.12f;
             Vector3 gripTarget = natural;
-            if (_ext != null && _extLen > 0.05f)
+            if (haveExt)
             {
                 RestoreExtension();
-                Vector3 pivotW = _ext.parent != null ? _ext.parent.TransformPoint(_extPivotInParent) : _extPivotInParent;
                 Vector3 g = SailorIk.StickGrip(pivotW, natural, _extLen);
                 _gripW = _haveGrip ? SailorIk.Damp(_gripW, g, gripK, dt) : g; _haveGrip = true;
                 Vector3 tipW = _ext.TransformPoint(_extTipLocal);
                 Quaternion aim = Quaternion.FromToRotation(tipW - pivotW, _gripW - pivotW);
                 _ext.rotation = aim * _ext.rotation;
                 if (!_extPivotIsOrigin) _ext.position = pivotW + aim * (_ext.position - pivotW);
-                gripTarget = _ext.TransformPoint(_extTipLocal);
+                tipW = _ext.TransformPoint(_extTipLocal);
+                Vector3 stick = (tipW - pivotW).normalized;
+                Vector3 grip = tipW - stick * 0.09f;   // the fist sits just short of the end of the extension
+                SailorIk.SolveChain(_ua[helm], _la[helm], _hand[helm], grip, helmPole);
+                WrapHand(helm, grip, stick, helmPole);
             }
-            SailorIk.SolveChain(_ua[helm], _la[helm], _hand[helm], gripTarget, helmShoulder - upW * 0.5f - _root.forward * 0.15f + (helm == 0 ? -bodyRight : bodyRight) * 0.35f);
+            else SailorIk.SolveChain(_ua[helm], _la[helm], _hand[helm], gripTarget, helmPole);
 
             Vector3 anchorW = _sheetNode != null ? _sheetNode.position : boatPos + boatRot * U(_prof.SheetAnchor);
             Vector3 chestW = _chest != null ? _chest.position : _hips.position + upW * 0.4f;
             Vector3 toA = anchorW - chestW; float dA = toA.magnitude;
             float reach = Mathf.Clamp(0.46f - 0.14f * _pull, 0.25f, 0.6f);
             Vector3 sheetHand = dA > reach ? chestW + _root.forward * 0.12f + toA * (reach / dA) : anchorW;
+            float sgn = trim == 0 ? -1f : 1f, lat = Vector3.Dot(sheetHand - chestW, bodyRight);
+            if (lat * sgn < 0.10f) sheetHand += bodyRight * (sgn * 0.10f - lat);   // keep the trim hand on its own side of the chest
             SailorIk.SolveChain(_ua[trim], _la[trim], _hand[trim], sheetHand, _ua[trim].position - upW * 0.5f + (trim == 0 ? -bodyRight : bodyRight) * 0.3f);
             if (_rope != null) { _rope.SetPosition(0, anchorW); _rope.SetPosition(1, _hand[trim].position); }
 
@@ -359,6 +399,27 @@ namespace FoilLab
                 Quaternion q = Quaternion.FromToRotation(cur, want);
                 if (_neck != null) { _neck.rotation = Quaternion.Slerp(Quaternion.identity, q, 0.4f * headLookWeight) * _neck.rotation; cur = _head.rotation * _headFwdLocal; q = Quaternion.FromToRotation(cur, want); }
                 _head.rotation = Quaternion.Slerp(Quaternion.identity, q, headLookWeight) * _head.rotation;
+            }
+        }
+
+        // Closes hand i around a stick at grip (axis stick): fingers across it, palm toward it, wrist set back so the stick runs through the palm.
+        void WrapHand(int i, Vector3 grip, Vector3 stick, Vector3 pole)
+        {
+            Transform h = _hand[i];
+            Vector3 F = Vector3.ProjectOnPlane(h.TransformDirection(_fingerLocal[i]), stick);
+            if (F.sqrMagnitude < 1e-4f) F = Vector3.ProjectOnPlane(_root.forward, stick);
+            F.Normalize();
+            Vector3 P = Vector3.Cross(stick, F);
+            if (Vector3.Dot(P, h.TransformDirection(_palmLocal[i])) < 0f) P = -P;
+            SailorIk.SolveChain(_ua[i], _la[i], h, grip - P * 0.02f - F * 0.05f, pole);
+            Quaternion r0 = Quaternion.LookRotation(h.TransformDirection(_fingerLocal[i]), h.TransformDirection(_palmLocal[i]));
+            h.rotation = Quaternion.LookRotation(F, P) * Quaternion.Inverse(r0) * h.rotation;
+            Vector3 axis = Vector3.Cross(F, P).normalized;   // curls the fingertips toward the palm
+            for (int k = 0; k < 12; k++)
+            {
+                var f = _fing[i][k]; if (f == null) continue;
+                int j = k % 3;
+                f.rotation = Quaternion.AngleAxis((j == 0 ? 55f : j == 1 ? 70f : 40f) * (k >= 9 ? 1.15f : 1f), axis) * f.rotation;
             }
         }
 

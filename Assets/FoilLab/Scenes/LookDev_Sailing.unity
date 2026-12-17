@@ -201,8 +201,12 @@ MonoBehaviour:
   Boat: hobie16
   LocalHour: 15.5
   DayOfYear: 172
+  LookName: Cumulus Afternoon
   SeaTime: 100
   SettleSteps: 2400
+  LiveSeconds: 14
+  ResetTwa: 100
+  RippleClock: 18.7
   TaaFrames: 8
   MaxHeelDeg: 10
 --- !u!4 &249676706
@@ -382,6 +386,7 @@ MonoBehaviour:
   runner: {fileID: 2099246046}
   environment: {fileID: 1752018770}
   sun: {fileID: 0}
+  sailBounce: 0.8
 --- !u!114 &719133108
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1412,6 +1417,8 @@ MonoBehaviour:
   foamTrailShader: {fileID: 4800000, guid: 4183b28905327114f8063ab2f55d9b5f, type: 3}
   fineSprayShader: {fileID: 4800000, guid: 5c6ec432017b33044b5313f949de8883, type: 3}
   bowSheetShader: {fileID: 0}
+  wakeFoamShader: {fileID: 0}
+  bowSplashShader: {fileID: 0}
   underwaterShader: {fileID: 0}
   shoreFieldPng: {fileID: 0}
   shoreSdf: {fileID: 0}
@@ -1429,6 +1436,9 @@ MonoBehaviour:
   planarReflection: 1
   noReflectLayer: 4
   localHullWater: 1
+  waterlineFoam: 1
+  hullFroth: 1
+  sheetDroplets: 1
   showHullFluidBudget: 0
   wakeDiagnostics:
     bowMound: 1
@@ -1525,6 +1535,7 @@ MonoBehaviour:
   boat: {fileID: 719133112}
   listener: {fileID: 0}
   pool: {fileID: 0}
+  bowAlongX: 1
   ambienceGroup: {fileID: 24300002, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
   hullGroup: {fileID: 24300003, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}
   windGroup: {fileID: 24300004, guid: 4bc7c00022d64024be1c8fa5a7ed17ec, type: 2}

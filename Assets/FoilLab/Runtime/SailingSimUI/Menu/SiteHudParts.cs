@@ -71,7 +71,7 @@ namespace SailingSim.UI
     {
         public readonly List<Vector2> Samples = new List<Vector2>();   // (time s, ride cm)
         public float Now, Window = 10f;
-        static readonly Color Calm = new Color(120 / 255f, 170 / 255f, 220 / 255f, 0.45f);
+        public Color LineCol = SiteKit.Accent, DotCol = SiteKit.Ink, CalmCol = new Color(120 / 255f, 170 / 255f, 220 / 255f, 0.45f);
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -83,10 +83,10 @@ namespace SailingSim.UI
             if (hi - lo < 20) { float m = (hi + lo) / 2; lo = m - 10; hi = m + 10; }
             float pad = (hi - lo) * 0.12f; lo -= pad; hi += pad;
             Vector2 P(float t, float v) => new Vector2(r.xMin + (t - cutoff) / Window * W, r.yMin + 2 + (v - lo) / (hi - lo) * (H - 4));
-            if (lo < 0 && hi > 0) for (float x = 0; x < W; x += 6) Seg(vh, new Vector2(r.xMin + x, P(0, 0).y), new Vector2(r.xMin + Mathf.Min(W, x + 3), P(0, 0).y), 1f, Calm);
-            for (int i = 1; i < Samples.Count; i++) Seg(vh, P(Samples[i - 1].x, Samples[i - 1].y), P(Samples[i].x, Samples[i].y), 1.5f, SiteKit.Accent);
+            if (lo < 0 && hi > 0) for (float x = 0; x < W; x += 6) Seg(vh, new Vector2(r.xMin + x, P(0, 0).y), new Vector2(r.xMin + Mathf.Min(W, x + 3), P(0, 0).y), 1f, CalmCol);
+            for (int i = 1; i < Samples.Count; i++) Seg(vh, P(Samples[i - 1].x, Samples[i - 1].y), P(Samples[i].x, Samples[i].y), 1.5f, LineCol);
             var end = P(Samples[Samples.Count - 1].x, Samples[Samples.Count - 1].y);   // the ink dot at "now"
-            Seg(vh, end - new Vector2(0.8f, 0), end + new Vector2(0.8f, 0), 4f, SiteKit.Ink);
+            Seg(vh, end - new Vector2(0.8f, 0), end + new Vector2(0.8f, 0), 4f, DotCol);
         }
 
         static void Seg(VertexHelper vh, Vector2 a, Vector2 b, float w, Color c)

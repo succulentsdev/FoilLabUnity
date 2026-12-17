@@ -66,8 +66,9 @@ namespace FoilLab
         /// <summary>Splits a detail part into one mesh per CityFacadeLibrary set. Buildings are found as connected components of the mesh (corners
         /// weld to 6 cm), and each takes a set from its own height and position, so a building never changes facade mid-wall. Walls get a +-10 %
         /// tint in the vertex colour (the shader draws roofs flat gravel x that tint). A building with no set (-1) keeps the bake's colours.</summary>
-        public static List<(Mesh mesh, int facade)> SplitFacades(Mesh src)
-        {
+        public static List<(Mesh mesh, int facade, int bucket, Color glass)> SplitFacades(Mesh src, GeoFrame? downtown = null, List<Bounds> skinned = null)
+        {   // downtown != null: only palette towers (DowntownPalette.Tower) take a set (glass / punched by palette, tint = Tint x Mul(albedo), glass retinted per bucket); the rest keep the bake's colours (-1).
+            // Their footprints go to skinned so the window decals over them can be dropped (DropOverlayIn).
             var v = src.vertices; var nrm = src.normals; var col = src.colors; var idx = src.triangles; int nv = v.Length;
             var pid = new int[nv]; var map = new Dictionary<(int, int, int), int>();
             for (int i = 0; i < nv; i++)
@@ -80,44 +81,77 @@ namespace FoilLab
             int Find(int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; }
             for (int t = 0; t < idx.Length; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
             var minY = new float[P]; var maxY = new float[P]; var minX = new float[P]; var minZ = new float[P];
-            for (int i = 0; i < P; i++) { minY[i] = minX[i] = minZ[i] = float.MaxValue; maxY[i] = float.MinValue; }
+            var maxX = new float[P]; var maxZ = new float[P]; var sx = new float[P]; var sz = new float[P]; var cnt = new int[P];
+            for (int i = 0; i < P; i++) { minY[i] = minX[i] = minZ[i] = float.MaxValue; maxY[i] = maxX[i] = maxZ[i] = float.MinValue; }
             for (int i = 0; i < nv; i++)
             {
                 int r = Find(pid[i]);
                 minY[r] = Mathf.Min(minY[r], v[i].y); maxY[r] = Mathf.Max(maxY[r], v[i].y); minX[r] = Mathf.Min(minX[r], v[i].x); minZ[r] = Mathf.Min(minZ[r], v[i].z);
+                maxX[r] = Mathf.Max(maxX[r], v[i].x); maxZ[r] = Mathf.Max(maxZ[r], v[i].z); sx[r] += v[i].x; sz[r] += v[i].z; cnt[r]++;
             }
             const float S = (float)TerrainQueries.S;
-            var fac = new int[P]; var tint = new Color[P]; var seen = new bool[P];
-            var groups = new Dictionary<int, List<int>>();
+            var fac = new int[P]; var tint = new Color[P]; var seen = new bool[P]; var bkt = new int[P]; var gl = new Color[P];
+            var groups = new Dictionary<(int, int), List<int>>();
             for (int t = 0; t < idx.Length; t += 3)
             {
                 int r = Find(pid[idx[t]]);
                 if (!seen[r])
                 {
-                    seen[r] = true; uint h = CityFacades.Hash(minX[r], minZ[r], 0);
-                    fac[r] = CityFacades.Pick(Mathf.Max(maxY[r] - Mathf.Max(minY[r], 0f), 0f) / S, h);
-                    tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u, fac[r]);
+                    seen[r] = true; uint h = CityFacades.Hash(minX[r], minZ[r], 0); float rh = Mathf.Max(maxY[r] - Mathf.Max(minY[r], 0f), 0f) / S;
+                    bkt[r] = -1;
+                    if (downtown.HasValue)
+                    {
+                        fac[r] = -1;
+                        var web = new Vector2(sx[r] / cnt[r], -sz[r] / cnt[r]);
+                        if (DowntownPalette.Tower(downtown.Value, web, rh, (uint)Mathf.RoundToInt(minY[r] * 4f), out var pal, out bool isGlass, out int pb, out var pbase)
+                            && (fac[r] = CityFacades.PickTower(isGlass, rh, h)) >= 0)
+                        {
+                            tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u, fac[r]) * DowntownPalette.Mul(pal); tint[r].a = 1f;
+                            if (isGlass) { bkt[r] = pb; gl[r] = pbase; } else bkt[r] = 0;
+                            skinned?.Add(new Bounds(new Vector3((minX[r] + maxX[r]) * .5f, (minY[r] + maxY[r]) * .5f, (minZ[r] + maxZ[r]) * .5f), new Vector3(maxX[r] - minX[r], maxY[r] - minY[r], maxZ[r] - minZ[r])));
+                        }
+                    }
+                    else { fac[r] = CityFacades.Pick(rh, h); tint[r] = CityFacades.Tint(h * 2246822519u + 3266489917u, fac[r]); }
                 }
-                if (!groups.TryGetValue(fac[r], out var l)) groups[fac[r]] = l = new List<int>();
+                var gk = (fac[r], bkt[r]);
+                if (!groups.TryGetValue(gk, out var l)) groups[gk] = l = new List<int>();
                 l.Add(t);
             }
-            var res = new List<(Mesh, int)>();
+            var res = new List<(Mesh, int, int, Color)>();
             foreach (var kv in groups)
             {
                 var remap = new int[nv]; for (int i = 0; i < nv; i++) remap[i] = -1;
                 var nvx = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var ni = new List<int>();
+                int kf = kv.Key.Item1, kb = kv.Key.Item2; Color kg = default;
+                foreach (int t in kv.Value) { if (kb > 0) { kg = gl[Find(pid[idx[t]])]; break; } }
                 foreach (int t in kv.Value)
                     for (int k = 0; k < 3; k++)
                     {
                         int o = idx[t + k];
-                        if (remap[o] < 0) { remap[o] = nvx.Count; nvx.Add(v[o]); nn.Add(nrm[o]); nc.Add(kv.Key >= 0 ? tint[Find(pid[o])] : col[o]); }
+                        if (remap[o] < 0) { remap[o] = nvx.Count; nvx.Add(v[o]); nn.Add(nrm[o]); nc.Add(kf >= 0 ? tint[Find(pid[o])] : col[o]); }
                         ni.Add(remap[o]);
                     }
-                var m = new Mesh { name = src.name + (kv.Key >= 0 ? " f" + kv.Key : ""), indexFormat = IndexFormat.UInt32 };
+                var m = new Mesh { name = src.name + (kf >= 0 ? " f" + kf : ""), indexFormat = IndexFormat.UInt32 };
                 m.SetVertices(nvx); m.SetNormals(nn); m.SetColors(nc); m.SetTriangles(ni, 0); m.RecalculateBounds();
-                res.Add((m, kv.Key));
+                res.Add((m, kf, kb, kg));
             }
             return res;
+        }
+
+        /// <summary>Removes the triangles of an overlay mesh (window decals, 4 cm proud of the wall) whose centre lies inside any skinned building's bounds. True when anything was removed.</summary>
+        public static bool DropOverlayIn(Mesh m, List<Bounds> skinned)
+        {
+            if (skinned == null || skinned.Count == 0) return false;
+            var v = m.vertices; var idx = m.triangles; var keep = new List<int>(idx.Length); var bb = new Bounds[skinned.Count];
+            for (int i = 0; i < bb.Length; i++) { bb[i] = skinned[i]; bb[i].Expand(new Vector3(0.6f, 0.2f, 0.6f)); }
+            for (int t = 0; t < idx.Length; t += 3)
+            {
+                var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f; bool drop = false;
+                for (int i = 0; i < bb.Length && !drop; i++) drop = bb[i].Contains(c);
+                if (!drop) { keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]); }
+            }
+            if (keep.Count == idx.Length) return false;
+            m.SetTriangles(keep, 0); m.RecalculateBounds(); return true;
         }
 
         /// <summary>A material per texture from the props material: vertex-colour tint x the texture; window decals alpha-clip

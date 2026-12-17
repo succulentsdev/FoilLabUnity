@@ -105,6 +105,10 @@ namespace FoilLab
             // no HDRP sun shadows), no temporal accumulation (the pipeline has no motion vectors, so it would smear)
             var ao = Get<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(0.9f); ao.radius.Override(0.45f); ao.directLightingStrength.Override(0.25f); ao.temporalAccumulation.Override(false);
+            // no temporal accumulation means the noise has to be beaten spatially: full-res, more horizon steps, a wider denoise blur (custom quality, not the preset)
+            ao.quality.levelAndOverride = (0, true);
+            ao.stepCount = 10; ao.fullResolution = true; ao.maximumRadiusInPixels = 80;
+            ao.spatialBilateralAggressiveness.Override(0.6f); ao.blurSharpness.Override(0.3f);
             EditorUtility.SetDirty(profile);
             return profile;
         }

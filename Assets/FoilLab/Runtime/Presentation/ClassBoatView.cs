@@ -559,7 +559,10 @@ namespace FoilLab
         readonly List<AiInstance> _ai = new List<AiInstance>();
 
         /// <summary>A lightweight copy of a class model for an AI boat; null while that class has no baked model.</summary>
-        public AiInstance CreateAi(string classId, Color accent)
+        public AiInstance CreateAi(string classId, Color accent) => CreateAi(classId, accent, true);
+
+        /// <summary>As above; tint false keeps the class's own colours (PlayerMarina's boats moored in the guest slips).</summary>
+        public AiInstance CreateAi(string classId, Color accent, bool tint)
         {
             var src = classId != null ? Ensure(classId) : null;
             if (src == null || src.Bare || _root == null) return null;
@@ -573,7 +576,7 @@ namespace FoilLab
                 m.Nodes[i] = c;
             }
             var inst = new AiInstance(m, go);
-            Tint(go, accent);
+            if (tint) Tint(go, accent);
             _ai.Add(inst); return inst;
         }
 

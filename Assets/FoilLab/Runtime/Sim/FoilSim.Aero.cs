@@ -89,6 +89,12 @@ namespace FoilLab.Sim
                     CL = -1.2 * sa * Math.Cos(a); CD = SP.Cd0 + 1.2 * (sa * sa);   // backed: flat plate
                     _stall[j] = false;
                 }
+                if (R.DownwindFullK > 0 && ls == _lee)
+                {   // off the wind the crew make the main full and deep (mast rotated right round, outhaul and downhaul off): more
+                    // lift and more drag together, from DownwindFromDeg of apparent wind (a beam reach at speed stays below it)
+                    double t = Clamp((_awaCg * R2D - R.DownwindFromDeg) / R.DownwindSpanDeg, 0, 1), w = t * t * (3 - 2 * t);
+                    CL *= 1 + R.DownwindFullK * w; CD *= 1 + R.DownwindFullK * w;
+                }
                 // flattening / head twist past the heel target: the upper bands give up their lift first
                 double fk = Math.Max(0, 1 - _flat * k);
                 CL *= fk; CD *= 1 - 0.5 * _flat * k / (NBand - 1.0);

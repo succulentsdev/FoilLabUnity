@@ -80,7 +80,7 @@ namespace FoilLab.Sim
             HeaveCv = 0.85,
             SurfK = 0.80,
             SquatK = 0.16,
-            TransomDragCd = 0.85,
+            TransomDragCd = 0.2,   // the H16's small, high transom (was 0.85): downwind it was dragging her down at 6–10 kt
             DeckCd = 1.45,
             TrampHalfZ = 0.92,
             RailZ = 1.08,

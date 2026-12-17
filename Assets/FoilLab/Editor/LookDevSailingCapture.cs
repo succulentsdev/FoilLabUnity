@@ -134,6 +134,7 @@ namespace FoilLab.EditorTools
             EditorSceneManager.OpenScene(Dst);
             FoilLabLaunch.TestMode = false;   // the rig does the Test Mode hand-off itself
             SessionState.SetBool(Key, true); SessionState.SetBool(ExitKey, exit);
+            PlayFromGameScene.Suspend();   // a capture plays LookDev_Sailing itself, not the game-scene redirect
             EditorApplication.update -= Tick; EditorApplication.update += Tick;
             EditorApplication.EnterPlaymode();
         }

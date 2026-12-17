@@ -112,17 +112,44 @@ namespace SailingSim.UI.Bridge
         bool DemoPlaying => _runner != null && _runner.Demo != null && _runner.Demo.Playing;
         public string Driven => DemoPlaying ? "demo" : _helm != null && !_helm.Manual ? "auto" : null;
 
+        // Summary / banner text: rebuilt only when the numbers behind them change (they are polled at 10 Hz and must not allocate at rest)
+        int _sumKey = int.MinValue; string _sumStr = "";
         public string Summary
         {
             get
             {
                 var c = C; if (c == null) return "";
+                string d = Driven;
+                int key = Mathf.RoundToInt((float)c.Tws * 10) * 100003 + Mathf.RoundToInt((float)c.Twa) * 17 + (Hobie ? 1 + (int)c.Foil * 2 : 0) * 5 + (d == "auto" ? 1 : d == "demo" ? 2 : 0);
+                if (key == _sumKey) return _sumStr;
+                _sumKey = key;
                 string s = c.Tws.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kt · "
                     + (Hobie ? Foils.Get(c.Foil).Name : Mathf.RoundToInt((float)c.Twa) + "°");
-                string d = Driven;
-                return d == "auto" ? s + " · auto" : d == "demo" ? s + " · demo" : s;
+                return _sumStr = d == "auto" ? s + " · auto" : d == "demo" ? s + " · demo" : s;
             }
         }
+
+        // the top banner: venue (or the boat) over "phase · 15 kt · 240°"
+        int _banKey = int.MinValue; string _banTitle = "", _banDetail = "";
+        public bool ReadBanner(ref string title, ref string detail)
+        {
+            var c = C; if (c == null) return false;
+            var ca = _course != null ? _course.Course : null;
+            string phase = ca != null && ca.Enabled ? ca.Phase : null;
+            var v = SailingSession.Venue;
+            string name = v != null && !string.IsNullOrEmpty(v.displayName) ? v.displayName : BoatName;
+            int key = Mathf.RoundToInt((float)c.Tws * 2) * 1009 + Mathf.RoundToInt((float)c.Twa) * 7 + (phase == null ? 0 : phase.Length * 31 + phase[0]) * 3;
+            if (key != _banKey || !ReferenceEquals(name, _banName))
+            {
+                _banKey = key; _banName = name; _banTitle = name;
+                string wind = c.Tws.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " KT · " + Mathf.RoundToInt((float)c.Twa) + "°";
+                _banDetail = phase != null ? PhaseLabel(phase) + " · " + wind : wind;
+            }
+            title = _banTitle; detail = _banDetail;
+            return true;
+        }
+        string _banName;
+        static string PhaseLabel(string p) => p == "gybe" ? "Gybing" : p == "reach-east" ? "Reaching east" : p == "reach-west" ? "Reaching west" : p == "capsized" ? "Capsized" : char.ToUpperInvariant(p[0]) + p.Substring(1);
 
         // ------------------------------------------------------------------ the panel (ui.js sections, as in game)
         void BuildPanel()
@@ -319,11 +346,27 @@ namespace SailingSim.UI.Bridge
         }
 
         // ------------------------------------------------------------------ helm status line (FoilLabHud / app.js manualStatus)
+        // the line only changes when one of the numbers in it does: key them, rebuild the string on a change
+        string _helmLine = ""; long _helmKey = long.MinValue; string _helmPhase, _helmGybe, _helmKeeper;
         string HelmLine()
         {
             var o = _runner != null && _runner.Sim != null ? _runner.Sim.Out : null;
             var c = C; var helm = _helm;
             if (o == null || c == null) return "";
+            var ca0 = _course != null ? _course.Course : null;
+            long key = (helm != null && helm.Manual ? 1 : 0) | ((long)(helm != null ? (int)helm.Level : 0) << 1)
+                | ((long)Mathf.RoundToInt(helm != null ? helm.Power * 100 : 0) << 4) | ((long)Mathf.RoundToInt((float)c.MainSheet) << 11)
+                | ((long)(Mathf.RoundToInt((float)o.RudderDeg) + 128) << 18) | ((long)Mathf.RoundToInt((float)c.Twa) << 27)
+                | ((long)(CatamaranCrewController.SmallCatActiveNow ? 1 : 0) << 36) | ((long)(CatamaranCrewController.PlayerWalking ? 1 : 0) << 37)
+                | ((long)(int)c.Helm << 38) | ((long)(ca0 != null && ca0.Enabled ? 1 : 0) << 41) | ((long)(SmallCatBuoyancy.IsSmallCat(o.BoatClass) ? 1 : 0) << 42);
+            string ph = ca0 != null ? ca0.Phase : null, gy = ca0 != null ? ca0.GybeStage : null, kp = ca0 != null ? ca0.KeeperMode : null;
+            if (key == _helmKey && ph == _helmPhase && gy == _helmGybe && kp == _helmKeeper) return _helmLine;
+            _helmKey = key; _helmPhase = ph; _helmGybe = gy; _helmKeeper = kp;
+            return _helmLine = BuildHelmLine(o, c, helm);
+        }
+
+        string BuildHelmLine(SimOutput o, SimControls c, ManualHelm helm)
+        {
             bool smallCat = SmallCatBuoyancy.IsSmallCat(o.BoatClass);
             string helmLine;
             if (helm != null && helm.Manual)
@@ -334,8 +377,8 @@ namespace SailingSim.UI.Bridge
                     ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 wheel power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 wheel sheets")
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/Ctrl sheets");
                 string steer = crewKeys
-                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk \u00b7 Ctrl crouch \u00b7 E tiller \u00b7 walk into the rail to sit"
-                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim \u00b7 Tab 1st person" : "A/D steer")
+                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk \u00b7 Ctrl crouch \u00b7 F tiller \u00b7 walk into the rail to sit"
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 Q/E steer \u00b7 [/] trim \u00b7 Tab 1st person" : "Q/E steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " \u00b7 Z/X rake" : "")

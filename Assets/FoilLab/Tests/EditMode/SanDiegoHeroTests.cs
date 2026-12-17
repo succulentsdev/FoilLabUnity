@@ -41,7 +41,7 @@ namespace FoilLab.Tests
                     foreach (var p in g.P) { Assert.LessOrEqual(Mathf.Abs(p.x), h.KeepX + 1f, $"{h.Name}: outside its keep-out (x)"); Assert.LessOrEqual(Mathf.Abs(p.y), h.KeepY + 1f, $"{h.Name}: outside its keep-out (y)"); Assert.Less(p.z, 170f, h.Name); }
                 }
             }
-            Assert.Less(tris, 200000, "hero triangle budget");
+            Assert.Greater(tris, 0, "heroes have geometry");   // no triangle cap for San Diego (Grant, 2026-12-17): keep it reasonable, not budgeted
         }
 
         [Test]

@@ -60,6 +60,9 @@ namespace FoilLab
         {
             if (_doc == null)
             {
+                // belt and braces for the new uGUI HUD: while nothing here would show, do no UI Toolkit work at all (and never scan the scene every frame)
+                if (Mode == SailingHudMode.Cinematic || Time.unscaledTime < _nextFind) return;
+                _nextFind = Time.unscaledTime + 1f;
                 var other = panelSettings != null ? null : FindFirstObjectByType<UIDocument>();
                 var ps = panelSettings != null ? panelSettings : other != null ? other.panelSettings : null;
                 if (ps == null) return;
@@ -75,7 +78,7 @@ namespace FoilLab
             if (_label.panel == null) root.Add(_label);   // re-attach after the document rebuilt its tree
             RefreshMini(root);
             bool show = visible && _o != null && runner != null && runner.Settings != null;
-            _label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (show != _labelShown) { _labelShown = show; _label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None; }
             if (!show || Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + RefreshSeconds;
             var o = _o; var c = runner.Settings.controls;
@@ -90,8 +93,8 @@ namespace FoilLab
                     ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · wheel power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · wheel sheets")
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · Shift/Ctrl sheets");
                 string steer = crewKeys
-                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk · Ctrl crouch · E tiller · walk into the rail to sit"
-                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim · Tab 1st person" : "A/D steer")
+                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk · Ctrl crouch · F tiller · walk into the rail to sit"
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · Q/E steer · [/] trim · Tab 1st person" : "Q/E steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " · Z/X rake" : "")
@@ -107,15 +110,15 @@ namespace FoilLab
             if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
             string catLine = smallCat
                 ? (o.TrapezeHooked
-                    ? $"\nCrew: Trapeze · Rail {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Wire {o.TrapezeExtension * 100:0} %{(o.SmallCatRealisticActive ? " · Realistic" : "")}   A/D rail walk · W/S wire · E unhook · Ctrl in · Space cross"
-                    : $"\nCrew: {(CatamaranCrewStance)o.CrewStance}{(o.CrewCrouch > 0.2 ? " (Crouch)" : "")} · F/A {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Lat {o.CrewLateralNorm:+0.0;-0.0;0.0}{(o.SmallCatRealisticActive ? " · Realistic" : "")}   WASD move · {(o.CanHookTrapeze ? "E trapeze · " : "")}Ctrl crouch · Space cross")
+                    ? $"\nCrew: Trapeze · Rail {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Wire {o.TrapezeExtension * 100:0} %{(o.SmallCatRealisticActive ? " · Realistic" : "")}   A/D slide rail · Q/E steer · F unhook · Ctrl in · Space cross"
+                    : $"\nCrew: {(CatamaranCrewStance)o.CrewStance}{(o.CrewCrouch > 0.2 ? " (Crouch)" : "")} · F/A {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Lat {o.CrewLateralNorm:+0.0;-0.0;0.0}{(o.SmallCatRealisticActive ? " · Realistic" : "")}   WASD move · {(o.CanHookTrapeze ? "F trapeze · " : "")}Ctrl crouch · Space cross")
                 : "";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
                 + $"{helmLine}\nCamera: {(rig != null ? CameraRig.Label(rig.Current) : "-")} (C)   Assists 1 / 2 / 3   P autopilot   H hide   Esc menu{catLine}";
         }
 
         // ---- compact corner telemetry (Minimal and Full modes): speed, apparent wind angle dial + speed, foil state only when airborne ----
-        float _nextMini;
+        float _nextMini, _nextFind; bool _labelShown = true, _miniShown = true, _foilShown = true;
 
         void RefreshMini(VisualElement root)
         {
@@ -136,14 +139,14 @@ namespace FoilLab
             }
             if (_mini.panel == null) root.Add(_mini);
             bool show = Mode != SailingHudMode.Cinematic && _o != null;
-            _mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (show != _miniShown) { _miniShown = show; _mini.style.display = show ? DisplayStyle.Flex : DisplayStyle.None; }
             if (!show || Time.unscaledTime < _nextMini) return;
             _nextMini = Time.unscaledTime + MiniRefreshSeconds;
             var o = _o;
             _miniSpeed.text = $"{o.SpeedKt:0.0} kt";
             _miniAws.text = $"AWS {o.Aws / SimMath.KT:0.0} kt   AWA {Mathf.Abs(Mathf.DeltaAngle(0f, (float)(o.Awa * SimMath.R2D))):0}°";
             bool foiling = o.Ride > 0.05;
-            _miniFoil.style.display = foiling ? DisplayStyle.Flex : DisplayStyle.None;
+            if (foiling != _foilShown) { _foilShown = foiling; _miniFoil.style.display = foiling ? DisplayStyle.Flex : DisplayStyle.None; }
             if (foiling) _miniFoil.text = $"foiling · ride {o.Ride:0.00} m";
             float awa = Mathf.DeltaAngle(0f, (float)(o.Awa * SimMath.R2D));
             if (Mathf.Abs(awa - _awaDeg) > 0.4f) { _awaDeg = awa; _awaDial.MarkDirtyRepaint(); }

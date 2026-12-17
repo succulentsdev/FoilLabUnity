@@ -44,18 +44,31 @@ namespace FoilLab
                 var mats = new Dictionary<string, Material>(); int i = 0;
                 if (keep != null) VenueHeroes.ClipBuildings(detail.Parts.ConvertAll(pt => pt.Mesh), keep);   // a hero replaces its whole OSM2World building, not just the triangles inside its box
                 bool facades = DetailFacades && baseMat != null && CityFacades.Library != null;   // false: OSM2World detail keeps its own materials / textures; the generic facade library only dresses the plain box skyline
+                bool towers = !facades && DowntownTowerFacades && v.Id == "sandiego" && baseMat != null && CityFacades.Library != null;
+                var skinned = towers ? new List<Bounds>() : null; var overlays = towers ? new List<VenueDetail.Part>() : null;
                 foreach (var p in detail.Parts)
                 {
                     if (houses != null && houses.Clip(p.Mesh) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
                     if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
                     if (!facades && v.Id == "sandiego") DowntownPalette.Recolor(p.Mesh, p, g);   // mixed white / glass / dark / grey towers instead of one tan
+                    if (towers && VenueDetail.IsWindowOverlay(p)) { overlays.Add(p); continue; }   // decals over skinned towers are dropped below, once every wall part has reported its footprints
+                    if (towers && VenueDetail.IsFacadePart(p))
+                    {   // downtown towers (>= 40 m, palette box): window-grid facade skin tinted by DowntownPalette; every other building in the part keeps its OSM2World look
+                        foreach (var (m, f, bk, gc) in VenueDetail.SplitFacades(p.Mesh, g, skinned)) add("detail " + i++, m, 0.004f, f < 0 ? VenueDetail.Material(baseMat, p, mats) : bk > 0 ? CityFacades.Material(baseMat, f, bk, gc) : CityFacades.Material(baseMat, f));
+                        Dispose(p.Mesh); continue;
+                    }
                     if (facades && VenueDetail.IsWindowOverlay(p)) { Dispose(p.Mesh); continue; }   // the facade sets carry their own windows
                     if (facades && VenueDetail.IsFacadePart(p))
                     {
-                        foreach (var (m, f) in VenueDetail.SplitFacades(p.Mesh)) add("detail " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : VenueDetail.Material(baseMat, p, mats));
+                        foreach (var (m, f, _, _) in VenueDetail.SplitFacades(p.Mesh)) add("detail " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : VenueDetail.Material(baseMat, p, mats));
                         Dispose(p.Mesh); continue;
                     }
                     add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
+                }
+                if (overlays != null) foreach (var p in overlays)
+                {
+                    if (VenueDetail.DropOverlayIn(p.Mesh, skinned) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
+                    add("detail " + i++, p.Mesh, 0.004f, VenueDetail.Material(baseMat, p, mats));
                 }
             }
             if (houses != null && PropInstancer.Ready is PropInstancer houseInst) Debug.Log($"VenueHouses({v.Id}): {houses.Place(houseInst, q, v.Id, add)} of {houses.Houses.Count} house footprints drawn as library houses");
@@ -214,6 +227,8 @@ namespace FoilLab
         public static float MastBoost;
         /// <summary>true: OSM2World detail buildings are re-skinned with the CityFacades library (the old look). Default false: their own OSM2World textures.</summary>
         public static bool DetailFacades = false;
+        /// <summary>San Diego only: downtown detail towers (>= 40 m, inside DowntownPalette's box) get the CityFacades window-grid skin tinted by their palette colour, and lose their window decals. False: the old flat palette colour.</summary>
+        public static bool DowntownTowerFacades = true;
         public static int Marina(MeshKit k, TerrainQueries q, Vector2 c, Vector2 dir, float len, List<(Vector2 a, Vector2 b)> lanes, int seed, List<Vector2> placed = null, bool detailed = false, string venue = null, SurfaceMesh planks = null, int style = 0, SlipGrid grid = null)
         {
             var inst = venue != null ? PropInstancer.Ready : null;   // authored boats (VenuePropLibrary) in the slips when imported; the procedural hull is the fallback
@@ -221,7 +236,7 @@ namespace FoilLab
             var j80 = LibBoat(inst, "j80_sailboat", venue);   // a few racing keelboats among the cruisers (its sails are not drawn: moored)
             var rope = LibBoat(inst, "rope_coil", venue); var buoy = LibBoat(inst, "channel_buoy", venue);
             var rng = new System.Random(seed); var across = new Vector2(-dir.y, dir.x); float yaw = Mathf.Atan2(dir.y, dir.x); int boats = 0;
-            bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes); }
+            bool Ok(Vector2 p) { if (!q.IsWater(p.x, p.y)) return false; double d = q.DistanceToShore(p.x, p.y); return d > 4 && d < 180 && Clear(p, lanes) && !MarinaSite.Reserved(venue, q, p); }   // the walkable guest pier (PlayerMarina) owns its footprint
             var small = LibBoat(inst, "motor_yacht_small", venue);
             if (detailed && sail != null && grid != null) return DenseMarina(k, q, c, dir, len, lanes, rng, planks, inst, sail, j80, motor, small, rope, buoy, grid, style, Ok);
             for (float s = -len * 0.5f; s <= len * 0.5f; s += 9f)

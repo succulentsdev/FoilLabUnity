@@ -100,8 +100,10 @@ namespace FoilLab
             bool crewKeys = CatamaranCrewController.SmallCatActiveNow;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            bool left = Down(kb, Key.LeftArrow) || Down(kb, Key.A) || ls.x < -0.4f;
-            bool right = Down(kb, Key.RightArrow) || Down(kb, Key.D) || ls.x > 0.4f;
+            // small cats: Q/E steer (A/D slide you along the rail / walk you); every other boat keeps A/D
+            Key kl = crewKeys ? Key.Q : Key.A, kr = crewKeys ? Key.E : Key.D;
+            bool left = Down(kb, Key.LeftArrow) || Down(kb, kl) || ls.x < -0.4f;
+            bool right = Down(kb, Key.RightArrow) || Down(kb, kr) || ls.x > 0.4f;
             float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
             if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)

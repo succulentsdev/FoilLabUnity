@@ -31,6 +31,17 @@ namespace FoilLab
             return have.Count == 0 ? -1 : have[(int)((h >> 4) % (uint)have.Count)];
         }
 
+        static readonly string[] GlassSets = { BlueGlass, Glass1, Glass5 }, PunchedSets = { Concrete, Office };   // downtown towers: curtain wall vs punched windows
+
+        /// <summary>Library entry for a downtown tower: a glazed curtain-wall set when glass, else a punched-window concrete / office set; falls back to Pick when none is packed.</summary>
+        public static int PickTower(bool glass, float realHeight, uint h)
+        {
+            var lib = Library; if (lib == null) return -1;
+            var set = glass ? GlassSets : PunchedSets; var have = new List<int>(set.Length);
+            foreach (var n in set) { int k = lib.IndexOf(n); if (k >= 0) have.Add(k); }
+            return have.Count == 0 ? Pick(realHeight, h) : have[(int)((h >> 4) % (uint)have.Count)];
+        }
+
         public static uint Hash(float x, float z, int i) => (uint)(i * 2654435761u) ^ (uint)(Mathf.RoundToInt(x) * 73856093) ^ (uint)(Mathf.RoundToInt(z) * 19349663);
 
         /// <summary>Wall tint (linear, about 1): +-10 % warm/cool and +-8 % brightness from the hash.</summary>
@@ -64,6 +75,16 @@ namespace FoilLab
             m.SetColor("_FacadeGlassTint", e.glassTint); m.SetColor("_FacadeStoneTint", e.stoneTint);
             m.SetFloat("_VertexColors", 1); m.SetColor("_BaseColor", Color.white); m.SetFloat("_EnvIntensity", 1f); m.SetFloat("_GlassRefl", 0.8f);
             if (bay) m.SetVector("_FacadeGlassRemap", new Vector4(0f, 1f, 0.14f, 0.30f));   // Fresnel floor, sky fill
+            return Cache[key] = m;
+        }
+
+        /// <summary>The facade material of entry idx with its glass panes retinted to glass (linear rgb, the entry's own blend): one shared material per entry and tint bucket.</summary>
+        public static Material Material(Material baseMat, int idx, int bucket, Color glass)
+        {
+            var b = Material(baseMat, idx); string key = b.name + "#t" + bucket;
+            if (Cache.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(b) { name = key }; var gt = b.GetColor("_FacadeGlassTint");
+            m.SetColor("_FacadeGlassTint", new Color(glass.r, glass.g, glass.b, Mathf.Max(gt.a, 0.9f)));
             return Cache[key] = m;
         }
     }

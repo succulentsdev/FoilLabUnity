@@ -6,6 +6,7 @@
 using System.Collections.Generic;
 using FoilLab;
 using FoilLab.Sim;
+using SailingSim.UI.Helm;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -27,6 +28,32 @@ namespace SailingSim.UI.Bridge
         }
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Boot();
+
+        /// <summary>FOILLAB_UI_LEGACY=1 keeps the old SiteMenu / FleetStage / WorldMapStage start menu.</summary>
+        static bool Legacy => System.Environment.GetEnvironmentVariable("FOILLAB_UI_LEGACY") == "1";
+
+        /// <summary>True while the Helm menu is up OVER the live world: FoilLabLaunch.InGame is true (so the venue, water, terrain and boat are
+        /// built behind the menu instead of staying deferred) but the host builds the menu, not the sailing HUD.</summary>
+        public static bool MenuMode;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetMenuMode() { MenuMode = false; }
+
+        // A fresh start boots the Helm menu over the last-picked venue (San Diego by default): the launch state is set BEFORE the scene's
+        // views wake, so their DeferWorldForMenu gates stay open. Skipped for the legacy menu, batch / shot tools and tests that set their own.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PrimeLiveMenuWorld()
+        {
+            if (FoilLabLaunch.InGame || Legacy || Application.isBatchMode) return;
+            if (SceneManager.GetActiveScene().name != "FoilLab") return;   // only the game scene: LookDev / test scenes set up their own launch state
+            if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("FOILLAB_SHOT_LAKE")) || !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("FOILLAB_SHOT_MAP"))) return;
+            string gfx = PlayerPrefs.GetString(QualityKey, DeviceGfx());
+            if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = DeviceGfx();
+            MenuMode = true;
+            FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Map = null;
+            FoilLabLaunch.Lake = PlayerPrefs.GetString(Store + "lake", "sandiego"); FoilLabLaunch.Boat = PlayerPrefs.GetString(Store + "boat", "hobie16");
+            FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || PlayerPrefs.GetString(Store + "look", "") != "stylized" ? "default" : "stylized";
+        }
 
         static void Boot()
         {
@@ -99,13 +126,16 @@ namespace SailingSim.UI.Bridge
 
         SimRunner _runner; FoilLabHudAdapter _adapter;
         BoatProfileSO[] _boats; VenueProfileSO[] _venues;
-        bool _dev; float _hideAt; bool _pendingApply, _swapping;
+        bool _dev; bool _pendingApply, _swapping;
+        int _hidePass; float _bootAt, _timeReapplyAt = -1f;   // old-UI sweeps at +0.5 / 2 / 5 s after boot; one sun re-apply once the venue profile has set the clock
+        static readonly float[] HidePasses = { 0.5f, 2f, 5f };
+        HelmMenu _helm; HelmVenueScreen _venueScreen;
         FleetStage _gameFleet;
 
         // ------------------------------------------------------------------ boot
         void Begin(SimRunner runner)
         {
-            _runner = runner;
+            _runner = runner; _bootAt = Time.unscaledTime;
             var oldMenu = FindFirstObjectByType<FoilLabMenu>(FindObjectsInactive.Include);
             if (oldMenu != null) oldMenu.enabled = false;           // OnDisable also un-pauses the sim
 
@@ -121,16 +151,21 @@ namespace SailingSim.UI.Bridge
             SailingSession.Venue = venue;
 
             _runner.Rebuilt += OnRebuilt;
-            if (FoilLabLaunch.InGame) BuildGame(); else BuildMenu();
+            if (FoilLabLaunch.InGame && !MenuMode) BuildGame(); else BuildMenu();
             HideOldUi();
         }
 
-        void OnDestroy() { if (_runner != null) _runner.Rebuilt -= OnRebuilt; }
+        void OnDestroy()
+        {
+            if (_runner != null) _runner.Rebuilt -= OnRebuilt;
+            if (_helm != null) _helm.Close();
+        }
 
         void OnRebuilt()
         {
             // a new boat / reset keeps the chosen wind and sea; a live boat swap keeps the boat's own heading, and Test Mode has its own sea slider
             if (!_swapping && !FoilLabLaunch.TestMode && (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame)) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
+            HideOldUi();   // a rebuilt boat / venue can bring views that spawn their own Toolkit documents
             if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
         }
 
@@ -141,6 +176,7 @@ namespace SailingSim.UI.Bridge
             var rig = FindFirstObjectByType<CameraRig>();
             if (rig != null) rig.enabled = false;
             UnityEngine.Cursor.lockState = CursorLockMode.None; UnityEngine.Cursor.visible = true;
+            if (!Legacy && MenuMode) { BuildHelm(); return; }
             var fleet = gameObject.AddComponent<FleetStage>();
             var entries = MakeFleetEntries();
             fleet.Begin(entries);
@@ -162,6 +198,38 @@ namespace SailingSim.UI.Bridge
                 p => SailTest(_boats[p.Boat], p.Gfx, p.Look));
         }
 
+        // the Helm menu: glass screens over the LIVE boat on the live water, an orbit camera, and a backend that derives everything from the sim
+        void BuildHelm()
+        {
+            var cam = gameObject.AddComponent<MenuOrbitCamera>(); cam.Begin(_runner);
+            var be = gameObject.AddComponent<HelmBackend>();
+            be.Init(_runner, cam, _boats, _venues, Sail, i => SwapBoat(i));
+            SailingConditionsApplier.HonorTime = true;
+            be.PreviewConditions(be.Pick);
+            be.PreviewBoat(be.Pick.Boat);
+            _timeReapplyAt = Time.unscaledTime + 1.5f;
+            _helm = HelmMenu.Create(be, HelmScreen);
+        }
+
+        // The menu calls this lazily once per page and again for every page after a theme change. One venue screen serves Venues AND Conditions
+        // per generation: a page asked for twice means the menu rebuilt, so that starts a fresh venue screen.
+        bool _askedVenues, _askedConditions;
+        IHelmScreen HelmScreen(HelmPage page)
+        {
+            switch (page)
+            {
+                case HelmPage.Home: return new HelmHomeScreen();
+                case HelmPage.Boats: return new HelmBoatScreen();
+                case HelmPage.Venues:
+                case HelmPage.Conditions:
+                    bool again = page == HelmPage.Venues ? _askedVenues : _askedConditions;
+                    if (again || _venueScreen == null) { _venueScreen = new HelmVenueScreen(); _askedVenues = _askedConditions = false; }
+                    if (page == HelmPage.Venues) _askedVenues = true; else _askedConditions = true;
+                    return _venueScreen;
+                default: return new HelmSettingsScreen();
+            }
+        }
+
         FleetEntry[] MakeFleetEntries()
         {
             var entries = new FleetEntry[_boats.Length];
@@ -174,7 +242,7 @@ namespace SailingSim.UI.Bridge
         }
 
         // quality.js detectTier: phones and small machines get Lite, the rest Firewatch
-        static string DeviceGfx() => Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
+        internal static string DeviceGfx() => Screen.width < 820 || SystemInfo.processorCount <= 4 ? "mobile" : "high";
 
         int IndexOf(System.Predicate<VenueProfileSO> want, System.Predicate<VenueProfileSO> fallback)
         {
@@ -192,7 +260,7 @@ namespace SailingSim.UI.Bridge
             var pause = pauseGo.AddComponent<PauseMenuController>();
             pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
             if (FoilLabLaunch.Game != "fantasy") pause.RaceVsAiOverride = FoilLab.AiRaceController.ShowSetup;
-            pause.ChangeBoatVenueOverride = () => { FoilLabLaunch.InGame = false; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); };
+            pause.ChangeBoatVenueOverride = () => { MenuMode = !Legacy; FoilLabLaunch.InGame = MenuMode; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); SceneManager.LoadScene(GameScene); };
 
             // the boat carousel in the pause overlay (Normal and Test Mode alike): the menu's own row, picking swaps the live boat in place
             _gameFleet = gameObject.AddComponent<FleetStage>();
@@ -242,9 +310,22 @@ namespace SailingSim.UI.Bridge
         {
             if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = DeviceGfx();
             PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.Save();   // the venue picks stay for Normal Mode
+            MenuMode = false;
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id;
             FoilLabLaunch.Lake = "cda"; FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            SceneManager.LoadScene(GameScene);
+        }
+
+        // Launches and menu round-trips always load the GAME scene. Reloading "the active scene" sent a launch started from LookDev_Sailing
+        // back into LookDev, whose LookDevSailingRig forces Test Mode on every load - so every venue launch came up in Test Mode.
+        const string GameScenePath = "Assets/FoilLab/Scenes/FoilLab.unity";
+        static int GameScene
+        {
+            get
+            {
+                int i = SceneUtility.GetBuildIndexByScenePath(GameScenePath);
+                return i >= 0 ? i : SceneManager.GetActiveScene().buildIndex;
+            }
         }
 
         // SAIL: the same hand-off FoilLabMenu.Go(true) does - write the picks, reload into the game.
@@ -255,10 +336,11 @@ namespace SailingSim.UI.Bridge
             PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "game", fan ? "fantasy" : "lake");
             if (fan) PlayerPrefs.SetString(Store + "map", venue.id); else { PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "map", ""); }
             PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.SetString(Store + "look", look == "stylized" ? "stylized" : ""); PlayerPrefs.Save();
+            MenuMode = false;
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
             if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
             FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
-            FoilLabBakedStream.LoadSceneWithVenue(SceneManager.GetActiveScene().buildIndex, FoilLabLaunch.Lake, FoilLabLaunch.Map);
+            FoilLabBakedStream.LoadSceneWithVenue(GameScene, FoilLabLaunch.Lake, FoilLabLaunch.Map);
         }
 
         // ------------------------------------------------------------------ data from the game itself
@@ -316,15 +398,19 @@ namespace SailingSim.UI.Bridge
         // ------------------------------------------------------------------ old UI Toolkit panels
         void Update()
         {
-            // F2 used to bring back the old dev UI (look-preset bar, debug HUD, Toolkit panels); it now belongs to the sky toggle
-            if (Time.unscaledTime >= _hideAt) { _hideAt = Time.unscaledTime + 0.4f; HideOldUi(); }
+            // old-UI sweeps run a few times right after boot (late-spawned documents), on every Rebuilt and every scene load (a new host boots) - never on a timer
+            if (_hidePass < HidePasses.Length && Time.unscaledTime - _bootAt >= HidePasses[_hidePass]) { _hidePass++; HideOldUi(); }
+            // the venue profile sets the sim clock shortly after the scene loads; put the picked time of day back once
+            if (_timeReapplyAt > 0f && Time.unscaledTime >= _timeReapplyAt) { _timeReapplyAt = -1f; SailingConditionsApplier.Apply(_runner, SailingSession.Conditions); }
         }
 
-        /// <summary>The old Toolkit documents (panel, HUD readout, telemetry, menu leftovers) are hidden; F2 brings back the dev ones.</summary>
+        /// <summary>The old Toolkit documents (panel, HUD readout, telemetry, menu leftovers) are hidden and their components disabled; the dev ones come back with _dev.</summary>
         void HideOldUi()
         {
-            foreach (var w in FindObjectsByType<WaterStyleControls>(FindObjectsSortMode.None)) w.enabled = _dev;   // IMGUI look-preset bar
-            foreach (var d in FindObjectsByType<BoatDebugHud>(FindObjectsSortMode.None)) d.enabled = _dev;
+            foreach (var w in FindObjectsByType<WaterStyleControls>(FindObjectsInactive.Include, FindObjectsSortMode.None)) w.enabled = _dev;   // IMGUI look-preset bar
+            foreach (var d in FindObjectsByType<BoatDebugHud>(FindObjectsInactive.Include, FindObjectsSortMode.None)) d.enabled = _dev;
+            foreach (var h in FindObjectsByType<FoilLabHud>(FindObjectsInactive.Include, FindObjectsSortMode.None)) h.enabled = _dev;
+            foreach (var t in FindObjectsByType<FoilLabTelemetry>(FindObjectsInactive.Include, FindObjectsSortMode.None)) t.enabled = _dev;
             var oldMenu = FindFirstObjectByType<FoilLabMenu>(FindObjectsInactive.Include);
             var menuDoc = oldMenu != null ? oldMenu.GetComponent<UIDocument>() : null;
             foreach (var d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))

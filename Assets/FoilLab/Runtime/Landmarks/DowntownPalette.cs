@@ -56,14 +56,33 @@ namespace FoilLab
         }
 
         /// <summary>The wall albedo (linear) for a downtown building of this real height and web-frame centroid; deterministic.</summary>
-        public static Color Albedo(GeoFrame g, Vector2 web, float realHeight, uint salt)
+        public static Color Albedo(GeoFrame g, Vector2 web, float realHeight, uint salt) => Albedo(g, web, realHeight, salt, out _, out _, out _);
+
+        /// <summary>As Albedo, plus whether the building reads as glass, a palette bucket id (stable per base colour, brightness variation excluded) and that base colour.</summary>
+        public static Color Albedo(GeoFrame g, Vector2 web, float realHeight, uint salt, out bool isGlass, out int bucket, out Color baseColor)
         {
-            foreach (var z in Overrides) if (Vector2.Distance(web, g.ToWeb(z.Lat, z.Lon)) < z.RadiusM * S) return z.Albedo;
+            for (int zi = 0; zi < Overrides.Length; zi++)
+            {
+                var z = Overrides[zi];
+                if (Vector2.Distance(web, g.ToWeb(z.Lat, z.Lon)) < z.RadiusM * S) { isGlass = zi == 0; bucket = 100 + zi; baseColor = z.Albedo; return z.Albedo; }
+            }
             uint h = H((uint)(Mathf.RoundToInt(web.x) * 73856093) ^ (uint)(Mathf.RoundToInt(web.y) * 19349663) ^ (salt * 2654435761u));
             bool glass = realHeight > 60f ? (h & 3) != 0 : realHeight > 40f ? (h & 3) == 0 : false;   // tall towers are mostly glass, mid-rise mostly concrete
-            var set = glass ? Glass : Opaque; var c = set[(int)((h >> 4) % (uint)set.Length)];
+            var set = glass ? Glass : Opaque; int ci = (int)((h >> 4) % (uint)set.Length); var c = set[ci];
+            isGlass = glass; bucket = (glass ? 50 : 0) + ci; baseColor = c;
             float v = 0.90f + ((h >> 12) & 15) / 15f * 0.20f;   // +-10 % brightness
             return new Color(c.r * v, c.g * v, c.b * v, 1f);
+        }
+
+        /// <summary>Real height (m) from which a downtown detail tower takes the window-grid facade skin (VenueDetail.SplitFacades).</summary>
+        public const float TowerMinHeight = 40f;
+
+        /// <summary>A downtown detail tower (>= TowerMinHeight, inside the downtown box): its palette albedo, glass flag, bucket and base colour. Same salt as Recolor so the colours agree.</summary>
+        public static bool Tower(GeoFrame g, Vector2 web, float realHeight, uint salt, out Color albedo, out bool isGlass, out int bucket, out Color baseColor)
+        {
+            albedo = baseColor = default; isGlass = false; bucket = 0;
+            if (!Enabled || realHeight < TowerMinHeight || !InBox(g, web)) return false;
+            albedo = Albedo(g, web, realHeight, salt, out isGlass, out bucket, out baseColor); return true;
         }
 
         // ---- OSM2World detail meshes ------------------------------------------------------------------------------------------------------

@@ -6,8 +6,9 @@
 // Like the rest of SailingSim.UI it knows nothing about the sim: everything comes through ISiteHudHost (the bridge's
 // SiteHudHost wires it to SimRunner, ManualHelm, CameraRig and friends). H hides the whole HUD.
 using System;
-using System.Globalization;
+using SailingSim.UI.Helm;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace SailingSim.UI
@@ -40,6 +41,9 @@ namespace SailingSim.UI
         string Driven { get; }
         /// <summary>The collapsed pill's summary, e.g. "14.0 kt · J foil".</summary>
         string Summary { get; }
+        /// <summary>The top banner's two lines (venue / stage over wind and phase). Return the same string instances until the text changes:
+        /// the HUD fades the banner in whenever either differs from last time. False = nothing to show.</summary>
+        bool ReadBanner(ref string title, ref string detail);
     }
 
     public sealed partial class SiteHud : MonoBehaviour
@@ -50,12 +54,21 @@ namespace SailingSim.UI
                                      Warn = UIKit.Hex("#C9973F"), Bad = UIKit.Hex("#FF6B5B");
         const float Edge = 16f, PanelW = 340f;
 
+        const string DevPref = "foillab.hud.dev";
+
         ISiteHudHost _host;
+        HelmTheme _th;
+        // canvas split: _canvas (root) holds only static chrome (menu button, camera group, telemetry plate + captions, hint); each nested
+        // canvas below rebuilds on its own, so a number changing never re-batches the static chrome and the dev panel never touches the numbers.
         Canvas _canvas; RectTransform _root; CanvasGroup _group;
-        bool _visible = true; float _slowAt;
+        RectTransform _cvTop, _cvPanel, _cvNotes, _cvBanner, _cvOverlay;
+        SiteHudBanner _banner; string _bannerTitle, _bannerDetail;
+        bool _visible = true, _dev, _flagsOn = true; float _slowAt, _panelSlowAt;
 
         public ISiteHudHost Host => _host;
         public bool Visible => _visible;
+        /// <summary>The dev group (right panel, foil switcher, camera buttons), toggled with ` (backquote; Tab is first-person / deck walk).</summary>
+        public bool DevShown => _dev;
 
         /// <summary>Zero-setup entry (as SailingHUDController.Create): builds the HUD for a host. Add the panel's sections
         /// afterwards with Section / Seg / Range / Pick / Note / DemoRow.</summary>
@@ -72,29 +85,77 @@ namespace SailingSim.UI
         {
             SailingSettings.Init();
             UIInput.EnsureEventSystem();
+            _th = HelmTheme.Current;
             _canvas = UIKit.MakeCanvas("SiteHudCanvas", 6); _canvas.transform.SetParent(transform, false);
             _root = UIKit.Rect("Root", _canvas.transform); UIKit.Stretch(_root);
             _group = UIKit.Group(_root);
-            BuildTop();
-            BuildDock();
-            BuildPanel();
-            BuildToast();
+            _dev = PlayerPrefs.GetInt(DevPref, 0) != 0;
+            BuildDock();                 // static chrome + the telemetry plate (its numbers sit on nested canvases)
+            _cvTop = (RectTransform)HelmKit.NestedCanvas(_root, "Top").transform; BuildTop();
+            _cvPanel = (RectTransform)HelmKit.NestedCanvas(_root, "PanelCanvas").transform; BuildPanel();
+            _cvNotes = (RectTransform)HelmKit.NestedCanvas(_root, "Notes").transform; BuildToast();
+            _cvBanner = (RectTransform)HelmKit.NestedCanvas(_root, "Banner").transform; _banner = new SiteHudBanner(_cvBanner, _th);
+            _cvOverlay = (RectTransform)HelmKit.NestedCanvas(_root, "Overlay").transform;   // last = drawn on top: select lists open here
+            ApplyDev();
+        }
+
+        void ApplyDev()
+        {
+            _cams.gameObject.SetActive(_dev);
+            _cvTop.gameObject.SetActive(_dev);
+            _cvPanel.gameObject.SetActive(_dev);
+            _slowAt = _panelSlowAt = 0; _dockKey = -1;   // refresh everything the moment the group shows
+        }
+
+        void SetDev(bool on)
+        {
+            if (_dev == on) return;
+            _dev = on; PlayerPrefs.SetInt(DevPref, on ? 1 : 0);
+            ApplyDev();
         }
 
         void Update()
         {
             if (UIInput.WasPressed(UIKey.H)) _visible = !_visible;
-            float a = Mathf.MoveTowards(_group.alpha, _visible ? 1f : 0f, Time.unscaledDeltaTime / 0.25f);
-            if (a != _group.alpha) _group.alpha = a;
-            _group.blocksRaycasts = _group.interactable = _visible;
+            var kb = Keyboard.current;
+            if (_visible && kb != null && kb.backquoteKey.wasPressedThisFrame) SetDev(!_dev);
+
+            float target = _visible ? 1f : 0f;
+            if (_group.alpha != target)
+            {
+                _group.alpha = Mathf.MoveTowards(_group.alpha, target, Time.unscaledDeltaTime / 0.25f);
+                if (_group.alpha > 0 && !_canvas.enabled) _canvas.enabled = true;
+            }
+            if (_flagsOn != _visible) { _flagsOn = _visible; _group.blocksRaycasts = _group.interactable = _visible; }
+            if (_group.alpha <= 0f && !_visible)
+            {
+                if (_canvas.enabled) _canvas.enabled = false;   // fully hidden: no rebuilds, no draw, no work below
+                return;
+            }
             if (_host == null) return;
 
-            bool slow = Time.unscaledTime >= _slowAt;
-            if (slow) _slowAt = Time.unscaledTime + 0.1f;   // ui.js feeds the strip every 100 ms
+            float now = Time.unscaledTime;
+            bool slow = now >= _slowAt;
+            if (slow) _slowAt = now + 0.1f;   // ui.js feeds the strip every 100 ms
             UpdateDock(slow);
-            UpdatePanel(slow);
-            UpdateTop(slow);
+            if (_dev)
+            {
+                bool pslow = now >= _panelSlowAt;
+                if (pslow) _panelSlowAt = now + 0.25f;   // panel rows and status lines: 4 Hz is plenty
+                UpdatePanel(pslow);
+                UpdateTop(pslow);
+            }
+            if (slow) PollBanner();
+            _banner.Tick(now);
+            UpdateCard();
             UpdateToast();
+        }
+
+        void PollBanner()
+        {
+            string t = _bannerTitle, d = _bannerDetail;
+            if (!_host.ReadBanner(ref t, ref d)) return;
+            if (t != _bannerTitle || d != _bannerDetail) { _bannerTitle = t; _bannerDetail = d; _banner.Show(t, d, Time.unscaledTime); }
         }
 
         // ------------------------------------------------------------------ shared helpers
@@ -111,20 +172,13 @@ namespace SailingSim.UI
 
         static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
 
+        internal static void SetCol(Graphic g, Color c) { if (g.color != c) g.color = c; }
+
         /// <summary>Centre a fixed-size child (an icon) at (x, y) from its parent's top-left corner.</summary>
         static void CentreAt(RectTransform rt, float x, float y)
         {
             rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(x, -y);
         }
-
-        // ui.js signed / minus: U+2212 for negatives, no sign on a zero
-        internal static string Signed(float v, int dp)
-        {
-            string r = Mathf.Abs(v).ToString(dp == 0 ? "0" : "0." + new string('0', dp), CultureInfo.InvariantCulture);
-            if (Math.Round(Mathf.Abs(v), dp) == 0) return r;
-            return (v > 0 ? "+" : "−") + r;
-        }
-        internal static string Minus(string s) => s.Replace("-", "−");
     }
 }

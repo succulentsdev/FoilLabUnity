@@ -81,6 +81,7 @@ Shader "FoilLab/BoatSail"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #define FL_NO_BOAT_CUBE   // sails would reflect a blurred copy of themselves from the boat's own cube
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
@@ -215,7 +216,7 @@ Shader "FoilLab/BoatSail"
                 dd.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 dd.shadowMask = 1;
                 SurfaceData sd = (SurfaceData)0;
-                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
+                float2 ao = float2(1.0, 1.0);   // no SSAO on cloth: its un-accumulated noise and blur drew dark specks and smudges on the sail (the AO is of whatever lies behind it)
                 sd.albedo = albedo; sd.metallic = 0; sd.smoothness = 1 - rough; sd.occlusion = _EnvIntensity * ao.x; sd.alpha = 1;
                 sd.emission = _BaseColor.rgb * 0.05 * _FlSailDay;   // emissive = colour × 0.05 × daylight (glowMats)
                 Light L = GetMainLight(dd.shadowCoord);

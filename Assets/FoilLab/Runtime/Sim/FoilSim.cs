@@ -858,6 +858,7 @@ namespace FoilLab.Sim
             double crewLever = Math.Abs(st.Crew.z);
             double Iroll = mass.Iroll + mass.Crew * crewLever * crewLever * 0.8 + mass.Ghost * st.Ghost.z * st.Ghost.z * 0.8;
             double Ipitch = mass.Ipitch;
+            if (Moor.Active) ApplyMooring(m, dt);   // slip lines and dock fenders (FoilSim.Mooring.cs)
             if (_rz) ApplyGrounding(contacts, ci, m);
             if (_rz) { if (Math.Abs(st.Ph) > 45 * D2R) RigImmersion(); if (dt > 0) { IntegrateRealism(dt, dyn, m, wetArea); EmitEvents(contacts, ci, m); } }
             else if (dt > 0 && !st.Capsized)
