@@ -39,6 +39,7 @@ namespace FoilLab
         static readonly double[][] MANUAL_TRIM = { new[] { 40.0, 92, 92 }, new[] { 60.0, 86, 86 }, new[] { 75.0, 84, 84 }, new[] { 90.0, 80, 80 }, new[] { 105.0, 74, 74 },
             new[] { 120.0, 64, 62 }, new[] { 140.0, 50, 46 }, new[] { 160.0, 38, 34 }, new[] { 180.0, 28, 24 } };
 
+        bool _astern;   // going backwards (hysteresis), for the Full / Sport reversed-tiller assist
         bool _autoTrim = true, _autoCrew = true; double _crewAt = -1e9, _tiller, _trim, _twa = double.NaN;
         SimOutput _o;
 
@@ -111,6 +112,11 @@ namespace FoilLab
             if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)
             {
+                // Going astern the rudder works the other way: holding one key backs her off the wind, then the same tiller rounds
+                // her straight back up once she gathers way, and she never gets out of irons. Full / Sport keep the keys meaning
+                // "bow this way" whichever way she moves; Sim leaves the real tiller to the player.
+                if (st.U < -0.15) _astern = true; else if (st.U > 0.15) _astern = false;
+                if (_astern && assist != Assist.Sim) steer = -steer;
                 double lim = TillerLimit(kt);
                 int tr = ((Down(kb, Key.LeftBracket) || (pad != null && pad.leftShoulder.isPressed)) ? 1 : 0)
                        - ((Down(kb, Key.RightBracket) || (pad != null && pad.rightShoulder.isPressed)) ? 1 : 0);
