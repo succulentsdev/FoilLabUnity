@@ -1,6 +1,6 @@
 """Bake per-pixel exposed-rock material maps from a venue's DEM levels (run bake_venue_dem.py first).
 
-  python -I Tools/VenueBake/bake_venue_rock.py [venue ...] [--levels mid far]      (default: garda, mid + far)
+  python -I Tools/VenueBake/bake_venue_rock.py [venue ...] [--levels mid far]      (default: garda, mid + wide + far)
 
 Writes Assets/FoilLab/Resources/TerrainMacro/<id>-<level>-rock.bytes (+ .meta; PNG, TextAsset). Same extent, size and pixel convention as that
 level's DEM and macro map: pixel (i, j) centre = (-half + (i+.5)*px, -half + (j+.5)*px) geo m in the web frame, i along +x, j along +z. RGBA8:
@@ -14,7 +14,7 @@ level's DEM and macro map: pixel (i, j) centre = (-half + (i+.5)*px, -half + (j+
      clustered (1.5 km cells), fall-line elongated (3D noise, vertical axis stretched 2.2x) and favoured on the biggest walls.
   A  streak potential 0..1: D8 flow accumulation (on the DEM plus a ~2 m rill noise so flow splits into rills) pulled up the face, log-scaled, only
      on steep rock, so the dark water streaks follow the real fall line and concentrate below gullies.
-Water pixels: all zero. Levels: far (39 m/px) lowers the slope threshold 5 deg because its slopes are averaged.
+Water pixels: all zero. Levels: wide (21.5 m/px, render-only) lowers the slope threshold 3 deg, far (39 m/px) 6 deg, because their slopes are averaged (LEVEL_P).
 """
 import io
 import sys
@@ -29,6 +29,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bake_venue_macro as M  # noqa: E402
 
 LAKE_ASL = 65.0
+# per level: DEM smoothing sigma (px), slope threshold (deg; lower where the px is coarser and slopes are averaged), min component px, min relief (m), scree steps, flow iterations
+LEVEL_P = {"mid": dict(smooth=0.8, thr=50.0, size=40, rel=35.0, steps=45, flow=110),
+           "wide": dict(smooth=0.6, thr=47.0, size=15, rel=55.0, steps=14, flow=60),
+           "far": dict(smooth=0.5, thr=44.0, size=6, rel=80.0, steps=7, flow=36)}
 OFFS = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
 
 
@@ -81,8 +85,9 @@ def rock_maps(vid, level):
     c = (-M.HALF[level] + (np.arange(n) + 0.5) * px).astype(np.float32); X, Z = np.meshgrid(c, c)
     alt = h + LAKE_ASL
     far = level == "far"
+    P = LEVEL_P[level]
     land = ~water & (h > 0.5)
-    hs = ndi.gaussian_filter(h, 0.8 if not far else 0.5)
+    hs = ndi.gaussian_filter(h, P["smooth"])
     gy, gx = np.gradient(hs, px)
     slope = np.degrees(np.arctan(np.hypot(gx, gy))).astype(np.float32)
     big = ndi.gaussian_filter(slope, max(45.0 / px, 1.0))   # wall-scale mean slope
@@ -92,7 +97,7 @@ def rock_maps(vid, level):
     curv = -lap * 60.0
     cs = max(float(np.percentile(np.abs(curv[land]), 98)), 1e-6)
     cv = np.clip(curv / cs, -1, 1)                                # + convex spur, - gully
-    thr = 44.0 if far else 50.0
+    thr = P["thr"]
     thr = thr - 12.0 * ss(1500, 2050, alt)
     period = 35.0 + 60.0 * noise2(X, Z, 2600, 11)
     phase = alt / period + 0.9 * noise2(X, Z, 700, 12) + 0.35 * noise2(X, Z, 180, 13)   # gentle dip, undulating tiers
@@ -116,7 +121,7 @@ def rock_maps(vid, level):
         idx = np.arange(1, nl + 1)
         size = ndi.sum(np.ones_like(r), lab, idx)
         rel = ndi.maximum(alt, lab, idx) - ndi.minimum(alt, lab, idx)
-        keep = (size >= (6 if far else 40)) & (rel >= (80.0 if far else 35.0))
+        keep = (size >= P["size"]) & (rel >= P["rel"])
         km = np.concatenate([[False], keep])[lab]
         r = np.where(km | ((r <= 0.5) & ndi.binary_dilation(km, iterations=2)), r, 0.0).astype(np.float32)
         wallh = np.concatenate([[0.0], np.where(keep, rel, 0.0)])[lab]
@@ -130,7 +135,7 @@ def rock_maps(vid, level):
     wall = np.clip(wall / 0.35, 0, 1)
     up = neighbour_index(hs, True).ravel()
     L = 70.0 + 160.0 * wall
-    steps = 45 if not far else 7
+    steps = P["steps"]
     stepd = px * 1.15
     dec = np.exp(-stepd / L).astype(np.float32)
     gate = ss(11, 18, slope)
@@ -164,7 +169,7 @@ def rock_maps(vid, level):
     own = np.arange(down.size); down = np.where(sink, own, down)
     flows = down != own
     acc = np.ones(down.size, np.float32)
-    for k in range(110 if not far else 36):
+    for k in range(P["flow"]):
         acc = 1.0 + np.bincount(down[flows], weights=acc[flows], minlength=down.size).astype(np.float32)
     acc = acc.reshape(h.shape)
     la = np.log2(np.maximum(acc, 1.0))
@@ -189,7 +194,7 @@ def bake(vid, level):
 
 if __name__ == "__main__":
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
-    levels = ["mid", "far"]
+    levels = ["mid", "wide", "far"]
     if "--levels" in sys.argv:
         i = sys.argv.index("--levels"); levels = [x for x in sys.argv[i + 1:] if not x.startswith("--")]; args = [x for x in args if x not in levels]
     for vid in args or ["garda"]:

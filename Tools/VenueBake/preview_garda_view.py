@@ -10,9 +10,11 @@ two nearest of 16 azimuths, lerped, then smoothstep over sin(sun elevation) with
 
 Needs bake_venue_dem.py + bake_venue_ground.py garda run first. Writes garda_N|E|S|W.png (1600x500, 3 m eye height, 70 deg horizontal FOV)
 and garda_aerial_NNE.png (1600x600, 250 m altitude, looking NNE, 20 deg compass).
+Options: --nowide skips the wide ring (the before-wide comparison); --spawn only garda_spawn_wall / _N / _S (1600x700, 70 deg, looking at the sheer wall and along the fjord).
+Level priority at each sample: mid (+-8 km) > wide (+-22 km, 21.5 m/px, render-only) > far (+-40 km).
 Exact heightfield ray cast in 2.5D: a pitch-0 camera makes every image column a vertical plane, so each column marches its azimuth once
 (sample spacing 0.4 % of the distance, from 5 m out to 55 km) and every pixel finds its first hit with a searchsorted on the running maximum of
-the elevation angle. Heights are real geo metres (vertical scale exact; the sim's x0.7 world scale is not applied), mid DEM inside +-8 km, far
+the elevation angle. Heights are real geo metres (vertical scale exact; the sim's x0.7 world scale is not applied), mid DEM inside +-8 km, wide inside +-22 km, far
 DEM outside. Earth curvature is ignored. Colours come from bake_venue_ground.alpine_land on the DEM grids (the same palette and zoning as the
 ground mesh vertex colours); sun from the SW at 35 deg elevation (diffuse + sky ambient + horizon-map cast shadows); water is deep blue-green plus a
 Fresnel reflection of a gradient sky (no mirrored mountains); aerial perspective: transmittance exp(-sigma d exp(-h_mid / 2200)), sigma set so
@@ -33,7 +35,7 @@ import bake_venue_rock as RK  # noqa: E402
 
 VID = "garda"
 S = G.S
-HALF = {"mid": 8000.0, "far": 40000.0}
+HALF = {"mid": 8000.0, "wide": 22000.0, "far": 40000.0}
 BEARING = np.radians(G.VENUES[VID]["bearing"])
 SUN_AZ, SUN_EL = np.radians(225.0), np.radians(35.0)
 HOR_LO, HOR_HI = -0.10, 0.80
@@ -92,7 +94,8 @@ class Horizon:
         return t * t * (3 - 2 * t)
 
 
-MID, FAR = None, None
+MID, WIDE, FAR = None, None, None   # WIDE: the render-only +-22 km ring (None with --nowide: the before-wide comparison renders)
+SPAWN_WALL_AZ = 300.0   # compass azimuth from the spawn to the sheer wall (the spot search of the origin pick)
 CLIFF = None   # {'close': (x, z, az), 'mid': (x, z, az)}: set after the DEM is known (find_cliff_views)
 
 
@@ -159,11 +162,15 @@ def sun_vis(x, z):
 
 
 def sample(x, z, idx):
-    """Channels idx at geo (x, z): mid inside its square (a 100 m blend would add nothing here), far elsewhere."""
-    out_far = FAR.sample(x, z, idx); m = MID.inside(x, z, 20)
-    if not m.any(): return out_far
-    out_mid = MID.sample(np.where(m, x, 0), np.where(m, z, 0), idx)
-    return [np.where(m, a, b) for a, b in zip(out_mid, out_far)]
+    """Channels idx at geo (x, z): mid inside its square, else wide inside its square (a 100 m blend would add nothing here), else far."""
+    out = FAR.sample(x, z, idx)
+    for L in (WIDE, MID):   # coarse to fine: the finer level overwrites
+        if L is None: continue
+        m = L.inside(x, z, 20)
+        if not m.any(): continue
+        o = L.sample(np.where(m, x, 0), np.where(m, z, 0), idx)
+        out = [np.where(m, a, b) for a, b in zip(o, out)]
+    return out
 
 
 def tonemap(c):
@@ -268,14 +275,20 @@ if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else HERE.parents[1] / "Shots" / "GardaPreview"
     out.mkdir(parents=True, exist_ok=True)
     MID, FAR = Layer("mid"), Layer("far")
+    WIDE = None if "--nowide" in sys.argv else Layer("wide")
+    CLIFFL = WIDE or FAR   # the layer the exposed-rock walls are searched in
     HMID, HFAR = Horizon("mid"), Horizon("far")
     CLIFF = {}
-    v = find_cliff_view(FAR, 45.74, 10.70, 1200.0)       # the big walls between Gargnano and Limone (outside the mid DEM: far data only)
+    v = find_cliff_view(CLIFFL, 45.74, 10.70, 1200.0)       # the big walls between Gargnano and Limone (outside the mid DEM: wide, or far with --nowide)
     if v: CLIFF["close"] = v; print("  cliffs_close at", v)
-    v2 = find_cliff_view(FAR, 45.74, 10.70, 4000.0)
+    v2 = find_cliff_view(CLIFFL, 45.74, 10.70, 4000.0)
     if v2: CLIFF["mid"] = v2; print("  cliffs_mid at", v2)
     v3 = find_cliff_view(MID, 45.69, 10.68, 1200.0)      # Gargnano / Bogliaco walls: inside the 7.8 m mid DEM
     if v3: CLIFF["gargnano"] = v3; print("  cliffs_gargnano at", v3)
+    if "--spawn" in sys.argv:   # the spawn views: the sheer wall (compass SPAWN_WALL_AZ), and along the fjord north and south
+        for nm, az in (("wall", SPAWN_WALL_AZ), ("N", 0.0), ("S", 180.0)):
+            render(out / f"garda_spawn_{nm}.png", 1600, 700, az, 3.0, 0.52, hfov=70.0)
+        sys.exit(0)
     if "--cliffs" in sys.argv:
         for nm, (ox, oz, az) in CLIFF.items(): render(out / f"garda_cliffs_{nm}.png", 1600, 700, az, 3.0, 0.52, hfov=60.0, origin=(ox, oz))
         sys.exit(0)
@@ -288,6 +301,8 @@ if __name__ == "__main__":
         sys.exit(0)
     for name, az in (("N", 0), ("E", 90), ("S", 180), ("W", 270)):
         render(out / f"garda_{name}.png", 1600, 500, az, 3.0, 0.62)
+    for nm, az in (("wall", SPAWN_WALL_AZ), ("N", 0.0), ("S", 180.0)):
+        render(out / f"garda_spawn_{nm}.png", 1600, 700, az, 3.0, 0.52, hfov=70.0)
     render(out / "garda_aerial_NNE.png", 1600, 600, 20, 250.0, 0.55)
     ev = (np.radians(265.0), np.radians(8.0))
     render(out / "garda_E_low.png", 1600, 500, 90, 3.0, 0.62, sun_az=ev[0], sun_el=ev[1])

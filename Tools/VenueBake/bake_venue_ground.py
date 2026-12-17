@@ -15,7 +15,8 @@ instead: Southern California sandstone / chaparral / golden grass by slope, aspe
 military ground) from the OpenFreeMap tiles; their mid ring casts shadows (CAST_MID).
 ALPINE venues (Lake Garda) use alpine_land: pre-Alpine altitude / slope zoning (olive belt, dark broadleaf forest darker in gullies, pale limestone on
 faces steeper than ~35-40 deg, alpine meadow and bare rock above ~1500-1700 m a.s.l.; DEM heights are relative to the 65 m lake surface), with denser
-grids (GRIDS_BY_VENUE: mid 769, far 1025 verts per side; the far grid is 1.05 M vertices, written with 32-bit indices, which TerrainGroundView reads)."""
+grids (GRIDS_BY_VENUE: mid 769, wide 1025 over +-22 km, far 1025 verts per side; the wide and far grids are about 0.9 M vertices each, written with 32-bit
+indices, which TerrainGroundView reads; it adds one mesh per FLTG entry, whatever its name)."""
 import gzip
 import io
 import json
@@ -34,7 +35,8 @@ S = 0.7
 VENUES = {k: v for k, v in json.loads((HERE / "venues.json").read_text()).items() if not k.startswith("_")}
 # name: (geo half m, grid verts per side, FLTG flags: 1 cast, 2 receive)
 GRIDS = [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 383, 2), ("terrain.far", 40000, 323, 2)]
-GRIDS_BY_VENUE = {"garda": [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 769, 2), ("terrain.far", 40000, 1025, 2)]}
+# garda: terrain.wide (+-22000 geo m, 43 m spacing, from garda-wide.png.bytes) is the render-only ring between mid and far; each ring drops the cells the next finer one covers
+GRIDS_BY_VENUE = {"garda": [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 769, 2), ("terrain.wide", 22000, 1025, 2), ("terrain.far", 40000, 1025, 2)]}
 # per-venue land palette (linear): scrub, dry, rock
 PALETTE = {
     "sandiego": ((0.09, 0.10, 0.05), (0.16, 0.14, 0.08), (0.16, 0.13, 0.09)),     # sage-green chaparral, sandstone bluffs

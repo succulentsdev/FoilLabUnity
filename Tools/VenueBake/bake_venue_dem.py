@@ -15,6 +15,8 @@ Alpine lakes (venues.json "lake": true, Garda): the DEM reads the lake surface a
 near level's open water, applied to every level, instead of the clipped sea datum above; the bed falls to -60 m within about a kilometre of the
 shore (the lake is 350 m deep) instead of the 16 m harbour shelf. "levels": {"mid": [px, demZoom, waterZoom, waterRes]} overrides a level's
 pixel count and tile zooms for that venue only (Garda: mid 2048 px from z14 tiles, far 2048 px from z12 tiles); other venues bake byte-identically.
+A "wide" entry in "levels" adds the render-only ring (+-22000 geo m, Garda: 2048 px = 21.5 m/px from z13 tiles, OSM water z12) between mid and far:
+<id>-wide.png.bytes, same format / frame / lake datum. TerrainQueries and the sim never read it. `--only wide` bakes just that level (near is read for the datum).
 
 Source: AWS Terrain Tiles (Mapzen terrarium, public, no key): USGS 3DEP in the US, SRTM / EU-DEM / LINZ elsewhere, bathymetry at sea.
 Tiles are cached in Tools/VenueBake/cache/<z>/<x>/<y>.png (git-ignored). --preview writes Tools/VenueBake/preview/<id>-<level>.png.
@@ -41,9 +43,10 @@ R_EARTH = 6371000.0
 URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 VENUES = {k: v for k, v in json.loads((HERE / "venues.json").read_text()).items() if not k.startswith("_")}
 # name: (half geo m, pixels, zoom, shallowest water m) - as the web bake / TerrainQueries LEVELS
-LEVELS = {"near": (1600, 1024, 15, -0.2), "mid": (8000, 1024, 13, -1.0), "far": (40000, 512, 10, -1.0)}
+# "wide" (+-22 km, render-only ring between mid and far) is baked only for venues whose "levels" config names it (Garda); the sim never reads it
+LEVELS = {"near": (1600, 1024, 15, -0.2), "mid": (8000, 1024, 13, -1.0), "wide": (22000, 2048, 13, -1.0), "far": (40000, 512, 10, -1.0)}
 # vector-tile zoom and raster px per tile for the water mask of each level
-WATER_Z = {"near": (14, 1024), "mid": (12, 1024), "far": (9, 512)}
+WATER_Z = {"near": (14, 1024), "mid": (12, 1024), "wide": (12, 1024), "far": (9, 512)}
 WATER_CLASSES = {"ocean", "lake", "river", "dock"}
 
 
@@ -112,11 +115,13 @@ def water_mask(lat, lon, z, res):
     return mos[iy, ix] > 0
 
 
-def bake(vid, preview):
+def bake(vid, preview, only=None):
     a = VENUES[vid]
     OUT.mkdir(parents=True, exist_ok=True)
     lake = bool(a.get("lake")); lake_datum = None
     for name, (half, n, z, shallow) in LEVELS.items():
+        if name == "wide" and "wide" not in a.get("levels", {}): continue   # opt-in per venue: every other venue bakes byte-identically
+        if only and name != only and not (lake and name == "near"): continue   # --only: the near level is still read for the lake datum
         wz, wres = WATER_Z[name]
         if name in a.get("levels", {}): n, z, wz, wres = a["levels"][name]
         px = 2 * half / n
@@ -146,6 +151,7 @@ def bake(vid, preview):
         hh = np.where(water, np.clip(depth, -60.0, shallow), np.maximum(h, 0.3))
         v = np.clip(np.round((hh + 200.0) * 10.0), 0, 65535).astype(np.int64)
         rgb = np.stack([v >> 8, v & 255, np.where(water, 255, 0)], -1).astype(np.uint8)
+        if only and name != only: continue
         buf = io.BytesIO(); Image.fromarray(rgb, "RGB").save(buf, "PNG", optimize=True)
         (OUT / f"{vid}-{name}.png.bytes").write_bytes(buf.getvalue())
         print(f"  {name}: {n}px @ {px:.1f} m/px, water {water.mean() * 100:.1f}%, land max {hh.max():.0f} m, depth min {hh.min():.0f} m, datum {datum:+.2f} m")
@@ -158,6 +164,7 @@ def bake(vid, preview):
 
 if __name__ == "__main__":
     pv = "--preview" in sys.argv
-    for vid in [x for x in sys.argv[1:] if not x.startswith("--")] or VENUES:
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    for vid in [x for x in sys.argv[1:] if not x.startswith("--") and x != only] or VENUES:
         print(vid)
-        bake(vid, pv)
+        bake(vid, pv, only)

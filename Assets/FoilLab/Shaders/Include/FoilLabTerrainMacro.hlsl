@@ -5,7 +5,8 @@
 //   vTerLocal = FL_ToWeb(unity world).xz = web-frame world metres = geo metres * S (S = 0.7, TerrainQueries.S); +x along the frame
 //   bearing, +z a quarter turn clockwise. Unity world z = -web z, so a web-frame normal (nx, ny, nz) is Unity (nx, ny, -nz): FL_ToWeb
 //   is its own inverse and flips the normal's z, which is how the macro normal is turned back into Unity world below.
-//   The macro PNGs share their level's DEM extent: half extent mid 8000 geo m, far 40000 geo m = 5600 / 28000 world m, pixel (i, j)
+//   The macro PNGs share their level's DEM extent: half extent mid 8000 geo m, wide 22000 geo m (render-only ring), far 40000 geo m
+//   = 5600 / 15400 / 28000 world m, pixel (i, j)
 //   centre at (-half + (i+.5)*px, -half + (j+.5)*px) with i along +x, j along +z. The loader (TerrainMacro.cs) stores row j at v = j/N,
 //   so uv = (vTerLocal + half) / (2 half) with half in world metres. Heights: vTerH = world m above the lake = geo m * S.
 //
@@ -17,30 +18,37 @@ TEXTURE2D(_FlMacroMid); SAMPLER(sampler_FlMacroMid);
 TEXTURE2D(_FlMacroFar); SAMPLER(sampler_FlMacroFar);
 TEXTURE2D(_FlRockMid); SAMPLER(sampler_FlRockMid);   // rock material maps (bake_venue_rock.py): R rock, G scree, B tone, A streaks
 TEXTURE2D(_FlRockFar); SAMPLER(sampler_FlRockFar);
-float _FlMacroOn, _FlPrealpine;
+TEXTURE2D(_FlMacroWide); SAMPLER(sampler_FlMacroWide);   // the render-only wide ring (+-22000 geo m, 21.5 m/px) between mid and far
+TEXTURE2D(_FlRockWide); SAMPLER(sampler_FlRockWide);
+float _FlMacroOn, _FlPrealpine, _FlMacroWideOn;   // _FlMacroWideOn 0: no wide textures bound, mid blends straight into far
 
 static const float FL_MACRO_MID_HALF = 5600.0;    // 8000 geo m * 0.7
+static const float FL_MACRO_WIDE_HALF = 15400.0;  // 22000 geo m * 0.7
 static const float FL_MACRO_FAR_HALF = 28000.0;   // 40000 geo m * 0.7
 
-// Macro fetch at a web-frame world position: returns the coverage weight (0 outside both levels). nWeb = web-frame unit normal,
-// curv: -1 gully .. +1 spur, ao: 0..1 (1 open). Both levels are sampled unconditionally (uniform control flow for the derivatives).
+// Macro fetch at a web-frame world position: returns the coverage weight (0 outside all levels). Blends mid -> wide -> far. nWeb = web-frame unit normal,
+// curv: -1 gully .. +1 spur, ao: 0..1 (1 open). All levels are sampled unconditionally (uniform control flow for the derivatives).
 float FL_MacroFetch(float2 local, out float3 nWeb, out float curv, out float ao, out float4 rock)
 {
     float2 uvM = (local + FL_MACRO_MID_HALF) / (2.0 * FL_MACRO_MID_HALF);
+    float2 uvW = (local + FL_MACRO_WIDE_HALF) / (2.0 * FL_MACRO_WIDE_HALF);
     float2 uvF = (local + FL_MACRO_FAR_HALF) / (2.0 * FL_MACRO_FAR_HALF);
     float4 m = SAMPLE_TEXTURE2D(_FlMacroMid, sampler_FlMacroMid, uvM);
+    float4 w = SAMPLE_TEXTURE2D(_FlMacroWide, sampler_FlMacroWide, uvW);
     float4 f = SAMPLE_TEXTURE2D(_FlMacroFar, sampler_FlMacroFar, uvF);
-    float2 em = abs(uvM - 0.5) * 2.0, ef = abs(uvF - 0.5) * 2.0;           // 0 centre .. 1 edge
+    float2 em = abs(uvM - 0.5) * 2.0, ew = abs(uvW - 0.5) * 2.0, ef = abs(uvF - 0.5) * 2.0;   // 0 centre .. 1 edge
     float wM = 1.0 - smoothstep(0.80, 0.97, max(em.x, em.y));              // mid inside its extent, blended out near the edge
+    float wW = _FlMacroWideOn * (1.0 - smoothstep(0.80, 0.97, max(ew.x, ew.y)));   // wide between mid and far, blended out near its own edge
     float wF = 1.0 - smoothstep(0.88, 0.99, max(ef.x, ef.y));              // far covers the rest, fades off at its own edge
-    float4 s = lerp(f, m, wM);
-    rock = lerp(SAMPLE_TEXTURE2D(_FlRockFar, sampler_FlRockFar, uvF), SAMPLE_TEXTURE2D(_FlRockMid, sampler_FlRockMid, uvM), wM);
+    float4 s = lerp(lerp(f, w, wW), m, wM);
+    rock = lerp(lerp(SAMPLE_TEXTURE2D(_FlRockFar, sampler_FlRockFar, uvF), SAMPLE_TEXTURE2D(_FlRockWide, sampler_FlRockWide, uvW), wW),
+                SAMPLE_TEXTURE2D(_FlRockMid, sampler_FlRockMid, uvM), wM);
     float2 nxz = s.rg * 2.0 - 1.0;
     float nl = dot(nxz, nxz); if (nl > 0.9801) nxz *= 0.99 * rsqrt(nl);
     nWeb = float3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0001)), nxz.y);
     curv = clamp((s.b - 0.5) * 2.0, -1.0, 1.0);
     ao = s.a;
-    return max(wM, wF);
+    return max(max(wM, wW), wF);
 }
 
 // How strongly the macro normal replaces the vertex normal: the vertex grid is coarse and its facets show with distance.

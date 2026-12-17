@@ -1,6 +1,6 @@
 """Bake per-pixel macro relief textures from a venue's DEM levels (run bake_venue_dem.py first).
 
-  python -I Tools/VenueBake/bake_venue_macro.py [venue ...] [--levels mid far]      (default: garda, mid + far)
+  python -I Tools/VenueBake/bake_venue_macro.py [venue ...] [--levels mid far]      (default: garda, mid + wide + far)
 
 Writes Assets/FoilLab/Resources/TerrainMacro/<id>-<level>-macro.bytes (+ .meta; a PNG, imported as a TextAsset so Resources.Load works in
 player builds). Same extent, size and pixel convention as that level's DEM (Data/Baked/areas/<id>-<level>.png.bytes): pixel (i, j) centre =
@@ -9,7 +9,7 @@ player builds). Same extent, size and pixel convention as that level's DEM (Data
   B     curvature, 0.5 planar, >0.5 convex ridge, <0.5 concave gully: -Laplacian of the DEM smoothed with a ~90 m gaussian, scaled by the
         98th percentile of |curvature| over land and clamped
   A     sky-view ambient occlusion 0..1 (1 = open): 1 - mean(sin(horizon elevation)) over 16 azimuths, horizon searched out to ~1.5 km
-        (mid) / ~5 km (far), land heights as baked (lake surface = 0)
+        (mid) / ~3 km (wide, +-22 km, render-only) / ~5 km (far), land heights as baked (lake surface = 0)
 Water pixels: flat normal (0.5, 0.5), B = 0.5, A = 1 (255).
 """
 import io
@@ -26,9 +26,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 AREAS = ROOT / "Assets" / "FoilLab" / "Data" / "Baked" / "areas"
 OUT = ROOT / "Assets" / "FoilLab" / "Resources" / "TerrainMacro"
-HALF = {"near": 1600, "mid": 8000, "far": 40000}
+HALF = {"near": 1600, "mid": 8000, "wide": 22000, "far": 40000}
 KERNEL_M = 90.0
-AO_RADIUS_M = {"mid": 1500.0, "far": 5000.0}
+AO_RADIUS_M = {"mid": 1500.0, "wide": 3000.0, "far": 5000.0}
 META = "fileFormatVersion: 2\nguid: {g}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 FOLDER_META = "fileFormatVersion: 2\nguid: {g}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
 
@@ -93,7 +93,7 @@ def bake(vid, level):
 
 if __name__ == "__main__":
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
-    levels = ["mid", "far"]
+    levels = ["mid", "wide", "far"]
     if "--levels" in sys.argv:
         i = sys.argv.index("--levels"); levels = [x for x in sys.argv[i + 1:] if not x.startswith("--")]; args = [x for x in args if x not in levels]
     for vid in args or ["garda"]:

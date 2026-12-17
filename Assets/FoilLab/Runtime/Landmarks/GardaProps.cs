@@ -21,7 +21,7 @@ namespace FoilLab
         public struct TownDef { public string Name; public double Lat, Lon; public float RadiusReal; public int Houses; public float BellReal; public int Cap; public int Seed; public bool Mole; }
 
         // lat / lon: waterfront or harbour of each town (Wikipedia comune centroids sit inland, so these are the lakefront and are snapped to the DEM shore).
-        // Distances are from the Garda origin ~ (45.630 N, 10.655 E).
+        // Distances (in the comments below) are from the OLD mid-lake origin (45.630 N, 10.655 E); the spawn is now 45.8657 N, 10.8494 E in the northern fjord, so these towns are 10-35 km away (drawn as skyline).
         public static readonly TownDef[] Towns =
         {
             new TownDef { Name = "Toscolano-Maderno", Lat = 45.6385, Lon = 10.6040, RadiusReal = 900, Houses = 340, BellReal = 45, Cap = 1, Seed = 101, Mole = true },   // 4.0 km W
@@ -396,12 +396,14 @@ namespace FoilLab
         }
 
         // ---------------------------------------------------------------- entry
-        /// <summary>Adds everything near the mid-lake spawn. add(name, mesh, lodThreshold).</summary>
+        /// <summary>Adds the Garda props (towns / landmarks of the lake, forest belt within +-8 km of the spawn). add(name, mesh, lodThreshold).</summary>
         public static void Build(TerrainQueries q, GeoFrame g, Action<string, Mesh, float> add)
         {
             var town = new MeshKit(); var cyp = new MeshKit(); var land = new MeshKit(); var occ = new HashSet<long>(); var centres = new List<(Vector2 c, float r)>();
             int houses = 0, bells = 0; string log = "";
             foreach (var t in Towns) BuildTown(q, g, t, town, cyp, occ, centres, ref houses, ref bells);
+            // the spawn is now in the northern fjord: the towns nearest it (drawn by ShoreBoulders.Garda with TownMesh houses) keep the forest belt off their roofs
+            foreach (var (la, lo, rr) in new[] { (45.8865, 10.8410, 330f), (45.8743, 10.8750, 260f), (45.8128, 10.7917, 240f), (45.7647, 10.8085, 300f) }) centres.Add((g.ToWeb(la, lo), rr * S));
             Isola(q, g, land, cyp, new System.Random(4242), ref log);
             TorriCastle(q, g, land, ref log);
             Limonaie(q, g, land, ref log);

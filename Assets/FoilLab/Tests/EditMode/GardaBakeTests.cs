@@ -40,11 +40,27 @@ namespace FoilLab.Tests
         }
 
         [Test]
+        public void WideDemIsTheRenderOnlyRing()
+        {
+            // garda-wide.png.bytes (+-22000 geo m, 21.5 m/px) is read by the macro bake and the ground mesh bake only: TerrainQueries stays near / mid / far
+            var rgba = EnvironmentView.DecodeShorePng(File.ReadAllBytes(Baked(Path.Combine("areas", "garda-wide.png.bytes"))));
+            int n = (int)Math.Round(Math.Sqrt(rgba.Length / 4));
+            Assert.AreEqual(2048, n, "wide");
+            int c = (n / 2 * n + n / 2) * 4;
+            Assert.Greater(rgba[c + 2], 127, "wide DEM: origin is water");
+            // same lake datum as the other levels: the wide DEM's origin pixel reads the same height (m, 0.1 m units) as the mid DEM's
+            int Hmm(byte[] a, int k) => a[k] * 256 + a[k + 1];
+            var mid = EnvironmentView.DecodeShorePng(File.ReadAllBytes(Baked(Path.Combine("areas", "garda-mid.png.bytes"))));
+            int nm = (int)Math.Round(Math.Sqrt(mid.Length / 4));
+            Assert.AreEqual(Hmm(mid, (nm / 2 * nm + nm / 2) * 4), Hmm(rgba, c), 20, "same datum as mid (2 m)");
+        }
+
+        [Test]
         public void SpawnIsOpenWaterClearOfEveryShore()
         {
             var q = Q();
             Assert.IsTrue(q.IsWater(0, 0), "origin is water");
-            Assert.GreaterOrEqual(q.DistanceToShore(0, 0), 1500 * TerrainQueries.S, "spawn clear of shore (world m)");
+            Assert.GreaterOrEqual(q.DistanceToShore(0, 0), 1000 * TerrainQueries.S, "spawn clear of shore (world m; the sheer-wall spawn is 1.1 km off the fjord wall)");
             Assert.LessOrEqual(q.HeightAt(0, 0), 0, "lake surface");
         }
 
@@ -65,9 +81,9 @@ namespace FoilLab.Tests
             using (var ms = new MemoryStream()) { gz.CopyTo(ms); raw = ms.ToArray(); }
             using (var r = new BinaryReader(new MemoryStream(raw)))
             {
-                Assert.AreEqual("FLTG", Encoding.ASCII.GetString(r.ReadBytes(4))); Assert.AreEqual(1u, r.ReadUInt32()); Assert.AreEqual(3u, r.ReadUInt32());
-                var min = new[] { 100000, 500000, 900000 }; int k = 0;
-                foreach (var name in new[] { "terrain.near", "terrain.mid", "terrain.far" })
+                Assert.AreEqual("FLTG", Encoding.ASCII.GetString(r.ReadBytes(4))); Assert.AreEqual(1u, r.ReadUInt32()); Assert.AreEqual(4u, r.ReadUInt32());
+                var min = new[] { 100000, 500000, 700000, 500000 }; int k = 0;   // the wide and far rings each drop the cells the finer ring covers
+                foreach (var name in new[] { "terrain.near", "terrain.mid", "terrain.wide", "terrain.far" })
                 {
                     Assert.AreEqual(name, Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16()))); r.ReadByte();
                     int nv = (int)r.ReadUInt32(), ni = (int)r.ReadUInt32();
@@ -79,10 +95,11 @@ namespace FoilLab.Tests
             }
         }
 
-        [TestCase("mid", 2048)] [TestCase("far", 2048)]
-        public void MacroTexturesShareTheDemSize(string level, int size)
+        [TestCase("mid", "macro", 2048)] [TestCase("wide", "macro", 2048)] [TestCase("far", "macro", 2048)]
+        [TestCase("mid", "rock", 2048)] [TestCase("wide", "rock", 2048)] [TestCase("far", "rock", 2048)]
+        public void MacroTexturesShareTheDemSize(string level, string kind, int size)
         {
-            var path = Path.Combine(Application.dataPath, "FoilLab", "Resources", "TerrainMacro", $"garda-{level}-macro.bytes");
+            var path = Path.Combine(Application.dataPath, "FoilLab", "Resources", "TerrainMacro", $"garda-{level}-{kind}.bytes");
             var png = File.ReadAllBytes(path);
             Assert.AreEqual(0x89, png[0]); Assert.AreEqual((byte)'P', png[1]);
             int w = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19], h = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];

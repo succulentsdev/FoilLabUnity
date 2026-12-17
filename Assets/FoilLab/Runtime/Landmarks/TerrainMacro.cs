@@ -1,5 +1,5 @@
 // TerrainMacro.cs: loads Lake Garda's macro textures (Resources/TerrainMacro/garda-mid-macro.bytes, garda-far-macro.bytes, TextAssets so player builds ship them; contract in
-// Docs/GARDA_ART_DIRECTION.md) and binds them to TerrainGround.shader (_FlMacroMid / _FlMacroFar / _FlMacroOn / _FlPrealpine).
+// Docs/GARDA_ART_DIRECTION.md) and binds them to TerrainGround.shader (_FlMacroMid / _FlMacroWide / _FlMacroFar / _FlMacroOn / _FlMacroWideOn / _FlPrealpine; garda-wide-macro / -rock are the render-only +-22 km ring between mid and far).
 // Rows are kept in the web's order (row j along +z at v = j / N, exactly as EnvironmentView.DecodeShorePng returns them), linear, mipmapped,
 // trilinear, aniso 8, clamped. Also loads the 8 horizon maps (garda-mid|far-horizon0..3, bilinear, no mips) for _FlHorizonMid0..3 / _FlHorizonFar0..3 / _FlHorizonOn. Fails soft: a missing file leaves _FlMacroOn = 0 and the ground as it was. Every other lake clears it.
 using UnityEngine;
@@ -8,7 +8,7 @@ namespace FoilLab
 {
     public static class TerrainMacro
     {
-        static Texture2D _mid, _far, _rockMid, _rockFar;   // rock material maps (_FlRockMid / _FlRockFar: R rock, G scree, B tone, A streaks; Tools/VenueBake/bake_venue_rock.py); missing = a black 1x1, so no rock
+        static Texture2D _mid, _wide, _far, _rockMid, _rockWide, _rockFar;   // rock material maps (_FlRockMid / _FlRockFar: R rock, G scree, B tone, A streaks; Tools/VenueBake/bake_venue_rock.py); missing = a black 1x1, so no rock
         static readonly Texture2D[] _hMid = new Texture2D[4], _hFar = new Texture2D[4];   // horizon maps (FoilLabTerrainShadow.hlsl): 4 RGBA8 each, 16 azimuths
         static string _lake;
 
@@ -19,7 +19,9 @@ namespace FoilLab
             {
                 Release();
                 _mid = Load("TerrainMacro/garda-mid-macro", "garda macro mid");
+                _wide = Load("TerrainMacro/garda-wide-macro", "garda macro wide");   // optional: without it mid blends straight into far
                 _far = Load("TerrainMacro/garda-far-macro", "garda macro far");
+                _rockWide = _wide != null ? Load("TerrainMacro/garda-wide-rock", "garda rock wide") ?? Blank() : null;
                 _rockMid = Load("TerrainMacro/garda-mid-rock", "garda rock mid") ?? Blank();
                 _rockFar = Load("TerrainMacro/garda-far-rock", "garda rock far") ?? Blank();
                 _lake = lake;
@@ -28,6 +30,10 @@ namespace FoilLab
             bool ok = _mid != null && _far != null;
             Shader.SetGlobalTexture("_FlMacroMid", ok ? _mid : null);
             Shader.SetGlobalTexture("_FlMacroFar", ok ? _far : null);
+            bool wideOk = ok && _wide != null;
+            Shader.SetGlobalTexture("_FlMacroWide", wideOk ? _wide : null);
+            Shader.SetGlobalTexture("_FlRockWide", wideOk ? _rockWide : null);
+            Shader.SetGlobalFloat("_FlMacroWideOn", wideOk ? 1f : 0f);
             Shader.SetGlobalTexture("_FlRockMid", ok ? _rockMid : null);
             Shader.SetGlobalTexture("_FlRockFar", ok ? _rockFar : null);
             Shader.SetGlobalFloat("_FlMacroOn", ok ? 1f : 0f);
@@ -76,6 +82,9 @@ namespace FoilLab
             Shader.SetGlobalFloat("_FlPrealpine", 0f);
             Shader.SetGlobalTexture("_FlMacroMid", null);
             Shader.SetGlobalTexture("_FlMacroFar", null);
+            Shader.SetGlobalTexture("_FlMacroWide", null);
+            Shader.SetGlobalTexture("_FlRockWide", null);
+            Shader.SetGlobalFloat("_FlMacroWideOn", 0f);
             Shader.SetGlobalTexture("_FlRockMid", null);
             Shader.SetGlobalTexture("_FlRockFar", null);
             BindHorizon(false);
@@ -85,9 +94,11 @@ namespace FoilLab
         {
             if (_mid != null) Object.Destroy(_mid);
             if (_far != null) Object.Destroy(_far);
+            if (_wide != null) Object.Destroy(_wide);
+            if (_rockWide != null) Object.Destroy(_rockWide);
             if (_rockMid != null) Object.Destroy(_rockMid);
             if (_rockFar != null) Object.Destroy(_rockFar);
-            _mid = _far = _rockMid = _rockFar = null;
+            _mid = _wide = _far = _rockMid = _rockWide = _rockFar = null;
         }
 
         static Texture2D Blank()

@@ -19,7 +19,7 @@ namespace FoilLab
                 case "cda": return new GeoFrame(47.67251, -116.80418, 100);
                 case "tahoe": return new GeoFrame(39.17, -120.12, 100);
                 case "sfbay": return new GeoFrame(37.86, -122.345, 100);
-                case "garda": return new GeoFrame(45.630, 10.655, 100);   // mid-lake off Toscolano-Maderno / Torri del Benaco, Tools/VenueBake/venues.json (bake_venue_dem.py)
+                case "garda": return new GeoFrame(45.8657, 10.8494, 100);   // northern fjord between Riva and Torbole, 1.1 km off the sheer Rocchetta / Ponale wall to the north-west (data-picked: most exposed rock + relief; was mid-lake 45.630 N 10.655 E), Tools/VenueBake/venues.json (bake_venue_dem.py)
                 case "hoodriver": return new GeoFrame(45.6760, -121.8960, 60);   // Cascade Locks / Bridge of the Gods
                 case "ocean": return new GeoFrame(36.0, -125.0, 0);
                 case "sydney": return new GeoFrame(-33.8545, 151.2340, 265);
