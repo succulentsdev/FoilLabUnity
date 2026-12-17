@@ -104,6 +104,8 @@ namespace FoilLab
         bool _orbitLive; Vector3? _orbitCamOff, _orbitTgtOff; Vector3 _orbitTarget; double _oAz, _oEl, _oDist, _oVaz, _oVel; double _lastH;
         // Helm glance without auto-return (clamped to anatomical head range)
         double _headYaw, _headPitch;
+        /// <summary>First-person head yaw off the bow in degrees (+ = looking to starboard); WASD walking on the small cats moves relative to it.</summary>
+        public double HeadYawDeg => _headYaw;
         float _recenterLeft;
         float _trapLook;                                     // 0 = free head, 1 = trapeze neck limits
         const float TrapLookBlendSeconds = 0.6f, TrapNeckYawDeg = 75f, TrapNeckMinPitchDeg = -35f, TrapNeckMaxPitchDeg = 30f;
@@ -679,7 +681,8 @@ namespace FoilLab
             var boatDef = runner != null && runner.Sim != null ? runner.Sim.Boat : null;
             var hr = CameraModel.ComputeHelmEye(prof, boatDef, o, _sideS);
             Vector3 eyeLocalWeb;
-            if (string.Equals(prof.ClassId, "hobie", StringComparison.OrdinalIgnoreCase) && _rigView != null && _rigView.TryGetCrewEye(out var crewEyeWeb))
+            bool walkEye = smallCat && runner != null && runner.Sim != null && runner.Sim.DirectCrew.Active;   // the walking crew's own position: the drawn crew's eye lags ~0.2 s
+            if (!walkEye && string.Equals(prof.ClassId, "hobie", StringComparison.OrdinalIgnoreCase) && _rigView != null && _rigView.TryGetCrewEye(out var crewEyeWeb))
                 eyeLocalWeb = crewEyeWeb;
             else if (runner != null && runner.Sim != null && runner.Sim.DirectCrew.Active)
                 eyeLocalWeb = new Vector3((float)o.CrewX, (float)(o.CrewY + 0.55), (float)o.CrewZ);

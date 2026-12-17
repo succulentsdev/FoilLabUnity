@@ -283,6 +283,14 @@ namespace FoilLab
                 if (cross && !onTramp) _pendingCross = true;
             }
 
+            if (manualCrewActive && onTramp && !_model.AtTiller && cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv && (fa != 0f || lat != 0f))
+            {   // walking is relative to where you look: W goes toward the view, D to its right
+                float y = (float)(cameraRig.HeadYawDeg * Mathf.Deg2Rad), cy = Mathf.Cos(y), sy = Mathf.Sin(y);
+                float rf = fa * cy - lat * sy, rr = fa * sy + lat * cy;
+                float m = Mathf.Sqrt(rf * rf + rr * rr);
+                if (m > 1f) { rf /= m; rr /= m; }
+                fa = rf; lat = rr;
+            }
             _heldForeAft = fa;
             _heldLateral = onTramp ? lat : 0f;   // A/D are the rudder everywhere but the open trampoline
             _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance != CatamaranCrewStance.Hiking;

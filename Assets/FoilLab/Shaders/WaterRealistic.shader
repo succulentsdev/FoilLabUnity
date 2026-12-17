@@ -562,6 +562,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 V = toCam / max(dist, 1e-4);
                 float2 p = i.p.xy;
                 float footprint = max(length(ddx(p)), length(ddy(p)));
+                float footLace = sqrt(length(ddx(p)) * length(ddy(p)));   // physical-wake lace only: the grazing axis alone no longer averages it away
                 float fpNarrow = min(length(ddx(p)), length(ddy(p)));   // the pixel's width; its depth is handled per wave (slopeVar)
 
                 // geometry: displaced-wave normal (web frame) + two world-space detail layers
@@ -1171,8 +1172,8 @@ Shader "FoilLab/WaterRealistic"
                 bool fieldOnly = _WakeDebug > 3.5;
                 FLWakeLayers wl = (FLWakeLayers)0;
                 if (_WakeDebug != 1.0)
-                    wl = FL_WakeEvalDir(wakePos, wk.b, wk.a, fieldOnly ? 0.0 : aeration,
-                        uTime, dist, footprint, wakeYouth, !fieldOnly, kelvin.track);
+                    wl = FL_WakeEvalDirO(wakePos, wk.b, wk.a, fieldOnly ? 0.0 : aeration,
+                        uTime, dist, footprint, wakeYouth, !fieldOnly, kelvin.track, wakePos - i.p.xy, footLace);
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
                 // the froth at the hull's own waterline: the near-hull foam as centimetre bubbles, a raft that opens into streaks
@@ -1256,7 +1257,7 @@ Shader "FoilLab/WaterRealistic"
                 float bubbleCoverage = wakeAir * _WakeAirStrength * (1.0 - smoothstep(160.0, 520.0, dist));
                 float3 bubbleLight = (0.52 * amb + 0.32 * sunCol * lightIn + 0.06 * floorLight)
                                    * exp(-ext * wl.airDepth / max(0.4, NdotV));
-                bodyTone = lerp(bodyTone, ToneMap(bubbleLight + 0.20 * inscatter), saturate(bubbleCoverage));
+                bodyTone = lerp(bodyTone, ToneMap(bubbleLight * (FL_PhysicalWake() ? FLWL_SUB_TINT : float3(1.0, 1.0, 1.0)) + 0.20 * inscatter), saturate(bubbleCoverage));
                 bodyTone *= 1.0 - 0.18 * saturate(contact + collar);
                 {   // the slow wake under the surface: a short smear of fine bubbles behind each transom, and each wavelet's face
                     // letting a little more or less of the water's own light up to a camera overhead

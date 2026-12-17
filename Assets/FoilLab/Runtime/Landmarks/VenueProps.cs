@@ -42,6 +42,7 @@ namespace FoilLab
             if (detail != null)
             {
                 var mats = new Dictionary<string, Material>(); int i = 0;
+                if (keep != null) VenueHeroes.ClipBuildings(detail.Parts.ConvertAll(pt => pt.Mesh), keep);   // a hero replaces its whole OSM2World building, not just the triangles inside its box
                 bool facades = DetailFacades && baseMat != null && CityFacades.Library != null;   // false: OSM2World detail keeps its own materials / textures; the generic facade library only dresses the plain box skyline
                 foreach (var p in detail.Parts)
                 {

@@ -26,6 +26,26 @@ namespace FoilLab
             public readonly Vector2 C, U, V; public readonly float Hx, Hy;
             public KeepOut(Vector2 c, Vector2 u, Vector2 v, float hx, float hy) { C = c; U = u; V = v; Hx = hx; Hy = hy; }
             public bool Contains(Vector2 p) { var d = p - C; return Mathf.Abs(Vector2.Dot(d, U)) < Hx && Mathf.Abs(Vector2.Dot(d, V)) < Hy; }
+            public bool Near(Vector2 p, float pad) { var d = p - C; return Mathf.Abs(Vector2.Dot(d, U)) < Hx + pad && Mathf.Abs(Vector2.Dot(d, V)) < Hy + pad; }
+            /// <summary>Share (0..1) of a polygon's area (web frame) inside the box.</summary>
+            public float Overlap(Vector2[] poly)
+            {
+                var a = new List<Vector2>(poly.Length); foreach (var p in poly) { var d = p - C; a.Add(new Vector2(Vector2.Dot(d, U), Vector2.Dot(d, V))); }
+                float whole = Area(a); if (whole < 1e-4f) return 0f;
+                for (int e = 0; e < 4 && a.Count > 2; e++)
+                {
+                    int ax = e >> 1; float sg = (e & 1) == 0 ? 1f : -1f, lim = ax == 0 ? Hx : Hy; var o = new List<Vector2>(a.Count + 2);
+                    for (int i = 0; i < a.Count; i++)
+                    {
+                        var p = a[i]; var q = a[(i + 1) % a.Count]; float dp = lim - sg * (ax == 0 ? p.x : p.y), dq = lim - sg * (ax == 0 ? q.x : q.y);
+                        if (dp >= 0) o.Add(p);
+                        if ((dp >= 0) != (dq >= 0)) o.Add(p + (q - p) * (dp / (dp - dq)));
+                    }
+                    a = o;
+                }
+                return a.Count > 2 ? Area(a) / whole : 0f;
+            }
+            static float Area(List<Vector2> p) { float s = 0; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return Mathf.Abs(s) * 0.5f; }
         }
 
         public static string Path(string id) => "landmarks/" + id + "-heroes.bytes";
@@ -74,12 +94,82 @@ namespace FoilLab
 
         public static bool Inside(List<KeepOut> ks, Vector2 p) { foreach (var k in ks) if (k.Contains(p)) return true; return false; }
 
-        /// <summary>FLSK skyline indices whose footprint centroid lies in a keep-out (the boxes a hero replaces).</summary>
+        /// <summary>FLSK skyline indices a hero replaces: footprint centroid in a keep-out, or the keep-out covers at least FootFrac of the footprint (a box that only pokes out of one side survived a centroid test).</summary>
         public static HashSet<int> Covered(List<KeepOut> ks, List<VenueSkyline.Building> bs)
         {
             var s = new HashSet<int>();
-            for (int i = 0; i < bs.Count; i++) { var c = Vector2.zero; foreach (var p in bs[i].Foot) c += p; if (bs[i].Foot.Length > 0 && Inside(ks, c / bs[i].Foot.Length)) s.Add(i); }
+            for (int i = 0; i < bs.Count; i++)
+            {
+                var f = bs[i].Foot; if (f.Length == 0) continue;
+                var c = Vector2.zero; foreach (var p in f) c += p;
+                if (Inside(ks, c / f.Length)) { s.Add(i); continue; }
+                foreach (var k in ks) if (k.Overlap(f) >= FootFrac) { s.Add(i); break; }
+            }
             return s;
+        }
+
+        const float FootFrac = 0.2f;   // share of an FLSK footprint inside a keep-out that counts it as covered
+        const float TriFrac = 0.12f;   // share of an OSM2World building's triangles (centroid in a keep-out) ... 
+        const float RoofFrac = 0.2f;   // ... or of its roof area, past which the whole building is the hero's and goes
+        const float BubblePad = 150f;  // real m around a keep-out within which detail triangles are grouped into buildings
+
+        /// <summary>Drops the OSM2World buildings a hero replaces, whole. A building is the set of detail triangles (across every part) joined by shared
+        /// vertices; if at least TriFrac of its triangles or RoofFrac of its roof area have their centroid in a keep-out, every one of its triangles goes.
+        /// Clip() alone removed only the triangles inside the box and left the rest of a tower, podium or roof fan beside / over the hero. Run before Clip().</summary>
+        public static void ClipBuildings(IList<Mesh> parts, List<KeepOut> ks)
+        {
+            if (ks == null || ks.Count == 0 || parts.Count == 0) return;
+            float pad = BubblePad * S;
+            var vs = new Vector3[parts.Count][]; var ix = new int[parts.Count][]; var root = new int[parts.Count][];   // root[p][t]: vertex id of triangle t's first corner, -1 outside the bubbles
+            var ids = new Dictionary<long, int>(); var dsu = new List<int>();
+            int Id(Vector3 v)
+            {
+                long q(float a) => Mathf.Clamp(Mathf.RoundToInt(a * 20f), -1048575, 1048575) + 1048576L;
+                long key = (q(v.x) << 42) | (q(v.y) << 21) | q(v.z);
+                if (ids.TryGetValue(key, out int id)) return id;
+                id = dsu.Count; dsu.Add(id); ids[key] = id; return id;
+            }
+            int Find(int x) { while (dsu[x] != x) { dsu[x] = dsu[dsu[x]]; x = dsu[x]; } return x; }
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var m = parts[p]; vs[p] = m.vertices; ix[p] = m.triangles; var v = vs[p]; var idx = ix[p];
+                root[p] = new int[idx.Length / 3];
+                for (int t = 0; t < idx.Length; t += 3)
+                {
+                    var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f; var w = new Vector2(c.x, -c.z); bool near = false;
+                    foreach (var k in ks) if (k.Near(w, pad)) { near = true; break; }
+                    if (!near) { root[p][t / 3] = -1; continue; }
+                    int a = Id(v[idx[t]]), b = Id(v[idx[t + 1]]), d = Id(v[idx[t + 2]]);
+                    int ra = Find(a), rb = Find(b), rd = Find(d); dsu[rb] = ra; dsu[Find(rd)] = ra;
+                    root[p][t / 3] = a;
+                }
+            }
+            int n = dsu.Count; var tri = new int[n]; var hit = new int[n]; var roof = new float[n]; var roofHit = new float[n];
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var v = vs[p]; var idx = ix[p];
+                for (int t = 0; t < idx.Length; t += 3)
+                {
+                    if (root[p][t / 3] < 0) continue;
+                    int r = Find(root[p][t / 3]);
+                    Vector3 a = v[idx[t]], b = v[idx[t + 1]], c = v[idx[t + 2]]; var nrm = Vector3.Cross(b - a, c - a); float len = nrm.magnitude;
+                    float ra = len > 1e-9f && Mathf.Abs(nrm.y) / len > 0.7f ? Mathf.Abs(nrm.y) * 0.5f : 0f;   // horizontal triangles only: roof area
+                    var cen = (a + b + c) / 3f; bool inside = Inside(ks, new Vector2(cen.x, -cen.z));
+                    tri[r]++; roof[r] += ra; if (inside) { hit[r]++; roofHit[r] += ra; }
+                }
+            }
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var idx = ix[p]; List<int> keep = null;
+                for (int t = 0; t < idx.Length; t += 3)
+                {
+                    bool gone = false;
+                    if (root[p][t / 3] >= 0) { int r = Find(root[p][t / 3]); gone = hit[r] > 0 && (hit[r] >= TriFrac * tri[r] || roofHit[r] >= RoofFrac * roof[r]); }
+                    if (gone && keep == null) { keep = new List<int>(idx.Length); for (int u = 0; u < t; u++) keep.Add(idx[u]); }
+                    if (keep != null && !gone) { keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]); }
+                }
+                if (keep != null) { parts[p].SetTriangles(keep, 0); parts[p].RecalculateBounds(); }
+            }
         }
 
         /// <summary>Drops the triangles of a Unity-frame mesh whose centroid lies in a keep-out (OSM2World detail under a hero). False when none did.</summary>
@@ -92,7 +182,7 @@ namespace FoilLab
                 if (Inside(ks, new Vector2(c.x, -c.z))) continue;   // Unity -> web
                 keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]);
             }
-            if (keep.Count == idx.Length) return false;
+            if (keep.Count == idx.Length && idx.Length > 0) return false;   // (a mesh ClipBuildings emptied reads as clipped, so the caller disposes it)
             m.SetTriangles(keep, 0); m.RecalculateBounds();
             return true;
         }

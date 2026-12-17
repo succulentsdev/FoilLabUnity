@@ -71,13 +71,84 @@ float4 FLW_Mask(float2 pw)
     return SAMPLE_TEXTURE2D_LOD(uWakeMask, sampler_uWakeMask, saturate(uv), 0.0) * fade;
 }
 
+// cellular noise, p in cell units: x = F1, y = F2 - F1 (0 on the cell borders), z = the nearest feature's id (0..1)
+float3 FLW_Cell(float2 p)
+{
+    float2 i = floor(p), f = p - i;
+    float d1 = 8.0, d2 = 8.0, id = 0.0;
+    [unroll] for (int y = -1; y <= 1; y++)
+    [unroll] for (int x = -1; x <= 1; x++)
+    {
+        float2 c = float2(x, y);
+        float2 h = FLW_Hash22(i + c);
+        float2 r = c + h - f;
+        float d = dot(r, r);
+        if (d < d1) { d2 = d1; d1 = d; id = frac(h.x * 7.31 + h.y * 13.7); }
+        else if (d < d2) d2 = d;
+    }
+    d1 = sqrt(d1);
+    return float3(d1, sqrt(d2) - d1, id);
+}
+
+// Physical wake (FL_PhysicalWake() only; Docs/WAKE_FOAM_LAYERS_PLAN.md). fieldC / fieldBubbles: the field's foam and bubbles as
+// cover (0..1); qL: the water particle's rest label minus drift (the pattern rides the sea's orbits); footLace: the geometric-mean
+// pixel footprint in metres. Layer A is the smooth field itself; layer B is the field's foam thresholding two cellular patterns,
+// so as the foam decays astern it erodes from webs to veins to specks, never to a uniform smear.
+FLWakeLayers FLW_PhysLayers(float2 qL, float fieldC, float fieldBubbles, float youth, float ageN, float footLace)
+{
+    FLWakeLayers o = (FLWakeLayers)0;
+    o.youth = youth;
+    o.air = saturate(FLWL_SUB_BUB_K * fieldBubbles + FLWL_SUB_FOAM_K * fieldC);
+    o.airDepth = lerp(FLWL_SUB_DEPTH_NEW, FLWL_SUB_DEPTH_OLD, ageN);
+    o.foamTexture = 0.5;
+    float dens = fieldC;
+    [branch] if (dens < 0.01) return o;
+
+    // speckle (also the web's pores): resolved while a pixel is under ~half a cell, its mean once wider than ~1.5 cells
+    float keep = FLWL_SPECK_KEEP * smoothstep(0.01, FLWL_SPECK_DENS_HI, dens);
+    float sRes = smoothstep(0.5, 1.5, footLace / FLWL_SPECK_M);
+    float speck = keep * 3.14159265 * FLWL_SPECK_R * FLWL_SPECK_R;   // mean coverage
+    float pores = 1.0;
+    [branch] if (sRes < 1.0)
+    {
+        float3 s = FLW_Cell(qL / FLWL_SPECK_M + 41.3);
+        float aaS = footLace / FLWL_SPECK_M + 0.03;
+        float dot1 = (1.0 - smoothstep(FLWL_SPECK_R - aaS, FLWL_SPECK_R + aaS, s.x)) * step(s.z, keep);
+        speck = lerp(dot1, speck, sRes);
+        pores = lerp(lerp(1.0 - FLWL_WEB_PORE, 1.0, smoothstep(0.12, 0.32, s.x)), 1.0, sRes);
+    }
+
+    // web: veins along the warped cell borders, wider with density
+    float wW = FLWL_WEB_W_MAX * pow(saturate((dens - FLWL_WEB_DENS_LO) / (1.0 - FLWL_WEB_DENS_LO)), 0.7);
+    float web = 0.0;
+    [branch] if (wW > 0.0)
+    {
+        float wRes = smoothstep(0.5, 1.4, footLace / FLWL_WEB_M);
+        float webMean = saturate(1.1 * wW);
+        web = webMean;
+        [branch] if (wRes < 1.0)
+        {
+            float2 wq = qL / FLWL_WEB_WARP_M;
+            float2 warp = (float2(FLW_VNoise(wq), FLW_VNoise(wq + 7.7)) - 0.5) * (2.0 * FLWL_WEB_WARP);
+            float3 w = FLW_Cell(qL / FLWL_WEB_M + warp);
+            float aaW = footLace / FLWL_WEB_M + 0.02;
+            web = lerp((1.0 - smoothstep(wW - aaW, wW + aaW, w.y)) * pores, webMean, wRes);
+            o.foamTexture = saturate(0.35 + 0.65 * saturate(w.y / max(wW, 1e-3)) * pores);
+        }
+    }
+    o.foam = saturate(max(web, FLWL_SPECK_GAIN * speck)) * smoothstep(0.0, 0.08, dens);
+    return o;
+}
+
 // pw: web-frame xz of the displaced surface point; field: the wake field's foam (B) and bubbles (A) here;
 // kelvinAir: the analytic aeration wedge behind the hull (0 when unused); t: seconds; dist: metres to the camera;
 // footprint: metres per pixel here (taken by the caller outside any branch: no derivatives are taken in here).
 // fieldYouthIn: the field's own freshness (1 just made … 0 old; the wave-equation wake's B channel), or < 0 to derive it from
 // the foam amount. With it the foam already sits only on the crests, so the stern hold-down below is skipped.
-FLWakeLayers FL_WakeEvalDir(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
-    float fieldYouthIn, bool useMask, float2 track)
+// orbit: the surface's horizontal displacement here (displaced minus rest xz), footLace: the geometric-mean footprint (m); both
+// are read only by the physical wake (FL_WakeEvalDir passes 0 and footprint)
+FLWakeLayers FL_WakeEvalDirO(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
+    float fieldYouthIn, bool useMask, float2 track, float2 orbit, float footLace)
 {
     FLWakeLayers o = (FLWakeLayers)0;
     float4 m = useMask && uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
@@ -102,6 +173,8 @@ FLWakeLayers FL_WakeEvalDir(float2 pw, float fieldFoam, float fieldAir, float ke
     float wM = saturate(mp / max(mp + max(fieldC, fieldBubbles), 1e-4));
     float youth = lerp(fieldYouth, m.g, wM);
     float ageN = 1.0 - youth;
+    // physical wake: its own two layers (no track squeeze, no grey far average, no sheet); the code below is the old wake's
+    [branch] if (FL_PhysicalWake()) return FLW_PhysLayers(q - orbit, fieldC, fieldBubbles, youth, ageN, footLace);
 
     // gentle outward spreading: away from the trail's centre line, by the trail's age in seconds (continuous: central
     // differences of the bilinear mask, so the offset has no texel steps)
@@ -191,6 +264,12 @@ FLWakeLayers FL_WakeEvalDir(float2 pw, float fieldFoam, float fieldAir, float ke
     o.airDepth = lerp(0.13, 0.62, ageN) * lerp(1.25, 0.75, clouds);
     o.youth = youth;
     return o;
+}
+
+FLWakeLayers FL_WakeEvalDir(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
+    float fieldYouthIn, bool useMask, float2 track)
+{
+    return FL_WakeEvalDirO(pw, fieldFoam, fieldAir, kelvinAir, t, dist, footprint, fieldYouthIn, useMask, track, float2(0.0, 0.0), footprint);
 }
 
 FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
