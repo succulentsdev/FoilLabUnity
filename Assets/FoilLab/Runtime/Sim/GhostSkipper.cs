@@ -16,7 +16,7 @@ namespace FoilLab.Sim
         public const double TrapTau = 1.2;    // s, getting out on / in off the wire
         public const double MoveTau = 0.6;    // s, moving across the boat (tacks, stance changes)
         const double SeatAboveTramp = 0.3;    // body CG above the tramp / deck when seated or hiking
-        public const double FadeFromKt = 8;   // TwoUp.Auto: no ghost weight up to this wind,
+        public const double FadeFromKt = 4;   // TwoUp.Auto: no ghost weight up to this wind (Grant 2026-12-17: 4, so the light-air crew work counts),
         public const double FadeToKt = 14;    // all of it from this wind (smoothstep between)
         public const double WindTau = 10;     // s, the wind average that sets it (a gust does not)
         public const double MassTau = 3;      // s, the weight coming on / off (she settles, she does not drop)

@@ -71,7 +71,6 @@ namespace FoilLab.Tests
                     + $" | one 150: {heavy.Kt,5:0.00} kt heel {heavy.HeelLee,5:0.0}° cap {heavy.Capsized}"
                     + $" | auto: {auto.Kt,5:0.00} kt heel {auto.HeelLee,5:0.0}° cap {auto.Capsized}");
                 Assert.IsFalse(auto.Capsized, $"{tws} kt: auto two-up stays up");
-                if (tws <= 8) Assert.AreEqual(solo.Kt, auto.Kt, 0.05, $"{tws} kt: auto floats as light as solo");
                 Assert.IsFalse(ghost.Capsized, $"{tws} kt: two-up she stays up");
                 if (tws >= 13 && !solo.Capsized) Assert.Less(ghost.HeelLee, solo.HeelLee + 0.5, $"{tws} kt: the ghost's weight to windward holds her flatter");
                 if (tws >= 18) Assert.Greater(ghost.Kt, solo.Kt, $"{tws} kt: two-up righting moment carries more power");
@@ -126,8 +125,8 @@ namespace FoilLab.Tests
         [Test]
         public void MassTarget_FadesWithWind()
         {
-            Assert.AreEqual(0, GhostSkipper.MassTarget(70, TwoUp.Auto, 6), 1e-9);
-            Assert.AreEqual(35, GhostSkipper.MassTarget(70, TwoUp.Auto, 11), 1e-9);
+            Assert.AreEqual(0, GhostSkipper.MassTarget(70, TwoUp.Auto, 4), 1e-9);
+            Assert.AreEqual(35, GhostSkipper.MassTarget(70, TwoUp.Auto, 9), 1e-9);
             Assert.AreEqual(70, GhostSkipper.MassTarget(70, TwoUp.Auto, 18), 1e-9);
             Assert.AreEqual(0, GhostSkipper.MassTarget(70, TwoUp.Off, 18), 1e-9);
             Assert.AreEqual(70, GhostSkipper.MassTarget(70, TwoUp.Always, 4), 1e-9);
@@ -137,10 +136,10 @@ namespace FoilLab.Tests
         [Test]
         public void Auto_WeightComesOnSlowlyAsTheWindBuilds_DryBoatUnchanged()
         {
-            var c = new SimControls { Tws = 6, Twa = 100, MainSheet = 60, JibSheet = 60, CrewMode = CrewMode.Hike, SmallCatRealistic = true, CrewMassOverride = 80, TwoUp = TwoUp.Auto };
+            var c = new SimControls { Tws = 3, Twa = 100, MainSheet = 60, JibSheet = 60, CrewMode = CrewMode.Hike, SmallCatRealistic = true, CrewMassOverride = 80, TwoUp = TwoUp.Auto };
             var s = new FoilSim("hobie16", c, null, new ResetOptions { Controls = ControlPatch.From(c), U0 = 3, Model = PhysicsModel.Realism });
             for (int i = 0; i < 120; i++) s.Step(H);
-            Assert.AreEqual(0, s.Out.GhostKg, 1e-6, "6 kt: solo weight");
+            Assert.AreEqual(0, s.Out.GhostKg, 1e-6, "3 kt: solo weight");
             Assert.AreEqual(225, s.Boat.Mass.Total, 1e-6, "dry 145 + player 80");
             s.Ctl.Tws = 18;
             for (int i = 0; i < 240; i++) s.Step(H);
