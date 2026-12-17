@@ -124,6 +124,13 @@ namespace FoilLab
         /// <summary>Whisker spray off every wet bow (BowSpray), scaled by that hull's bow-wave strength. Not in the web build: 0
         /// gives back its spray exactly.</summary>
         public double BowSprayGain = 1;
+        /// <summary>Scales SprayFromEvents burst counts (slam / splash / foil breach). 1 = legacy; EnvironmentView
+        /// sets 0.5 while bow-splash particles carry the droplets, so events do not double-throw.</summary>
+        public double EventSprayGain = 1;
+        /// <summary>Scales the piercing-appendage spray strength (Spray.Pierce: struts / rudders). 1 = legacy;
+        /// EnvironmentView sets 0.3 while bow-splash particles carry the droplets, so piercings do not
+        /// double-throw against the splash pool's own pierce emitters.</summary>
+        public double PierceSprayGain = 1;
         public bool GpuBowLanding;
         public bool BowFilmEnabled = true;
         public double BowIncomingFlow { get; private set; }
@@ -274,6 +281,7 @@ namespace FoilLab
             WakeCount = 0;
             FeedTrailsAndSpray(o, t, dt, tws, speed, camWeb);
             if (WakeOn) BuildWakeSources(o, boatPos, speed);
+            BuildWakeEmitters(o, waves);   // after PartitionBowFlow (inside FeedTrailsAndSpray) has settled film/breaking
         }
 
         // env.js: long soft foam trails (with or without the field) at wet hull sterns and piercing struts, then the fine
@@ -318,7 +326,7 @@ namespace FoilLab
                 Spray.AirK = SprayWindGain; Spray.AirX = fwd.x * o.AirFlowX - fwd.z * o.AirFlowZ; Spray.AirZ = fwd.z * o.AirFlowX + fwd.x * o.AirFlowZ;
                 Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
                 foreach (var p in _pierce)
-                    Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
+                    Spray.Pierce(KeyOfPierce(p), p.pos, p.s * PierceSprayGain, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
             }
             PartitionBowFlow(dt, camera);
             if (Spray != null)
@@ -635,6 +643,59 @@ namespace FoilLab
         public readonly BowCoupling Coupling = new BowCoupling(FoilSim.MaxHullEmitters);
         public int HullFxCount;
 
+        /// <summary>Wake-particle emitter snapshot of one hull/ama, web frame, refreshed at the end of every Update
+        /// (whether or not WakeOn: particles may replace the field, not only supplement it). Presentation only: nothing
+        /// here feeds the sim, the wake field or the existing spray/trails. Every value is continuous in speed and
+        /// immersion: there is no hard speed gate in the snapshot; a dry or slow hull simply carries near-zero
+        /// Strength/Pierce/film/breaking, and the consumer scales its emission rate by them. Positions sit on the local
+        /// sea (LipPort/LipStarboard on the bow ridge at WakeLipFraction of the entry run, the whisker spray's middle
+        /// sample; beside the stem at HalfBeam while no entry is engaged). Velocities are finite differences of the
+        /// drawn positions at the render clock (SeaTime), so they include heave/pitch/roll and the waterline slide;
+        /// on the first frame, after a reset, or on an implausible jump they fall back to the boat's horizontal
+        /// velocity. FilmFlow is m³/s of sheet flow per side (PartitionBowFlow), FilmSpeed its launch speed m/s,
+        /// Breaking 0..1 crest steepness per side, Pierce/Slam/Fade as in HullFx.</summary>
+        public struct WakeHullEmitter
+        {
+            public int HullIndex;
+            public bool Wet, Ama;
+            public V3 Bow, Stern, LipPort, LipStarboard, Fwd, Right;
+            public V3 BowVelocity, SternVelocity, LipPortVelocity, LipStarboardVelocity;
+            public double Strength, Pierce, Slam, Fade, Submerge, Immersion, Speed, HalfBeam, Length;
+            public double PortFilmFlow, StarboardFilmFlow, PortFilmSpeed, StarboardFilmSpeed;
+            public double PortBreaking, StarboardBreaking;
+            public V3 Lip(int side) => side < 0 ? LipPort : LipStarboard;
+            public V3 LipVelocity(int side) => side < 0 ? LipPortVelocity : LipStarboardVelocity;
+            public double FilmFlow(int side) => side < 0 ? PortFilmFlow : StarboardFilmFlow;
+            public double FilmSpeed(int side) => side < 0 ? PortFilmSpeed : StarboardFilmSpeed;
+            public double Breaking(int side) => side < 0 ? PortBreaking : StarboardBreaking;
+        }
+
+        /// <summary>One appendage piercing the surface (foil strut or rudder, the private _pierce list), web frame:
+        /// Position on the sea, Velocity as in WakeHullEmitter (matched across frames by Key, the same stable key the
+        /// foam trails and spray use), Strength 0..1 continuous in speed (rudders scaled 0.6, as the contacts are),
+        /// Side -1 port / +1 starboard, LateralDistance m from the centreline.</summary>
+        public struct WakePierceEmitter
+        {
+            public int Key, Side;
+            public bool Rudder;
+            public V3 Position, Velocity;
+            public double Strength, LateralDistance;
+        }
+
+        /// <summary>Fraction of the bow entry run the snapshot's lip points sit at (the whisker spray's middle sample).</summary>
+        public const double WakeLipFraction = 0.16;
+        public readonly WakeHullEmitter[] WakeHullEmitters = new WakeHullEmitter[FoilSim.MaxHullEmitters];
+        public int WakeHullEmitterCount;
+        public readonly WakePierceEmitter[] WakePierceEmitters = new WakePierceEmitter[32];
+        public int WakePierceEmitterCount;
+        /// <summary>Render-clock time (SeaTime) the emitter snapshot was taken at, and the interval since the previous
+        /// snapshot (0 on the first frame or after a reset): the consumer's emission dt, independent of the sim Dt.</summary>
+        public double WakeEmitterTime, WakeEmitterDt;
+        readonly WakePierceEmitter[] _prevWakePierces = new WakePierceEmitter[32];
+        int _prevWakeHullCount, _prevWakePierceCount;
+        double _wakeSnapT;
+        bool _wakeSnapValid;
+
         /// <summary>The wake field's wave speed this frame (m/s) matched to the boat so its V opens at Kelvin's 19.5° (c = U sin
         /// 19.47° = U / 3) instead of the fixed-speed Mach cone that narrowed with speed; 0 leaves the field at its own speed.
         /// WakeFieldView clamps it to the scheme's stability limit.</summary>
@@ -849,6 +910,78 @@ namespace FoilLab
             };
         }
 
+        // Wake-particle snapshot (see WakeHullEmitter): a read-only copy of this frame's Hulls/_pierce plus point
+        // velocities. Runs after PartitionBowFlow so film flow and the retained crest heights are final. No speed
+        // gate and no WakeOn gate: dry/slow hulls are reported with their (near-zero) continuous strengths.
+        void BuildWakeEmitters(SimOutput o, WaveModel waves)
+        {
+            double dtSnap = SeaTime - _wakeSnapT;
+            bool hasPrev = _wakeSnapValid && !Reset;
+            bool canDiff = hasPrev && dtSnap > 1e-6 && dtSnap <= 0.25;
+            WakeEmitterTime = SeaTime;
+            WakeEmitterDt = hasPrev ? SimMath.Clamp(dtSnap, 0, 0.25) : 0;
+            // fallback point velocity: the boat's horizontal velocity (u along the heading, w to starboard)
+            var boatVel = new V3(BoatFwdX * o.U - BoatFwdZ * o.W, 0, BoatFwdZ * o.U + BoatFwdX * o.W);
+            int n = Math.Min(HullFxCount, WakeHullEmitters.Length);
+            for (int h = 0; h < n; h++)
+            {
+                var e = Hulls[h];
+                var prev = WakeHullEmitters[h];   // last frame's entry for this hull slot, read before overwriting
+                bool prevOk = hasPrev && h < _prevWakeHullCount;
+                bool lipOk = e.Entry.Run > 0 && e.Entry.Width > 0;
+                var lipP = lipOk ? e.Lip(-1, WakeLipFraction, waves, SeaTime) : e.Bow - e.Right * e.HalfBeam;
+                var lipS = lipOk ? e.Lip(1, WakeLipFraction, waves, SeaTime) : e.Bow + e.Right * e.HalfBeam;
+                WakeHullEmitters[h] = new WakeHullEmitter
+                {
+                    HullIndex = h, Wet = e.Wet, Ama = e.Ama,
+                    Bow = e.Bow, Stern = e.Stern, LipPort = lipP, LipStarboard = lipS, Fwd = e.Fwd, Right = e.Right,
+                    BowVelocity = EmitterVelocity(e.Bow, prev.Bow, prev.BowVelocity, prevOk, canDiff, dtSnap, boatVel),
+                    SternVelocity = EmitterVelocity(e.Stern, prev.Stern, prev.SternVelocity, prevOk, canDiff, dtSnap, boatVel),
+                    LipPortVelocity = EmitterVelocity(lipP, prev.LipPort, prev.LipPortVelocity, prevOk, canDiff, dtSnap, boatVel),
+                    LipStarboardVelocity = EmitterVelocity(lipS, prev.LipStarboard, prev.LipStarboardVelocity, prevOk, canDiff, dtSnap, boatVel),
+                    Strength = e.Strength, Pierce = e.Pierce, Slam = e.Slam, Fade = e.Fade, Submerge = e.Submerge,
+                    Immersion = e.Immersion, Speed = e.Speed, HalfBeam = e.HalfBeam, Length = e.Length,
+                    PortFilmFlow = e.PortFilm, StarboardFilmFlow = e.StarboardFilm,
+                    PortFilmSpeed = e.PortLaunchSpeed, StarboardFilmSpeed = e.StarboardLaunchSpeed,
+                    PortBreaking = e.Breaking(-1), StarboardBreaking = e.Breaking(1),
+                };
+            }
+            WakeHullEmitterCount = n;
+            _prevWakeHullCount = n;
+            // piercings: copy last frame's out first, since velocities match by Key across the overwrite
+            _prevWakePierceCount = Math.Min(WakePierceEmitterCount, _prevWakePierces.Length);
+            for (int i = 0; i < _prevWakePierceCount; i++) _prevWakePierces[i] = WakePierceEmitters[i];
+            int m = Math.Min(_pierce.Count, WakePierceEmitters.Length);
+            for (int i = 0; i < m; i++)
+            {
+                var p = _pierce[i];
+                int key = KeyOfPierce(p);
+                V3 prevPos = default, prevVel = default; bool prevOk = false;
+                if (hasPrev)
+                    for (int j = 0; j < _prevWakePierceCount; j++)
+                        if (_prevWakePierces[j].Key == key) { prevPos = _prevWakePierces[j].Position; prevVel = _prevWakePierces[j].Velocity; prevOk = true; break; }
+                WakePierceEmitters[i] = new WakePierceEmitter
+                {
+                    Key = key, Side = p.side == 'S' ? 1 : -1, Rudder = p.station == 'R',
+                    Position = p.pos, Strength = p.s, LateralDistance = p.lz,
+                    Velocity = EmitterVelocity(p.pos, prevPos, prevVel, prevOk, canDiff, dtSnap, boatVel),
+                };
+            }
+            WakePierceEmitterCount = m;
+            _wakeSnapT = SeaTime;
+            _wakeSnapValid = true;
+        }
+
+        // Finite difference of a drawn point; holds the previous velocity on a repeated render instant, and falls
+        // back to the boat velocity with no previous point or on a jump no hull point can make (teleport, boat swap).
+        static V3 EmitterVelocity(V3 pos, V3 prevPos, V3 prevVel, bool hasPrev, bool canDiff, double dtSnap, V3 fallback)
+        {
+            if (!hasPrev) return fallback;
+            if (!canDiff) return prevVel;
+            double vx = (pos.x - prevPos.x) / dtSnap, vy = (pos.y - prevPos.y) / dtSnap, vz = (pos.z - prevPos.z) / dtSnap;
+            return vx * vx + vy * vy + vz * vz <= 1600 ? new V3(vx, vy, vz) : fallback;   // 40 m/s; also rejects NaN
+        }
+
         void AddWakeSource(int key, double phase, double x, double z, double r, double push, double foam, double bub, double osc, bool transient = false)
         {
             if (WakeCount >= WakeSources.Length) return;
@@ -885,9 +1018,13 @@ namespace FoilLab
                         double requested = (incoming - film) * tear
                             * Math.Min(0.20, BowSprayGain * (0.025 + 0.075 * impact)) * (0.25 + 0.75 * detail);
                         int key = (2 << 24) | (h << 1) | (side > 0 ? 1 : 0);
+                        // Parcel size follows the pre-gain flow: BowParcelFor(requested) would shrink the beads
+                        // as the gain thins the volume, holding the bead count near its cap and defeating the
+                        // gain (0.15 in splash-particle mode must mean fewer beads, not smaller ones).
+                        float parcel = FoilSpray.BowParcelFor(requested / Math.Min(1.0, BowSprayGain));
                         droplets = Spray.BowWhisker(key, e.Lip(side, 0.045, _evWaves, SeaTime),
                             e.Lip(side, 0.16, _evWaves, SeaTime), e.Lip(side, 0.34, _evWaves, SeaTime),
-                            e.Right * side, requested * dt, dropletSpeed, impact, detail, FoilSpray.BowParcelFor(requested)) / dt;
+                            e.Right * side, requested * dt, dropletSpeed, impact, detail, parcel) / dt;
                     }
 
                     double retained = incoming - film - droplets;
@@ -1011,7 +1148,8 @@ namespace FoilLab
                             double m = SimMath.Clamp(e.Magnitude, slam ? 0.5 : 0.3, slam ? 3 : 4);
                             double up = slam ? 1.15 + 0.9 * m : 0.8 + 0.6 * m;
                             double lateral = slam ? 1.0 + 0.65 * m : 0.75 + 0.55 * m;
-                            Spray.Burst(new V3(x, y, z), (int)((slam ? 26 : 22) * m), up, lateral, 0.65, atWaterline: true, contactHalfBeam: contactHalfBeam);
+                            // Truncation, not rounding: at gain 1 the count is the legacy count exactly.
+                            if (EventSprayGain > 0) Spray.Burst(new V3(x, y, z), (int)((slam ? 26 : 22) * m * EventSprayGain), up, lateral, 0.65, atWaterline: true, contactHalfBeam: contactHalfBeam);
                         }
                         break;
                     }
@@ -1021,7 +1159,7 @@ namespace FoilLab
                         double x = e.X + stb.x * sd * half * 0.35, z = e.Z + stb.z * sd * half * 0.35;
                         double y = waves != null ? waves.HeightAt(x, z, SeaTime) : 0;
                         double u = SimMath.Clamp(Math.Abs(e.Magnitude) / 10, 0.3, 2.5);
-                        Spray.Burst(new V3(x, y, z), (int)(45 * u), 1.6 + 1.4 * u, 1.0 + 0.8 * u, 0.7);
+                        if (EventSprayGain > 0) Spray.Burst(new V3(x, y, z), (int)(45 * u * EventSprayGain), 1.6 + 1.4 * u, 1.0 + 0.8 * u, 0.7);
                         break;
                     }
                 }

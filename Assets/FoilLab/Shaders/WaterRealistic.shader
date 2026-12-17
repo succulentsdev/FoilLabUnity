@@ -145,6 +145,7 @@ Shader "FoilLab/WaterRealistic"
             float _WVSSSInt, _WVSSSPow, _WVCapThr, _WVBreakScale, _WVLaceContrast, _WVCapSmooth, _WVTrailOpacity;
             float _WVCapCoverage, _WVStreakLen, _WVCapDebug, _WVWindCouple, _WVSpecAA, _WVRoughFloor, _WVTurbidity;
             float4 _WVSSSColor;
+            float _WakeParticleMode;   // global (Shader.SetGlobalFloat), not a material property: 0/unset = legacy surface foam, 1 = wake particles carry the white foam
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
             #include "Include/FoilLabGerstner.hlsl"   // uWaveA / uWaveB / uTime / uGridOffset, FL_WaveDisp, FL_WaveAtten
@@ -550,6 +551,53 @@ Shader "FoilLab/WaterRealistic"
                 float web = 1.0 - smoothstep(0.03 * width, 0.16 * width, FLV_Voro(q).y);
                 web = saturate((web - 0.5) * contrast + 0.5);
                 return lerp(web, 0.42, smoothstep(0.2, 0.7, footprintCells));
+            }
+
+            // Particle mode only: the dark centre trough lane astern of each wet hull. The foam particles are born
+            // on the shoulder lips and in the stern churn, so the water on the hull centreline behind the stern
+            // should read as a smooth dark lane between them, not as residual surface foam and glint. Built purely
+            // from the hull uniforms already fed for the bow ridge: _FLBowData rows per hull are (bow xz, fwd xz),
+            // (run, beam, spread, width), (port height, starboard height, slam, station), and _FLHullSpan.x is the
+            // wet bow-to-stern length. The lane ramps in over the aft quarter (mostly under the hull, full strength
+            // just astern of the churn), widens slowly inside the Kelvin arms, and fades over ~3 wet lengths: it is
+            // a straight ray astern of the current heading, so it must not run so far that a turn leaves it pointing
+            // away from the particle trail it is meant to back. Strength follows the bow crest's steepness
+            // (height/width, the same ratio FL_Bow uses for breaking), so a slow or barely wet hull gets no lane.
+            // Returns 0..1; the caller gates it on _WakeParticleMode, so legacy mode never sees it.
+            float FL_TroughLane(float2 pw, float footprint)
+            {
+                float lane = 0.0;
+                [loop] for (int h = 0; h < (int)_FLBowCount; ++h)
+                {
+                    float4 pose = _FLBowData[3*h];
+                    float4 shape = _FLBowData[3*h+1];
+                    float4 heights = _FLBowData[3*h+2];
+                    // wet length from the span; the station is 0.12 of it by construction (BowEntry.From), which
+                    // covers the span being zeroed by the old-local-overlap diagnostic
+                    float wet = _FLHullSpan[h].x > 0.3 ? _FLHullSpan[h].x : heights.w / 0.12;
+                    if (shape.x <= 0.0 || wet < 0.3) continue;
+                    float2 delta = pw - pose.xy;
+                    float s = -dot(delta, pose.zw) - wet;              // metres astern of the wet stern
+                    float laneLen = clamp(3.0 * wet, 7.0, 24.0);
+                    if (s < -0.25 * wet || s > laneLen) continue;
+                    float across = abs(dot(delta, float2(-pose.w, pose.z)));
+                    float baseHalf = max(0.80 * shape.y + 0.55 * shape.w, 0.15);
+                    // widening scales with the hull: an ama's lane must not spread like a monohull's
+                    float widen = min(0.35 * shape.z, 0.12) * clamp(baseHalf / 0.3, 0.35, 1.0);
+                    float halfW = min(baseHalf + widen * max(s, 0.0), baseHalf + min(1.25, 2.5 * baseHalf));
+                    if (across > 1.3 * halfW) continue;
+                    float profile = 1.0 - smoothstep(0.45, 1.05, across / halfW);
+                    float along = smoothstep(-0.20 * wet, 0.30 * wet, s)
+                                * (1.0 - smoothstep(0.5 * laneLen, laneLen, s));
+                    float drive = smoothstep(0.04, 0.30, max(heights.x, heights.y) / max(shape.w, 1e-3));
+                    // fade rather than shimmer once a pixel spans the lane
+                    float resolved = 1.0 - smoothstep(0.6, 2.4, footprint / max(halfW, 0.2));
+                    lane = max(lane, profile * along * drive * resolved);
+                }
+                // world-anchored breakup so the lane's edge is not a painted stripe; the wake is left behind in
+                // the world, so the pattern stays put while the boat moves through it
+                if (lane > 0.001) lane *= 0.82 + 0.18 * noised(pw * 0.4 + 13.7).x;
+                return lane;
             }
 
             // ---- fragment ----------------------------------------------------------------------------------------
@@ -1001,6 +1049,15 @@ Shader "FoilLab/WaterRealistic"
                 }
                 #endif
 
+                // Particle mode's dark centre trough lane astern of each hull (FL_TroughLane). Exactly 0 in legacy
+                // mode and in the wake debug views, so every scale below is a multiplication by 1.0 there and mode 0
+                // stays bit-identical. The reflection (probe and planar alike, both folded into reflTone) is dimmed
+                // here; the body is dimmed at the composite, before the cyan bubble layer is drawn over it.
+                float troughLane = 0.0;
+                [branch] if (_WakeParticleMode > 0.0 && _WakeDebug == 0.0)
+                    troughLane = FL_TroughLane(float2(posWS.x, -posWS.z), footprint) * saturate(_WakeParticleMode);
+                reflTone *= 1.0 - 0.30 * troughLane;
+
                 // ---- GGX sun glint -----
                 float rs = lerp(0.2, 0.012, _GlintSharpness);
                 rs = clamp(sqrt(rs * rs + fpNarrow * fpNarrow * 0.15), 0.01, 0.5);
@@ -1059,6 +1116,7 @@ Shader "FoilLab/WaterRealistic"
                 glint /= 1.0 + glint * 0.125;   // shoulder: only the tightest glints reach HDRP's bloom, a lit sheet never does (peak 5 sun units)
 
                 glint *= mainLight.shadowAttenuation;
+                glint *= 1.0 - 0.75 * troughLane;   // the trough is smooth water: no sun sparkle competing with the foam particles
 
                 // ---- foam: Jacobian whitecaps + soft intersection foam, noise broken -----
                 float2 fq = p * 1.7 + float2(_Time.y * 0.18, -_Time.y * 0.12);
@@ -1239,6 +1297,37 @@ Shader "FoilLab/WaterRealistic"
                 if (_WakeDebug == 1.0 || _WakeDebug == 3.0) wakeAir = 0.0;
                 if (_WakeDebug != 0.0) contact = 0.0;
                 wakeFoam = max(wakeFoam, kelvin.foam * saturate(_WakeFoam) * FL_WakeLayerKeep(5));
+                // Particle mode: particles supply the wake/bow white foam, so the surface keeps only a 15% residual
+                // (gap fill where particles thin out) instead of doubling it. wakeFoam here already merges the wake
+                // field foam and the bow breaker foam, so this one scale covers both. In the centre trough lane the
+                // residual is suppressed again, to ~2% in the core, so the lane stays dark under the particles.
+                // Deliberately untouched: wakeAir (cyan aeration/bubbles), contact + collar, cap/streak/shoreFoam/
+                // inter (crest/shore/intersection foam), wakeCrest shading, and all height displacement/slopes
+                // above. Mode 0 = x1.0 on both scales, bit-identical to legacy.
+                wakeFoam *= 1.0 - 0.85 * saturate(_WakeParticleMode);
+                wakeFoam *= 1.0 - 0.85 * troughLane;
+                // Particle mode's Voronoi lace filler (FL_VoronoiLace): the warped F2-F1 web between the foam
+                // discs, driven by the wake's eroded density and youth (the bow breaker counts as fresh dense
+                // water, so the lip gets filler too). Strands and junctions max() into wakeFoam over the 15%
+                // residual, pore interiors max() into wakeAir so the cyan bubble layer fills them, and the
+                // dark pore centres are applied at the composite below. Suppressed in the trough lane, which
+                // stays dark water between the shoulder particle trails. Mode 0 / debug views never evaluate
+                // it and laceDark stays 0, so legacy output is bit-identical.
+                float laceDark = 0.0;
+                [branch] if (_WakeParticleMode > 0.0 && _WakeDebug == 0.0 && dist < 260.0)
+                {
+                    float laceDensity = max(wl.density, breaker * 0.85) * (1.0 - 0.92 * troughLane);
+                    if (laceDensity > 0.02)
+                    {
+                        float laceYouth = max(wl.youth, saturate(breaker * 1.6));
+                        FLVoronoiLace lace = FL_VoronoiLace(wakePos, laceDensity, laceYouth, uTime, footprint, dist);
+                        float pm = saturate(_WakeParticleMode);
+                        wakeFoam = max(wakeFoam, lace.foam * pm * saturate(_WakeFoam));
+                        wakeAir = max(wakeAir, lace.poreAir * pm * saturate(_WakeFoam));
+                        wl.foamTexture = max(wl.foamTexture, lace.junction * pm);
+                        laceDark = lace.poreDark * pm;
+                    }
+                }
                 // intersection foam fades out much sooner than the rest (and at grazing angles): along a gently shelving far shore a
                 // long run of shallow water drew it as one bright line at the waterline
                 float interFade = (1.0 - smoothstep(80.0, 400.0, dist)) * smoothstep(0.02, 0.15, NdotV);
@@ -1267,6 +1356,7 @@ Shader "FoilLab/WaterRealistic"
                 // the opaque texture already holds display-referred colour, so the bed is blended in display space
                 float3 inscTone = ToneMap(inscatter);
                 float3 bodyTone = haveScene ? sceneCol * Tr + inscTone * (1.0 - Tr) : inscTone;
+                bodyTone *= 1.0 - 0.35 * troughLane;   // dark trough body; the cyan bubble layer below is drawn over it untouched
                 // Bubbles scatter local incident light below the interface. Water filters
                 // their contribution before Fresnel reflection and sun glitter are applied.
                 float bubbleCoverage = wakeAir * _WakeAirStrength * (1.0 - smoothstep(160.0, 520.0, dist));
@@ -1311,6 +1401,7 @@ Shader "FoilLab/WaterRealistic"
                 foamLit += sunCol * roughSun * 0.5 * wakeShare;
                 // Wet strands retain some water reflection. Newly churned clumps cover more of it.
                 float wakeOpacity = lerp(0.70, 0.94, saturate(0.65 * wl.youth + 0.35 * wl.foamTexture));
+                col *= 1.0 - 0.38 * laceDark;   // dark Voronoi pore centres (particle mode; x1.0 in legacy mode)
                 col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, wakeOpacity, wakeShare));
                 // whitecaps: matte lit lace (warm in sun, cool slate in shade through the sun and sky terms, never flat white)
                 float distCap = 1.0 - smoothstep(300.0, 1200.0, dist);

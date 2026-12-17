@@ -110,7 +110,7 @@ namespace FoilLab
         void Update()
         {
 #if FOILLAB_INPUT_SYSTEM
-            if (Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame) visible = !visible;
+            if (Keyboard.current != null && Keyboard.current.f4Key.wasPressedThisFrame && !Keyboard.current.leftShiftKey.isPressed && !Keyboard.current.rightShiftKey.isPressed) visible = !visible; // Shift+F4 = wake particles A/B
 #endif
             _open = visible;
             // look for the scene's pieces once a second, at most 20 times a scene (a scene without a Bloom volume must not search forever)

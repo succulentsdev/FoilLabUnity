@@ -23,8 +23,21 @@ namespace FoilLab
             return basis;
         }
         public readonly Material Material;
-        /// <summary>Scales the breaker opacity (1 = tuned); 0 hides it.</summary>
-        public float Gain = 1f;
+        /// <summary>
+        /// Scales the breaker opacity (1 = tuned default, 0 hides it). Static so a
+        /// mode switch can dim the ribbon without plumbing a reference through:
+        /// particle wake mode sets 0.25 so the sheet sits under the particles
+        /// instead of competing with them, and restores 1 when particles are off.
+        /// The ribbon itself is never deleted; Push just builds it fainter.
+        /// </summary>
+        public static float Gain = 1f;
+        /// <summary>Hard toggle for the ribbon, independent of Gain. Default on.</summary>
+        public static bool Enabled = true;
+
+        // Statics survive editor play sessions when domain reload is off; a
+        // particle-mode 0.25 must not leak into the next run's default look.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Gain = 1f; Enabled = true; }
 
         readonly Mesh _mesh;
         readonly GameObject _go;
@@ -66,13 +79,17 @@ namespace FoilLab
 
         public void Push(WaterUniformDriver d, Material water, WaveModel waves)
         {
+            // Effective gain once per push. The loop still runs at 0 so wings
+            // built last frame are cleared and the renderer switches off,
+            // instead of freezing a stale ribbon on screen.
+            double gain = Enabled && Gain > 0f ? Gain : 0.0;
             bool any = false;
             for (int w = 0; w < Wings; w++)
             {
                 var hull = w / 2 < d.HullFxCount && !d.CamUnder ? d.Hulls[w / 2] : default;
                 int side = (w & 1) == 0 ? -1 : 1;
                 double flow = hull.FilmFlow(side);
-                double strength = Gain * flow / (flow + 0.0024);
+                double strength = gain * flow / (flow + 0.0024);
                 bool live = hull.Wet && strength > 0.015 && hull.FilmSpeed(side) > 0.25;
                 if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
                 else if (_uv1[w * PerWing].x > 0)

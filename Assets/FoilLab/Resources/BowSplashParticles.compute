@@ -1,0 +1,260 @@
+// BowSplashParticles.compute — GPU ballistic bow-splash droplets: 15,000 slots, continuous emission from a small
+// set of emitters (bow shoulders, stem, foil struts), flown with FoilSpray's physics and drawn by
+// BowSplashPoint.shader as velocity-stretched quads. All positions/velocities are absolute Unity world space
+// (metres, m/s); the host converts from the web frame once when filling the emitter buffer.
+//
+// Host contract (no C# ships with this file; the integrator owns the buffers):
+//   _Particles   ComputeBuffer, 15000 x 48 bytes (3 x float4), ComputeBufferType.Structured.
+//                Bind RW here (kernels Init + Simulate) and read-only to the material as "_Particles".
+//   _Emitters    ComputeBuffer, _EmitterCount x 32 bytes (2 x float4), Structured, updated per frame:
+//                  posStrength = (world position xyz, strength = emission rate in particles/second)
+//                  velSpread   = (mean launch velocity xyz m/s, spread = isotropic jitter scale m/s)
+//                At most 64 emitters are read. Strength 0 emitters never spawn.
+//   Per frame:   _DeltaTime (s, clamp host-side to <= 1/30), _OceanY (world y of mean sea level at the boat),
+//                _WindVelocity = (apparent-wind air velocity xyz m/s in world space, w = entrainment
+//                scale 0..1, 1 = full FoilSpray drag toward the wind), _SpawnRadius (m, spawn disc radius,
+//                ~0.05), _FrameSeed (uint, increment every dispatch), _ParticleCount (15000),
+//                _EmitterCount, and the emission window _EmitStart/_EmitCount.
+//                Optional: _OceanAmp (m, wave crest-to-trough scale at the boat, ~swell height; unset/0 =
+//                0.30 default, set 0.01 for flat water). The emitter vy is exact: it is the sheet-top launch
+//                vy the host wants at the 95th percentile (see launch height below), not a mean to be
+//                floored or rescaled here. vy <= 0.20 m/s spawns nothing (low-speed gate).
+//                _LaunchFloorScale is accepted and ignored: the old launch floor is gone, host vy is exact.
+//   Emission:    the host keeps a ring cursor. Each frame _EmitCount = round(sum(strength) * _DeltaTime)
+//                clamped to _ParticleCount, _EmitStart = cursor, then cursor = (cursor + _EmitCount) %
+//                _ParticleCount. Slots in the window respawn this dispatch (weighted by emitter strength);
+//                every other slot just integrates. That is the whole continuous-emission mechanism: a steady
+//                strength recycles the ring at that rate and the live population settles at rate x mean life.
+//                Carry the fractional remainder across frames (rate*dt is rarely integral) or emission pulses
+//                at frame rate. Recommended continuous rates (Hobie 16, both shoulders of the loaded hull,
+//                norm/breaking ~1): ~3,500/s per shoulder at 8 kt and ~6,000/s at 14 kt, stern ~800/s per
+//                hull; mean life ~0.45 s settles ~3-4k live at 8 kt and ~6-8k at 14 kt, inside the 15k pool
+//                with ring recycle time (pool/rate ~1.2 s) safely above mean life. Scale rate with boat
+//                speed past 8 kt (do not saturate speedK at 4 m/s) and with breaking; a flying hull's
+//                shoulders should fall to near zero with its norm, leaving the leeward hull dominant.
+//   Dispatch:    Init once (ceil(15000/256) = 59 groups), then Simulate with 59 groups every frame before draw.
+//
+// Launch height (refs.md sheet targets, Hobie 16): the spray sheet top reaches ~0.25 m above the waterline
+// at 8 kt and ~0.6 m at 12-15 kt, knee-height then trampoline-soaking. With drag 1.6 /s those apexes need
+// vy = 2.49 and 4.10 m/s respectively (apex(vy) under v' = -1.6 v - 9.81). The host now supplies that vy
+// exactly per emitter, so there is no launch floor or speed estimate here: BowSpawn shapes each droplet
+// around the emitter vy in two components after Savitsky/refs: 65% whisker spray (low, fast outward) and
+// 35% main-spray blister (steeper, slower outward), with a raw vy shape of 0.40..0.80 / 0.80..1.30. The
+// sheet top is an envelope, not a mean, so the shape is divided by its own 95th percentile (1.229): the
+// p95 droplet launches at exactly the host vy and apexes on the sheet target, the median factor is 0.58
+// (apex ~1/3 of target), and the top droplet reaches factor 1.06 (~1.1x target apex). Low-speed gate:
+// spawn probability is smoothstep(0.20, 0.70, host vy), so spray thins to nothing as the sheet vy falls
+// through ~0.20 m/s (apex under a centimetre) instead of emitting full-rate droplets that never clear
+// the lip; at vy >= 0.70 m/s the gate is fully open, so stern/pierce emitters (vy ~0.6 at 8 kt, gate
+// ~0.9) keep essentially their host rate and only genuinely slow sheets are thinned. Life is the fitted ballistic return
+// time clamp(0.14 + 0.155*vy, 0.26, 1.10) s so the shader life fade completes as the droplet lands; the
+// ocean kill below is the primary death. Droplet diameter is 0.8..3.4 cm biased small (r^3): fine mist
+// that entrains and hangs, plus rarer coarse drops; brightness scales with size (mist is dimmer front-lit,
+// the draw shader gives it the stronger backlit scatter). The 0.065 s post-launch grace before the
+// waterline kill and births staggered across the frame are BowWhisker's. Integration is the exact
+// exponential step FineSpray evaluates
+// analytically, with the horizontal equilibrium velocity set to the apparent wind scaled by a per-droplet
+// entrainment factor (small droplets entrain more, as FoilSpray's mist does): v' = -drag * (v - windEq)
+// horizontally, v'y = -drag * vy - gravity vertically, so terminal fall speed is gravity/drag = 6.13 m/s.
+#pragma kernel Init
+#pragma kernel Simulate
+
+#define BOW_MAX_EMITTERS 64
+#define BOW_DRAG 1.6
+#define BOW_GRAVITY 9.81
+#define BOW_KILL_GRACE 0.065
+
+struct BowSplashParticle
+{
+    float4 posAge;   // xyz: world position, w: age s (< 0 or >= velLife.w = dead)
+    float4 velLife;  // xyz: world velocity m/s, w: life s
+    float4 misc;     // x: diameter m (0.01..0.03), y: brightness, z: seed 0..1, w: wind entrainment 0..1
+};
+
+struct BowSplashEmitter
+{
+    float4 posStrength; // xyz: world position, w: emission rate particles/s (also the spawn weight)
+    float4 velSpread;   // xyz: mean launch velocity m/s, w: jitter scale m/s
+};
+
+RWStructuredBuffer<BowSplashParticle> _Particles;
+StructuredBuffer<BowSplashEmitter> _Emitters;
+
+float _DeltaTime;
+float _OceanY;
+float _OceanAmp;        // optional; <= 0 = 0.30 m default (see header)
+float _LaunchFloorScale; // accepted and ignored (host vy is exact; see header)
+float4 _WindVelocity; // xyz: apparent-wind air velocity m/s, w: entrainment scale 0..1
+float _SpawnRadius;
+uint _ParticleCount;
+uint _EmitterCount;
+uint _EmitStart;
+uint _EmitCount;
+uint _FrameSeed;
+
+// PCG-style integer hash -> [0,1). Deterministic per (slot, frame seed, stream) so spawns do not correlate.
+float BowHash(uint slot, uint stream)
+{
+    uint h = slot * 747796405u + _FrameSeed * 2891336453u + stream * 277803737u;
+    h = (h >> ((h >> 28u) + 4u)) ^ h;
+    h *= 277803737u;
+    h = (h >> 22u) ^ h;
+    return (float)(h >> 8u) * (1.0 / 16777216.0);
+}
+
+// Roughly Gaussian jitter in [-1,1] from three uniforms (mean of three, rescaled), one stream triple per axis.
+float BowJitter(uint slot, uint stream)
+{
+    return (BowHash(slot, stream) + BowHash(slot, stream + 1u) + BowHash(slot, stream + 2u) - 1.5) * (2.0 / 3.0);
+}
+
+BowSplashParticle BowDead(uint slot)
+{
+    BowSplashParticle p;
+    p.posAge = float4(0.0, -1000.0, 0.0, -1.0);
+    p.velLife = float4(0.0, 0.0, 0.0, 1.0);
+    p.misc = float4(0.02, 0.0, BowHash(slot, 31u), 0.0);
+    return p;
+}
+
+// Spawn one droplet from an emitter chosen in proportion to strength. Returns false when no emitter has
+// positive strength, leaving the slot dead instead of inventing spray.
+bool BowSpawn(uint slot, out BowSplashParticle p)
+{
+    p = BowDead(slot);
+    uint count = min(_EmitterCount, (uint)BOW_MAX_EMITTERS);
+    float total = 0.0;
+    for (uint i = 0u; i < count; i++)
+        total += max(_Emitters[i].posStrength.w, 0.0);
+    if (total <= 0.0)
+        return false;
+
+    float pick = BowHash(slot, 0u) * total;
+    uint chosen = count - 1u;
+    for (uint j = 0u; j < count; j++)
+    {
+        pick -= max(_Emitters[j].posStrength.w, 0.0);
+        if (pick <= 0.0) { chosen = j; break; }
+    }
+    BowSplashEmitter e = _Emitters[chosen];
+
+    float r = BowHash(slot, 1u);
+    float size = 0.008 + 0.026 * r * r * r; // 0.8..3.4 cm, biased small: mist-heavy, coarse drops rare
+    float spread = max(e.velSpread.w, 0.0);
+
+    // Low-speed gate (header): thin spawns as the exact sheet vy falls, so a slow boat emits
+    // proportionally fewer droplets rather than a full-rate sheet scaled down to nothing. The slot
+    // stays dead on a gate miss; that is the rate reduction, and it keeps each emitter's share.
+    float baseVy = e.velSpread.y;
+    if (BowHash(slot, 17u) >= smoothstep(0.20, 0.70, baseVy))
+        return false;
+
+    // Two-component launch (header): whisker droplets stay low and run outward, main-spray droplets go
+    // steeper and higher. The horizontal launch direction is the outward proxy (forward + outward mix).
+    // vyFactor divides the raw shape by its p95 (1.229) so the p95 droplet gets exactly the host vy.
+    float comp = BowHash(slot, 16u);
+    float vyShape = comp < 0.65 ? lerp(0.40, 0.80, comp / 0.65)
+                                : lerp(0.80, 1.30, (comp - 0.65) / 0.35);
+    float vyFactor = vyShape / 1.229;
+    float horizScale = lerp(1.18, 0.72, saturate((vyShape - 0.40) / 0.90));
+
+    // Anisotropic jitter: full spread sideways would smear the calibrated apexes and throw a third of the
+    // droplets into the sea, so vertical jitter is damped to 0.30 and horizontal to 0.65 of spread.
+    float3 vel;
+    vel.xz = e.velSpread.xz * horizScale + spread * 0.65 * float2(BowJitter(slot, 2u), BowJitter(slot, 8u));
+    vel.y = baseVy * vyFactor + spread * 0.30 * BowJitter(slot, 5u);
+    // Keep vy from going strongly negative so beads clear the shoulder; the kill below retires the rest.
+    vel.y = max(vel.y, -0.5);
+
+    float angle = BowHash(slot, 11u) * 6.2831853;
+    float radius = _SpawnRadius * sqrt(BowHash(slot, 12u));
+    float3 pos = e.posStrength.xyz + float3(cos(angle) * radius, 0.014, sin(angle) * radius);
+
+    // Stagger the birth across the frame (BowWhisker): backdate the position so this dispatch's full step
+    // lands the droplet where a mid-frame birth would be, instead of a visible pulse at the emitter.
+    float age = BowHash(slot, 13u) * _DeltaTime;
+    pos -= vel * age;
+
+    p.posAge = float4(pos, age);
+    // Life = fitted return-to-sea time at this vy (drag 1.6): vy 2.49 -> 0.53 s (flight 0.46 s from the
+    // lip), vy 4.10 -> 0.78 s (flight 0.71 s). Slightly long on purpose; the ocean kill lands the droplet.
+    p.velLife = float4(vel, clamp(0.14 + 0.155 * vel.y, 0.26, 1.10));
+    // Small droplets are carried by the apparent wind, large ones mostly keep their launch velocity.
+    float entrain = saturate(_WindVelocity.w) * clamp(0.015 / size, 0.35, 1.0);
+    // Brightness grows with size (coarse drops sparkle, mist is dim front-lit) with per-droplet variation.
+    float bright = lerp(0.38, 1.15, saturate((size - 0.008) / 0.026)) * (0.75 + 0.45 * BowHash(slot, 14u));
+    p.misc = float4(size, bright, BowHash(slot, 15u), entrain);
+    return true;
+}
+
+// One exact exponential-drag step: the closed form FineSpray evaluates from birth, applied incrementally so
+// the wind equilibrium can change frame to frame.
+void BowIntegrate(inout BowSplashParticle p, float dt)
+{
+    float e = exp(-BOW_DRAG * dt);
+    float k = (1.0 - e) / BOW_DRAG;
+    float2 windEq = _WindVelocity.xz * p.misc.w;
+    float3 pos = p.posAge.xyz;
+    float3 vel = p.velLife.xyz;
+    pos.xz += vel.xz * k + windEq * (dt - k);
+    pos.y += vel.y * k + (BOW_GRAVITY / BOW_DRAG) * (k - dt);
+    vel.xz = windEq + (vel.xz - windEq) * e;
+    vel.y = (vel.y + BOW_GRAVITY / BOW_DRAG) * e - BOW_GRAVITY / BOW_DRAG;
+    p.posAge = float4(pos, p.posAge.w + dt);
+    p.velLife.xyz = vel;
+}
+
+[numthreads(256, 1, 1)]
+void Init(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount)
+        return;
+    _Particles[id] = BowDead(id);
+}
+
+[numthreads(256, 1, 1)]
+void Simulate(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount || _ParticleCount == 0u)
+        return;
+
+    BowSplashParticle p = _Particles[id];
+
+    // Ring emission window: slots [_EmitStart, _EmitStart + _EmitCount) modulo the pool respawn now.
+    uint offset = (id + _ParticleCount - (_EmitStart % _ParticleCount)) % _ParticleCount;
+    if (offset < min(_EmitCount, _ParticleCount))
+    {
+        BowSplashParticle spawned;
+        if (BowSpawn(id, spawned))
+            p = spawned;
+        else
+        {
+            _Particles[id] = BowDead(id);
+            return;
+        }
+    }
+
+    if (p.posAge.w < 0.0 || p.posAge.w >= p.velLife.w)
+    {
+        _Particles[id] = p; // dead slots stay dead until the ring reaches them again
+        return;
+    }
+
+    BowIntegrate(p, _DeltaTime);
+
+    // Kill below the ocean, approximately: there is no wave heightfield in this kernel, only mean sea
+    // level _OceanY and a wave scale _OceanAmp. Each droplet dies at its own level inside the wave band
+    // (seed-spread over +-0.4*_OceanAmp) so the pool does not clip on one visible flat plane, and anything
+    // below the trough line (_OceanY - 0.5*_OceanAmp - 0.15) is dead regardless of seed. Falling only,
+    // after FoilSpray's launch grace so a bead born in a trough shoulder is not retired by the surface it
+    // was thrown from. The draw shader fades alpha against the same per-droplet level (misc.z seed).
+    float oceanAmp = _OceanAmp > 0.0 ? _OceanAmp : 0.30;
+    float killY = _OceanY + (p.misc.z - 0.5) * 0.8 * oceanAmp;
+    if (p.posAge.w >= p.velLife.w ||
+        (p.posAge.w > BOW_KILL_GRACE && p.velLife.y < 0.0 && p.posAge.y < killY) ||
+        (p.posAge.w > 0.5 * BOW_KILL_GRACE && p.posAge.y < _OceanY - 0.5 * oceanAmp - 0.15))
+    {
+        p.posAge.w = -1.0;
+    }
+    _Particles[id] = p;
+}

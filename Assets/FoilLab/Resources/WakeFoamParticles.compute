@@ -1,0 +1,909 @@
+// WakeFoamParticles.compute — GPU surface-foam particles for the wake (30k pool, ring-buffer emission).
+// Companion draw shader: WakeFoamPoint.shader (opaque surface-aligned discs, binary edge).
+//
+// HOST CONTRACT (per frame, in this order):
+//   1. Fill _EmitterPos / _EmitterVel (see below), set the uniforms, dispatch CSEmit  ceil(_EmitCount/64) groups.
+//   2. Dispatch CSUpdate ceil(_ParticleCount/64) groups. Advects, kills, and compacts alive indices into
+//      _AliveIndices (atomic counter _AliveCounter, 1 uint, must start the frame at 0 — CSArgs resets it).
+//   3. Dispatch CSArgs 1 group. Writes _DrawArgs in IndirectDrawIndexedArgs layout
+//      [indexCountPerInstance, instanceCount, startIndex, baseVertex, startInstance] and resets _AliveCounter.
+//   4. Graphics.RenderMeshIndirect(rp, quadMesh, _DrawArgs, 1) with material WakeFoamPoint, the same
+//      _Particles / _AliveIndices buffers bound, and worldBounds covering the play area (culling is per-draw).
+//      quadMesh: 4 verts, POSITION.xz = (±0.5, ±0.5), 6 indices (so _IndexCount = 6). Y of the mesh is ignored.
+// Buffers: _Particles StructuredBuffer stride 48 (zero-initialised = all dead: life 0), _AliveIndices uint
+// stride 4, _DrawArgs GraphicsBuffer.Target.IndirectArguments. Advance _EmitCursor by _EmitCount each frame
+// (mod _ParticleCount host-side or not; the kernel mods). _Frame increments every frame (death/hash seed).
+//
+// EMITTERS (exact host contract; two float4 buffers, no other emitter buffer):
+//   _EmitterPos[i] = (world xyz of the band centre, strength 0..1). y is read by nobody (height comes from
+//     the sea); pass the lip/stern world y anyway so the buffer stays honest if a debug view reads it.
+//   _EmitterVel[i] = (axisX * U, sideCode, axisZ * U, alongHalfM), all in Unity world frame:
+//     axis = unit direction of travel of the hull this emitter belongs to (NOT the foam velocity, NOT aft),
+//     U = hull speed over ground m/s, so length(_EmitterVel[i].xz) is the speed the Kelvin/field laws use.
+//     sideCode: -1/+1 = outer shoulder (Kelvin arm, particle kind 1), 0 = stern churn (kind 0, aft-out
+//       expansion + cone field spawn), +/-2 = inner shoulder (kind 2, sign = expansion direction toward
+//       the centreline; +/-0.5 accepted as the same), 2 with alongHalfM <= 0.5 = appendage pierce
+//       (kind 2; 3 accepted as an unambiguous pierce alias). Inner and pierce foam is confined churn:
+//       no Kelvin arm drift, weaker expansion, NO field spawn (an inner arm line would converge into
+//       the dark centre trough; a pierce point has no arm at all). Host must keep pierce alongHalfM
+//       <= 0.5 and inner-shoulder alongHalfM >= 0.6 so code 2 stays unambiguous.
+//     alongHalfM = half-length of the spawn band along axis, metres (shoulder 0.6..1.5, stern 0.3..0.8,
+//       pierce 0.3..0.4).
+//       It is no longer an isotropic spread radius. Across-band half-width is derived in-shader:
+//       clamp(alongHalfM * _BandAspect, 0.03, 0.35) m, so a long lip band stays a narrow band.
+//   C# fill per hull (lip = shoulder lip point, stern = churn centre just astern, both world Vector3):
+//     _foamPos[i] = new Vector4(lip.x, lip.y, lip.z, strength);
+//     _foamVel[i] = new Vector4(fwd.x * speed, side, fwd.z * speed, alongHalf);   // side -1/+1, fwd unit world
+//     _foamPos[j] = new Vector4(stern.x, stern.y, stern.z, sternStrength);
+//     _foamVel[j] = new Vector4(fwd.x * speed, 0f, fwd.z * speed, sternAlongHalf);
+//   Spawn velocity is derived here, not uploaded: shoulder foam inherits _InheritVel * axis * U, stern foam
+//   is thrown aft at _SternThrow * U, both plus the outward expansion kick. An old host that uploads foam
+//   velocity in xz, ~0 in y and a spread radius in w still runs (band along its velocity, radial expansion),
+//   but gets no Kelvin drift and a weak field spawn until it fills the contract above.
+// Emission picks an emitter weighted by strength (_EmitterTotalStrength = host-side sum). Foam absence in the
+// dark trough beside/behind the hull is an EMITTER PLACEMENT decision: put emitters on the bow sheet, stern
+// churn and crest lines where foam is born, none in the trough, and modulate strength by hull speed / local
+// churn. Shoulder band spawn is biased outboard of the lip for the same reason. Nothing here darkens or
+// suppresses foam by position; a particle lives out its life wherever it drifts.
+//
+// BAND SPAWN + EXPANSION + KELVIN DRIFT: spawn offset is anisotropic in the emitter frame: along-axis
+// triangular over +/-alongHalfM (stern/pierce biased aft). Shoulder across-offset is ONE-SIDED outboard
+// of the lip (0.10..1.25 across-half-widths, dense at the lip): no inboard tail crosses into the trough.
+// Stern/pierce outward direction is aft-out only (never forward into the hull, never inboard across the
+// centreline). Each particle stores its outward source direction and kind packed in misc.w (see the
+// struct: kind + angle/2pi; misc.w is NO LONGER the source emitter index, which meant nothing a frame
+// later as emitters reorder; the draw shader never read it) and its birth hull speed U in velLife.y.
+// Lateral speeds (_SpreadSpeed kick + expansion, _KelvinDrift arm drift) are quoted at the 4 m/s
+// reference speed and scale by clamp(U/4, 0.35, 2), and their decay is by DISTANCE astern, not time:
+// with q = (U * age) / (_ExpandTime * 4) the expansion envelope is 1/(1+q^2) (arm drift likewise over
+// 28 m). Speed-proportional lateral velocity with distance decay makes wake width vs distance astern
+// roughly speed-invariant, as the Kelvin angle is; a fixed m/s drift with a time decay made slow wakes
+// too wide and fast wakes too narrow. Material spreading stays far under the 0.354 * U phase speed of
+// the arm line itself: foam parcels do not ride the crest outward at phase speed, the arm's astern
+// coverage comes from field spawn. Life scales with sqrt(strength), not strength, so a weak station
+// still lays a trail instead of expiring beside the hull.
+//
+// WAKE-FIELD SPAWN (outer shoulder and stern only; inner/pierce kind 2 never field-spawns): a
+// _FieldSpawnFrac share of emissions is placed by rejection sampling against WakeWaveSimulator's
+// published _WakeFoamTex (ARGBHalf: R foam 0..2, G bubbles 0..2, B youth, A agitation; same
+// window/uv/fade as _WakeHeightTex). Candidates are drawn along the emitter's Kelvin arm astern
+// (stern: either arm of its cone), distance astern exponential with tau ~0.38 * range, where range is
+// _FieldSpawnRange at the 4 m/s reference scaled by clamp(U/4, 0.35, 2) (a fixed 28 m overshoots a
+// 3.5 kt trail and undershoots a 15 kt one). Lateral jitter widens diffusively, ~(0.12 + 0.13*sqrt(s)) m,
+// and is clamped out of the trough: shoulder candidates keep |lateral| >= 0.14*s, stern-cone candidates
+// stay outside an inner void |lateral| >= max(0, 0.20*s - 0.6) (centre filled only in the first ~3 m of
+// churn, dark astern) and inside 0.34*s + 0.35. Up to 4 candidates are tested against
+// saturate(0.85 R + 0.25 G + 0.35 A) and the first accept wins. All four rejected = fall back to band
+// spawn at the emitter, so the emission rate and near-hull coverage never depend on the field. Accepted
+// particles are born aged (age = s / U, capped), larger and weaker with s, so the arm is covered astern
+// the frame the pool turns on instead of only after bow foam has lived long enough to get there. Gated on
+// _WakeGridParams.z > 0 exactly like the height term; when the sim publishes the grid it publishes
+// _WakeFoamTex with it, otherwise bind a 1x1 black dummy so the SRV is not unbound. _FieldSpawnFrac < 0
+// disables field spawn; unset/0 selects the default below (same convention for the other new uniforms).
+//
+// VORONOI STRAND CLUSTERING: band/field placement above decides WHERE foam is born (lip, churn, arm);
+// a warped two-scale Voronoi F2-F1 network then decides the lace it gathers into. e = F2-F1 is 0 on a cell
+// border (a strand) and maximal at a cell centre (a dark pore); e3 = F3-F1 is additionally ~0 only where
+// three cells meet (a junction). The network lives in the water frame q = xz - _DriftVel * _Time, domain-
+// warped by value noise (FL_FoamWarp, the wake-lace warp at 0.55x), so strands meander and travel with the
+// drift instead of being nailed to the world or the hull. Scales: coarse cell _VoronoiCell (default 1.7 m),
+// fine cell 0.32x that (~0.54 m). Age erosion is a weight/width shift, NOT a cell-size rescale (rescaling
+// about the world origin would sweep aged particles across unrelated cells): the fine scale fades as
+// exp(-age/2.4) so fresh foam laces at the fine scale and only the coarse network survives old foam
+// (effective cells enlarge ~3x, pores open up), strand width narrows with erosion saturate(age/7), the
+// clustering velocity weakens, and curl + a small off-strand leak disperse what is left. The two scales
+// combine as a soft-min of normalised e (tau 0.04 cell, fine e penalised by (1-exp(-age/2.4))*0.5 cell so
+// it stops competing as foam ages): the nearest surviving strand wins, instead of a weighted average that
+// satisfies neither scale. Spawn: after
+// band/field placement the point is snapped toward the nearest strand by gradient descent on the soft-min
+// normalised e (3 iterations, displacement capped per kind so a shoulder particle cannot be pulled across
+// the dark trough: 0.20 m shoulder, 0.32 m stern, 0.50 m field-born), with a small e3-descent bias toward
+// junctions; field candidates are additionally accepted with probability scaled by strand/junction score,
+// so pores stay dark astern too. Anything still stranded in a pore after the capped snap is born weak and
+// small (strength x0.35, radius x0.85 at strand score 0) rather than deleted, so emission rate is preserved;
+// junction births are stronger and larger (x1.3 strength, x1.35 radius at junction score 1). The snap
+// displacement is trough-clamped: it may move foam at most 0.02 m (band) / 0.05 m (field) inboard of
+// where placement put it (outer shoulder: toward the trough; inner shoulder: toward the centreline;
+// stern/pierce/cone: toward the centreline), so strand gathering cannot undo the one-sided band, the
+// aft-out direction, or the cone void. Kind-2 clustering velocity is halved for the same reason.
+// Advection:
+// CSUpdate adds a capped velocity toward the strand (proportional to distance-to-strand, gated off once on
+// it), a tangential drift along the strand toward junctions (junctions densify, mid-strand thins), and the
+// erosion leak above. misc.w / kind / outDir are untouched by all of this. _VoronoiStrength < 0 disables
+// every term and restores the pre-Voronoi behaviour exactly; 0/unset = 1.
+//
+// OCEAN STICKING: y = _OceanY + base-sea Dy + wake height, at the particle's prescribed displaced world xz.
+// _OceanY is mean sea level (0 in the drawn water). The wake term samples WakeWaveSimulator's published globals
+// _WakeHeightTex / _WakeGridParams (xy: web-frame xz of texel (0,0)'s corner, z: window size m, w: texel m;
+// web xz = (world x, -world z)) times _WakeHeightScale, with the same edge fade the water uses, sampled at the
+// displaced point exactly as WaterRealistic does. When the wake sim is off (_WakeGridParams.z == 0) the wake
+// term is 0. The globals bind to compute automatically (Shader.SetGlobal*); if the host prefers, bind them
+// explicitly with ComputeShader.SetTexture/SetVector. If the wake sim has never published (texture global
+// unset), bind a 1x1 black dummy so the SRV is not unbound; the _WakeGridParams.z guard prevents sampling it.
+//
+// BASE SEA (FFT / Gerstner): gated by _SeaStickOn (float, host-set; unset/0 = the old flat + wake behaviour, so
+// an unwired host is unchanged and never reads zeroed wave arrays). With _SeaStickOn = 1 the host MUST bind,
+// before CSEmit/CSUpdate and after EnvironmentView.LateUpdate has fed the water for this frame:
+//   FFT (FftOceanUpload.Apply(cs, kernel) for both kernels, or copy from the water material):
+//     textures _FftD0_0 _FftD0_1 _FftD1_0 _FftD1_1 _FftN0_0 _FftN0_1 _FftN1_0 _FftN1_1 (Apply also binds the
+//     normal-only _FftS2_0/_FftS2_1, unused here), vector array uFft[7] (cs.SetVectorArray, every frame).
+//   Sea / legacy (copy from the water material every frame; phases are re-based per frame):
+//     vector arrays uSeaA[32] uSeaB[32] uSeaEnv[4] uWaveA[14] uWaveB[14];
+//     vectors uSeaCfg0 uSeaCfg1 uSeaCfg2 uGridOffset (float2, xy of the material's Vector4);
+//     float uTime (legacy phase time = SeaTime; distinct from this shader's _Time).
+//   Shelter globals (Shader.SetGlobal* by WaveFieldUpload.Push; bind explicitly if globals do not reach
+//     compute on the target Unity): texture uWaveAtten, vector uWaveAttenXf, float uWaveAttenOn.
+//   Wake globals as above: _WakeHeightTex, _WakeGridParams, _WakeHeightScale.
+//   Bind 1x1 dummies for any texture above that has never been published, and zero arrays for uFft/uSeaCfg2
+//   when that path is off, so no SRV is unbound; the on-flags below then select the fallback.
+// Fallback order mirrors WaterRealistic: FL_FftOn() (uFft[0].x > 0.5) -> FFT cascades 0+1 (detail cascade 2
+// never displaces); else FL_SeaOn() (uSeaCfg2.w > 0.5) -> SeaField 32-slot Gerstner; else legacy 14-slot
+// Gerstner x FL_WaveAtten (the physics shelter fade; drawn legacy uses WaterRealistic's shoreK, so near shore
+// in a bathymetry venue this sticks to the physics surface, not bit-exactly to the drawn one); else flat.
+// Legacy is skipped when uWaveB[0].w == 0 (arrays never bound: FL_WaveDisp would smoothstep(0,0,0) to NaN).
+// Bow ridge / local hull field are NOT included: detached-wake foam does not need them, foam inside the hull
+// span can sit off the drawn surface by that local height. Spacing is 0 (full surface, near-boat particles);
+// far from the camera the drawn mesh fades cascades/slots out, so do not use this for horizon particles.
+//
+// RECOMMENDED UNIFORM VALUES (host sets the first block; the second block is new and 0/unset = the value
+// shown, so an unwired host gets the tuned behaviour and only sets them to override; negative disables
+// _KelvinDrift / _FieldSpawnFrac / _SternThrow):
+//   _ParticleCount 30000   _LifeRange (3.5, 10) s      _RadiusRange (0.03, 0.06) m spawn, _RadiusMax 0.15
+//   _GrowthRate 0.012 m/s (per-particle x0.5..1.5, x~2 in the first second, see CSUpdate)
+//   _InheritVel 0.15       _SpreadSpeed (0.06, 0.24) m/s outward expansion speed range
+//   _CurlStrength 0.12 m/s  _CurlScale 0.55 (1/m)       _RelaxTime 1.6 s      _DriftVel wind drift, world xz
+//   _DeathRate 0.40 /s at end of life (hazard ∝ ageFrac^3)   _SurfaceLift 0.02 m   _KillRadius 0 = off
+//   _SeaStickOn 0 until the host binds the base-sea set above, then 1 every frame
+//   _BandAspect 0.22   _ExpandTime 2.5 (decay length _ExpandTime*4 = 10 m astern, 1/(1+q^2))
+//   _KelvinDrift 0.38 m/s at U = 4 m/s, scaled by clamp(U/4, 0.35, 2) like _SpreadSpeed
+//   _SternThrow 0.12 (fraction of U, aft)
+//   _FieldSpawnFrac 0.35   _FieldSpawnRange 28 m astern at U = 4 m/s, scaled by clamp(U/4, 0.35, 2)
+//   _VoronoiStrength 1 (snap/cluster gain, < 0 = off)   _VoronoiCell 1.7 m coarse cell (fine = 0.32x)
+// Coverage note: drawn diameter is ~1.7 * misc.x (disc edge 0.84, strength fattening in the draw shader),
+// so the radii above give ~5..10 cm fresh discs growing to ~15..25 cm old ones, capped per particle at
+// 0.6..1.0 x _RadiusMax by seed so the old trail thins into lace instead of carpeting at one size. Bigger
+// discs cover ~2x the area of the old 0.02..0.045 / 0.10 set at the same count: if the churn band reads
+// solid, cut emission rate or _LifeRange before cutting radius, and check the overhead view first.
+#pragma kernel CSEmit
+#pragma kernel CSUpdate
+#pragma kernel CSArgs
+
+// Same include order as Shaders/Compute/GerstnerParity.compute (Common defines the TEXTURE2D macros;
+// FoilLabFft needs FoilLabGerstner's FL_ShelterFields / FL_Shoal). Paths are relative to this file in
+// Assets/FoilLab/Resources/, so the includes live under ../Shaders/Include/.
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "../Shaders/Include/FoilLabGerstner.hlsl"
+#include "../Shaders/Include/FoilLabFft.hlsl"
+
+// 48-byte particle, unchanged stride. misc.w packs the outward source direction CSUpdate expands along:
+//   misc.w = kind + angle01, kind 0 = stern, 1 = outer shoulder/Kelvin arm, 2 = confined churn
+//   (inner shoulder / pierce: weaker expansion, no arm drift), angle01 = frac(atan2(outDir.z, outDir.x)
+//   / 2pi) in world xz; misc.w < 0 = no direction (dead slot). The draw shader's copy of this struct
+// must keep the same layout; its misc.w comment is stale, not wrong bytes. velLife.y stores the birth
+// hull speed U (m/s), NOT vertical velocity (height is prescribed every frame; the draw shader never
+// reads velLife.y): CSUpdate needs U to scale lateral speeds and distance decay after emitters move on.
+
+struct WakeFoamParticle
+{
+    float4 posAge;   // xyz: world position (absolute Unity world), w: age s (age >= life, or life <= 0, = dead)
+    float4 velLife;  // xz: velocity m/s, y: birth hull speed U m/s, w: life s
+    float4 misc;     // x: radius m, y: seed 0..1, z: strength 0..1 (spawn value; fade is derived in the draw shader), w: kind + outward angle/2pi
+};
+
+RWStructuredBuffer<WakeFoamParticle> _Particles;
+StructuredBuffer<float4> _EmitterPos;   // xyz world band centre, w strength 0..1
+StructuredBuffer<float4> _EmitterVel;   // xz: axis * U (direction of travel, m/s), y: side code (header), w: along-band half-length m
+RWStructuredBuffer<uint> _AliveIndices;
+RWStructuredBuffer<uint> _AliveCounter; // 1 element
+RWStructuredBuffer<uint> _DrawArgs;     // 5 elements, IndirectDrawIndexedArgs
+
+uint _ParticleCount;
+uint _EmitterCount;
+uint _EmitCount;
+uint _EmitCursor;
+uint _Frame;
+uint _IndexCount;
+float _EmitterTotalStrength;
+float _Dt;
+float _Time;
+float _OceanY;
+float _SeaStickOn;      // 1 = stick to FFT/Sea/legacy base sea (host has bound it, see header); 0/unset = flat
+float _SurfaceLift;
+float2 _DriftVel;       // ambient surface drift (wind/current), world xz m/s
+float2 _LifeRange;      // s
+float2 _RadiusRange;    // spawn radius m
+float _RadiusMax;       // m
+float _GrowthRate;      // m/s at seed 0.5
+float _InheritVel;      // fraction of emitter velocity kept at spawn
+float2 _SpreadSpeed;    // outward expansion speed at spawn, m/s
+float _CurlStrength;    // target curl drift speed, m/s (0.05..0.2)
+float _CurlScale;       // curl feature frequency, 1/m
+float _RelaxTime;       // s for velocity to relax toward drift+curl (kills spawn/inherit velocity)
+float _DeathRate;       // stochastic death hazard at ageFrac 1, /s
+float _KillRadius;      // m from _CameraPos, 0 = off
+float3 _CameraPos;
+// New band/expansion/field uniforms: 0/unset = the FL_FoamDef default in the kernels, negative disables
+// where noted, so a host that never sets them still gets the tuned behaviour.
+float _BandAspect;      // across/along half-width ratio (default 0.22)
+float _ExpandTime;      // expansion decay length = _ExpandTime*4 m astern, 1/(1+q^2) (default 2.5)
+float _KelvinDrift;     // arm outboard drift m/s at U=4, scaled by clamp(U/4,.35,2) (default 0.38, <0 off)
+float _SternThrow;      // stern foam aft throw, fraction of U (default 0.12, < 0 = off)
+float _FieldSpawnFrac;  // share of emissions placed by _WakeFoamTex rejection sampling (default 0.35, < 0 = off)
+float _FieldSpawnRange; // field reach astern at U=4 m/s, scaled by clamp(U/4,.35,2) (default 28)
+float _VoronoiStrength; // strand snap/cluster gain (default 1, < 0 = off, restores pre-Voronoi behaviour)
+float _VoronoiCell;     // coarse Voronoi cell size, m (default 1.7; fine cell is 0.32x)
+
+// WakeWaveSimulator globals (published every frame; z == 0 = wake sim off)
+Texture2D<float> _WakeHeightTex;
+Texture2D<float4> _WakeFoamTex;   // R foam, G bubbles, B youth, A agitation (see header)
+float4 _WakeGridParams;
+float _WakeHeightScale;
+
+uint FL_FoamHash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x;
+}
+float FL_FoamRand(uint seed, uint salt) { return (FL_FoamHash(seed * 0x9e3779b9u + salt * 0x85ebca6bu) >> 8) * (1.0 / 16777216.0); }
+
+// 0/unset uniform = tuned default; a negative value passes through so callers can disable with -1.
+float FL_FoamDef(float v, float dflt) { return v == 0.0 ? dflt : v; }
+
+// Near-Gaussian in [-1, 1] from three uniforms (band across-offset: dense centre line, soft edges).
+float FL_FoamGauss(uint seed, uint salt)
+{
+    return (FL_FoamRand(seed, salt) + FL_FoamRand(seed, salt + 101u) + FL_FoamRand(seed, salt + 202u) - 1.5) * (2.0 / 3.0);
+}
+
+// misc.w packing (see struct): kind 0/1/2 plus outward angle in turns. Decode returns the unit direction in
+// world xz and sets kind; a negative code (dead/legacy slot) decodes to no direction, kind 0.
+float FL_FoamPackDir(float2 outDir, float kind)
+{
+    float a = atan2(outDir.y, outDir.x) * (1.0 / 6.2831853);
+    return kind + (a - floor(a));
+}
+float2 FL_FoamUnpackDir(float code, out float kind)
+{
+    kind = 0.0;
+    if (code < 0.0) return float2(0.0, 0.0);
+    kind = min(floor(code), 2.0);   // 0 stern, 1 outer shoulder, 2 confined churn
+    float a = (code - kind) * 6.2831853;
+    return float2(cos(a), sin(a));
+}
+
+// Wake foam field (R foam, G bubbles, B youth, A agitation) at world xz, 0 outside the window / sim off.
+// Same uv, edge fade and manual bilinear as FL_FoamWakeHeight below, so field spawn lands where the water
+// shader draws the field's foam and never past its fade.
+float4 FL_FoamWakeField(float2 worldXZ)
+{
+    if (_WakeGridParams.z <= 0.0) return 0.0;
+    float2 X = float2(worldXZ.x, -worldXZ.y);   // Unity world xz -> web xz
+    float2 uv = (X - _WakeGridParams.xy) / _WakeGridParams.z;
+    float2 e = min(uv, 1.0 - uv);
+    float fade = smoothstep(0.0, 0.1, min(e.x, e.y)) * (1.0 - smoothstep(0.36, 0.5, length(uv - 0.5)));
+    if (fade <= 0.0) return 0.0;
+    uint tw, th;
+    _WakeFoamTex.GetDimensions(tw, th);
+    if (tw == 0 || th == 0) return 0.0;
+    float2 g = saturate(uv) * float2(tw, th) - 0.5;
+    float2 i0f = floor(g);
+    int2 i0 = clamp(int2(i0f), int2(0, 0), int2(tw - 1, th - 1));
+    int2 i1 = clamp(int2(i0f) + 1, int2(0, 0), int2(tw - 1, th - 1));
+    float2 f = g - i0f;
+    float4 v00 = _WakeFoamTex.Load(int3(i0.x, i0.y, 0));
+    float4 v10 = _WakeFoamTex.Load(int3(i1.x, i0.y, 0));
+    float4 v01 = _WakeFoamTex.Load(int3(i0.x, i1.y, 0));
+    float4 v11 = _WakeFoamTex.Load(int3(i1.x, i1.y, 0));
+    return max(lerp(lerp(v00, v10, f.x), lerp(v01, v11, f.x), f.y), 0.0) * fade;
+}
+
+// Wake height (m) at displaced web xz X, 0 outside the window / when the sim is off. Manual bilinear via Load
+// so the compute needs no sampler state; uv/fade match FL_WaveWakeUv in WaterRealistic.shader verbatim, and
+// g = uv * n - 0.5 (texel centres at (i + 0.5) / n) reproduces the hardware bilinear + Clamp the water samples
+// with. spacing is the drawn mesh cell size (0 for particles: the 3-8 m fade is then 1).
+float FL_FoamWakeHeight(float2 X, float spacing)
+{
+    if (_WakeGridParams.z <= 0.0) return 0.0;
+    float2 uv = (X - _WakeGridParams.xy) / _WakeGridParams.z;
+    float2 e = min(uv, 1.0 - uv);
+    float fade = smoothstep(0.0, 0.1, min(e.x, e.y)) * (1.0 - smoothstep(0.36, 0.5, length(uv - 0.5)));
+    if (fade <= 0.0) return 0.0;
+    uint tw, th;
+    _WakeHeightTex.GetDimensions(tw, th);
+    if (tw == 0 || th == 0) return 0.0;
+    float2 g = saturate(uv) * float2(tw, th) - 0.5;
+    float2 i0f = floor(g);
+    int2 i0 = clamp(int2(i0f), int2(0, 0), int2(tw - 1, th - 1));
+    int2 i1 = clamp(int2(i0f) + 1, int2(0, 0), int2(tw - 1, th - 1));
+    float2 f = g - i0f;
+    float h00 = _WakeHeightTex.Load(int3(i0.x, i0.y, 0));
+    float h10 = _WakeHeightTex.Load(int3(i1.x, i0.y, 0));
+    float h01 = _WakeHeightTex.Load(int3(i0.x, i1.y, 0));
+    float h11 = _WakeHeightTex.Load(int3(i1.x, i1.y, 0));
+    float h = lerp(lerp(h00, h10, f.x), lerp(h01, h11, f.x), f.y);
+    return h * _WakeHeightScale * fade * (1.0 - smoothstep(3.0, 8.0, spacing));
+}
+
+// Forward base-sea displacement at absolute undisplaced web xz q, exactly as WaterRealistic's vertex stage
+// evaluates it (factors at q, displacement at the local coordinate, spacing 0 = full surface). jac is the
+// horizontal Jacobian (Jxx, Jxz, Jzz) of Dxz; returns true only on the FFT path, where jac is valid.
+// The FFT branch is FL_FftDisp unrolled so D.w (Jxz) and the N textures' Jxx/Jzz come from the same bilerp:
+// cascade weights k_c replicate FL_FftDisp's spacing fade term for term, and uFft[0].y is used as-is (the
+// tex0 -> tex1 blend weight is pre-flipped in C# when texture 1 holds the earlier grid).
+bool FL_FoamStickDisp(float2 q, float spacing, out float3 d, out float3 jac)
+{
+    d = 0.0;
+    jac = 0.0;
+    if (FL_FftOn())
+    {
+        float f0, f1, depth;
+        FL_FftFactors(q, f0, f1, depth);
+        float2 lm = q - uGridOffset;   // mesh-local, as the vertex stage; grid origin already folded into uFft
+        float w = uFft[0].y;
+        float k0 = f0 * (1.0 - smoothstep(1.5 / uFft[1].x, 4.0 / uFft[1].x, spacing));
+        float k1 = f1 * (1.0 - smoothstep(1.5 / uFft[2].x, 4.0 / uFft[2].x, spacing));
+        if (k0 != 0.0 && uFft[1].w > 0.5)
+        {
+            float2 g = FL_FftGrid(0, lm);
+            int n = (int)uFft[1].w;
+            float4 D = FL_FftBilerp(_FftD0_0, _FftD0_1, g, n, w);   // (Dx, Dy, Dz, Jxz), float, exact
+            float4 N = FL_FftBilerp(_FftN0_0, _FftN0_1, g, n, w);   // (Sx, Sz, Jxx, Jzz), half, mip 0
+            d += k0 * D.xyz;
+            jac += k0 * float3(N.z, D.w, N.w);
+        }
+        if (k1 != 0.0 && uFft[2].w > 0.5)
+        {
+            float2 g = FL_FftGrid(1, lm);
+            int n = (int)uFft[2].w;
+            float4 D = FL_FftBilerp(_FftD1_0, _FftD1_1, g, n, w);
+            float4 N = FL_FftBilerp(_FftN1_0, _FftN1_1, g, n, w);
+            d += k1 * D.xyz;
+            jac += k1 * float3(N.z, D.w, N.w);
+        }
+        return true;
+    }
+    if (FL_SeaOn())
+    {
+        float fw, fs, depth;
+        FL_SeaFactors(q, fw, fs, depth);
+        d = FL_SeaDispF(q - uSeaCfg2.xy, fw, fs, spacing);
+        return false;
+    }
+    if (uWaveB[0].w > 0.0)   // legacy arrays actually bound (see header: zeroed arrays would NaN)
+        d = FL_WaveDisp(q, spacing) * FL_WaveAtten(q);
+    return false;
+}
+
+bool FL_FoamSeaActive()
+{
+    return FL_FftOn() || FL_SeaOn() || uWaveB[0].w > 0.0;
+}
+
+// Base-sea height Dy at prescribed displaced web xz X. The drawn surface is the displaced grid
+// X = q + Dxz(q), y = Dy(q), and a particle's xz is prescribed in displaced space (spawned at the hull,
+// advected in world xz), so q must be recovered by inverting the horizontal displacement: solve
+// q + Dxz(q) - X = 0. Quasi-Newton on the FFT path (Jacobian from the D/N textures, factor gradients
+// ignored: shelter-scale, slow); fixed-point q -= residual on Sea/legacy and near a fold
+// (det(I + J) <= 0.05: crest folding over, the inverse is multi-valued, accept the residual; foam there
+// is breaking anyway). Cold start q = X every call (the 48-byte particle has no spare field for a warm
+// start): Newton converges in 2-3 iterations, fixed-point linearly at rate ~|J|. 6 iterations, <1 mm stop,
+// 8 m step clamp as a sanity bound. Returns 0 when no base-sea path is active.
+float FL_FoamBaseSeaHeight(float2 X, float spacing)
+{
+    if (!FL_FoamSeaActive()) return 0.0;
+    float2 q = X;
+    float3 d = 0.0, jac = 0.0;
+    bool converged = false;
+    [loop] for (int i = 0; i < 6; i++)
+    {
+        bool jacValid = FL_FoamStickDisp(q, spacing, d, jac);
+        float2 r = q + d.xz - X;
+        if (dot(r, r) < 1e-6) { converged = true; break; }   // < 1 mm
+        float2 step = r;                                      // fixed-point step
+        if (jacValid)
+        {
+            float a = 1.0 + jac.x, b = jac.y, c = 1.0 + jac.z;
+            float det = a * c - b * b;                        // surface Jacobian; <= 0 at a fold
+            if (det > 0.05) step = float2(c * r.x - b * r.y, a * r.y - b * r.x) / det;
+        }
+        float sl = length(step);
+        if (sl > 8.0) step *= 8.0 / sl;
+        q -= step;
+    }
+    if (!converged)
+    {
+        float3 jacUnused;
+        bool jacValidUnused = FL_FoamStickDisp(q, spacing, d, jacUnused);   // Dy at the final q, not pre-step
+    }
+    return d.y;
+}
+
+// Surface height (world y, before _SurfaceLift) at a particle's world xz. Wake is sampled at the displaced
+// point, never at the recovered undisplaced q, matching WaterRealistic.
+float FL_FoamSeaHeight(float2 worldXZ)
+{
+    float2 X = float2(worldXZ.x, -worldXZ.y);   // Unity world xz -> web xz
+    float y = _OceanY + FL_FoamWakeHeight(X, 0.0);
+    if (_SeaStickOn > 0.5)
+        y += FL_FoamBaseSeaHeight(X, 0.0);
+    return y;
+}
+
+// Divergence-free drift from an analytic two-scale potential; magnitude is ~1 before _CurlStrength scaling,
+// so particle speed from curl alone stays inside roughly 0.05..0.2 m/s at the recommended strength.
+float2 FL_FoamCurl(float2 p, float t)
+{
+    float a = _CurlScale, b = _CurlScale * 2.7;
+    // psi = sin(a x + .31 t) cos(a z - .23 t) + 0.45 sin(b (x+z) - .41 t); curl = (dpsi/dz, -dpsi/dx) / a
+    float dpsiDz = -sin(a * p.x + 0.31 * t) * sin(a * p.y - 0.23 * t)
+                   + 0.45 * (b / a) * cos(b * (p.x + p.y) - 0.41 * t);
+    float dpsiDx = cos(a * p.x + 0.31 * t) * cos(a * p.y - 0.23 * t)
+                   + 0.45 * (b / a) * cos(b * (p.x + p.y) - 0.41 * t);
+    return float2(dpsiDz, -dpsiDx) * 0.62;
+}
+
+// ---- Warped Voronoi strand network (see header) ------------------------------------------------------
+// Integer hash + value noise, same construction as FoilLabWake.hlsl's FLW_Pcg2/FLW_VNoise (duplicated
+// because that header also declares the wake-mask uniforms/texture this compute must not pull in), so a
+// simulator port that copies these formulas gets the same warp field.
+uint2 FL_FoamPcg2(uint2 v)
+{
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    return v;
+}
+float2 FL_FoamHash22(float2 c) { return float2(FL_FoamPcg2(asuint(int2(c)))) * (1.0 / 4294967296.0); }
+float FL_FoamVNoise(float2 x)
+{
+    float2 i = floor(x), f = frac(x);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    float a = FL_FoamHash22(i).x, b = FL_FoamHash22(i + float2(1, 0)).x;
+    float c = FL_FoamHash22(i + float2(0, 1)).x, d = FL_FoamHash22(i + float2(1, 1)).x;
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+// Domain warp in metres, evaluated in the water frame. Same two-octave shape as FL_WakeEval's lace warp
+// (0.33 /m at 1.3 m, 1.1 /m at 0.35 m) scaled 0.55x: enough to meander a 0.54 m fine cell without folding
+// it. Gradients below ignore the warp Jacobian; the snap iterates and re-evaluates, so it still converges.
+float2 FL_FoamWarp(float2 p)
+{
+    float2 wq = p * 0.33;
+    return ((float2(FL_FoamVNoise(wq), FL_FoamVNoise(wq + 7.7)) - 0.5) * 1.3
+            + (float2(FL_FoamVNoise(p * 1.1 + 3.3), FL_FoamVNoise(p * 1.1 - 9.1)) - 0.5) * 0.35) * 0.55;
+}
+
+struct FL_FoamVor
+{
+    float e;       // F2-F1 in metres: 0 on a strand, ~0.3-0.5 cell at a pore centre
+    float e3;      // F3-F1 in metres: ~0 only at a three-cell junction
+    float2 grad;   // d(e)/d(pw), dimensionless, |grad| <= 2; points from strand toward pore centre
+    float2 grad3;  // d(e3)/d(pw), dimensionless
+};
+
+// One Voronoi scale at warped water-frame point pw (metres). Seeds jitter 0.08..0.92 inside their cell
+// (never across a cell edge, so the 3x3 neighbourhood always contains F1/F2; F3 is the 3x3 approximation,
+// exact except when three seeds cluster pathologically far, which only softens a junction score).
+FL_FoamVor FL_FoamVoronoi(float2 pw, float cell, float2 offset)
+{
+    float2 q = pw / cell + offset;
+    float2 ip = floor(q), fp = frac(q);
+    float f1 = 1e9, f2 = 1e9, f3 = 1e9;
+    float2 d1 = 0.0, d2 = 0.0, d3 = 0.0;   // q - seed, cell units
+    [loop] for (int j = -1; j <= 1; j++)
+    [loop] for (int i = -1; i <= 1; i++)
+    {
+        float2 g = float2(i, j);
+        float2 seed = g + 0.08 + 0.84 * FL_FoamHash22(ip + g);
+        float2 r = fp - seed;
+        float dist = length(r);
+        if (dist < f1)      { f3 = f2; d3 = d2; f2 = f1; d2 = d1; f1 = dist; d1 = r; }
+        else if (dist < f2) { f3 = f2; d3 = d2; f2 = dist; d2 = r; }
+        else if (dist < f3) { f3 = dist; d3 = r; }
+    }
+    FL_FoamVor v;
+    v.e = (f2 - f1) * cell;
+    v.e3 = (f3 - f1) * cell;
+    v.grad = d2 / max(f2, 1e-4) - d1 / max(f1, 1e-4);
+    v.grad3 = d3 / max(f3, 1e-4) - d1 / max(f1, 1e-4);
+    return v;
+}
+
+struct FL_FoamCluster
+{
+    float e;         // soft-min normalised F2-F1 (cell units): 0 on a strand, ~0.35 at a pore centre
+    float2 grad;     // d(e)/d(worldXZ), 1/m, warp Jacobian ignored
+    float e3;        // soft-min normalised F3-F1 (cell units)
+    float2 grad3;    // d(e3)/d(worldXZ), 1/m
+    float strand;    // 0..1 strand score at this age (1 = on a surviving strand)
+    float junction;  // 0..1 junction score at this age (1 = at a three-cell vertex)
+};
+
+// Both scales at a world xz, combined as a soft-min of normalised e/e3 (see header): the fine scale is
+// penalised by (1 - fineAlive) * 0.5 cell, fineAlive = exp(-age/2.4), so the surviving network coarsens
+// from the fine cell to the coarse cell as foam ages (cells enlarge, pores open). Strand width (in e
+// metres; e ~ 2x distance-to-border, so half-width ~ width/2) narrows with erosion saturate(age/7), and
+// strand/junction scores take the better scale, with the fine score faded by fineAlive.
+FL_FoamCluster FL_FoamClusterAt(float2 worldXZ, float age)
+{
+    float2 p = worldXZ - _DriftVel * _Time;          // water frame: network travels with the drift
+    float2 pw = p + FL_FoamWarp(p);
+    float cellC = clamp(FL_FoamDef(_VoronoiCell, 1.40), 0.4, 6.0);
+    float cellF = cellC * 0.36;
+    FL_FoamVor vc = FL_FoamVoronoi(pw, cellC, float2(0.0, 0.0));
+    FL_FoamVor vf = FL_FoamVoronoi(pw, cellF, float2(13.7, -7.3));
+    float fineAlive = exp(-max(age, 0.0) / 3.6);
+    float finePenalty = (1.0 - fineAlive) * 0.34;
+    float ero = saturate((age - 0.4) / 4.6);
+    FL_FoamCluster c;
+    // soft-min, tau 0.04 cell: value m - tau*log(sum exp(-(a-m)/tau)), gradient the softmax-weighted mix
+    float aC = vc.e / cellC, aF = vf.e / cellF + finePenalty;
+    float m = min(aC, aF);
+    float wC = exp(-(aC - m) / 0.04), wF = exp(-(aF - m) / 0.04);
+    c.e = max(m - 0.04 * log(wC + wF), 0.0);
+    c.grad = (wC * vc.grad / cellC + wF * vf.grad / cellF) / (wC + wF);
+    float bC = vc.e3 / cellC, bF = vf.e3 / cellF + finePenalty;
+    float m3 = min(bC, bF);
+    float uC = exp(-(bC - m3) / 0.04), uF = exp(-(bF - m3) / 0.04);
+    c.e3 = max(m3 - 0.04 * log(uC + uF), 0.0);
+    c.grad3 = (uC * vc.grad3 / cellC + uF * vf.grad3 / cellF) / (uC + uF);
+    float sC = 1.0 - smoothstep(0.0, lerp(0.11, 0.045, ero), vc.e);
+    float sF = 1.0 - smoothstep(0.0, lerp(0.065, 0.028, ero), vf.e);
+    c.strand = saturate(max(sC, sF * sqrt(fineAlive)));
+    float jC = 1.0 - smoothstep(0.01, 0.22, vc.e3);
+    float jF = 1.0 - smoothstep(0.008, 0.09, vf.e3);
+    c.junction = saturate(max(jC, jF * sqrt(fineAlive)));
+    return c;
+}
+
+// Spawn snap: gradient descent on the soft-min e toward the strand, plus a 0.18x e3 descent so births
+// lean toward junctions. Step -grad * e/|grad|^2 has magnitude e/|grad| (exact in 1D, where |grad| = 2 and
+// the border is e/2 away); 3 re-evaluated iterations absorb the warp. Total displacement is capped by the
+// caller (maxMove) so band/trough placement survives; strand/junction scores are read at the final point.
+float2 FL_FoamSnap(float2 xz, float age, float maxMove, float k, out float strand, out float junction)
+{
+    float2 start = xz;
+    [loop] for (int i = 0; i < 4; i++)
+    {
+        FL_FoamCluster c = FL_FoamClusterAt(xz, age);
+        if (c.e < 0.008) break;   // on the strand core already
+        float2 step = -c.grad * (c.e / max(dot(c.grad, c.grad), 1e-4)) * k
+                      - c.grad3 * (c.e3 / max(dot(c.grad3, c.grad3), 1e-4)) * (0.18 * k);
+        float sl = length(step);
+        if (sl > 0.22) step *= 0.22 / sl;
+        xz += step;
+        float2 moved = xz - start;
+        float ml = length(moved);
+        if (ml > maxMove) { xz = start + moved * (maxMove / ml); break; }
+    }
+    FL_FoamCluster done = FL_FoamClusterAt(xz, age);
+    strand = done.strand;
+    junction = done.junction;
+    return xz;
+}
+
+[numthreads(64, 1, 1)]
+void CSEmit(uint id : SV_DispatchThreadID)
+{
+    if (id >= _EmitCount || _ParticleCount == 0) return;
+    uint slot = (_EmitCursor + id) % _ParticleCount;
+    uint seedBase = _Frame * 2654435761u + id * 40503u + slot;
+
+    WakeFoamParticle p;
+    p.posAge = float4(0, _OceanY, 0, 0);
+    p.velLife = float4(0, 0, 0, 0);   // dead until a live emitter claims it
+    p.misc = float4(0, FL_FoamRand(seedBase, 7), 0, -1);
+
+    if (_EmitterCount > 0 && _EmitterTotalStrength > 0.0)
+    {
+        // strength-weighted emitter pick (emitter count is small; linear walk is fine)
+        float pick = FL_FoamRand(seedBase, 0) * _EmitterTotalStrength;
+        uint ei = _EmitterCount - 1;
+        float acc = 0.0;
+        [loop] for (uint i = 0; i < _EmitterCount; i++)
+        {
+            acc += max(_EmitterPos[i].w, 0.0);
+            if (pick <= acc) { ei = i; break; }
+        }
+        float4 ep = _EmitterPos[ei];
+        float4 ev = _EmitterVel[ei];
+        float strength = saturate(ep.w);
+        if (strength > 0.0)
+        {
+            // Emitter frame (header contract): axis = direction of travel, U = hull speed, right = starboard
+            // of axis in world xz, side/kind from ev.y. A near-zero ev.xz (parked hull) falls back to +x so
+            // the band still has a frame; U ~ 0 then disables field spawn below.
+            float U = length(ev.xz);
+            float2 axis = U > 1e-3 ? ev.xz / U : float2(1.0, 0.0);
+            float2 right = float2(axis.y, -axis.x);
+            float alongHalf = clamp(ev.w, 0.02, 4.0);
+            // Side-code decode (header): +/-1 outer shoulder kind 1, 0 stern kind 0, +/-2 (or +/-0.5)
+            // inner shoulder kind 2, 2 with a short band (or 3) pierce kind 2. Pierce is checked first
+            // so code 2 + alongHalf <= 0.5 is never read as a starboard inner shoulder.
+            float code = ev.y;
+            float side = code > 0.25 ? 1.0 : (code < -0.25 ? -1.0 : 0.0);
+            bool isPierce = code > 2.5 || (abs(code) > 1.5 && alongHalf <= 0.5);
+            bool isInner = !isPierce && side != 0.0
+                           && ((abs(code) > 0.25 && abs(code) < 0.75) || abs(code) > 1.5);
+            bool isShoulder = side != 0.0 && !isPierce;   // outer or inner lip
+            float kind = (isPierce || isInner) ? 2.0 : (side != 0.0 ? 1.0 : 0.0);
+            float acrossHalf = clamp(alongHalf * max(FL_FoamDef(_BandAspect, 0.22), 0.0), 0.03, 0.35);
+            float latScale = clamp(U * 0.25, 0.35, 2.0);   // lateral speeds quoted at U = 4 m/s
+            float spread = lerp(_SpreadSpeed.x, _SpreadSpeed.y, FL_FoamRand(seedBase, 3));
+
+            float2 xz = ep.xz;
+            float2 outDir = right * (side != 0.0 ? side : 1.0);
+            float2 inboardDir = -outDir;   // trough-clamp direction for the Voronoi snap (set per placement)
+            float age0 = 0.0;
+            float radiusScale = 1.0;
+            float strengthScale = 1.0;
+            bool placed = false;
+
+            // Wake-field spawn: rejection-sample candidates along the Kelvin arm astern against
+            // _WakeFoamTex (header). Four tries, then band spawn below, so rate never depends on the field.
+            float fieldFrac = FL_FoamDef(_FieldSpawnFrac, 0.35);
+            if (fieldFrac > 0.0 && kind < 1.5 && _WakeGridParams.z > 0.0 && U > 0.8
+                && FL_FoamRand(seedBase, 9) < saturate(fieldFrac))
+            {
+                // Range quoted at U = 4 m/s and scaled with speed, like the lateral speeds: the field
+                // trail a hull lays is U * foam-life long, not a fixed 28 m at every speed.
+                float range = clamp(FL_FoamDef(_FieldSpawnRange, 28.0) * latScale, 5.0, 70.0);
+                float tau = range * 0.38;
+                [loop] for (uint t = 0; t < 4u && !placed; t++)
+                {
+                    uint salt = 20u + t * 16u;
+                    // distance astern, exponential density (dense near the hull, lace far astern)
+                    float s = -log(1.0 - FL_FoamRand(seedBase, salt) * (1.0 - exp(-range / tau))) * tau;
+                    // Diffusive jitter: band width grows ~sqrt(s), not linearly (linear jitter at long
+                    // range threw candidates across the trough and off the arm alike).
+                    float jitter = (0.12 + 0.13 * sqrt(s)) * FL_FoamGauss(seedBase, salt + 1u);
+                    float lateral;
+                    float candSide;
+                    if (kind > 0.5)
+                    {
+                        // arm line from the lip: 0.354 = tan(19.47 deg), discounted because the lip is
+                        // already outboard of the centreline the arm is measured from. Jitter is clamped
+                        // so it can neither cross inboard into the trough nor leave the arm band.
+                        candSide = side;
+                        float mag = clamp(0.28 * s + side * jitter, max(0.04, 0.14 * s), 0.42 * s + 0.6);
+                        lateral = side * mag;
+                    }
+                    else
+                    {
+                        // stern cone: either arm, outside an inner void that opens astern (centre churn
+                        // only for the first ~3 m, dark centre beyond) and inside the Kelvin lines.
+                        candSide = FL_FoamRand(seedBase, salt + 5u) < 0.5 ? -1.0 : 1.0;
+                        float inner = max(0.0, 0.20 * s - 0.6);
+                        float outer = 0.34 * s + 0.35;
+                        float mag = inner + (outer - inner) * pow(FL_FoamRand(seedBase, salt + 6u), 0.7)
+                                    + jitter * 0.35;
+                        lateral = candSide * clamp(mag, inner, outer);
+                    }
+                    float2 cand = ep.xz - axis * s + right * lateral;
+                    float4 f = FL_FoamWakeField(cand);
+                    float accept = saturate(0.85 * f.r + 0.25 * f.g + 0.35 * f.a);
+                    // Dark pores astern: a candidate in a cell centre (at the age it would be born)
+                    // is usually rejected and another candidate tried; junctions accept preferentially.
+                    // The floor keeps coverage from depending on the network, and accepted points are
+                    // snapped onto the strand below anyway.
+                    if (FL_FoamDef(_VoronoiStrength, 1.0) > 0.0)
+                    {
+                        FL_FoamCluster vcand = FL_FoamClusterAt(cand, min(s / max(U, 1.5), 6.0));
+                        accept *= saturate(0.20 + 0.80 * vcand.strand + 0.35 * vcand.junction);
+                    }
+                    if (FL_FoamRand(seedBase, salt + 7u) < accept)
+                    {
+                        xz = cand;
+                        // shoulder: straight outboard; stern cone: aft-out, like the band direction
+                        outDir = kind > 0.5 ? right * candSide
+                                            : normalize(right * (candSide * 0.8) - axis * 0.6);
+                        inboardDir = -right * candSide;
+                        // born aged by the time the hull took to leave this water astern: bigger, weaker,
+                        // and already part-way through its life, like the field foam it was sampled from
+                        age0 = min(s / max(U, 1.5), 6.0);
+                        radiusScale = 1.0 + min(age0 * 0.16, 0.9);
+                        strengthScale = clamp(0.30 + 0.55 * f.r + 0.25 * f.b, 0.25, 1.0)
+                                        * exp(-age0 * 0.06);
+                        placed = true;
+                    }
+                }
+            }
+
+            if (!placed)
+            {
+                // Anisotropic band spawn in the emitter frame: along triangular (dense mid-band).
+                // Shoulder across-offset is one-sided outboard of the lip, dense at the lip and thinning
+                // outboard, so no tail spawns in the inboard trough (inner shoulder: toward the
+                // centreline but narrower, and kind 2 keeps it from drifting further). Stern/pierce
+                // biased aft into the churn with an aft-out expansion direction: never forward into the
+                // hull, never inboard across the centreline.
+                float along = (FL_FoamRand(seedBase, 1) + FL_FoamRand(seedBase, 2) - 1.0) * alongHalf;
+                float across;
+                if (isShoulder)
+                {
+                    across = side * acrossHalf * (isInner ? 0.7 : 1.0)
+                             * (0.10 + 1.15 * abs(FL_FoamGauss(seedBase, 10u)));
+                    outDir = right * side;
+                    inboardDir = isInner ? right * side : -right * side;
+                }
+                else
+                {
+                    along -= alongHalf * 0.35 * FL_FoamRand(seedBase, 13u);
+                    across = FL_FoamGauss(seedBase, 10u) * acrossHalf;
+                    float sgn = abs(across) > 0.02 ? sign(across)
+                                : (FL_FoamRand(seedBase, 14u) < 0.5 ? -1.0 : 1.0);
+                    outDir = normalize(-axis * (0.55 + 0.45 * FL_FoamRand(seedBase, 15u))
+                                       + right * (sgn * (0.45 + 0.75 * FL_FoamRand(seedBase, 16u))));
+                    inboardDir = -right * sgn;
+                }
+                xz = ep.xz + axis * along + right * across;
+            }
+
+            // Voronoi snap (header): gather the birth point onto the strand network without undoing the
+            // band/field placement above. Caps keep shoulder foam out of the inboard trough; field-born
+            // lace may travel furthest. A birth still in a pore after the cap is weak/small (dark pore),
+            // a junction birth is strong/large (dense junction); nobody is deleted, so rate is preserved.
+            float vorK = FL_FoamDef(_VoronoiStrength, 1.0);
+            if (vorK > 0.0)
+            {
+                float maxMove = placed ? 0.50 : (kind < 0.5 ? 0.32 : 0.20);
+                float strand, junction;
+                float2 placedXZ = xz;
+                xz = FL_FoamSnap(xz, age0, maxMove, saturate(vorK) * 0.85, strand, junction);
+                // Trough clamp: strand gathering may slide foam along/outboard freely, but at most a
+                // few cm inboard of where placement put it, so it cannot pull foam across the lip into
+                // the trough, across the centreline, or into the cone void.
+                float inw = dot(xz - placedXZ, inboardDir);
+                float inwLimit = placed ? 0.05 : 0.02;
+                if (inw > inwLimit)
+                {
+                    xz -= inboardDir * (inw - inwLimit);
+                    FL_FoamCluster rescored = FL_FoamClusterAt(xz, age0);   // scores at the clamped point
+                    strand = rescored.strand;
+                    junction = rescored.junction;
+                }
+                strengthScale *= (0.18 + 0.82 * strand) * (1.0 + 0.45 * junction);
+                radiusScale *= 0.70 + 0.10 * strand + 0.30 * junction;
+            }
+
+            // Spawn velocity: shoulder inherits a share of hull travel, stern is thrown aft, field-born
+            // foam is already detached water and gets neither. Outward kick on top; CSUpdate's expansion
+            // target then sustains the spreading as this kick relaxes away.
+            float sternThrow = FL_FoamDef(_SternThrow, 0.12);
+            float2 vel = outDir * spread * latScale * (kind > 1.5 ? 0.55 : 1.0) * (0.4 + 0.6 * strength);
+            if (age0 <= 0.0)
+                vel += isShoulder ? axis * (U * _InheritVel)
+                                  : axis * (-U * max(sternThrow, 0.0));
+
+            // sqrt(strength): weak stations keep most of their life (strength already weights the
+            // emitter pick and the drawn strength; linear life on top erased their trail entirely).
+            float life = lerp(_LifeRange.x, _LifeRange.y, FL_FoamRand(seedBase, 4))
+                         * (0.35 + 0.65 * sqrt(strength));
+            life = max(life, age0 * 1.3 + 1.0);   // field-born foam always has life left to dissolve in
+            p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift, xz.y, age0);
+            p.velLife = float4(vel.x, U, vel.y, life);   // velLife.y = birth U (see struct)
+            p.misc = float4(min(lerp(_RadiusRange.x, _RadiusRange.y, FL_FoamRand(seedBase, 5)) * radiusScale,
+                                max(_RadiusMax, _RadiusRange.y)),
+                            FL_FoamRand(seedBase, 6),
+                            saturate(strength * strengthScale * (0.6 + 0.4 * FL_FoamRand(seedBase, 8))),
+                            FL_FoamPackDir(outDir, kind));
+        }
+    }
+    _Particles[slot] = p;
+}
+
+[numthreads(64, 1, 1)]
+void CSUpdate(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount) return;
+    WakeFoamParticle p = _Particles[id];
+    float life = p.velLife.w;
+    if (life <= 0.0 || p.misc.z <= 0.0) return;   // dead slot; leave as-is, do not compact
+
+    float age = p.posAge.w + _Dt;
+    float ageFrac = age / life;
+
+    // stochastic death: hazard grows with age so the patch thins out instead of expiring in a ring
+    uint seedBits = (uint)(p.misc.y * 16777216.0) ^ (id * 0x9e3779b9u);
+    float hazard = _DeathRate * ageFrac * ageFrac * ageFrac;
+    float pDie = 1.0 - exp(-hazard * _Dt);
+    bool dead = age >= life || FL_FoamRand(seedBits, _Frame) < pDie;
+    if (!dead && _KillRadius > 0.0)
+        dead = length(p.posAge.xz - _CameraPos.xz) > _KillRadius;
+
+    if (dead)
+    {
+        p.posAge.w = life;   // mark dead; strength kept so a re-emit is the only way back
+        _Particles[id] = p;
+        return;
+    }
+
+    // Advect: relax toward ambient drift + curl + outward expansion. Inherited hull velocity decays out
+    // through the relaxation, but expansion is part of the target, so the patch keeps spreading along its
+    // stored source direction (misc.w) instead of stopping after _RelaxTime. Per-particle expansion
+    // speed re-derives from the seed (same range CSEmit kicked with, decorrelated hash) because the
+    // 48-byte particle has no field to store the spawn draw in. Lateral speeds scale with the birth
+    // speed U stored in velLife.y (legacy particles with y = 0 read as the 4 m/s reference) and decay
+    // with distance astern q = U*age / (_ExpandTime*4) as 1/(1+q^2): width vs distance astern is then
+    // roughly speed-invariant, matching the fixed Kelvin angle. Field-born age already includes s/U, so
+    // U*age is their true distance astern plus what the hull has travelled since.
+    float kind;
+    float2 outDir = FL_FoamUnpackDir(p.misc.w, kind);
+    float U = p.velLife.y > 0.01 ? p.velLife.y : 4.0;
+    float latScale = clamp(U * 0.25, 0.35, 2.0);
+    float distAstern = U * age;
+    float q = distAstern / (max(FL_FoamDef(_ExpandTime, 2.5), 0.05) * 4.0);
+    float expandSpeed = lerp(_SpreadSpeed.x, _SpreadSpeed.y, frac(p.misc.y * 7.13 + 0.37))
+                        * latScale * (kind > 1.5 ? 0.55 : 1.0) * (0.4 + 0.6 * p.misc.z)
+                        / (1.0 + q * q);
+    // Kelvin arm drift (outer shoulder kind 1 only; inner/pierce kind 2 must not creep into the
+    // trough): foam keeps moving outboard as the arm opens, rising over the first ~3 m astern (sheet
+    // still landing) then decaying as 1/(1+(s/28)^2). Material speed only; see header.
+    float kelvin = max(FL_FoamDef(_KelvinDrift, 0.38), 0.0);
+    float qArm = distAstern / 28.0;
+    float armDrift = (kind > 0.5 && kind < 1.5)
+                     ? kelvin * latScale * (0.35 + 0.65 * p.misc.z)
+                       * smoothstep(0.0, 3.2, distAstern) / (1.0 + qArm * qArm)
+                     : 0.0;
+    // Voronoi clustering (header): a capped velocity toward the surviving strand, a tangential drift
+    // along it toward junctions, and an erosion leak back off it. Distance-to-strand is e/|grad| (the
+    // descent step magnitude); the smoothstep gate switches the pull off once on the strand so particles
+    // settle instead of jittering across it. Gain ramps in over the first second (fresh churn is a sheet,
+    // lace forms as it opens) and decays with erosion saturate(age/7) while curl grows, so old foam
+    // disperses off a coarsening network instead of being held in a young one's cells forever.
+    float vorK = FL_FoamDef(_VoronoiStrength, 1.0);
+    float ero = saturate((age - 0.4) / 4.6);
+    float2 clusterVel = float2(0.0, 0.0);
+    if (vorK > 0.0)
+    {
+        FL_FoamCluster cl = FL_FoamClusterAt(p.posAge.xz, age);
+        float gLen = length(cl.grad);
+        float2 gHat = gLen > 1e-4 ? cl.grad / gLen : float2(0.0, 0.0);
+        float delta = cl.e / max(gLen, 0.35);   // metres to the strand, approx
+        float gain = saturate(vorK) * smoothstep(0.05, 0.7, age) * (1.0 - 0.35 * ero);
+        float snapSpeed = min(delta, 0.45) / 0.55 * gain * smoothstep(0.015, 0.07, delta);
+        clusterVel -= gHat * min(snapSpeed, 0.42);
+        // Junction drift: the e3-descent direction projected on the strand tangent, so particles slide
+        // along the strand toward vertices without being pulled off it into a pore.
+        float2 tangent = float2(-gHat.y, gHat.x);
+        float g3Len = length(cl.grad3);
+        float along = g3Len > 1e-4 ? dot(-cl.grad3 / g3Len, tangent) : 0.0;
+        clusterVel += tangent * (along * 0.09 * (0.35 + 0.65 * cl.strand) * gain * (1.0 - 0.25 * ero));
+        clusterVel += gHat * (0.012 * ero * ero);   // erosion leak off the strand
+        if (kind > 1.5) clusterVel *= 0.5;   // confined churn: strand pull must not drag it into the trough
+    }
+    float curlGain = vorK > 0.0 ? (0.70 + 0.25 * ero) : 1.0;
+    float2 target = _DriftVel + FL_FoamCurl(p.posAge.xz, _Time) * _CurlStrength * curlGain
+                    + outDir * (expandSpeed + armDrift) + clusterVel;
+    float k = 1.0 - exp(-_Dt / max(_RelaxTime, 1e-3));
+    float2 vel = lerp(p.velLife.xz, target, k);
+    float2 xz = p.posAge.xz + vel * _Dt;
+
+    p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift, xz.y, age);
+    p.velLife.xz = vel;
+    // Radius growth: aerated patches spread fast while young, then creep. ~2x _GrowthRate in the first
+    // second, ~0.45x late, per-particle cap 0.6..1.0 x _RadiusMax by seed so old foam is a mix of sizes
+    // (lace with pores) instead of a carpet of identical max discs. Never shrinks a field-born radius
+    // that started above its cap.
+    float growth = _GrowthRate * (0.5 + p.misc.y) * (0.45 + 1.55 * exp(-age / 1.1));
+    float radiusCap = max(_RadiusMax * (0.6 + 0.4 * p.misc.y), p.misc.x);
+    p.misc.x = min(p.misc.x + growth * _Dt, radiusCap);
+    _Particles[id] = p;
+
+    uint at;
+    InterlockedAdd(_AliveCounter[0], 1u, at);
+    _AliveIndices[at] = id;
+}
+
+[numthreads(1, 1, 1)]
+void CSArgs(uint id : SV_DispatchThreadID)
+{
+    _DrawArgs[0] = _IndexCount;
+    _DrawArgs[1] = min(_AliveCounter[0], _ParticleCount);
+    _DrawArgs[2] = 0;
+    _DrawArgs[3] = 0;
+    _DrawArgs[4] = 0;
+    _AliveCounter[0] = 0;
+}
