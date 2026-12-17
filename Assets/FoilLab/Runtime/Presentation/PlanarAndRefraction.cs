@@ -41,6 +41,10 @@ namespace FoilLab
         // the mirror from this fixed exposure to the main camera's live one.
         GameObject _expGo; Exposure _expFixed; VolumeProfile _expProf;
         static readonly int MirrorExposureId = Shader.PropertyToID("_FlMirrorExposure");
+        static readonly int MirrorLightsId = Shader.PropertyToID("_FlMirrorLights");
+        /// <summary>Night city lights in the mirror (HarborLights.shader): at least this many mirror texels either side across, and above and below.
+        /// The height is the streak's length on the water (the shader's own warp and blur add to it): raise for a glassier bay.</summary>
+        public static float LightStreakHalfWidth = 1.0f, LightStreakHalfHeight = 9f;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
         static readonly Matrix4x4 Bias = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
@@ -130,12 +134,15 @@ namespace FoilLab
 
             _rendering = true;
             FoilLabPipelineGlobals.BeginCapture(_reflData);   // physical mode: the main camera's exposure and the sky volume
+            // city lights as streaks (HarborLights.shader): set only for the mirror, which renders inside SubmitRenderRequest, cleared before the main camera
+            float texPerM = 2f * Mathf.Tan(_refl.fieldOfView * 0.5f * Mathf.Deg2Rad) / h;
+            Shader.SetGlobalVector(MirrorLightsId, new Vector4(1f, texPerM, LightStreakHalfWidth, LightStreakHalfHeight));
             try
             {
                 _renderReq.destination = _rt;
                 if (RenderPipeline.SupportsRenderRequest(_refl, _renderReq)) RenderPipeline.SubmitRenderRequest(_refl, _renderReq);
             }
-            finally { _rendering = false; FoilLabPipelineGlobals.EndCapture(); }
+            finally { _rendering = false; FoilLabPipelineGlobals.EndCapture(); Shader.SetGlobalVector(MirrorLightsId, Vector4.zero); }
             _water.SetTexture(PlanarAndRefractionIds.uPlanarTex, _rt);
             _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 1);
         }

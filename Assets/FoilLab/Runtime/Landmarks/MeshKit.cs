@@ -10,6 +10,8 @@ namespace FoilLab
     {
         readonly List<Vector3> _v = new List<Vector3>(); readonly List<Color> _c = new List<Color>(); readonly List<int> _i = new List<int>();
         public int Boxes { get; private set; }
+        /// <summary>Vertices so far: the range a primitive added is [count before, count after).</summary>
+        public int Verts => _v.Count;
         Vector2 _o; float _cs = 1, _sn;
 
         /// <summary>Everything added after this is rotated by yaw about y (from +x toward +z) and moved to origin (web x, z): author in a local frame.</summary>

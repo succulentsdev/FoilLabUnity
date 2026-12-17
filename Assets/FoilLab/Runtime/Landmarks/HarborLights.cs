@@ -31,10 +31,21 @@ namespace FoilLab
             if (Points.Count == 0 && Strips.Count == 0) return;
             var sh = Shader.Find("FoilLab/HarborLights"); if (sh == null) return;
             if (_mat == null) _mat = new Material(sh) { name = "FoilLab HarborLights", renderQueue = 3000 };
-            var k = new MeshKit();
-            foreach (var (p, size, c) in Points) k.BoxYaw(p, 0f, Vector3.one * (size * 0.5f), c);
-            foreach (var (a, b, r, c) in Strips) k.Beam(a, b, r, c);
-            add("harbor lights", k.ToMesh("harbor lights"), 0.0004f, _mat);
+            var k = new MeshKit(); var ranges = new List<(int s, int e)>(Points.Count + Strips.Count);
+            foreach (var (p, size, c) in Points) { int s = k.Verts; k.BoxYaw(p, 0f, Vector3.one * (size * 0.5f), c); ranges.Add((s, k.Verts)); }
+            foreach (var (a, b, r, c) in Strips) { int s = k.Verts; k.Beam(a, b, r, c); ranges.Add((s, k.Verts)); }
+            var mesh = k.ToMesh("harbor lights");
+            // uv0 = each light's centre (object space) for the mirror pass: HarborLights.shader grows a light about it into a streak there
+            var v = mesh.vertices; var uv = new List<Vector4>(v.Length); for (int i = 0; i < v.Length; i++) uv.Add(Vector4.zero);
+            foreach (var (s, e) in ranges)
+            {
+                if (e <= s) continue;
+                Vector3 cen = Vector3.zero; for (int i = s; i < e; i++) cen += v[i]; cen /= e - s;
+                for (int i = s; i < e; i++) uv[i] = new Vector4(cen.x, cen.y, cen.z, 1f);
+            }
+            mesh.SetUVs(0, uv);
+            mesh.bounds = new Bounds(mesh.bounds.center, mesh.bounds.size + Vector3.one * 400f);   // the mirror pass grows the lights (streaks up to ~150 m tall far out): never cull them early
+            add("harbor lights", mesh, 0.0004f, _mat);
         }
     }
 }
