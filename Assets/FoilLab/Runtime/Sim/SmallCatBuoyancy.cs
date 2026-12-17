@@ -13,6 +13,7 @@ namespace FoilLab.Sim
         public double RockerK, SectionQ, ChineK, Flare, BreadthPow, TransomK;
         public double HeaveZeta, HeaveCv, SurfK;
         public double SquatK, TransomDragCd, DeckCd;
+        public double DynLift, DynLiftFwd = 0.3;   // dynamic hull lift past the hump (Realism.DynLift / DynLiftFwd)
         public double TrampHalfZ, RailZ, MinCrewMass, MaxCrewMass;
     }
 
@@ -82,6 +83,8 @@ namespace FoilLab.Sim
             DeckCd = 1.45,
             TrampHalfZ = 0.92,
             RailZ = 1.08,
+            DynLift = 0.6,
+            DynLiftFwd = 1.0,
             MinCrewMass = 0.0,
             MaxCrewMass = 260.0,
         };
@@ -158,7 +161,8 @@ namespace FoilLab.Sim
             R.HeaveZeta = Clamp(prof.HeaveZeta + dampingDelta, 0.35, 1.5);
             R.HeaveCv = prof.HeaveCv;
             R.SurfK = prof.SurfK;
-            R.DynLift = 0.0;
+            R.DynLift = prof.DynLift;
+            R.DynLiftFwd = prof.DynLiftFwd;
             R.SquatK = Math.Max(0.0, prof.SquatK + squatDelta);
             R.TransomDragCd = prof.TransomDragCd;
             R.DeckCd = prof.DeckCd;

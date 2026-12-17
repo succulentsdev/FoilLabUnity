@@ -78,6 +78,10 @@ namespace FoilLab.Sim
                 // rocker. The empty boat's LCB is x -0.15 (= CgBoatX: she floats level); with crew she trims stern-down. 0.17 m: the model's
                 // level draft at 213 kg. The section-law values below only feed what still reads them (emitters, hull look)
                 HullFromModel = true, Stations = 15, PerHullWave = true,
+                // dynamic lift past the hump, bow-weighted: towed, she squats ~6 cm by Fr 0.6, is back at her rest draft by ~Fr 1.2 and
+                // trims a little bow-up beyond, as slender semi-displacement hulls do. Without it she trimmed bow-down with speed and
+                // pitchpoled broad reaching in 20 kt
+                DynLift = 0.6, DynLiftFwd = 1.0,
                 RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0: the lateral-plane struts already stand in for the hulls
             return p;
         }
