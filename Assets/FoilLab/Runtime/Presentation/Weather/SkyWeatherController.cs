@@ -376,6 +376,14 @@ namespace FoilLab
             else _hdriMgr.Next();
         }
 
+        /// <summary>Show HDRI sky <paramref name="index"/> (0-based) instead of the volumetric clouds; false when the library is missing.</summary>
+        public bool SetHdriSky(int index)
+        {
+            if (!HdriReady()) return false;
+            useHdriSky = true; _hdriMgr.SetPreset(index, true);
+            return true;
+        }
+
         float _skyLabelUntil; GUIStyle _skyLabelStyle;
         void OnGUI()
         {
@@ -427,6 +435,7 @@ namespace FoilLab
             UpdateLights(w, in s);
             UpdateExposure(w, in s);
             UpdateSky(w, in s);
+            UpdateMainLight(w, in s, camPos);
             UpdateFog(w, in s, camPos);
             UpdateClouds(w, camPos);
             UpdateCloudShadow(w, in s, camPos);
@@ -641,17 +650,76 @@ namespace FoilLab
                 _moonHd.moonPhaseRotation = rot;
             }
 
-            // the FoilLab shaders take one main light: whichever of sun or moon is brighter at the surface (clear sky; the
-            // clouds come from the cloud shadow texture), colour × illuminance / π, not pre-exposed
-            bool moonMain = L.MoonNormalLux > L.SunNormalLux;
-            Vector3 d = moonMain ? moonDir : sunDir;
-            double lux = moonMain ? L.MoonNormalLux : L.SunNormalLux;
-            Color k = Mathf.CorrelatedColorTemperatureToRGB((float)(moonMain ? L.MoonKelvin : L.SunKelvin));
-            float f = (float)(lux / Mathf.PI) * look.sunMul;
+        }
+
+        // ---- the FoilLab shaders' main light ---------------------------------------------------------------------------
+        /// <summary>Clear-sky beam illuminance (lux, normal to the beam) the FoilLab shaders got last frame, and what the weather
+        /// sim's own clear-sky model (ESRA) gives for the same light: the two used to light the scene side by side.</summary>
+        [System.NonSerialized] public float MainLightLux, MainLightLuxSim;
+        [System.NonSerialized] public bool MainLightIsMoon, MainLightFromSky;
+
+        // HDRP's own sun transmittance through the physically based sky (PhysicallyBasedSky.EvaluateAtmosphericAttenuation,
+        // what it applies to its directional lights): internal, so bound once as an open delegate (no per-call allocation)
+        static System.Func<PhysicallyBasedSky, Vector3, Vector3, Vector3> _skyTransmittance;
+        static bool _skyTransmittanceBound;
+
+        /// <summary>RGB transmittance of the beam along <paramref name="toLight"/> from <paramref name="position"/> through
+        /// <paramref name="sky"/>'s atmosphere, as HDRP lights its own materials; false when this HDRP has no such method.</summary>
+        public static bool TrySkyTransmittance(PhysicallyBasedSky sky, Vector3 toLight, Vector3 position, out Vector3 transmittance)
+        {
+            transmittance = Vector3.one;
+            if (!_skyTransmittanceBound)
+            {
+                _skyTransmittanceBound = true;
+                var m = typeof(PhysicallyBasedSky).GetMethod("EvaluateAtmosphericAttenuation",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
+                    null, new[] { typeof(Vector3), typeof(Vector3) }, null);
+                if (m != null && m.ReturnType == typeof(Vector3))
+                    _skyTransmittance = (System.Func<PhysicallyBasedSky, Vector3, Vector3, Vector3>)System.Delegate.CreateDelegate(
+                        typeof(System.Func<PhysicallyBasedSky, Vector3, Vector3, Vector3>), m, false);
+                if (_skyTransmittance == null) Debug.LogWarning("FoilLab sky: HDRP's PhysicallyBasedSky.EvaluateAtmosphericAttenuation was not found; the FoilLab shaders fall back to the weather sim's clear-sky sun.");
+            }
+            if (_skyTransmittance == null || sky == null) return false;
+            transmittance = _skyTransmittance(sky, toLight, position);
+            return true;
+        }
+
+        /// <summary>The FoilLab shaders take one main light, whichever of sun or moon is brighter at the surface (clear sky;
+        /// clouds come from HDRP's cloud shadow), as colour × illuminance / π, not pre-exposed. Its beam is the same
+        /// top-of-atmosphere light HDRP is given, through the same sky transmittance HDRP applies to its Lit materials and
+        /// draws the sky with: so the water, hulls and sails agree with the sky behind them in brightness and colour at
+        /// every sun height (the weather sim's separate clear-sky model read ≈12 % off at 40° and far more near the horizon).</summary>
+        void UpdateMainLight(WeatherSim w, in WeatherSnapshot s, Vector3 camPos)
+        {
+            var L = s.Light;
+            Vector3 sunDir = ToUnity(s.SunX, s.SunY, s.SunZ), moonDir = ToUnity(s.MoonX, s.MoonY, s.MoonZ);
+            double au = w.Sun.DistanceAu > 0.5 ? w.Sun.DistanceAu : 1.0;
+            float sunToa = w.Sun.TrueElevationDeg > -20.0 ? (float)(Illuminance.SolarConstantLux / (au * au)) : 0f;
+            float moonToa = (float)L.MoonTopOfAtmosphereLux;
+            Color sunCol, moonCol;
+            MainLightFromSky = TrySkyTransmittance(_pb, sunDir, camPos, out var ts) & TrySkyTransmittance(_pb, moonDir, camPos, out var tm);
+            if (MainLightFromSky)
+            {
+                sunCol = new Color(ts.x, ts.y, ts.z) * sunToa;
+                moonCol = new Color(tm.x, tm.y, tm.z) * moonToa;
+            }
+            else
+            {   // fallback: the weather sim's clear-sky model
+                sunCol = Mathf.CorrelatedColorTemperatureToRGB((float)L.SunKelvin) * (float)L.SunNormalLux;
+                moonCol = Mathf.CorrelatedColorTemperatureToRGB((float)L.MoonKelvin) * (float)L.MoonNormalLux;
+            }
+            float sunLux = Luma(sunCol), moonLux = Luma(moonCol);
+            MainLightIsMoon = moonLux > sunLux;
+            MainLightLux = MainLightIsMoon ? moonLux : sunLux;
+            MainLightLuxSim = (float)(MainLightIsMoon ? L.MoonNormalLux : L.SunNormalLux);
+            Vector3 d = MainLightIsMoon ? moonDir : sunDir;
+            Color k = (MainLightIsMoon ? moonCol : sunCol) * (look.sunMul / Mathf.PI);
             FoilLabPipelineGlobals.OverrideSunDir = new Vector4(d.x, d.y, d.z, 0f);
-            FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r * f, k.g * f, k.b * f, 0f);
+            FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r, k.g, k.b, 0f);
             EnvironmentView.ExternalSunWeb = new Vector3(d.x, d.y, -d.z);
         }
+
+        static float Luma(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
         void UpdateExposure(WeatherSim w, in WeatherSnapshot s)
         {

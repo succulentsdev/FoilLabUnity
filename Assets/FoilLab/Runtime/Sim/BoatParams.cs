@@ -220,6 +220,7 @@ namespace FoilLab.Sim
         // small-cat realistic mode (all defaults neutral so existing classes stay untouched)
         public bool SmallCatRealistic = false;
         public bool UseNaturalHullGeometry = false;
+        public bool HullFromModel = false;    // sections from the boat model's baked waterlines (HullWaterlines), not the section law above
         public double? DesignMass = null;
         public double SquatK = 0;
         public double TransomDragCd = 0;

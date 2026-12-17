@@ -1,10 +1,10 @@
-// VisualPresets.cs — thirteen realistic whole-scene looks for the HDRP build, switched with F7 in play mode. Every look runs
+// VisualPresets.cs — twenty realistic whole-scene looks for the HDRP build, switched with F7 in play mode. Every look runs
 // on SkyWeatherController's physical sky (HDRP physically based sky, volumetric clouds, fog, lux sun, EV exposure, ACES):
-//    1 Clear Midday           6 Sunset Afterglow        11 Squall Line
-//    2 Cumulus Afternoon      7 High Summer Noon        12 Marine Layer Morning
-//    3 Golden Hour            8 Hazy Summer Afternoon   13 Clearing After Rain
-//    4 Morning Glass          9 Building Cumulus
-//    5 Sunrise               10 Overcast Grey
+//    1 Clear Midday           6 Sunset Afterglow        11 Squall Line             16 Broken Cloud, Soft Light
+//    2 Cumulus Afternoon      7 High Summer Noon        12 Marine Layer Morning    17 Coastal Daytime Haze
+//    3 Golden Hour            8 Hazy Summer Afternoon   13 Clearing After Rain     18 Hazy Coastal Sunset
+//    4 Morning Glass          9 Building Cumulus        14 Bright Overcast         19 Silver Afternoon
+//    5 Sunrise               10 Overcast Grey           15 Thin High Cloud         20 June Gloom Burn-off
 // F7 next look, Shift+F7 previous, Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs, by name).
 //
 // Each look sets every piece of state that decides the picture, so nothing left over from the map or the F2 / F3 / F8 panels
@@ -116,6 +116,49 @@ namespace FoilLab
                 ShadowTint = new Color(0.35f, 0.50f, 0.60f), HighlightTint = new Color(0.60f, 0.58f, 0.46f), SplitBalance = 5,
                 GainTint = new Color(0.98f, 1f, 0.96f),
                 Blurb = "Rain-washed air, every hill sharp, bright clouds breaking up, deep colours on the water." },
+
+            // ---- soft-light looks: cloud or haze diffuses the sun, so the water shows sky gradients instead of a hard glare
+            new Look { Name = "Bright Overcast", Weather = WeatherKind.Overcast, SunElevationDeg = 50, ExposureComp = 1.0f,
+                AnisotropyCap = 0.7f, HazeM = 14000,
+                Contrast = 10, Saturation = 2, Temperature = -2, Vignette = 0.15f,
+                ShadowTint = new Color(0.44f, 0.50f, 0.56f), HighlightTint = new Color(0.53f, 0.53f, 0.52f), SplitBalance = -5,
+                GainTint = new Color(0.99f, 1f, 1f),
+                Blurb = "A high, bright cloud deck: shadowless soft light, silver-white sky mirrored in the water, true colours on the boats." },
+            new Look { Name = "Thin High Cloud", Weather = WeatherKind.FairCumulus, Coverage = 0.85, Density = 0.3, SunElevationDeg = 40, ExposureComp = 0.7f,
+                AerosolMul = 1.2f, AnisotropyCap = 0.75f, HazeM = 11000,
+                Contrast = 10, Saturation = 2, Temperature = 1, Vignette = 0.15f,
+                ShadowTint = new Color(0.45f, 0.50f, 0.57f), HighlightTint = new Color(0.55f, 0.54f, 0.51f), SplitBalance = 0,
+                Blurb = "A veil of thin cloud over the whole sky: the sun a soft disc, faint shadows, a pearly sheen across the water." },
+            new Look { Name = "Broken Cloud, Soft Light", Weather = WeatherKind.FairCumulus, Coverage = 0.72, Density = 0.7, SunElevationDeg = 32, ExposureComp = 0.7f,
+                AnisotropyCap = 0.7f, HazeM = 16000,
+                Contrast = 12, Saturation = 4, Temperature = 0, Vignette = 0.18f,
+                ShadowTint = new Color(0.42f, 0.49f, 0.58f), HighlightTint = new Color(0.55f, 0.54f, 0.50f), SplitBalance = -5,
+                Blurb = "Mostly cloudy with gaps: light shifting on the water, grey-blue swell with bright patches where the sun breaks through." },
+            new Look { Name = "Coastal Daytime Haze", Weather = WeatherKind.FairCumulus, Coverage = 0.08, SunElevationDeg = 45, ExposureComp = 0.5f,
+                AerosolMul = 1.6f, AnisotropyCap = 0.7f, HazeM = 4500,
+                Contrast = 8, Saturation = -2, Temperature = -1, Vignette = 0.15f,
+                ShadowTint = new Color(0.46f, 0.51f, 0.57f), HighlightTint = new Color(0.56f, 0.56f, 0.54f), SplitBalance = -5,
+                LiftTint = new Color(0.98f, 0.99f, 1f),
+                Blurb = "Bright sea haze: a pale blue-white band on the horizon, the far headlands fading out, soft sun on the water." },
+            new Look { Name = "Hazy Coastal Sunset", Weather = WeatherKind.FairCumulus, Coverage = 0.2, Density = 0.5, SunElevationDeg = 5, ExposureComp = 0.3f,
+                AerosolMul = 1.7f, AnisotropyCap = 0.8f, HazeM = 6000,
+                Contrast = 8, Saturation = 2, Temperature = 6, Vignette = 0.22f,
+                ShadowTint = new Color(0.46f, 0.48f, 0.56f), HighlightTint = new Color(0.64f, 0.56f, 0.46f), SplitBalance = 5,
+                GainTint = new Color(1f, 0.96f, 0.91f),
+                Blurb = "A Pacific sunset through sea haze: a soft peach-gold sun sinking into a pale horizon, muted rather than pink, a dim gold path on the water." },
+            // ---- Claude's picks
+            new Look { Name = "Silver Afternoon", Weather = WeatherKind.Overcast, Coverage = 0.9, Density = 0.55, SunElevationDeg = 16, ExposureComp = 0.9f,
+                AerosolMul = 1.2f, AnisotropyCap = 0.85f, HazeM = 12000,
+                Contrast = 12, Saturation = 0, Temperature = -3, Vignette = 0.2f,
+                ShadowTint = new Color(0.42f, 0.48f, 0.56f), HighlightTint = new Color(0.56f, 0.56f, 0.55f), SplitBalance = -5,
+                GainTint = new Color(0.99f, 1f, 1f),
+                Blurb = "A low sun glowing through a thinner patch of the cloud deck: a silver band of glare across dark, steel-blue water." },
+            new Look { Name = "June Gloom Burn-off", Weather = WeatherKind.FairCumulus, Coverage = 0.88, Density = 0.4, SunElevationDeg = 52, Morning = true, ExposureComp = 0.8f,
+                AerosolMul = 1.4f, AnisotropyCap = 0.7f, HazeM = 7000,
+                Contrast = 9, Saturation = 3, Temperature = -2, Vignette = 0.15f,
+                ShadowTint = new Color(0.44f, 0.51f, 0.56f), HighlightTint = new Color(0.55f, 0.55f, 0.53f), SplitBalance = -5,
+                LiftTint = new Color(0.98f, 1f, 1f),
+                Blurb = "Late-morning marine layer starting to thin: a bright white sky, soft shadows, hazy headlands, pale green-blue water." },
         };
 
         const string PrefKey = "FoilLab.VisualLook";   // the look's name (the old index key held the Firewatch looks at 0 and 1)
@@ -172,12 +215,17 @@ namespace FoilLab
         {
             // Test Mode and San Diego always open on the low evening sun (Golden Hour): the saved F7 pick is global, so an old Overcast Grey
             // pick would otherwise flatten the water there. F7 still switches looks in the session; the pick is kept for the other venues.
-            bool pinned = FoilLabLaunch.TestMode || FoilLabLaunch.Lake == "sandiego";
-            string name = pinned ? DefaultLookName : PlayerPrefs.GetString(PrefKey, "");
+            bool pinned = FoilLabLaunch.TestMode || FoilLabLaunch.Lake == "sandiego" || FoilLabLaunch.Lake == "cda";
+            bool sd = pinned;   // Test Mode, San Diego and Coeur d'Alene share the default look
+            string name = sd ? SanDiegoLookName : pinned ? DefaultLookName : PlayerPrefs.GetString(PrefKey, "");
             for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i, !pinned); break; }   // the default is not saved as a pick
+            if (sd) { Bind(true); if (_sky != null) _sky.SetHdriSky(SanDiegoSkyIndex); }
         }
 
         const string DefaultLookName = "Golden Hour";
+        // Default for Test Mode, San Diego and Coeur d'Alene: lighting look 16/20 (F7) under HDRI sky 5/12 (F2)
+        const string SanDiegoLookName = "Broken Cloud, Soft Light";
+        const int SanDiegoSkyIndex = 4;
 
         void OnDestroy()
         {

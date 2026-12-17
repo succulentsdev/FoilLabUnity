@@ -132,7 +132,7 @@ namespace FoilLab.Tests
         }
 
         [Test]
-        public void Hobie16RealisticSitsDeeperAndSailsSteadyWithLoadedTransomImmersion()
+        public void Hobie16RealisticFloatsOnModelHullAndSailsSteadyWithLoadedTransomImmersion()
         {
             var leg = new FoilSim("hobie16", new SimControls { Tws = 0.01, CrewMode = CrewMode.Tramp }, null, new ResetOptions { Model = PhysicsModel.Legacy });
             RunSteps(leg, 12.0);
@@ -140,8 +140,8 @@ namespace FoilLab.Tests
             var realRest = MakeSmallCat("hobie16", crewMassKg: 80.0);
             RunSteps(realRest, 12.0);
 
-            Assert.Greater(-realRest.Out.Ride, 0.30, "Realistic loaded Hobie 16 sits significantly deeper than 0.30 m");
-            Assert.Greater(-realRest.Out.Ride, -leg.Out.Ride + 0.10, "Realistic loaded Hobie 16 sits deeper than legacy float height");
+            // the hull is the model's own (Realism.HullFromModel): 225 kg floats it at ~0.18 m, trimmed a little stern-down by the crew
+            Assert.AreEqual(0.18, -realRest.Out.Ride, 0.04, "Realistic loaded Hobie 16 floats on the model hull's waterline");
 
             // At speed (13 kt reach, crew aft on trapeze), stern settles deeply into wake without corky dynamic lift or capsize
             var reachCtl = new SimControls

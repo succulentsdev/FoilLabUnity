@@ -14,8 +14,39 @@ using UnityEngine.Rendering;
 
 namespace FoilLab
 {
+    /// <summary>Which wide-wake solver runs: the wave-equation field (Legacy) or the physical spectral field (WakeSpectralField,
+    /// Docs/WAKE_OVERHAUL_PLAN.md). Spectral also sets the shader global _FLPhysicalWake to 1.</summary>
+    public enum WakeSolver { Legacy, Spectral }
+
     public sealed class WakeWaveSimulator : MonoBehaviour
     {
+        [Tooltip("Legacy: the wave-equation wake. Spectral: the physical wake (env FOILLAB_PHYSICAL_WAKE=1 or FoilLab/Wake/Physical wake). " +
+                 "Switching at run time clears both.")]
+        public WakeSolver solver = WakeSolver.Legacy;
+        /// <summary>Set by the editor (WakeSolverMenu): true when the physical-wake menu is ticked; read at Init.</summary>
+        public static System.Func<bool> EditorPhysicalWake;
+
+        // F12 in game (editor or player): flip between the legacy and the physical wake to compare them; both restart calm
+        float _toggleShownUntil;
+        void Update()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || !kb.f12Key.wasPressedThisFrame) return;
+            solver = solver == WakeSolver.Spectral ? WakeSolver.Legacy : WakeSolver.Spectral;
+            _toggleShownUntil = Time.unscaledTime + 3f;
+            Debug.Log("[FoilLab] Wake (F12): " + (solver == WakeSolver.Spectral ? "Physical (Spectral)" : "Legacy"));
+        }
+
+        void OnGUI()
+        {
+            if (Time.unscaledTime > _toggleShownUntil) return;
+            string text = solver == WakeSolver.Legacy ? "Wake: Legacy  (F12)"
+                : _spectralFailed ? "Wake: Physical unsupported here, Legacy running  (F12)"
+                : "Wake: Physical  (F12)";
+            var style = new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
+            GUI.Box(new Rect(Screen.width * 0.5f - 230, 24, 460, 36), text, style);
+        }
+
         [Header("Wave")]
         [Tooltip("Vertical scale of the wake height on the water (1 = the simulated metres).")]
         [Range(0f, 3f)] public float heightScale = 1f;
@@ -86,6 +117,7 @@ namespace FoilLab
         /// Up to 16 per frame; returns false once full or when the simulator is off.</summary>
         public bool AddImpulse(in WakeImpulse impulse)
         {
+            if (solver == WakeSolver.Spectral) return false;
             if (!Supported || _externalCount >= _external.Length) return false;
             _external[_externalCount++] = impulse;
             return true;
@@ -104,6 +136,8 @@ namespace FoilLab
             IdSrcF = Shader.PropertyToID("_ShiftSrcF"), IdDstF = Shader.PropertyToID("_ShiftDstF");
         internal static readonly int IdHeightTex = Shader.PropertyToID("_WakeHeightTex"), IdFoamTex = Shader.PropertyToID("_WakeFoamTex"),
             IdGrid = Shader.PropertyToID("_WakeGridParams"), IdHeightScale = Shader.PropertyToID("_WakeHeightScale");
+        static readonly int IdPhysicalWake = Shader.PropertyToID("_FLPhysicalWake");
+        static readonly int IdWakeBoat = Shader.PropertyToID("_FLWakeBoat");
 
         /// <summary>Set up the targets. small: low-end devices (384 texels over the same 120 m).</summary>
         public void Init(bool small, ComputeShader shader)
@@ -111,6 +145,11 @@ namespace FoilLab
             Release();
             Planner = new WakeWavePlanner(small);
             _cs = shader;
+            if (System.Environment.GetEnvironmentVariable("FOILLAB_PHYSICAL_WAKE") == "1" || (EditorPhysicalWake != null && EditorPhysicalWake()))
+                solver = WakeSolver.Spectral;
+            _spectralShader = Resources.Load<ComputeShader>("FoilLabWakeSpectral");
+            _spectralN = small ? 512 : 1024;
+            _ran = solver;
             Supported = shader != null && SystemInfo.supportsComputeShaders
                 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
                 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
@@ -144,12 +183,16 @@ namespace FoilLab
             return rt;
         }
 
-        public void Clear() { if (Planner != null) Planner.Clear(); _surface?.Reset(); _pending = false; Snapshot = null; }
+        public void Clear() { if (Planner != null) Planner.Clear(); _surface?.Reset(); _pending = false; Snapshot = null; _field?.Clear(); }
 
-        /// <summary>One frame: plan from the driver (window, wave speed, impulses), run the substeps, publish the globals.</summary>
-        public void Step(WaterUniformDriver d)
+        /// <summary>One frame: plan from the driver (window, wave speed, impulses), run the substeps, publish the globals.
+        /// sim: the boat (rudder and board sources of the Spectral solver; without it Spectral uses the hulls alone).</summary>
+        public void Step(WaterUniformDriver d, FoilSim sim = null)
         {
             if (!Supported || d == null) return;
+            if (solver != _ran) SwitchSolver();
+            if (solver == WakeSolver.Spectral && StepSpectral(d, sim)) return;
+            Shader.SetGlobalFloat(IdPhysicalWake, 0f);
             var p = Planner;
             p.HullGain = hullGain; p.PointGain = pointGain; p.HullOsc = hullPulse; p.DisplacementBudget = displacementBudget; p.WhiteWater = whiteWater;
             p.BowMoundGain = Diagnostics != null ? Diagnostics.bowMound : 1;
@@ -301,6 +344,7 @@ namespace FoilLab
         public void Unpublish()
         {
             Disconnect();
+            Shader.SetGlobalFloat(IdPhysicalWake, 0f);
             if (!_published) return;
             Shader.SetGlobalVector(IdGrid, Vector4.zero);
             _published = false;
@@ -316,6 +360,139 @@ namespace FoilLab
             _stamps?.Release(); _stamps = null;
             Free(ref _h0); Free(ref _h1); Free(ref _h2); Free(ref _f0); Free(ref _f1);
             Supported = false;
+            _field?.Release(); _field = null; _sizedSurface = null; _spectralFailed = false;
+            Shader.SetGlobalFloat(IdPhysicalWake, 0f);
+        }
+
+        // ------------------------------------------------------------------ Spectral solver (WakeSpectralField)
+        ComputeShader _spectralShader;
+        WakeSpectralField _field;
+        int _spectralN;
+        WakeSolver _ran;
+        bool _spectralFailed;
+        WakeSurface _sizedSurface;
+        int _sizedN;
+        readonly WakeFootprintSegment[] _segs = new WakeFootprintSegment[WakeSpectralField.MaxSegments];
+        readonly WakeFootprintPoint[] _pts = new WakeFootprintPoint[WakeSpectralField.MaxPoints];
+        readonly Vector4[] _blobs = new Vector4[WakeSpectralField.MaxBlobs * 3];
+
+        /// <summary>The physical field while the Spectral solver runs (null before its first frame).</summary>
+        public WakeSpectralField Spectral => _field;
+
+        /// <summary>The solver changed at run time: both fields start again from calm water.</summary>
+        void SwitchSolver()
+        {
+            _ran = solver;
+            Planner?.Clear();
+            _field?.Clear();
+            _surface?.Reset(); _pending = false; Snapshot = null;
+            if (solver == WakeSolver.Legacy && _surface != null && ReferenceEquals(_surface, _sizedSurface) && _sizedN != Planner.N)
+                SizeSurface(Planner.N);
+        }
+
+        /// <summary>A WakeSurface of n x n (the readback's size), bound to the waves if they are.</summary>
+        void SizeSurface(int n)
+        {
+            if (_surface != null && ReferenceEquals(_surface, _sizedSurface) && _sizedN == n) return;
+            _surface = new WakeSurface(n);
+            _sizedSurface = _surface; _sizedN = n;
+            _pending = false;
+            if (_waves != null) _waves.Wake = _surface;
+        }
+
+        /// <summary>One Spectral frame. False when the field cannot run (the legacy solver then runs this frame).</summary>
+        bool StepSpectral(WaterUniformDriver d, FoilSim sim)
+        {
+            if (_field == null)
+            {
+                if (_spectralFailed) return false;
+                _field = new WakeSpectralField();
+                _field.Init(_spectralN, Planner.W, _spectralShader);
+                if (!_field.Supported)
+                {
+                    _spectralFailed = true; _field.Release(); _field = null;
+                    Debug.LogWarning("[FoilLab] Physical wake unsupported here (compute FoilLabWakeSpectral, a kernel or a texture format missing): the legacy wake runs.");
+                    return false;
+                }
+            }
+            var f = new WakeSpectralField.Frame { Dt = WakeSpectralField.ClampDt(d.Dt), Segments = _segs, Points = _pts, Blobs = _blobs };
+            _field.Place(ref f, d.WakeCentreX, d.WakeCentreZ, d.CurrentX, d.CurrentZ);
+            double dx = _field.Dx;
+            if (sim != null)
+            {
+                WakeSpectralSources.BuildFootprint(d, sim, dx, f.OriginX, f.OriginZ, _segs, _pts, out f.SegmentCount, out f.PointCount);
+                WakeSpectralSources.BuildBlobs(d, sim, f.Dt, dx, f.OriginX, f.OriginZ, _blobs, out f.BlobCount);
+            }
+            else
+            {   // hulls only (no FoilSim: no blades, no deposit blobs)
+                var sections = new System.ReadOnlySpan<HullSection>(d.RenderHullSections);
+                int segs = 0;
+                for (int h = 0; h < d.HullFxCount && (h + 1) * FoilSim.SectionCount <= sections.Length; h++)
+                    segs += WakeSpectralReference.BuildHullSegments(sections.Slice(h * FoilSim.SectionCount, FoilSim.SectionCount), dx,
+                        f.OriginX, f.OriginZ, new System.Span<WakeFootprintSegment>(_segs, segs, _segs.Length - segs));
+                f.SegmentCount = segs; f.PointCount = 0; f.BlobCount = 0;
+            }
+            _field.Step(f);
+
+            Shader.SetGlobalTexture(IdHeightTex, _field.Height);
+            Shader.SetGlobalTexture(IdFoamTex, _field.Foam);
+            Shader.SetGlobalVector(IdGrid, new Vector4((float)(_field.OriginX * dx), (float)(_field.OriginZ * dx), (float)_field.W, (float)dx));
+            Shader.SetGlobalFloat(IdHeightScale, heightScale);
+            Shader.SetGlobalFloat(IdPhysicalWake, 1f);
+            Shader.SetGlobalVector(IdWakeBoat, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0f, 0f));   // the far-wake fade's origin
+            _published = true;
+            UpdatePhysicsSpectral(d);
+            return true;
+        }
+
+        [Tooltip("Physical wake: log the read-back height's crest and trough every 3 s, to check against the plan's prediction " +
+                 "(Hobie 16: 5 to 8 cm at 9 kt, 11 cm at 16 kt).")]
+        public bool logPhysicalPeak = true;
+        float _peakLogAt;
+        /// <summary>Highest and lowest read-back height of the physical field at the last log, m (heightScale not applied).</summary>
+        public float PhysicalPeak { get; private set; }
+        public float PhysicalTrough { get; private set; }
+
+        /// <summary>The read-back is the 2 x 2 mean at N = 1024, so a crest one texel wide reads a little low.</summary>
+        void LogPeak(float[] buffer, double dx, WaterUniformDriver d)
+        {
+            _peakLogAt = Time.unscaledTime + 3f;
+            float hi = 0f, lo = 0f;
+            for (int i = 0; i < buffer.Length; i++) { float h = buffer[i]; if (h > hi) hi = h; else if (h < lo) lo = h; }
+            PhysicalPeak = hi; PhysicalTrough = lo;
+            double u = 0;
+            for (int h = 0; h < d.HullFxCount; h++) u = System.Math.Max(u, d.Hulls[h].Speed);
+            Debug.Log($"[FoilLab] Physical wake: crest +{hi * 100f:F1} cm, trough {lo * 100f:F1} cm, hull {u / 0.514444:F1} kt " +
+                      $"(read-back {dx * 100:F0} cm texels, heightScale {heightScale:F2}; plan: 5 to 8 cm at 9 kt, 11 cm at 16 kt)");
+        }
+
+        /// <summary>UpdatePhysics for the Spectral field: reads back HalfHeight (N = 1024) or Height into a WakeSurface of its size.</summary>
+        void UpdatePhysicsSpectral(WaterUniformDriver d)
+        {
+            if (_waves == null) return;
+            var tex = _field.HalfHeight != null ? _field.HalfHeight : _field.Height;
+            int n = tex.width;
+            double dx = _field.W / n;
+            SizeSurface(n);
+            if (_pending)
+            {
+                if (!_request.done) return;
+                _pending = false;
+                if (!_request.hasError && Time.unscaledTime - _requestedAt < 0.15f)
+                {
+                    var buffer = _surface.WriteBuffer;
+                    _request.GetData<float>().CopyTo(buffer);
+                    _surface.Publish(_x, _z, dx, d.SeaTime, _scale);
+                    Snapshot = buffer; SnapshotX = _x; SnapshotZ = _z; SnapshotDx = dx; SnapshotTime = d.SeaTime;
+                    if (logPhysicalPeak && Time.unscaledTime >= _peakLogAt) LogPeak(buffer, dx, d);
+                }
+            }
+            if (Time.unscaledTime - _requestedAt < 0.033f) return;
+            _x = _field.OriginX * _field.Dx; _z = _field.OriginZ * _field.Dx;
+            _scale = heightScale * (Diagnostics != null ? Diagnostics.physicsFeedback : 1f);
+            _requestedAt = Time.unscaledTime;
+            _request = AsyncGPUReadback.Request(tex, 0);
+            _pending = true;
         }
 
         static void Free(ref RenderTexture rt)

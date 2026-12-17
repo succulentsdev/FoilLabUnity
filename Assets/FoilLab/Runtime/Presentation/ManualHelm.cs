@@ -3,7 +3,7 @@
 //   Sport — you trim (Shift / Ctrl = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
 //   Sim   — Shift / Ctrl sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
 // A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed, eases back to the [ / ] helm trim when
-// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up =
+// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up = sheets out,
 // sheets in) while you sit on the rail, trapeze or hold the tiller; Ctrl is the crew's there, never a sheet key. Off the rail, walking
 // the trampoline (CatamaranCrewController.PlayerWalking), the keys are off and the helmsman holds the TWA. While you walk the deck (DeckWalkController) InputBlocked holds the
 // keys off: the tiller eases back to the helm trim and the trimmers and the crew carry on. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
@@ -31,7 +31,7 @@ namespace FoilLab
         [Range(0, 1)] [SerializeField] float power = 0.8f;
         [SerializeField] bool autoRake = true;
 
-        const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5, WHEEL_SHEET = 4, WHEEL_POWER = 0.04;
+        const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5, WHEEL_SHEET = 8, WHEEL_POWER = 0.08, WHEEL_POWER_MAX = 1.6;
         const double TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
         static readonly double[][] MANUAL_TRIM = { new[] { 40.0, 92, 92 }, new[] { 60.0, 86, 86 }, new[] { 75.0, 84, 84 }, new[] { 90.0, 80, 80 }, new[] { 105.0, 74, 74 },
             new[] { 120.0, 64, 62 }, new[] { 140.0, 50, 46 }, new[] { 160.0, 38, 34 }, new[] { 180.0, 28, 24 } };
@@ -126,15 +126,15 @@ namespace FoilLab
             bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow) || ls.y < -0.4f;
             int pw = (up ? 1 : 0) - (down ? 1 : 0);
             if (!float.IsNaN(ScriptedPower)) { power = ScriptedPower; _autoTrim = true; pw = 0; }
-            // small cats: the mouse wheel trims (notch up = in); it is the sheet control while you steer from the rail, trapeze or tiller
+            // small cats: the mouse wheel trims (notch up = sheets out, down = in); it is the sheet control while you steer from the rail, trapeze or tiller
             float wheel = !blocked && CatamaranCrewController.WheelSheets &&!(CameraRig.PointerOverUI != null && CameraRig.PointerOverUI())
                 ? FoilLabInput.Scroll : 0f;
             if (wheel != 0f)
             {
-                if (assist == Assist.Full) { power = (float)Clamp(power + wheel * WHEEL_POWER, 0, 1); _autoTrim = true; }
-                else { _autoTrim = false; c.MainSheet = Clamp(c.MainSheet + wheel * WHEEL_SHEET, 0, 100); c.JibSheet = Clamp(c.JibSheet + wheel * WHEEL_SHEET, 0, 100); }
+                if (assist == Assist.Full) { power = (float)Clamp(power - wheel * WHEEL_POWER, 0, WHEEL_POWER_MAX); _autoTrim = true; }
+                else { _autoTrim = false; c.MainSheet = Clamp(c.MainSheet - wheel * WHEEL_SHEET, 0, 100); c.JibSheet = Clamp(c.JibSheet - wheel * WHEEL_SHEET, 0, 100); }
             }
-            PlayerSheetingIn = (pw > 0 || wheel > 0) && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
+            PlayerSheetingIn = (pw > 0 || wheel < 0) && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
             {   // Sport / Sim: Shift / Ctrl (or ↑/↓) pull the sheets in / ease them, main and jib together
@@ -162,7 +162,7 @@ namespace FoilLab
                 double twNow = _o != null && !double.IsNaN(_o.TwaTrue) ? _o.TwaTrue : _twa;
                 ManualTrim(twNow, out double om, out double oj); double p = power;
                 if (twNow < 35) om = 20 + (om - 20) * System.Math.Max(0, (twNow - 20) / 15);   // near the wind: let the main go
-                double tm = 6 + (om - 6) * p, tj = 6 + (oj - 6) * p, r = 60 * dt;
+                double tm = Clamp(6 + (om - 6) * p, 0, 100), tj = Clamp(6 + (oj - 6) * p, 0, 100), r = 60 * dt;
                 c.MainSheet += Clamp(tm - c.MainSheet, -r, r);
                 c.JibSheet += Clamp(tj - c.JibSheet, -r, r);
             }

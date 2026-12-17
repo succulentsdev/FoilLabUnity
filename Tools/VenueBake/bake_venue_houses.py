@@ -2,7 +2,7 @@
 
   python -I Tools/VenueBake/bake_venue_houses.py [venue] [path/to/extract.osm]      (default: sandiego, ArtSource/OSM2World/bay.osm; sandiego.osm stops at lon -117.228, short of Point Loma)
 
-Only the `houses` regions in HOUSE_REGIONS (Point Loma first) are read. A footprint is a house when it lies in a region and
+Only the `houses` regions in HOUSE_REGIONS (Point Loma, Coronado) are read. A footprint is a house when it lies in a region and
   - building = house / detached / semidetached_house / bungalow / residential, or
   - building = yes with no other use tag (amenity, shop, office, tourism, man_made, military, ...) and at least NEIGHBOURS house-tagged
     buildings within NEIGHBOUR_R m (OSM often leaves a whole street at building=yes; landuse=residential is too sparse to rely on),
@@ -30,7 +30,9 @@ MIN_AREA, MAX_AREA, MIN_FILL = 55.0, 420.0, 0.72
 MAX_LEN, MIN_WID = 28.0, 4.5   # m: a 40 m sliver is a row of garages or a fence line, not a house
 NEIGHBOURS, NEIGHBOUR_R = 3, 60.0
 # [name, south, west, north, east]: residential parts of each venue's map
-HOUSE_REGIONS = {"sandiego": [["Point Loma", 32.668, -117.255, 32.7525, -117.2205]]}
+HOUSE_REGIONS = {"sandiego": [["Point Loma", 32.668, -117.255, 32.7525, -117.2205], ["Coronado", 32.664, -117.195, 32.703, -117.158]]}
+# [lat, lon, radius m]: hero landmarks (sandiego_heroes/coronado_bayshore.py Marriott + Ferry Landing) already stand here; no houses inside
+KEEP_OUT = {"sandiego": [[32.6953, -117.1658, 150.0], [32.6985, -117.1714, 125.0]]}
 
 
 def to_web(a, lat, lon):
@@ -78,6 +80,7 @@ def main():
         ll = [nodes.get(r) for r in refs[:-1]]
         if any(p is None for p in ll): continue
         clat, clon = sum(p[0] for p in ll) / len(ll), sum(p[1] for p in ll) / len(ll)
+        if any(math.hypot(math.radians(clat - k[0]) * R, math.radians(clon - k[1]) * R * math.cos(math.radians(clat))) < k[2] for k in KEEP_OUT.get(vid, ())): continue
         reg = next((r[0] for r in regions if r[1] <= clat <= r[3] and r[2] <= clon <= r[4]), None)
         if reg is None: continue
         pts = [to_web(a, la, lo) for la, lo in ll]

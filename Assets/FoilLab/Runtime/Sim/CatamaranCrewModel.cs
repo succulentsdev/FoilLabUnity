@@ -50,7 +50,9 @@ namespace FoilLab.Sim
 
         // Free walking on the trampoline (RailLock scheme): velocity ramps in ~0.1 s and stops in ~0.06 s, and the position follower is stiff,
         // so the crew answers the keys at once rather than gliding (the legacy integrate-then-critically-damp pair lagged ~0.4 s)
-        public double WalkOmega { get; set; } = 18.0;
+        public double WalkOmega { get; set; } = 26.0;
+        public double WalkSpeedFore { get; set; } = 3.6;   // m/s along the trampoline (deck walking is 4.3)
+        public double WalkSpeedLat { get; set; } = 3.2;    // m/s across it
         public double WalkAccelTime { get; set; } = 0.10;
         public double WalkBrakeTime { get; set; } = 0.06;
         public const double TillerForeAftNorm = -0.92;
@@ -293,8 +295,12 @@ namespace FoilLab.Sim
                 bool trapRailRelative = Stance == CatamaranCrewStance.Trapeze && !IsCrossing && cmd.RailRelativeTrapeze;
                 if (walkNow)
                 {   // WASD walk: accelerate to speed fast, brake faster, so the crew follows the keys at once
-                    _walkVF = Approach(_walkVF, fa * ForeAftSpeed, ForeAftSpeed / (Math.Abs(fa) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
-                    _walkVL = Approach(_walkVL, lat * LateralSpeed, LateralSpeed / (Math.Abs(lat) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
+                    var wprof = SmallCatBuoyancy.ProfileFor(boat.Id);
+                    double halfX = Math.Max(0.3, (Clamp(boat.Crew.XMax, -0.2, boat.Hull.HalfLength * 0.70) - Clamp(boat.Crew.XMin, -boat.Hull.HalfLength * 0.85, 0.0)) * 0.5);
+                    double halfZ = Math.Max(0.3, wprof != null ? wprof.TrampHalfZ : Math.Max(0.4, boat.Hull.CentreZ - 0.08));
+                    double sF = WalkSpeedFore / halfX, sL = WalkSpeedLat / halfZ;   // m/s of walking, as normalised units per second
+                    _walkVF = Approach(_walkVF, fa * sF, sF / (Math.Abs(fa) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
+                    _walkVL = Approach(_walkVL, lat * sL, sL / (Math.Abs(lat) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
                     ForeAftNorm = Clamp(ForeAftNorm + _walkVF * dt, -1.0, 1.0);
                     LateralNorm = Clamp(LateralNorm + _walkVL * dt, -1.0, 1.0);
                 }
@@ -473,8 +479,10 @@ namespace FoilLab.Sim
                 CameraModel.CritStep(ref nextPy, ref _vy, ty, OmegaFore, dt);
                 CameraModel.CritStep(ref nextPz, ref _vz, tz, omL, dt);
 
-                double dpx = Clamp(nextPx - _px, -MaxSpeedFore * dt, MaxSpeedFore * dt);
-                double dpz = Clamp(nextPz - _pz, -MaxSpeedLat * dt, MaxSpeedLat * dt);
+                double capF = walkNow ? Math.Max(MaxSpeedFore, WalkSpeedFore * 1.3) : MaxSpeedFore;   // the legacy 2 m/s cap would clip a real walk
+                double capL = walkNow ? Math.Max(MaxSpeedLat, WalkSpeedLat * 1.3) : MaxSpeedLat;
+                double dpx = Clamp(nextPx - _px, -capF * dt, capF * dt);
+                double dpz = Clamp(nextPz - _pz, -capL * dt, capL * dt);
                 _px += dpx; _vx = dpx / dt;
                 _py = nextPy;
                 _pz += dpz; _vz = dpz / dt;

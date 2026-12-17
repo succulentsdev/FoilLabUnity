@@ -128,6 +128,9 @@ namespace FoilLab
         /// <summary>+1 or -1: which way the scripted steer value turns toward a larger true wind angle. Set by the first calibration run.</summary>
         public static float SteerSign = 1f;
 
+        /// <summary>Which views a run records: -1 = helm + the 2x2 of four boat views; 0 = helm only; 1..4 = that one boat view only (bow contact, wake astern, side, overhead), as view#_#####.jpg.</summary>
+        public static int View = -1;
+
         void LateUpdate()
         {
             if (!_t0Set || _cam == null) return;
@@ -139,8 +142,19 @@ namespace FoilLab
             float L = (float)_runner.Sim.Boat.Hull.Length;
             var (p0, r0, f0, n0) = (_cam.transform.position, _cam.transform.rotation, _cam.fieldOfView, _cam.nearClipPlane);
             var prev = _cam.targetTexture;
+            if (View > 0)
+            {   // one boat-local view alone, at the helm frame's size
+                var (e, a, fov) = LookDevMode.QuadView(View - 1, L);
+                var we = bp + yaw * new Vector3(e.x, e.y, -e.z); var wa = bp + yaw * new Vector3(a.x, a.y, -a.z);
+                if (we.y < 0.12f) we.y = 0.12f;
+                _cam.nearClipPlane = 0.05f; _cam.transform.SetPositionAndRotation(we, Quaternion.LookRotation(wa - we, Vector3.up)); _cam.fieldOfView = fov;
+                RenderTo(_rtHelm, _helmTex, 0, 0); File.WriteAllBytes(Path.Combine(_dir, $"view{View}_{_frame - 1:00000}.jpg"), _helmTex.EncodeToJPG(88));
+                _cam.transform.SetPositionAndRotation(p0, r0); _cam.fieldOfView = f0; _cam.nearClipPlane = n0; _cam.targetTexture = prev;
+                return;
+            }
             // helm: the camera exactly as the game has it
             RenderTo(_rtHelm, _helmTex, 0, 0); File.WriteAllBytes(Path.Combine(_dir, $"helm_{_frame - 1:00000}.jpg"), _helmTex.EncodeToJPG(88));
+            if (View == 0) { _cam.targetTexture = prev; return; }
             _cam.nearClipPlane = 0.05f;
             for (int i = 0; i < 4; i++)
             {

@@ -25,8 +25,8 @@ OWNED = ("Wings", "WingTramps", "WingSkirt", "WingFootloops", "Chainplates")
 Y_OUT_F, Y_OUT_A = 2.075, 2.092      # outer tube centreline; + 0.0275 ellipse half-width < 2.125
 R_MAIN, R_SEC, R_THIN = 0.0225, 0.0175, 0.0140   # 45/35/28 mm diameter round tubes
 ELL_RAIL = (0.0275, 0.020)           # outer top rail 55 x 40 mm (horizontal x vertical), rules allow elliptical
-X_FRONT, X_AFT = 0.28, -2.00         # inboard (gunwale) attachment of front and aft rungs
-X_TIP_F, X_TIP_A = 0.36, -2.22       # outer rail ends
+X_FRONT, X_AFT = 0.28, -2.70         # inboard (gunwale) attachment of front and aft rungs
+X_TIP_F, X_TIP_A = 0.36, -2.73       # outer rail ends
 SWEEP_DX = 1.20                      # forward diagonal meets the gunwale this far forward of the front crossbar
 TOP_RISE_F, TOP_RISE_A = 0.26, 0.29  # outer top rail height above gunwale
 BOX_DEPTH = 0.20                     # bottom rail below top rail
@@ -70,6 +70,17 @@ class HullProbe:
             res = (0.8, 0.40)
         self.cache[k] = res
         return res
+
+    def knuckle_z(self, x, zmax):
+        """z of the widest point of the hull side below zmax at station x (the topsides knuckle)."""
+        best, bz = -1.0, zmax - 0.2
+        z = 0.0
+        while z < zmax:
+            hit = self.bvh.ray_cast(Vector((x, 3.0, z)), Vector((0, -1, 0)), 6.0)
+            if hit[0] is not None and hit[0].y > best + 1e-4:
+                best, bz = hit[0].y, z
+            z += 0.01
+        return bz
 
     def side_y(self, x, z, fallback):
         hit = self.bvh.ray_cast(Vector((x, 3.0, z)), Vector((0, -1, 0)), 6.0)
@@ -251,7 +262,8 @@ def build(probe, tubes, net, skirt, foot, plates):
         tubes.tube(TF, sw_in, R_SEC)
 
         # crossbars, all in the rack plane: front, aft, one thin mid
-        for i in (0, int(round(nst * 0.5)), nst):
+        mid_idx = (int(round(nst / 3)), int(round(2 * nst / 3)))
+        for i in (0,) + mid_idx + (nst,):
             x = xs[i]
             tubes.tube(inner(x), TF.lerp(TA, tt_of(x)), R_SEC if i in (0, nst) else R_THIN)
 
@@ -262,10 +274,15 @@ def build(probe, tubes, net, skirt, foot, plates):
         for xa, xb in zip(gx[:-1], gx[1:]):
             tubes.tube(inner(xa, 0.004), inner(xb, 0.004), R_SEC)
 
-        # support underneath: two thin diagonal struts, hull side (near knuckle) -> outer rail
-        for i in (int(round(nst * 0.25)), int(round(nst * 0.8))):
+        # support underneath: 4 long thin struts fanning from low on the hull (0.10 m above knuckle) to the rail
+        for i, off in zip((0,) + mid_idx + (nst,), (0.20, 0.07, -0.07, -0.20)):
             x = xs[i]
-            tubes.tube(low(x, 0.20), TF.lerp(TA, tt_of(x)), R_THIN)
+            ye, zt = probe.gunwale(x)
+            xl = x + off
+            ye2, zt2 = probe.gunwale(xl)
+            zl = min(probe.knuckle_z(xl, zt2) + 0.10, zt2 - 0.22)
+            lp = S((xl, probe.side_y(xl, zl, ye2 - 0.08) + 0.004, zl))
+            tubes.tube(lp, TF.lerp(TA, tt_of(x)), R_THIN)
 
         # ---- netting: ONE sheet filling the plane between front and aft crossbars, tiled UV
         NB = 4
@@ -287,7 +304,7 @@ def build(probe, tubes, net, skirt, foot, plates):
         net.grid(rows, uvrows)
 
         # ---- footloops (webbing arches) across the top deck near the outer rail
-        for fi in (0.25, 0.5, 0.75):
+        for fi in (0.2, 0.4, 0.6, 0.8):
             x = lerp(X_FRONT, X_AFT, fi)
             ip = inner(x, 0.0)
             tp = TF.lerp(TA, tt_of(x))

@@ -114,3 +114,14 @@ Rebuilt in `Tools/BoatPipeline/builders/build_ac40.py` (`build -> export --tri-b
 - **Unity:** `BoatMaterialDetails` classes `AC40_MetalHardware` as Metal ahead of the "deck" name rule, and gives the AC40 carbon / EVA their smoothness. `GlbBoatView.SpecialSurface` switches BoatLit's new glass blend (`_Glass`, `Blend One OneMinusSrcAlpha`, queue 3000, no depth prepass) on `AcrylicGlass` and map-driven emission (`_EmitBase`) on `TelemetryScreen`.
 - **Manifest:** `Pivot_Wheel_Port`, `Pivot_Wheel_Stbd`, `Pivot_JibCar` appended to the ac40 entry; the foil, rudder and mast pivots are unchanged.
 - **Unverified:** nothing was compiled or run in Unity (the editor had this worktree open). Check BoatLit still compiles, the screen glows, the glass is see-through, and run `ClassBoatBakesWiredTests`, `GerstnerGpuParityTests` and the DeckWalk tests.
+
+## First-person realism pass (2026-12-16)
+
+- **Restored from a lost autostash (2026-12-15):** BoatLit / BoatSail again declare and use `_ClothTex` / `_ClothTexP` (scanned sail fabric with parallax, `SailFabric.cs`), `_SailWindow` / `_SailWindowB` (clear jib and main windows), `_Macro.w` (clear-coat smoothness variation), sky light through the cloth, and a `MotionVectors` pass for TAA. The C# had been setting all of these against shaders that ignored them.
+- **Gelcoat:** `_PeelMap` / `_Peel` (Pattern.OrangePeel, 4 mm dimples at 5 tiles/m, slope 0.035 in the coat normal, 30% in the base, fades 3-10 m) and `_PrintMap` / `_Print` (woven-roving print-through at 1 cm, and `_Print.z` a warm subsurface wrap at the terminator). Coat smoothness 0.75 -> 0.84 so the peel breaks a sharp highlight instead of sitting under an even satin glaze.
+- **Metal:** `BoatMaterialDetails.MetalFloor` lifts a metal's base colour to >= 0.13 (a metal's albedo is its reflectance; black anodise at 0.05 read as plastic). `DeckHardwareStyler` sends anything named anodised to satin alloy, and polished stainless gets faint handling marks.
+- **Trampoline:** Pattern.TrampMesh (open over-under mesh, 3.5 mm pitch, Toksvig mips) replaces the 128 px GPU-mipped weave.
+- **Sails (BoatLit cloth):** batten rod inside the pocket (opaque against the light), panel seams (`_ClothB.z` count, `.w` half width), warm transmitted light, and the back-lit shadow test taken 6 cm sunward of the cloth so the sail no longer shadows its own glow while the mast, jib and crew still draw on it.
+- **Wet surfaces:** runoff streaks are laid out in object metres (they swam with the camera in world space); drying film breaks into beads on smooth surfaces.
+- **Camera:** `FirstPersonSailorCamera.WindBuffet` (apparent wind > 14 kt, flogging main) and vertical give under heave.
+- **Verified:** editor import and script compile with no errors. Not yet reviewed in a render; `BoatMaterialDetailsTests` and `FirstPersonSailorCameraTests` not run (editor was in use).

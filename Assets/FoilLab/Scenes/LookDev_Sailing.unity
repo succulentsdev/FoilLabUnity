@@ -204,6 +204,7 @@ MonoBehaviour:
   SeaTime: 100
   SettleSteps: 2400
   TaaFrames: 8
+  MaxHeelDeg: 10
 --- !u!4 &249676706
 Transform:
   m_ObjectHideFlags: 0

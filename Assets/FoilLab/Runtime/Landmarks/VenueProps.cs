@@ -23,7 +23,8 @@ namespace FoilLab
         public static void Build(VenueDef v, TerrainQueries q, Action<string, Mesh, float, Material> add, Material baseMat = null)
         {
             var g = v.Frame;
-            foreach (var b in v.Bridges) { var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f, null); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
+            foreach (var b in v.Bridges) { if (b.Name == "Coronado Bridge") continue; // drawn by the San Diego hero bake (coronado_bridge.py); the catalog entry still feeds route pier avoidance
+                var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f, null); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
             var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
             var detail = db != null ? VenueDetail.Read(db) : null;
             if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
@@ -36,7 +37,7 @@ namespace FoilLab
                 ICollection<int> skip = detail?.Covered;
                 if (keep != null) { var s = VenueHeroes.Covered(keep, bs); if (detail != null) s.UnionWith(detail.Covered); skip = s; }
                 if (houses != null) { var s = new HashSet<int>(skip ?? new int[0]); s.UnionWith(houses.SkylineBoxes(bs)); skip = s; }
-                int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
+                int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null, g)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
             }
             if (detail != null)
             {
@@ -46,6 +47,7 @@ namespace FoilLab
                 {
                     if (houses != null && houses.Clip(p.Mesh) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
                     if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
+                    if (!facades && v.Id == "sandiego") DowntownPalette.Recolor(p.Mesh, p, g);   // mixed white / glass / dark / grey towers instead of one tan
                     if (facades && VenueDetail.IsWindowOverlay(p)) { Dispose(p.Mesh); continue; }   // the facade sets carry their own windows
                     if (facades && VenueDetail.IsFacadePart(p))
                     {
@@ -151,13 +153,14 @@ namespace FoilLab
                     M(32.71874, -117.22883, 300, 330, 3, 0), M(32.71706, -117.22480, 300, 230, 2, 1), M(32.71594, -117.22568, 300, 260, 3, 0), M(32.71990, -117.22176, 300, 200, 2, 1),
                     M(32.71447, -117.22818, 300, 250, 3, 1), M(32.71454, -117.23401, 300, 330, 3, 0), M(32.71101, -117.23149, 300, 420, 4, 1), M(32.72447, -117.22397, 300, 120, 2, 0),
                     // Harbor Island: West Marina / Marina Cortez, Cabrillo Isle, Sunroad Resort Marina (the yacht harbours)
-                    M(32.72500, -117.20500, 290, 380, 3, 2), M(32.72590, -117.20090, 90, 250, 3, 2), M(32.72566, -117.19137, 95, 520, 4, 2),
+                    M(32.72500, -117.20500, 290, 380, 3, 2), M(32.72720, -117.20740, 290, 200, 2, 2),   // + Marina Cortez
+                    M(32.72590, -117.20090, 90, 250, 3, 2), M(32.72566, -117.19137, 95, 520, 4, 2),
                     // downtown: Marriott Marquee Marina (A-J docks), Embarcadero Marina Park North (Seaport Village)
                     M(32.70645, -117.16630, 127, 298, 1, 1), M(32.70762, -117.16765, 128, 245, 1, 1), M(32.70714, -117.16800, 128, 175, 1, 1), M(32.70605, -117.16690, 128, 205, 1, 1),
-                    M(32.70935, -117.17270, 165, 180), M(32.70935, -117.17325, 165, 158),
-                    M(32.70450, -117.17030, 160, 150, 1, 1),   // Embarcadero Marina Park South
+                    M(32.70935, -117.17270, 90, 180, 1, 1), M(32.70935, -117.17325, 90, 158, 1, 1),   // Tuna Harbor / Fish Market: E-W basin, mixed (sportfishing) boats
+                    M(32.70400, -117.16400, 160, 150, 1, 1),   // Embarcadero Marina Park South (moved from 650 m west of the real park)
                     // Coronado: Glorietta Bay Marina, Coronado Yacht Club, Ferry Landing / Tidelands marina, Coronado Cays (two yacht basins)
-                    M(32.67280, -117.17420, 20, 170, 2, 1), M(32.67700, -117.17600, 20, 140, 1, 1), M(32.69870, -117.16800, 150, 120, 1, 1), M(32.62580, -117.13540, 40, 260, 3, 2), M(32.62950, -117.13250, 40, 200, 2, 2),
+                    M(32.67280, -117.17420, 20, 170, 2, 1), M(32.67620, -117.17330, 20, 140, 1, 1), M(32.69900, -117.17350, 150, 120, 1, 1), M(32.62580, -117.13540, 40, 260, 3, 2), M(32.62950, -117.13250, 40, 200, 2, 2),   // Coronado Yacht Club on Glorietta's north shore; Ferry Landing marina at the real landing
                     // Chula Vista: Bayside / South Bay marina
                     M(32.62430, -117.10450, 162, 200, 2, 1), M(32.62190, -117.10020, 162, 180, 2, 1),
                     // National City: Pier 32 Marina (six N-S docks)
@@ -419,13 +422,7 @@ namespace FoilLab
         // ---- venues ----
         static void SanDiego(MeshKit k, TerrainQueries q, GeoFrame g)
         {
-            var old = g.ToWeb(32.6722, -117.2409); float oy = H(q, old);   // Old Point Loma Lighthouse (1855): Cape Cod house, lantern through the roof, on the 129 m clifftop
-            House(k, old, oy - 1f, Yaw(g, 0), 11, 8, 6, Sandstone, Roof);
-            Lighthouse(k, old, oy + 4.5f, 6, 1.8f, White, White, 0);
-            var npl = g.ToWeb(32.6650, -117.2425); float ny = H(q, npl);   // New Point Loma Light (1891): a 21 m iron skeleton tower at the waterline
-            for (int i = 0; i < 4; i++) { float a = i * Mathf.PI / 2 + Mathf.PI / 4; var f = npl + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3.2f; k.Beam(new Vector3(f.x, ny - 1, f.y), new Vector3(npl.x, ny + 13.5f, npl.y), 0.22f, White); }
-            Oct(k, npl, ny + 7f, ny + 10.5f, 1.1f, White);
-            Lighthouse(k, npl, ny + 13.5f, 1.5f, 1.4f, White, White, 0);
+            // Point Loma lighthouses are now heroes in the San Diego hero bake (point_loma.py); the crude versions that were here are gone.
         }
 
         // USS Midway (CV-41) at Navy Pier, bow to the west, island to starboard on the pier (north) side. The ship itself is the

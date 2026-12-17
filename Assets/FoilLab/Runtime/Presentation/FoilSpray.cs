@@ -210,6 +210,20 @@ namespace FoilLab
             }
         }
 
+        /// <summary>Any time after Begin: a bead torn from a spray sheet along the hull side (ChineSpray.Shed). pos / vel: web
+        /// frame, absolute; flight: seconds until it is back at its release height. Drawn as a water bead and retired where it
+        /// meets the sea, like the bow's. It carries no volume, so the bow's water ledger is untouched.</summary>
+        public void SheetDrop(V3 pos, V3 vel, double flight)
+        {
+            if (!_emit || _sprayRate <= 0) return;
+            double r = _rand.Next();
+            bool mist = _rand.Next() < 0.10;
+            double size = mist ? 0.02 + 0.03 * r : 0.004 + 0.012 * r * r;
+            double life = Clamp(1.25 * flight + 0.12, 0.22, 0.9);
+            double bright = mist ? 0.13 : 0.48 + 0.72 * _rand.Next();
+            Emit(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, _t, life, size, -bright);
+        }
+
         /// <summary>A normal deviate (Box-Muller) for the drop-size spread.</summary>
         double Gauss() { double u = Math.Max(_rand.Next(), 1e-9), v = _rand.Next(); return Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * v); }
 

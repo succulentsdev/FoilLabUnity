@@ -1,0 +1,108 @@
+{
+ "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/grant_side_honda_marine.jpg",
+ "source": "Photo Grant supplied 2026-12-16 (Honda Marine, sailing under spinnaker; reference only, not committed)",
+ "notes": "Hull outline hand-traced in original pixels (900x900) on 4x grid crops, good to ~2 px (~3 cm). Telephoto shot, so the fit uses a scaled orthographic camera and solves heel, pitch, yaw, scale and position. Bottom points aft of x~350 px are the waterline (the stern is immersed), drawn but not fitted. Re-checked 2026-12-16 (hull v2) on a 4x zoom: the aft deck points (x 200-350 px) sit on the near-side hull gunwale, not the rack tube or crew; (400,728) is on the short ramp where the gunwale steps up from the cockpit side deck to the raised foredeck just aft of the mast (also visible in the Appliances Online and Shaw Partners photos). No points changed.",
+ "tolerance_m": 0.05,
+ "points": {
+  "deck": [
+   [
+    200,
+    764
+   ],
+   [
+    250,
+    760
+   ],
+   [
+    300,
+    752
+   ],
+   [
+    350,
+    744
+   ],
+   [
+    400,
+    728
+   ],
+   [
+    450,
+    715
+   ],
+   [
+    500,
+    706
+   ],
+   [
+    550,
+    698
+   ],
+   [
+    609,
+    691
+   ]
+  ],
+  "stem": [
+   [
+    611,
+    706
+   ],
+   [
+    612,
+    721
+   ]
+  ],
+  "bottom": [
+   [
+    550,
+    742
+   ],
+   [
+    500,
+    752
+   ],
+   [
+    450,
+    766
+   ],
+   [
+    400,
+    780
+   ]
+  ],
+  "transom": [
+   [
+    200,
+    775
+   ],
+   [
+    200,
+    790
+   ]
+  ],
+  "waterline": [
+   [
+    350,
+    795
+   ],
+   [
+    300,
+    807
+   ],
+   [
+    250,
+    814
+   ],
+   [
+    200,
+    818
+   ]
+  ]
+ },
+ "fit_groups": [
+  "deck",
+  "stem",
+  "bottom",
+  "transom"
+ ]
+}

@@ -32,6 +32,49 @@ def _ic_band(h, g, ring, d, z0, z1, top=True):
         if top: h.quad(g, (A[0], A[1], z1), (B[0], B[1], z1), (b[0], b[1], z1), (a[0], a[1], z1))
         h.quad(g, (a[0], a[1], z0), (b[0], b[1], z0), (B[0], B[1], z0), (A[0], A[1], z0))
 
+
+# ---- quality pass (brief 3): real floor spandrels, mullion rhythm, varied panes, podium blades, rooftop clutter --------------------------------
+def _ic_h(a, b, c, d=0):
+    return (a * 73856093 ^ b * 19349663 ^ c * 83492791 ^ d * 2654435761) & 0xffff
+
+def _ic_edge(p0, p1):
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]; l = math.hypot(dx, dy)
+    return (dx / l, dy / l), (dy / l, -dx / l), l          # tangent, outward normal (right of travel on a CCW ring), length
+
+def _ic_strip(h, g, p0, p1, z0, z1, proud, top=True):
+    """A spandrel / slab-edge strip proud of a wall edge: front face and a top face that catches the light."""
+    t, n, l = _ic_edge(p0, p1)
+    a = (p0[0] + n[0] * proud, p0[1] + n[1] * proud); b = (p1[0] + n[0] * proud, p1[1] + n[1] * proud)
+    h.quad(g, (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1))
+    if top: h.quad(g, (a[0], a[1], z1), (b[0], b[1], z1), (p1[0], p1[1], z1), (p0[0], p0[1], z1))
+
+def _ic_blade(h, g, p, n, t, hw, d, z0, z1):
+    """Vertical blade (mullion / fin): front and both sides, three faces."""
+    a = (p[0] - t[0] * hw, p[1] - t[1] * hw); b = (p[0] + t[0] * hw, p[1] + t[1] * hw)
+    A = (a[0] + n[0] * d, a[1] + n[1] * d); B = (b[0] + n[0] * d, b[1] + n[1] * d)
+    h.quad(g, (A[0], A[1], z0), (B[0], B[1], z0), (B[0], B[1], z1), (A[0], A[1], z1))
+    h.quad(g, (a[0], a[1], z0), (A[0], A[1], z0), (A[0], A[1], z1), (a[0], a[1], z1))
+    h.quad(g, (B[0], B[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (B[0], B[1], z1))
+
+def _ic_facade(h, p0, p1, z0, floors, fh, zmull, tag, bay=2.75):
+    """One curtain-wall face from p0 to p1 (outward on the right): dark spandrel at every slab edge, a mullion every ~bay m,
+    seeded pane variation (darker glass bays, half-drawn blinds) so no two floors read alike."""
+    t, n, L = _ic_edge(p0, p1); nb = max(1, int(round(L / bay))); w = L / nb
+    P = lambda u, d: (p0[0] + t[0] * u + n[0] * d, p0[1] + t[1] * u + n[1] * d)
+    for f in range(floors):
+        zf = z0 + f * fh
+        _ic_strip(h, "metal", p0, p1, zf, zf + 1.05, 0.16)
+        for i in range(nb):
+            r = _ic_h(i, f, tag) % 100
+            u0, u1 = i * w + 0.12, (i + 1) * w - 0.12; za, zb = zf + 1.1, zf + fh - 0.08
+            if r < 20:
+                h.quad("darkglass", (*P(u0, 0.05), za), (*P(u1, 0.05), za), (*P(u1, 0.05), zb), (*P(u0, 0.05), zb))
+            elif r < 30:
+                zc = zb - (zb - za) * (0.35 + 0.25 * ((r - 20) % 3) / 2.0)          # blind drawn part way down
+                h.quad("steel", (*P(u0, 0.05), zc), (*P(u1, 0.05), zc), (*P(u1, 0.05), zb), (*P(u0, 0.05), zb))
+    for i in range(1, nb):
+        _ic_blade(h, "metal", P(i * w, 0.0), n, t, 0.07, 0.22, z0, zmull)
+
 def intercontinental():
     h = Hero("InterContinental San Diego", 32.716324, -117.171871, 90.0, 60.0, 41.0)
     T = lambda ring: [(x + 4.0, y - 22.0) for x, y in ring]
@@ -102,6 +145,38 @@ def intercontinental():
     h.box("concrete", ex0, ex1, ey0, ey1, zp, zt + 1.4)
     for yy in (5.5, 9.0):
         h.quad("darkglass", (ex1 + 0.04, yy - 22.0 - 0.4, zp + 6.0), (ex1 + 0.04, yy - 22.0 + 0.4, zp + 6.0), (ex1 + 0.04, yy - 22.0 + 0.4, zt), (ex1 + 0.04, yy - 22.0 - 0.4, zt))
+    # ---- quality pass -------------------------------------------------------------------------------------------------------------
+    FH = (zt - zp) / 16.0
+    for k, (p0, p1) in enumerate((((-39, -7), (-12, -7)), ((-4, -7), (40, -7)), ((40, -3), (48, -3)), ((48, 14), (-33, 14)))):
+        a, b = T([p0, p1]); _ic_facade(h, a, b, zp, 16, FH, zt if k == 3 else zr, k + 1)
+    # the slot sides and back (the lobby entry recess in the south face): spandrels only
+    for k, (p0, p1) in enumerate((((-12, -2), (-4, -2)),)):
+        a, b = T([p0, p1]); [_ic_strip(h, "metal", a, b, zp + f * FH, zp + f * FH + 1.05, 0.12) for f in range(16)]
+    # west blade: floor joints and a few dark vent slits on the face the SW water sees
+    for f in range(1, 16):
+        zj = zp + f * FH
+        a, b = T([(-39.4, 5.4), (-39.4, -7.4)]); _ic_strip(h, "steel", a, b, zj, zj + 0.25, 0.1, top=False)
+    # podium: ballroom-level blades every ~3.5 m and a storefront transom + mullions at street level, on every edge that is not the hidden east face
+    for i in range(pn):
+        a, b = podium[i], podium[(i + 1) % pn]; t_, n_, Ls = _ic_edge(a, b)
+        if n_[0] > 0.9 or Ls < 4.0: continue
+        _ic_strip(h, "metal", a, b, 3.5, 3.75, 0.1)                                   # storefront transom
+        nb = max(1, int(round(Ls / 3.5)))
+        for k in range(1, nb):
+            u = Ls * k / nb; pc = (a[0] + t_[0] * u, a[1] + t_[1] * u)
+            _ic_blade(h, "metal", pc, n_, t_, 0.11, 0.2, 5.1, zp - 0.2)
+            if k % 2 == 0: _ic_blade(h, "metal", pc, n_, t_, 0.06, 0.12, SK + 4.0, 3.5)
+    # rooftop: louvre slats on the plant screen, a window-washing rig on the crown, two masts
+    (mx0, my0), (mx1, my1) = T([(6, -4), (22, 3)])
+    for j in range(5):
+        z = zr + 1.5 + j * 0.4
+        h.box("steel", mx0 - 1.0, mx1 + 1.0, my0 - 1.12, my0 - 1.0, z, z + 0.14, top=True)
+    for x in (-30.0, 36.0):
+        bx0, bx1 = T([(x, 0)])[0][0] - 1.3, T([(x, 0)])[0][0] + 1.3
+        h.box("metal", bx0, bx1, -22.0 + 2.0, -22.0 + 3.6, zr + 1.2, zr + 2.6)
+        h.beam("metal", (bx0 + 1.3, -22.0 + 2.8, zr + 2.6), (bx0 + 1.3, -22.0 - 3.5, zr + 3.4), 0.18)
+    h.beam("metal", (T([(-4.0, 0)])[0][0], -22.0 + 0.5, zr + 1.2), (T([(-4.0, 0)])[0][0], -22.0 + 0.5, zr + 12.0), 0.1)
+    h.beam("metal", (-37.0 + 4.0 - 1.0, -22.0 - 1.0, 72.6), (-37.0 + 3.0, -22.0 - 1.0, 82.0), 0.09)
     # roof plant: a screened plant block and a lift overrun above the bar storey
     (mx0, my0), (mx1, my1) = T([(6, -4), (22, 3)])
     h.box("metal", mx0, mx1, my0, my1, zr + 1.2, zr + 3.2)                    # rooftop plant

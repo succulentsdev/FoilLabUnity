@@ -109,6 +109,9 @@ namespace FoilLab
         const float TrapLookBlendSeconds = 0.6f, TrapNeckYawDeg = 75f, TrapNeckMinPitchDeg = -35f, TrapNeckMaxPitchDeg = 30f;
         bool _fpvHiddenActive;
         bool _cursorLockedByRig;
+        bool _freeLookCursorFree;                            // small cats' unlocked first person: the cursor was freed (Esc / M) until you click the view
+        const double FreeLookDegPerPixel = 0.13;
+        const float FreeLookMaxPitchDeg = 85f;
         // Horizon leveling & wave-slam micro-shake
         readonly HorizonLeveler _horizon = new HorizonLeveler();
         readonly WaveSlamShake _slam = new WaveSlamShake();
@@ -616,6 +619,29 @@ namespace FoilLab
             // cameras.js: the cursor's place on the view maps straight to the gaze (right of centre looks right, up looks
             // up), smoothed, so moving the mouse is enough and the cursor stays free for the HUD (no pointer lock). Over a
             // panel the gaze holds where it was.
+            bool smallCat = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+            float maxYaw, minPitch, maxPitch;
+            if (smallCat)
+            {   // Small cats: the first-person view is unlocked. The mouse turns the head freely (all the way round, nearly straight up and
+                // down) with the cursor captured, trapeze included. Esc / M or holding Alt frees the cursor; a click on the view takes it back.
+                if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.M].wasPressedThisFrame)) _freeLookCursorFree = true;
+                var mouse = Mouse.current;
+                if (_freeLookCursorFree && mouse != null && mouse.leftButton.wasPressedThisFrame && Application.isFocused && !panelOpen && !OverUI)
+                    _freeLookCursorFree = false;
+                bool capture = Application.isFocused && Time.timeScale > 0.01f && (runner == null || !runner.Paused) && !altHeld && !panelOpen && !_freeLookCursorFree;
+                SetHelmCursorLock(capture);
+                if (kb != null && kb[UnityEngine.InputSystem.Key.T].wasPressedThisFrame) { _headYaw = 0; _headPitch = 0; }   // T: eyes front
+                if (capture && mouse != null)
+                {
+                    var d = mouse.delta.ReadValue();
+                    CameraModel.AccumulateHelmLook(ref _headYaw, ref _headPitch, d.x, d.y, helmLookSensitivity * FreeLookDegPerPixel / 0.45, 1e6, -FreeLookMaxPitchDeg, FreeLookMaxPitchDeg);
+                    _headYaw = (_headYaw + 540.0) % 360.0 - 180.0;   // wrap, so you can keep turning
+                }
+                _helmYawT = _headYaw; _helmPitchT = _headPitch; _trapLook = 0f;
+                maxYaw = 1e6f; minPitch = -FreeLookMaxPitchDeg; maxPitch = FreeLookMaxPitchDeg;
+            }
+            else
+            {
             SetHelmCursorLock(false);
             var mp = Mouse.current != null ? Mouse.current.position.ReadValue() : new Vector2(-1, -1);
             bool onView = mp.x >= 0 && mp.y >= 0 && mp.x <= Screen.width && mp.y <= Screen.height && !OverUI;
@@ -631,18 +657,11 @@ namespace FoilLab
                 _helmYawT = nx * 1.25 * SimMath.R2D;
                 _helmPitchT = -nyUp * 0.65 * SimMath.R2D;   // Euler x: + looks down
             }
+            maxYaw = helmMaxYawDeg; minPitch = helmMinPitchDeg; maxPitch = helmMaxPitchDeg;
+            }
 
-            // Trapeze: the neck range blends from full free-look to a forward-facing window (small cats, solo sailor).
-            bool smallCat = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
-            bool trapezed = smallCat && (runner.Sim.DirectCrew.Active ? o.CrewStance == 2 : o.CrewMode == CrewMode.Trapeze);
-            float tgtBlend = trapezed ? 1f : 0f;
-            _trapLook = Mathf.MoveTowards(_trapLook, tgtBlend, (float)dt / TrapLookBlendSeconds);
-            float tb = _trapLook * _trapLook * (3f - 2f * _trapLook);   // smoothstep
-            float maxYaw = Mathf.Lerp(helmMaxYawDeg, TrapNeckYawDeg, tb);
-            float minPitch = Mathf.Lerp(helmMinPitchDeg, TrapNeckMinPitchDeg, tb);
-            float maxPitch = Mathf.Lerp(helmMaxPitchDeg, TrapNeckMaxPitchDeg, tb);
-
-            if (helmFollowMouse)
+            if (smallCat) { /* free look above sets _headYaw / _headPitch directly */ }
+            else if (helmFollowMouse)
             {
                 double kh = 1 - Math.Exp(-10 * dt);
                 _headYaw += (Clamp(_helmYawT, -maxYaw, maxYaw) - _headYaw) * kh;
@@ -686,9 +705,9 @@ namespace FoilLab
             double effPitch = _horizon.EffectivePitchRad(CameraModel.PresetFpv, prof);
             Quaternion horRotU = SimToUnity.BoatRotation(effRoll, instHeading, effPitch);
 
-            double maxYawTotal = Math.Abs(helmMaxYawDeg) + 5.0;
-            double loPitchTotal = Math.Min(helmMinPitchDeg, helmMaxPitchDeg) - 4.0;
-            double hiPitchTotal = Math.Max(helmMinPitchDeg, helmMaxPitchDeg) + 8.0;
+            double maxYawTotal = smallCat ? 720.0 : Math.Abs(helmMaxYawDeg) + 5.0;
+            double loPitchTotal = smallCat ? -89.0 : Math.Min(helmMinPitchDeg, helmMaxPitchDeg) - 4.0;
+            double hiPitchTotal = smallCat ? 89.0 : Math.Max(helmMinPitchDeg, helmMaxPitchDeg) + 8.0;
             float pitchDeg = (float)Clamp(hr.DipDeg + _headPitch, loPitchTotal, hiPitchTotal);
             float yawDeg = (float)Clamp(-_sideS * hr.LeeDeg + _headYaw, -maxYawTotal, maxYawTotal);
             Quaternion targetRotU = horRotU * Quaternion.LookRotation(Vector3.right, Vector3.up) * Quaternion.Euler(pitchDeg, yawDeg, 0f);

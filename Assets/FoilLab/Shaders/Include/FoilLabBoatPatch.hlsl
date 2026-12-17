@@ -60,4 +60,26 @@ float3 BoatPatchAdd(float3 posWS, float3 n, float3 v, float3 diffuse, float3 spe
     if (wet.y < 1.0) wk = lerp(1.0, wet.y, 1.0 - smoothstep(0.0, wet.x, y));
     return add;
 }
+
+// Sail bounce: each sail is a sunlit Lambert disc (P.xyz centre, P.w radius, N normal, C albedo × strength) that lights the hull,
+// tramp and crew near it, standing in for SSGI. Disc form factor r²/(r²+d²), the sunlit face at full strength and the far face
+// with what comes through the cloth; dimmed by cloud shadow at the sail. Same units as the main light (no 1/π). P.w = 0: off.
+float4 _FlSailP0, _FlSailP1, _FlSailN0, _FlSailN1, _FlSailC0, _FlSailC1;
+float3 FL_SailBounce(float3 posWS, float3 n, float3 diffuse, float3 sunDir, float3 sunCol)
+{
+    float3 add = 0;
+    [unroll] for (int i = 0; i < 2; i++)
+    {
+        float4 P = i == 0 ? _FlSailP0 : _FlSailP1;
+        float3 Ns = (i == 0 ? _FlSailN0 : _FlSailN1).xyz, alb = (i == 0 ? _FlSailC0 : _FlSailC1).rgb;
+        float r2 = P.w * P.w;
+        float3 toS = P.xyz - posWS; float d2 = dot(toS, toS); float3 l = toS * rsqrt(max(d2, 1e-4));
+        float sunOnSail = dot(Ns, sunDir);
+        float side = sunOnSail * dot(Ns, -l) > 0.0 ? 1.0 : 0.25;   // on the sunlit face, else what the cloth lets through
+        float cosR = saturate((dot(n, l) + 0.25) / 1.25);          // wrapped: the sail is a big source, not a point
+        float ff = r2 / max(r2 + d2, 1e-4) * cosR * lerp(0.35, 1.0, abs(dot(Ns, l)));
+        add += alb * (abs(sunOnSail) * side * ff * FL_MainLightShadow(P.xyz));
+    }
+    return add * sunCol * diffuse;
+}
 #endif

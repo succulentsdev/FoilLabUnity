@@ -22,6 +22,13 @@ Shader "FoilLab/BoatSail"
         _SailBack ("Back-light strength, power", Vector) = (1.35, 2.5, 0, 0)
         _SailFilm ("Film / scrim panel (0 woven Dacron, 1 monofilm: smoother, diagonal scrim grid)", Range(0, 1)) = 0
         _SailTension ("Sheet tension 0..1, wrinkle strength, battens on (1 mainsail), twist strength", Vector) = (0.5, 1, 0, 1)
+        _SailWindow ("Jib window: u0, u1, v0, v1 (chord / luff fractions; u1 <= u0 = none)", Vector) = (0, 0, 0, 0)
+        _SailWindowB ("Jib window: x frame width (luff lengths), y 1 = this material is the clear pane, w corner radius", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _SrcBlend ("Src blend", Float) = 1
+        [HideInInspector] _DstBlend ("Dst blend", Float) = 0
+        [HideInInspector] _ZWrite ("ZWrite", Float) = 1
+        [NoScaleOffset] _ClothTex ("Sail fabric (linear): RG normal, B height, A occlusion", 2D) = "gray" {}
+        _ClothTexP ("Sail fabric: x tiles per m (0 = off), y normal strength, z occlusion strength, w relief depth (m)", Vector) = (0, 1, 0.6, 0.0008)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
     }
     SubShader
@@ -32,10 +39,13 @@ Shader "FoilLab/BoatSail"
         HLSLINCLUDE
         #include "Include/FoilLabSun.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack, _SailTension;
-            float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull, _SailFilm;
+            float4 _BaseColor, _SailBand, _SailGeo, _SailTape, _SailMotion, _SailBack, _SailTension, _ClothTexP, _SailWindow, _SailWindowB;
+            float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull, _SailFilm, _SrcBlend, _DstBlend, _ZWrite;
         CBUFFER_END
+        #include "Include/FoilLabSailWindow.hlsl"
         float _FlSailTime;
+        // the window in the sail's own coordinates (x = height fraction, y = chord fraction, z = chord m); aspect = chord m / luff m
+        float4 FL_WindowB(float3 sail) { float4 b = _SailWindowB; b.z = max(sail.z * _SailBand.w, 1e-3) / max(_SailGeo.x, 1e-3); return b; }
 
         // Breathing, leech flutter and luffing share displacement across colour, depth and shadow passes.
         float3 FL_SailDisplace(float3 positionOS, float3 normalOS, float3 sail)
@@ -64,6 +74,8 @@ Shader "FoilLab/BoatSail"
             Name "ForwardLit"
             Tags { "LightMode" = "ForwardOnly" }
             Cull [_Cull]
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -73,6 +85,8 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
+            #include "Include/FoilLabClothTex.hlsl"
+            TEXTURE2D(_ClothTex); SAMPLER(sampler_ClothTex);
 
             float3 _FlHemiSky, _FlHemiGround, _FlSailSun;
             float _FlSailDay;
@@ -94,6 +108,9 @@ Shader "FoilLab/BoatSail"
 
             float4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
+                float4 winB = FL_WindowB(i.sail); bool pane = winB.y > 0.5;
+                float2 win = FL_SailWindow(float2(i.sail.y, i.sail.x), _SailWindow, winB);
+                clip(FL_SailWindowKeep(float2(i.sail.y, i.sail.x), _SailWindow, winB));   // open where the clear window is; the pane keeps only that
                 float3 clothNormal = normalize(i.normalWS) * (front ? 1.0 : -1.0);
                 float3 n = clothNormal;
                 float3 albedo = _BaseColor.rgb;
@@ -111,6 +128,7 @@ Shader "FoilLab/BoatSail"
                 float aL = max(fwidth(dL), 1e-4), aE = max(fwidth(dE), 1e-4), aF = max(fwidth(dF), 1e-4);
                 float tape = max(max(1.0 - smoothstep(_SailTape.x - aL, _SailTape.x + aL, dL), 1.0 - smoothstep(_SailTape.y - aE, _SailTape.y + aE, dE)),
                                  1.0 - smoothstep(_SailTape.z - aF, _SailTape.z + aF, dF));
+                tape = max(tape, win.y);   // the window's border is double cloth: a reinforced frame
                 float seamT = (1.0 - 0.68 * seam) * (1.0 - 0.78 * tape);
                 albedo *= 1.0 - 0.055 * seam - 0.075 * tape;
                 // ---- construction detail (metres from the corners): batten pockets, reinforced corner patches with cringles, zig-zag stitching
@@ -176,11 +194,19 @@ Shader "FoilLab/BoatSail"
                     n = normalize(abs(det) * n - grad);
                     albedo *= 1.0 + fw * 0.055 * pil;   // weave contrast survives to trapezed-out distance
                     rough = clamp(rough + fw * 0.14 * pil + 0.05 * seam, 0.04, 1.0);
+                    if (_ClothTexP.x > 0.0)
+                    {   // the real fabric over the woven micro-grid's place: normal, parallax depth, cavity occlusion; tapes and patches (double cloth) keep it, seams crease through it
+                        float fOcc, fH;
+                        FL_ClothTex(TEXTURE2D_ARGS(_ClothTex, sampler_ClothTex), float2(dL, dF), i.positionWS, GetWorldSpaceNormalizeViewDir(i.positionWS), _ClothTexP, n, fOcc, fH);
+                        albedo *= lerp(0.8, 1.04, fH) * fOcc;
+                        rough = clamp(rough + 0.12 * (1.0 - fOcc) - 0.05 * (fH - 0.5), 0.04, 1.0);
+                    }
                     // film panels are glossy plastic (smoothness 0.65-0.8), Dacron and the luff sleeve stay matte (0.2-0.35); patches, pockets and tapes are rougher still
                     rough = lerp(rough, 0.28, _SailFilm * (1.0 - saturate(tape + cpatch + pocket)));
                     rough = lerp(rough, 0.74, saturate(0.8 * tape + 0.7 * cpatch + 0.4 * pocket));
                     rough = lerp(rough, 0.34, saturate(ring));
                 }
+                if (pane) { albedo = 0.03 * _BaseColor.rgb; rough = 0.05; n = clothNormal; }   // clear plastic: a sheen and a trace of tint
                 float3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 InputData dd = (InputData)0;
                 dd.positionWS = i.positionWS; dd.positionCS = i.positionCS; dd.normalWS = n; dd.viewDirectionWS = v;
@@ -199,7 +225,10 @@ Shader "FoilLab/BoatSail"
                 FL_DirectOcclusion = visibility * ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
                 FL_DirectOcclusion = 1.0;
+                if (pane) return float4(toneMapping(c) + float3(0.90, 0.95, 1.0) * 0.012, saturate(0.04 + 0.6 * pow(1.0 - saturate(dot(n, v)), 4.0)));   // polycarbonate: almost clear, a faint cool haze and the sheet's sheen (premultiplied)
                 c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI * ao.x;
+                // the sky (or the sea) behind thin cloth glows through it whatever the sun does, so the shaded side is not a flat wall; seams, tapes and pockets block it
+                c += lerp(_FlHemiGround, _FlHemiSky, 0.5 - 0.5 * n.y) * albedo * INV_PI * ao.x * (1.3 * _SailTrans) * seamT;
                 // ---- transmission, rim, glow and per-stripe back-light (SAIL_FS_RE), for the sun's light
                 {
                     float3 Ld = L.direction;                                   // toward the light
@@ -245,13 +274,14 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            float4 VertDepth(DepthAttributes IN) : SV_POSITION
+            struct ShadowVaryings { float4 positionCS : SV_POSITION; float3 sail : TEXCOORD0; };
+            ShadowVaryings VertDepth(DepthAttributes IN)
             {
                 float3 pos = FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail);
-                return TransformWorldToHClip(TransformObjectToWorld(pos));
+                ShadowVaryings o; o.positionCS = TransformWorldToHClip(TransformObjectToWorld(pos)); o.sail = IN.sail; return o;
             }
 
-            half4 FragDepth() : SV_Target { return 0; }
+            half4 FragDepth(ShadowVaryings i) : SV_Target { clip(FL_SailWindowKeep(float2(i.sail.y, i.sail.x), _SailWindow, FL_WindowB(i.sail))); return 0; }
             ENDHLSL
         }
 
@@ -270,19 +300,41 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabBoatSurface.hlsl"
 
             struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+            struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 sail : TEXCOORD1; };
             DepthVaryings VertDepth(DepthAttributes IN)
             {
-                DepthVaryings o;
+                DepthVaryings o; o.sail = IN.sail;
                 o.positionCS = TransformWorldToHClip(TransformObjectToWorld(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)));
                 o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 return o;
             }
             void FragDepth(DepthVaryings i, bool front : SV_IsFrontFace, out float4 outNormalBuffer : SV_Target0)
             {
+                clip(FL_SailWindowKeep(float2(i.sail.y, i.sail.x), _SailWindow, FL_WindowB(i.sail)));
                 float3 n = normalize(i.normalWS); n = front ? n : -n;
                 FL_WriteNormalBuffer(n, _Roughness, outNormalBuffer);
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode" = "MotionVectors" }
+            // tags the pixels so HDRP skips its camera-only motion pass on them
+            Stencil { WriteMask 32 Ref 32 Comp Always Pass Replace }
+            ZWrite On
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertMV
+            #pragma fragment FragMV
+            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabMotionVectors.hlsl"
+            struct MVAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
+            FL_MVVaryings VertMV(MVAttributes IN) { return FL_MVVertex(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)); }
+            float4 FragMV(FL_MVVaryings i) : SV_Target0 { return FL_MVEncode(i); }
             ENDHLSL
         }
     }

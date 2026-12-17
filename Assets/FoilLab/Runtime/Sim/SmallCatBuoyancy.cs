@@ -65,9 +65,9 @@ namespace FoilLab.Sim
             BaseTotalMass = 213.0,
             BaseIpitch = 550.0,
             BaseIroll = 285.0,
-            DesignDraft = 0.36,
+            DesignDraft = 0.18,   // model hull's level draft at 225 kg (the hull itself comes from the model: Realism.HullFromModel)
             HalfBeam = 0.190,
-            Stations = 11,
+            Stations = 15,
             RockerK = 0.65,
             SectionQ = 0.72,
             ChineK = 0.55,

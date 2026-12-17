@@ -33,6 +33,14 @@ namespace FoilLab
         /// <summary>Gain on the foam the hull's compression makes here (1 = no change). EnvironmentView sets it from the hulls'
         /// breaking power (WhiteWater.LocalFoamGain), so the bow's foam waits for speed and grows fast.</summary>
         public float FoamGain = 1f;
+        /// <summary>The white edge along each hull side: gain on the skin layer's foam (0 = none), and the white-water amount
+        /// (WaveWakeSim.whiteWater) that picks its speed law (WhiteWater.Skin).</summary>
+        public float SkinGain = 1f, WhiteWaterAmount = 1f;
+        /// <summary>Gain on the foam laid where the chine sheets fall back beside the hull (0 = none).</summary>
+        public float SplashGain;
+        /// <summary>Gain on the fine froth the water shader draws from this field's foam (1 = tuned, 0 = lace only).</summary>
+        public float Froth = 1f;
+        static readonly int FrothDelta = Shader.PropertyToID("_FLHullFrothDelta");
         bool _measuring;
         static readonly int FlightMap = Shader.PropertyToID("_FLFlightMap");
         static readonly int FlightOn = Shader.PropertyToID("_FLFlightOn");
@@ -157,10 +165,12 @@ namespace FoilLab
             if (!_write.IsCreated() && !_write.Create()) throw new System.InvalidOperationException("Water scratch lost");
 
             var hullPressure = Vector4.zero;
+            var hullSkin = Vector4.zero;
             for (int h = 0; h < count; ++h)
             {
                 var hull = driver.Hulls[h];
                 if (hull.Wet) hullPressure[h] = (float)BowMound.ResidualFraction(hull.AttachedPressureFraction);
+                hullSkin[h] = Mathf.Max(0f, SkinGain) * (float)WhiteWater.Skin(hull, WhiteWaterAmount);
                 int start = h * FoilSim.SectionCount;
                 for (int i = start; i < start + FoilSim.SectionCount; ++i)
                 {
@@ -175,6 +185,9 @@ namespace FoilLab
             _program.SetVector("_HullPressure", hullPressure);
             _program.SetFloat("_SourceGainDelta", SourceGain - 1f);
             _program.SetFloat("_FoamGainDelta", FoamGain - 1f);
+            _program.SetVector("_HullSkin", hullSkin);
+            _program.SetFloat("_SplashGain", Mathf.Max(0f, SplashGain));
+            Shader.SetGlobalFloat(FrothDelta, Froth - 1f);   // unset reads 0: the tuned froth
             _program.SetVector("_Origin", new Vector4(x * Dx, z * Dx, 0, 0));
             float limit = 0.58f * Dx / Mathf.Sqrt(9.81f * Depth);
             float dt = Mathf.Clamp((float)driver.Dt, 0, MaxSteps * limit);

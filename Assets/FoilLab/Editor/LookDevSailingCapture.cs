@@ -61,6 +61,24 @@ namespace FoilLab.EditorTools
 
         static void CatWake(string presets) => Menu(null, presets, null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft,9_wake_overhead_close");
 
+        // the same heading and sea (wake_medium: Medium sea, 9 kt preset) at each boat speed; FOILLAB_LOOKDEV_SPEED overrides the preset's speed
+        [MenuItem("FoilLab/LookDev/Catamaran wake speed sweep - 3 kt (Medium sea)")]
+        public static void CaptureSpeed3() => CatWakeSpeed("3");
+
+        [MenuItem("FoilLab/LookDev/Catamaran wake speed sweep - 6 kt (Medium sea)")]
+        public static void CaptureSpeed6() => CatWakeSpeed("6");
+
+        [MenuItem("FoilLab/LookDev/Catamaran wake speed sweep - 9 kt (Medium sea)")]
+        public static void CaptureSpeed9() => CatWakeSpeed("9");
+
+        [MenuItem("FoilLab/LookDev/Catamaran wake speed sweep - 13 kt (Medium sea)")]
+        public static void CaptureSpeed13() => CatWakeSpeed("13");
+
+        [MenuItem("FoilLab/LookDev/Catamaran wake speed sweep - 16 kt (Medium sea)")]
+        public static void CaptureSpeed16() => CatWakeSpeed("16");
+
+        static void CatWakeSpeed(string kt) => Menu(null, "wake_medium", null, false, "hobie16", "7_wake_overhead,8_wake_helm_aft,9_wake_overhead_close", kt);
+
         [MenuItem("FoilLab/LookDev/Capture sailing (calm only)")]
         public static void CaptureCalm() => Menu(null, "calm", null, false);
 
@@ -70,21 +88,32 @@ namespace FoilLab.EditorTools
         public static void CaptureOvercast() => Menu("Overcast Grey", "calm", "13", true);
 
         // menu runs set the rig's env vars in this editor process (they outlive the play-mode domain reload); null clears one
-        static void Menu(string look, string presets, string ev, bool cloudShadowAb, string boat = null, string views = null)
+        static void Menu(string look, string presets, string ev, bool cloudShadowAb, string boat = null, string views = null, string speed = null)
         {
+            if (Refused()) return;
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_BOAT", boat);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_VIEWS", views);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_LOOK", look);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_PRESETS", presets);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_EV100", ev);
             System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", cloudShadowAb ? "1" : null);
+            System.Environment.SetEnvironmentVariable("FOILLAB_LOOKDEV_SPEED", speed);
             Start(false);
+        }
+
+        // a capture started mid-compile shoots the editor's placeholder shaders; one started on failed scripts never reaches the rig
+        static bool Refused()
+        {
+            if (EditorApplication.isCompiling) { Debug.LogWarning("LookDevSailingCapture: not started, scripts are still compiling; run it when the compile finishes"); return true; }
+            if (EditorUtility.scriptCompilationFailed) { Debug.LogWarning("LookDevSailingCapture: not started, scripts failed to compile; fix the errors first"); return true; }
+            return false;
         }
 
         public static void Batch() => Start(true);
 
         static void Start(bool exit)
         {
+            if (Refused()) { if (exit) CaptureExit.Done("LookDevSailingCapture", 1); return; }
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(Dst) == null) CreateScene();
             if (EditorApplication.isPlaying) { Debug.LogError("LookDevSailingCapture: stop Play first"); return; }
             EditorSceneManager.OpenScene(Dst);

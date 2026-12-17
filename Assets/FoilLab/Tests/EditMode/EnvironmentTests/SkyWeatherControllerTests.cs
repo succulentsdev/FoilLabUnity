@@ -74,6 +74,32 @@ namespace FoilLab.Tests
             Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_FlCloudShadowParams"));
         }
 
+        // the FoilLab shaders' sun is HDRP's top-of-atmosphere sun through the PB sky's own transmittance (what HDRP Lit and
+        // the sky itself use), not the weather sim's separate clear-sky model: it must resolve, and redden toward the horizon
+        [Test]
+        public void MainLightIsTheSkysTransmittedSun()
+        {
+            var w = MakeSim(WeatherKind.Clear);
+            var c = _root.AddComponent<SkyWeatherController>(); c.useHdriSky = false;
+            c.WeatherOverride = w; c.quality = SkyQualityTier.MidPCSteamDeck;
+            for (int i = 0; i < 10; i++) { w.Tick(1 / 60.0, 10, 0); c.Step(); }
+            Assert.IsTrue(c.MainLightFromSky, "the main light should come from HDRP's sky transmittance");
+            Assert.IsFalse(c.MainLightIsMoon);
+            Assert.That(w.Sun.ElevationDeg, Is.GreaterThan(40.0));
+            Assert.That(c.MainLightLux, Is.InRange(60000f, 125000f), "afternoon beam (lux)");
+            Assert.That(c.MainLightLux / c.MainLightLuxSim, Is.InRange(0.75f, 1.3f), "close to the sim's clear-sky beam at a high sun");
+            var high = FoilLabPipelineGlobals.OverrideSunColor;
+            Debug.Log($"main light at {w.Sun.ElevationDeg:F1}°: sky {c.MainLightLux:F0} lx, sim {c.MainLightLuxSim:F0} lx, r/b {high.x / high.z:F2}");
+
+            w.Clock.Set(2026, 196, 20.0, -7);   // a few degrees above the sunset horizon
+            for (int i = 0; i < 10; i++) { w.Tick(1 / 60.0, 10, 0); c.Step(); }
+            Assert.That(w.Sun.ElevationDeg, Is.InRange(0.5, 12.0));
+            var low = FoilLabPipelineGlobals.OverrideSunColor;
+            Debug.Log($"main light at {w.Sun.ElevationDeg:F1}°: sky {c.MainLightLux:F0} lx, sim {c.MainLightLuxSim:F0} lx, r/b {low.x / low.z:F2}");
+            Assert.That(low.x / low.z, Is.GreaterThan(1.5f * high.x / high.z), "the low sun reddens");
+            Assert.That(c.MainLightLux, Is.LessThan(0.5f * 60000f), "and dims");
+        }
+
         [Test]
         public void TurningPhysicalOffRestores()
         {

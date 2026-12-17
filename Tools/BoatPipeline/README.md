@@ -53,6 +53,20 @@ python3 Tools/BoatPipeline/boat_pipeline.py auto-fix ac40 --max-iters 4
 python3 Tools/BoatPipeline/boat_pipeline.py auto-create "AC40" --refs path/to/refs/ --max-iters 5
 ```
 
+### 5. Camera-Matched Side Scan Against Reference Photos
+
+Fits the hull to a traced reference photo (solving the boat's heel, pitch and yaw plus scale and offset), renders the boat in
+Blender from that camera, and reports where the outline is still off:
+
+    python Tools/BoatPipeline/boat_pipeline.py side-scan <slug> [--scan spec.json] [--input master.blend]
+
+A scan spec lives at `ArtSource/blend/<slug>/refs/side_scan_<name>.json`: the photo path, the hull outline hand-traced in photo
+pixels in groups (`deck`, `stem`, `bottom`, `transom`, plus any not to fit, e.g. `waterline`), `fit_groups` and `tolerance_m`.
+Trace on gridded zoomed crops to a couple of pixels. Outputs in `workspace/<slug>/comparisons/side_scan/`: `<name>_scan.png`
+(photo + matched render + fitted outline + points, green ok / red off / blue not fitted), `<name>_render.png`,
+`<name>_pose.json`, `side_scan.json`. Exits 1 if any fitted point is off by more than `tolerance_m`. Code: `bp_side_scan.py`,
+`blender/hull_mesh_dump.py`, `blender/render_matched.py`. Telephoto photos only (scaled orthographic camera).
+
 ## Coordinate Frame Contract
 - **Blender (`.blend`)**: `1 unit = 1 m`, `+X` Bow, `-X` Stern, `+Y` Port, `-Y` Starboard, `+Z` Up, `Z = 0` Static Waterline.
 - **glTF / FoilLabUnity (`.glb`)**: `+X` Bow, `+Y` Up, `+Z` Starboard, `Y = 0` Static Waterline (`z_gltf = -y_blender`, `y_gltf = z_blender`).

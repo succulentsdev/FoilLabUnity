@@ -14,12 +14,19 @@ Built and checked offline (no editor, nothing committed):
 | GPU solver | `Assets/FoilLab/Resources/FoilLabWakeSpectral.compute` (kernels Pre, FftPass, Advance, Post, Foam, Half) | All six kernels compile with fxc (`check-hlsl`). Never run on a GPU |
 | EditMode tests | `Assets/FoilLab/Tests/EditMode/WakeSpectralReferenceTests.cs` | 11 pass offline under `run-tests.ps1` (12 s); not yet run in Unity |
 | Offline tooling | `Tools/OfflineCheck/`: `check-cs.ps1 -ExtraFiles`, `run-tests.ps1` + `NUnitLite.cs`, `check-wakemath.ps1` + `WakeMathCheck.cs` | Working |
+| A. Driver and switch | `Runtime/Presentation/WakeSpectralField.cs` (new), `WakeWaveSimulator.cs` (`WakeSolver solver`, `StepSpectral`), `Editor/WakeSolverMenu.cs` (new) | Compiles; uniforms and the 45/40-dispatch order reviewed against the compute and `WakeSpectralReference.Step`. Never run |
+| B. Sources | `Runtime/Presentation/WakeSpectralSources.cs` (new; Unity-free core `WakeSpectralSourcesCore`), `Tests/EditMode/WakeSpectralSourcesTests.cs` | Compiles; 8 tests pass offline. The Unity wrapper is not tested |
+| C. Shader switch | `Shaders/Include/FoilLabWakeLayers.hlsl` (new); gated lines in `WaterRealistic.shader`, `FoilLabKelvin.hlsl`, `FoilLabWake.hlsl`; `harness_wake.hlsl` | Harness compiles; each edit reviewed to reduce to the original with both globals 0. `WaterRealistic.shader` itself not compiled (ShaderLab) |
+| D. Parity test | `Tests/EditMode/WakeSpectralParityTests.cs` (N 256, 30 m, 20 uneven frames, with and without a strut point) | Compiles; runs in the editor only |
+| E. Capture | `Editor/LookDevSailingCapture.cs` (refuses while compiling or failed; speed sweep 3/6/9/13/16 kt), `LookDevSailingRig.cs` (stops on assembly reload) | Compiles |
 
-Not built (section 6, the work for the implementing agents): the C# that drives the compute (`solver = Legacy | Spectral`), the source
-builder, the shader switch `_FLPhysicalWake`, the layer debug switch, the GPU-against-CPU parity test, capture hardening and the speed sweep.
-The open editor (another session's) has already imported the three new asset files and written their `.meta` files; nothing references them yet, so nothing runs.
+Packages A to E built 2026-12-16, checked offline, not committed. Everything is behind the switch: `solver = Legacy` (default), `_FLPhysicalWake = 0`, `_WakeLayerDebug = 0` leave today's look and physics as they were.
 
-Nothing existing was edited except `Tools/OfflineCheck/check-cs.ps1` and its README. Today's look is unchanged.
+Still open:
+- `EnvironmentView.cs:694` now passes `runner.Sim` (`_waveSim.Step(d, runner.Sim)`), so Spectral gets strut points and rudder and transom blobs. The blades are placed from `sim.Out`'s pose, while the hulls use the interpolated Unity pose; the two can differ by up to one physics step. If that shows, pass the driver's pose through `WakeSpectralSources`' `in RenderWaterPose` overload.
+- In Spectral, `WakeWaveSimulator.Height` / `.Foam` still return the legacy textures (nothing reads them; the globals are right), and `WakeDiagnosticsLog` still prints the legacy planner's stamp counts.
+- Layer gating 1 and 2 covers the spectral field read only, not the old `uWakeOn` branch.
+- Section 8 still applies in full: no GPU run yet. The parity test is the gate.
 
 ## 2. What changed from the first design, and why
 
@@ -87,15 +94,17 @@ Removed in Spectral mode: the boat-tied wave speed, the spring, the ±0.38 m cla
 ### 3.3 White water (one state; R foam, G bubbles, B youth, A agitation, as the legacy field)
 Everything that whitens the water is first energy dissipated per square metre, J/m².
 - **Breaking crests** (in the Foam kernel): where `H > 0` and `-a > 0.3 g`, strength `smoothstep(0.3 g, 0.5 g, -a)`. For one wave `-a / g` is its steepness. Power per area `= strength x 0.75 x rho g H² x omega / 2 pi` with `omega = min(sqrt(-a / H), sqrt(g pi / dx))`: the crest's energy, its local frequency (never above what the grid carries), 75 % lost per period (Duncan's steady breaker, `b = 0.03`). The Post kernel takes the same energy out of the wave. Nothing breaks under the hull (`D_end > 1 cm`).
-- **Blades.** Power `= 1/2 rho 0.5 (thickness x depth) U³ x ventilation`. Band half-width `= (0.5 U)² sin 50° sin 30° / g`.
+- **Blades.** Power `= 1/2 rho 0.5 (thickness x depth) U³ x ventilation`. Band half-width `= (0.5 U)² sin 50° sin 30° / g`, not under 0.06 m or 1.5 dx.
 - **Transoms.** Power `= 1/2 rho g T² (2b) (2/3) U`. Dry share `smoothstep(2, 3, U / sqrt(g T))`: the dry share lays foam, all of it lays bubbles and agitation.
+- **Hull friction wake.** Power `= 1/2 rho Cf S U^3` (ITTC-57, S from the wet stations' girth x spacing), band half-width the widest wet half-beam (at least 1.5 dx); no foam, bubbles and agitation times `HullWakeShare`.
 - Blades and transoms reach the kernel as deposit blobs: quartic along and across, centre gain `WakeWhiteWater.BlobCentreEnergy`. A point the trail passes collects `P / (U x 2 half-width)` on average.
 - **Near hull.** Where `_FLLocalState` covers a texel, `foam = max(foam, local.a x LocalHandoff)`. The local solver is read, not edited.
-- **Spreading.** Diffusivity `0.08 m²/s x agitation`, agitation decaying in 1.5 s.
+- **Spreading.** Diffusivity `0.08 m²/s x agitation`, agitation decaying in 3.0 s.
 - Foam does not move with the waves (table row 5).
 
 ### 3.4 Shader, behind `_FLPhysicalWake` (0 by default)
 `_WakeHeightTex`, `_WakeFoamTex`, `_WakeGridParams` and `_WakeHeightScale` keep their meaning, so `WaterRealistic.shader` reads the new field unchanged. With the switch on: ignore the wake mask's foam and bubbles; ignore Kelvin churn and the analytic rudder block; `FL_KelvinWhiteWater()` returns 1; keep the Kelvin lane, flecks and slick under the fade of row 16; keep the strand renderer.
+Physical-mode look helpers and constants: `FoilLabWakeLayers.hlsl` (see `WAKE_LOOK_FIX_PLAN.md`).
 
 ## 4. What the checks measured
 
@@ -160,11 +169,12 @@ All in `WakeWhiteWater` (C#); the compute receives them as uniforms. Nothing els
 | `FoamPerJoule` | 0.012 per J/m² | how white any source is |
 | `BubblesPerJoule` | 0.02 | the pale lane |
 | `AgitationPerJoule` | 0.02 | how readily a trail spreads |
-| `FoamLife`, `BubbleLife`, `YouthLife`, `AgitationLife` | 4.0, 2.5, 4.0, 1.5 s | fade times (medium photo: lace to about 6 s, bubbles 2 to 3 s) |
+| `FoamLife`, `BubbleLife`, `YouthLife`, `AgitationLife` | 4.0, 2.5, 4.0, 3.0 s | fade times (medium photo: lace to about 6 s, bubbles 2 to 3 s) |
 | `SpreadDiffusivity` | 0.08 m²/s | where the two hulls' trails merge |
 | `BreakingLossPerPeriod` | 0.75 | foam from breaking crests, and how fast a breaking wave is worn down (known to a factor of two) |
 | `YouthRate` | 0.5 foam/s | what counts as fresh foam |
 | `LocalHandoff` | 1.0 | near-hull solver's foam into the trail |
+| `HullWakeShare` | 0.25 | how stirred and pale each hull's lane is |
 
 Physical constants, not for tuning: breaking onset 0.3 g to 0.5 g, blade drag 0.5, ventilation Froude 1.0 to 2.5, transom dry Froude 2 to 3, spray launch 0.5 U at 25° up and 30° out, solver filter 0.5 s, sponge 12 % at 4 /s.
 

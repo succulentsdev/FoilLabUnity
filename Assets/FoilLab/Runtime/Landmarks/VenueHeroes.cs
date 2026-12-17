@@ -186,6 +186,8 @@ namespace FoilLab
                 var c = g.ToWeb(h.Lat, h.Lon); var u = g.Dir(h.Heading); var v = g.Dir(h.Heading - 90);
                 float baseY = h.OnWater ? 0f : Ground(q, c, u, v, h.KeepX * S * 0.8f, h.KeepY * S * 0.8f);
                 var tint = CityFacades.Tint((uint)(hi++ * 2654435761u));
+                DowntownPalette.Hero(h.Name, out var ht);   // named downtown look (Harbor Club near-black, the Grande pale blue-green, Hilton dark blue): wall multiplier + facade glass / stone tints
+                if (ht != null) tint *= ht.WallMul;
                 foreach (var gr in h.Groups)
                 {
                     bool fac = facades && (gr.Name == "glass" || gr.Name == "precast");
@@ -194,7 +196,9 @@ namespace FoilLab
                     if (wallMat != null) { if (!bufs.TryGetValue(wallMat, out buf)) bufs[wallMat] = buf = new Buf { Mat = wallMat, Name = "heroes " + gr.Name + " pbr" }; col = tint; }
                     if (fac)
                     {
-                        var m = FacadeMat(baseMat, Look(h.Name, gr.Name));
+                        var look = Look(h.Name, gr.Name);
+                        if (ht != null) look = (look.set, ht.HasGlass ? ht.Glass : look.glass, ht.HasStone ? ht.Stone : look.stone, ht.Refl >= 0f ? ht.Refl : look.refl, look.remap);
+                        var m = FacadeMat(baseMat, look);
                         if (m != null) { if (!bufs.TryGetValue(m, out buf)) bufs[m] = buf = new Buf { Mat = m, Name = "heroes " + m.name }; col = tint; }
                         else buf = flat;
                     }

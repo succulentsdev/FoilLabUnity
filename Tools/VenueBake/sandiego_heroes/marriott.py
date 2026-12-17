@@ -156,6 +156,67 @@ def _podium(h, ring, z1=9.0):
 def _tc(h, tag):
     if os.environ.get('SD_DEBUG'): print('TC', h.name, tag, sum(len(v[1]) // 3 for v in h.g.values()))
 
+
+def _hs(a, b, c=0):
+    """Deterministic hash -> [0, 1): seeded per-pane / per-floor variation (the bake has no randomness)."""
+    x = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); x = (x ^ (x >> 13)) * 1274126177 & 0xffffffff
+    return ((x ^ (x >> 16)) & 0xffff) / 65536.0
+
+def _qo(h, g, pts, out):
+    """Quad whose normal faces the horizontal direction `out` (flips the winding when needed)."""
+    n = cross((pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]), (pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]))
+    h.poly(g, pts if n[0] * out[0] + n[1] * out[1] > 0 else list(reversed(pts)))
+
+def _fin(h, g, pin, pout, w, z0, z1):
+    """Thin vertical fin (3 visible faces) standing on the wall at pin and reaching out to pout; w = half thickness."""
+    dx, dy = pout[0] - pin[0], pout[1] - pin[1]; l = math.hypot(dx, dy)
+    ox, oy = dx / l, dy / l; tx, ty = -oy, ox
+    A, B = (pin[0] - tx * w, pin[1] - ty * w), (pout[0] - tx * w, pout[1] - ty * w)
+    C, D = (pout[0] + tx * w, pout[1] + ty * w), (pin[0] + tx * w, pin[1] + ty * w)
+    _qo(h, g, [(B[0], B[1], z0), (C[0], C[1], z0), (C[0], C[1], z1), (B[0], B[1], z1)], (ox, oy))
+    _qo(h, g, [(A[0], A[1], z0), (B[0], B[1], z0), (B[0], B[1], z1), (A[0], A[1], z1)], (-tx, -ty))
+    _qo(h, g, [(C[0], C[1], z0), (D[0], D[1], z0), (D[0], D[1], z1), (C[0], C[1], z1)], (tx, ty))
+
+def _cut(p, q, u0, u1):
+    return (p[0] + (q[0] - p[0]) * u0, p[1] + (q[1] - p[1]) * u0), (p[0] + (q[0] - p[0]) * u1, p[1] + (q[1] - p[1]) * u1)
+
+def _marriott_detail(h, ring, ok, band, base, pitch, seed, north):
+    """Balcony railings, balcony dividers in seeded stacks, seeded per-pane glazing tone, base columns and a transom."""
+    r_in = _offset(ring, -0.38); pane = _offset(ring, -1.03); div_in = _offset(ring, -1.1); div_out = _offset(ring, -0.32)
+    for run in _runs(ring, ok):
+        idx = [run[j] for j in _decimate([ring[i] for i in run], 3)]
+        # railings: a dark glass guard panel and a bright handrail on every balcony (marina face, stride-3 chords like the slab fascia)
+        for a, b in zip(idx, idx[1:]):
+            A, B = r_in[a], r_in[b]; o = (B[1] - A[1], -(B[0] - A[0]))
+            for k in range(25):
+                z1 = band - pitch * k
+                _qo(h, "darkglass", [(A[0], A[1], z1), (B[0], B[1], z1), (B[0], B[1], z1 + 0.95), (A[0], A[1], z1 + 0.95)], o)
+                _qo(h, "metal", [(A[0], A[1], z1 + 0.95), (B[0], B[1], z1 + 0.95), (B[0], B[1], z1 + 1.05), (A[0], A[1], z1 + 1.05)], o)
+        # balcony dividers: a few stacks run the full height, the rest come and go floor by floor
+        for n, a in enumerate(idx[1:-1]):
+            full = _hs(n, 7, seed) < 0.34
+            for k in range(25):
+                if full or _hs(n, k, seed) < 0.16:
+                    z1 = band - pitch * k
+                    _fin(h, "concrete", div_in[a], div_out[a], 0.09, z1, z1 + 1.9 if not full else z1 + 2.35)
+        # base: columns in front of the lobby glazing and a metal transom line
+        for n, a in enumerate(idx[1:-1]):
+            if n % 1 == 0: _fin(h, "concrete", div_in[a], _offset(ring, -0.1)[a], 0.28, SK + 4.0, 4.9)
+    # per-pane glazing tone on the core glass: seeded darkglass sliders, a few warm lit rooms, a few half-drawn blinds
+    for run in _runs(ring, ok):
+        for ci, (a, b) in enumerate(zip(run, run[1:])):
+            P, Q = pane[a], pane[b]; o = (Q[1] - P[1], -(Q[0] - P[0]))
+            for s in range(1, 25):
+                r = _hs(ci, s, seed + 5); z0 = band - pitch * s + 0.2; zt = z0 + 1.45
+                if r < 0.20: g, u0, u1, z1 = "darkglass", 0.2, 0.8, z0 + 2.55
+                elif r < 0.235: g, u0, u1, z1 = "window", 0.25, 0.75, z0 + 2.55
+                elif r < 0.26: g, u0, u1, z1 = "stone", 0.2, 0.8, z0 + 1.1       # blinds half drawn (top of the pane)
+                else: continue
+                (x0, y0), (x1, y1) = _cut(P, Q, u0, u1)
+                if g == "stone": z0b, z1 = z0 + 1.5, z0 + 2.6
+                else: z0b = z0
+                _qo(h, g, [(x0, y0, z0b), (x1, y1, z0b), (x1, y1, z1), (x0, y0, z1)], o)
+
 def marriott_tower(name, lat, lon, heading, L, W, H):
     lat, lon, heading = MARRIOTT_FIX.get(name, (lat, lon, heading))
     north = "North" in name
@@ -191,6 +252,9 @@ def marriott_tower(name, lat, lon, heading, L, W, H):
     # lobby canopy: a projecting slab over the entrance level of the marina face (splits the dark base into two storeys)
     _slabs(h, ring, face(1), 4.9, 1.0, 1, 0.45, 0.5, -1.1, 2)
     _tc(h, 'canopy')
+    _marriott_detail(h, ring, face(1), band, base, pitch, 1 if north else 2, north)
+    _slabs(h, ring, face(1), base + 0.6, 1.0, 1, 0.6, -0.15, -1.1, 3, under=False)   # string course over the lobby base
+    _tc(h, 'detail')
     # crown: one tall band of plain mirror glass (top floor), pale coping, a thin drip-edge cornice proud of it, flat roof
     h.prism("glass", ring, band, cap, top=False, bottom=True)
     h.prism("concrete", _offset(ring, 0.3), cap, H - 0.5, top=False)
@@ -204,6 +268,24 @@ def marriott_tower(name, lat, lon, heading, L, W, H):
     tang = (lambda x: 0.0) if north else (lambda x: math.atan2(ymid(x + 1) - ymid(x - 1), 2.0))
     for x, hx, hy, hz, g in ((-9.0, 3.6, 3.0, 3.2, "concrete"), (13.0, 3.0, 2.4, 2.2, "concrete"), (-24.0, 2.6, 2.0, 1.6, "metal")):
         h.obox(g, x, ymid(x), tang(x), hx, hy, H + 3.5, H + 3.5 + hz)
+    # penthouse: a dark louvre band on the marina-facing walls, a cooling-tower plant, twin aviation masts and a window-washing rig on the roof edge
+    for p, q in zip(pen, pen[1:]):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        if -dx / max(math.hypot(dx, dy), 1e-6) > 0.25:
+            _qo(h, "darkglass", [(p[0], p[1], H + 1.0), (q[0], q[1], H + 1.0), (q[0], q[1], H + 2.7), (p[0], p[1], H + 2.7)], (dy, -dx))
+            _qo(h, "metal", [(p[0], p[1], H + 3.3), (q[0], q[1], H + 3.3), (q[0], q[1], H + 3.5), (p[0], p[1], H + 3.5)], (dy, -dx))
+    for x in ((-19.0, -15.0) if north else (22.0, 27.0)):
+        h.obox("metal", x, ymid(x), tang(x), 1.7, 1.4, H + 3.5, H + 5.3)
+        h.obox("steel", x, ymid(x), tang(x), 1.2, 0.9, H + 5.3, H + 5.8)
+    for x in ((26.0,) if north else (30.0,)):
+        h.beam("metal", (x, ymid(x), H + 3.5), (x, ymid(x), H + 17.0), 0.14)
+    h.beam("metal", (-1.0, ymid(-1.0), H + 3.5), (-1.0, ymid(-1.0), H + 11.0), 0.12)
+    rx = 12.0
+    # window-washing rig: a rail trolley on the roof with its boom reaching over the marina-side coping
+    ey = max(p[1] for p in ring if abs(p[0] - rx) < 4.0) - 0.8
+    h.obox("steel", rx, ey - 2.2, 0.0, 1.4, 1.0, H, H + 1.8)
+    h.beam("steel", (rx, ey - 2.2, H + 1.6), (rx, ey + 2.2, H + 2.4), 0.09)
+    h.beam("steel", (rx, ey + 2.2, H + 2.4), (rx, ey + 2.2, H + 0.4), 0.05)
     _tc(h, 'penthouse')
     if north:
         # 2-level podium on the city (-y) side and its arm toward the South tower; the marina edge runs inside the tower

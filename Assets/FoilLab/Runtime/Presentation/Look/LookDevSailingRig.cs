@@ -79,6 +79,8 @@ namespace FoilLab
         public double SeaTime = 100.0;
         public int SettleSteps = 20 * FoilSim.Hz;   // 20 s of sim from the reset, so heave / pitch / roll and the sea's smoothing settle
         public double LiveSeconds = 14.0;           // moving boat: seconds sailed live before the shots (wake length = speed x this)
+        public double ResetTwa = 100.0;             // true wind angle (deg) every preset resets on
+        public double RippleClock = 18.7;           // the water's ripple clock at the shots: it runs on real time from Play, through the shader warm-up
         public int TaaFrames = 8;                   // renders per shot, so temporal AA / history converge on the new view
 
         /// <summary>Set by the capture once every preset is written (the editor driver exits on it).</summary>
@@ -99,7 +101,7 @@ namespace FoilLab
 
         IEnumerator Start()
         {
-            Done = false;
+            Done = false; _running = true;
 #if UNITY_EDITOR
             // a shader edited since the last run would otherwise be shot as the editor's cyan placeholder while it compiles
             UnityEditor.ShaderUtil.allowAsyncCompilation = false;
@@ -161,6 +163,13 @@ namespace FoilLab
                 float c0 = Time.realtimeSinceStartup;
                 while (UnityEditor.ShaderUtil.anythingCompiling && Time.realtimeSinceStartup - c0 < 180f) yield return null;
 #endif
+                {   // the ripple clock has run for however long Play and the warm-up took: put it on a fixed value for the shots
+                    var envV = FindFirstObjectByType<EnvironmentView>();
+                    var drvV = envV != null ? typeof(EnvironmentView).GetField("_driver", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(envV) : null;
+                    var rt = drvV?.GetType().GetField("_rippleT", BindingFlags.Instance | BindingFlags.NonPublic);
+                    if (rt != null) { rt.SetValue(drvV, RippleClock); yield return null; yield return new WaitForEndOfFrame(); }
+                    else Debug.LogWarning("LookDevSailingRig: ripple clock not found, ambient ripples will differ between runs");
+                }
                 for (int v = 0; v < ViewNames.Length; v++) if (Wanted(v)) Shoot(cam, v, Path.Combine(OutDir, $"{p.Name}_{ViewNames[v]}.png"));
                 File.WriteAllText(Path.Combine(OutDir, p.Name + ".json"), Dump(run, look, p));
                 if (Env("FOILLAB_LOOKDEV_CLOUDSHADOW_AB", "") == "1")
@@ -181,7 +190,7 @@ namespace FoilLab
 #if UNITY_EDITOR
             UnityEditor.ShaderUtil.allowAsyncCompilation = true;
 #endif
-            Done = true;
+            _running = false; Done = true;
         }
 
         /// <summary>LightAirSea's water tints (WaterStyleControls.deepTint / shallowTint): dark teal from overhead, green-teal toward the horizon.</summary>
@@ -204,18 +213,44 @@ namespace FoilLab
                 bool lightAir = p.Look == (Func<WaterLook>)LightAirSea;
                 wsc.deepTint = lightAir ? LightAirDeep : _deep0; wsc.shallowTint = lightAir ? LightAirShallow : _shallow0;
             }
+            // the clouds drift on real-time wind, so their shadow on the water differs run to run: one wake capture sat in shade
+            // (no sun glints at all), the next in sun. The wake set is shot in open sun.
+            var skyCtl = FindFirstObjectByType<SkyWeatherController>();
+            if (skyCtl != null) skyCtl.cloudShadows = !p.Name.StartsWith("wake_");
             var clk = WeatherDriver.Instance.Weather.Clock; clk.Paused = true; clk.DayOfYear = DayOfYear; clk.SetLocalHours(LocalHour);
+            // wind shifts off (as HelmSequenceCapture does): the reset takes its heading from the shift of the moment, left over from
+            // however long play ran before this, and the helm then follows the shifting wind
+            // and the wind angle set outright: on the tiller the sim keeps writing the angle it is sailing into the controls, so
+            // the reset would start from wherever she happened to be pointing
+            run.Sim.SetControls(new ControlPatch { Shift = 0, Twa = ResetTwa }); run.StepManual(1);
             run.Sim.St.T = SeaTime - SettleSteps / (double)FoilSim.Hz;
             var sp = Env("FOILLAB_LOOKDEV_SPEED", ""); _boatKt = sp.Length > 0 ? F(sp) : p.BoatKt;
             look.SpeedKt = _boatKt;
-            run.ResetInPlace(new ResetOptions { U0 = _boatKt * 0.514444, Px = 0.0, Pz = 0.0 });
+            run.ResetInPlace(new ResetOptions { Controls = new ControlPatch { Twa = ResetTwa }, U0 = _boatKt * 0.514444, Px = 0.0, Pz = 0.0 });   // the step above let the tiller write the sailed TWA back into Ctl.Twa: the reset applies it just before PsiForTwa
+            // a moving boat holds its reset heading (FOILLAB_LOOKDEV_FREE_HEADING=1 lets it yaw, e.g. to shoot a turn): left free, three
+            // identical runs ended 13 degrees apart, and the sun's angle on the water and the wake's track with them
+            // (less the weather's veer of the moment, which the reset folds into the heading and which runs on real time)
+            double veer = run.Sim.Ctl.Yaw == YawMode.Classic || double.IsNaN(run.Sim.St.ShiftNow) ? 0.0 : run.Sim.St.ShiftNow;
+            look.HoldPsi = _boatKt > 0.05f && Env("FOILLAB_LOOKDEV_FREE_HEADING", "") != "1" ? run.Sim.St.Psi + veer : (double?)null;
             if (_boatKt > 0.05f) { run.Sim.St.T = SeaTime - LiveSeconds; run.StepManual(1); }   // sailed live from here (Start)
             else run.StepManual(SettleSteps);
         }
 
         public float MaxHeelDeg = 10f;   // the boat is pinned in place, so in heavy air the sails would capsize it: heel is clamped to this
-        SimRunner _run; float _boatKt;
+        SimRunner _run; float _boatKt; bool _running;
         void OnDestroy() { if (_run != null) _run.Stepped -= HoldUpright; }
+#if UNITY_EDITOR
+        // a script reload ends the play session, so a running capture cannot finish: stop it here and say so, rather than leave the driver waiting
+        void OnEnable() => UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += StopForReload;
+        void OnDisable() => UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= StopForReload;
+        void StopForReload()
+        {
+            if (_running) Debug.LogWarning("LookDevSailingRig: assembly reload, capture stopped before it finished (no JSON for the preset in progress; run the capture again)");
+            _running = false; StopAllCoroutines();
+            UnityEditor.ShaderUtil.allowAsyncCompilation = true;
+            if (_run != null) _run.Stepped -= HoldUpright;
+        }
+#endif
         void HoldUpright(SimOutput o)
         {
             var st = _run.Sim.St; double max = MaxHeelDeg * Mathf.Deg2Rad;
@@ -403,6 +438,12 @@ namespace FoilLab
             var env = FindFirstObjectByType<EnvironmentView>();
             var drv = env != null ? typeof(EnvironmentView).GetField("_driver", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(env) : null;
             j.Key("water_driver"); j.Open(); if (drv != null) foreach (var f in drv.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public)) j.Any(f.Name, f.GetValue(drv)); j.Close();
+            {   // the spectral ocean's uploaded state (what FL_FftDisp / FL_FftShade read): two captures that differ here drew different seas
+                var up = env != null ? typeof(EnvironmentView).GetField("_fftUpload", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(env) : null;
+                var cfg = up?.GetType().GetField("_cfg", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(up) as float[];
+                j.Kv("fft_cfg", cfg != null ? string.Join(" ", Array.ConvertAll(cfg, x => x.ToString("G6", CultureInfo.InvariantCulture))) : "none");
+                j.Kv("frame", Time.frameCount); j.Kv("unity_time", Time.time); j.Kv("heading_deg", run.Sim.St.Psi * Mathf.Rad2Deg); j.Kv("veer_deg", run.Sim.St.ShiftNow * Mathf.Rad2Deg);
+            }
             j.Key("materials"); j.Open();
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
             {

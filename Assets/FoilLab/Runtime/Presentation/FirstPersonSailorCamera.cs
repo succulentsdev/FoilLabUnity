@@ -41,6 +41,13 @@ namespace FoilLab
 
         /// <summary>0..1 weight that fades sway out as the boat speeds up.</summary>
         public static float SwaySpeedScale(double speedKt) => 1f / (1f + (float)(speedKt / 12.0) * (float)(speedKt / 12.0));
+
+        /// <summary>0..1 head buffet: the apparent wind above ~14 kt pushes the head about, and a flogging mainsail shakes the whole boat.</summary>
+        public static float BuffetScale(double apparentKt, double mainLuff01)
+        {
+            float wind = Mathf.Clamp01((float)(apparentKt - 14.0) / 22f), flog = Mathf.Clamp01((float)(mainLuff01 - 0.25) / 0.5f);
+            return Mathf.Clamp01(wind + 0.6f * flog);
+        }
     }
 
     [DefaultExecutionOrder(60)]
@@ -77,6 +84,8 @@ namespace FoilLab
         [Range(0f, 2f)] public float SlamShakeIntensity = 1f;
         [Tooltip("Extra vertical FOV (deg) between 8 and 22 knots.")]
         [Range(0f, 8f)] public float SpeedFovBoost = 6f;
+        [Tooltip("Head buffet from strong apparent wind and a flogging mainsail (fractions of a degree). 0 = off.")]
+        [Range(0f, 2f)] public float WindBuffet = 1f;
 
         // --- state ---
         Vector3 _localU, _localVel;       // smoothed eye, boat-local Unity frame
@@ -172,6 +181,12 @@ namespace FoilLab
             float bs = FirstPersonMath.SwaySpeedScale(o.SpeedKt) * breathing;
             q *= Quaternion.Euler(0.12f * bs * Mathf.Sin(Time.time * 1.6f), 0f, 0.15f * bs * Mathf.Sin(Time.time * 1.1f + 1.3f));
             q *= Quaternion.Euler(_slamP * SlamShakeIntensity, 0f, (Mathf.PerlinNoise(Time.time * 40f, 3.1f) - 0.5f) * 0.6f * _shudder * SlamShakeIntensity);
+            float bf = FirstPersonMath.BuffetScale(o.Aws / SimMath.KT, o.MainLuff) * WindBuffet;
+            if (bf > 0.001f)
+            {
+                float t = Time.time;
+                q *= Quaternion.Euler((Mathf.PerlinNoise(t * 7.3f, 11.7f) - 0.5f) * 0.35f * bf, (Mathf.PerlinNoise(t * 5.9f, 23.1f) - 0.5f) * 0.45f * bf, (Mathf.PerlinNoise(t * 9.1f, 37.3f) - 0.5f) * 0.3f * bf);
+            }
             cam.transform.rotation = q;
             ApplyFov(o, dt);
         }
@@ -194,7 +209,8 @@ namespace FoilLab
             _prevPosU = posU; _havePos = true;
 
             // head lag: hard acceleration pulls the head back, braking / a trough throws it forward
-            Vector3 lagT = new Vector3(Mathf.Clamp(-_accSm.x * 0.012f, -0.06f, 0.06f), 0f, Mathf.Clamp(-_accSm.z * 0.008f, -0.04f, 0.04f)) * SurgeIntensity;
+            // and the body gives under heave: the eye sinks as the hull is thrown up by a wave and floats as it drops away
+            Vector3 lagT = new Vector3(Mathf.Clamp(-_accSm.x * 0.012f, -0.06f, 0.06f), Mathf.Clamp(-_accSm.y * 0.0035f, -0.03f, 0.03f), Mathf.Clamp(-_accSm.z * 0.008f, -0.04f, 0.04f)) * SurgeIntensity;
             _lag = Vector3.SmoothDamp(_lag, lagT, ref _lagVel, 0.14f, Mathf.Infinity, dt);
 
             // slam trigger: a rising bow-plunge spike or a vertical G spike (foil touchdown)

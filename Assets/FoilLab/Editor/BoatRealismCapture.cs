@@ -1,6 +1,6 @@
 // BoatRealismCapture.cs — deterministic first-person captures of a boat in Test Mode, for before / after realism reviews.
 //   Unity.exe -batchmode -projectPath <p> -buildTarget Win64 -executeMethod FoilLab.EditorTools.BoatRealismCapture.Begin   (no -nographics)
-// Env: FOILLAB_CAP_BOATS "imoca,ac40,ac75,ac72" (class ids), FOILLAB_CAP_TAG "before" | "after", FOILLAB_CAP_DIR (default Temp/BoatRealismCaptures),
+// Env: FOILLAB_CAP_BOATS "imoca,ac40,ac75,ac72" (class ids), FOILLAB_CAP_TAG "before" | "after", FOILLAB_CAP_DIR (default Logs/BoatRealismCaptures; Temp is wiped on editor exit),
 //      FOILLAB_CAP_SIZE "1600x900", FOILLAB_CAP_HOUR local hours (default 18.6: low golden-hour sun), FOILLAB_CAP_MASK=1 also writes deck_top.png (see below).
 // Lighting is fixed (hour, glass-calm sea, boat frozen at the origin) and the five cameras are boat-local, derived only from the boat's own
 // parameters (hull length, deck height, helm profile, mast), so a before and an after pass see exactly the same frames:
@@ -53,7 +53,7 @@ namespace FoilLab.EditorTools
         {
             _boats = (Environment.GetEnvironmentVariable("FOILLAB_CAP_BOATS") ?? "imoca").Split(',');
             _tag = Environment.GetEnvironmentVariable("FOILLAB_CAP_TAG") ?? "before";
-            _dir = Environment.GetEnvironmentVariable("FOILLAB_CAP_DIR") ?? "Temp/BoatRealismCaptures";
+            _dir = Environment.GetEnvironmentVariable("FOILLAB_CAP_DIR") ?? "Logs/BoatRealismCaptures";   // not Temp: Unity wipes Temp when the editor exits, and the capture exits the editor when done
             var sz = (Environment.GetEnvironmentVariable("FOILLAB_CAP_SIZE") ?? "1600x900").Split('x'); _w = int.Parse(sz[0]); _h = int.Parse(sz[1]);
             float.TryParse(Environment.GetEnvironmentVariable("FOILLAB_CAP_HOUR") ?? "18.6", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _hour);
         }

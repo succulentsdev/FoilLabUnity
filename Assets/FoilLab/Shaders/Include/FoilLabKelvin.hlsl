@@ -10,12 +10,15 @@
 #ifndef FOILLAB_KELVIN_INCLUDED
 #define FOILLAB_KELVIN_INCLUDED
 
+#include "FoilLabWakeLayers.hlsl"
+
 #define FLK_HULLS 3
 
 TEXTURE2D(_FLKelvinTex); SAMPLER(sampler_FLKelvinTex);
 float4 _FLKelvinXf;                // xy: web-frame xz of the window's corner, z: 1 / window size, w: tiles in the target (0 = off)
 float4 _FLKelvinHull[FLK_HULLS];   // x: speed m/s, y: wet length m, z: half beam m, w: 1 while the hull has a track
-float4 _FLKelvinLook;              // x: wavelet slope, y: lane calming, z: fleck density, w: wavelet life s
+float4 _FLKelvinRudder[FLK_HULLS]; // x: blade's distance behind the stern m, y: 0..1 strength, w: 1 when the hull's rudder is in the water
+float4 _FLKelvinLook;            // x: wavelet slope, y: lane calming, z: fleck density, w: wavelet life s
 float4 _FLKelvinLook2;             // x: transverse share, y: cutoff wavenumber rad/m, z: body contrast, w: stern churn
 float4 _FLKelvinLook3;             // x: 0..1 how much of the wave-equation wake's foam and bubbles a slow hull keeps
 
@@ -23,6 +26,7 @@ float4 _FLKelvinLook3;             // x: 0..1 how much of the wave-equation wake
 // wave-equation wake's foam and bubble layers are white water, which a slow displacement hull does not make.
 float FL_KelvinWhiteWater()
 {
+    if (FL_PhysicalWake()) return 1.0;   // the spectral field makes the white water at every speed
     if (_FLKelvinXf.w < 0.5) return 1.0;
     float fr = 0.0; bool any = false;
     for (int h = 0; h < FLK_HULLS; h++)
@@ -43,6 +47,7 @@ struct FLKelvin
     float air;       // 0..1 fine bubbles just under the surface
     float foam;      // 0..1 foam flecks and transom churn
     float slick;     // 0..1 the glassy triangle between a catamaran's two stern wedges
+    float2 track;   // web xz: the strongest hull track's backward direction times its strength (0 off the tracks)
 };
 
 float FLK_Hash(float2 p) { float3 p3 = frac(float3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
@@ -145,6 +150,7 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
     float2 qf = p - drift * time;
     float fleckDensity = 0.0, churn = 0.0, chop = 0.0;
     float slickN = 0.0, slickSide = 1.0, slickOut = 1.0;
+    float frMax = 0.0;   // the fastest hull's length Froude number (physical wake: the slick fades out above 0.34)
     float2 fleckBack = float2(0.0, 1.0);
     for (int h = 0; h < FLK_HULLS; h++)
     {
@@ -157,15 +163,19 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
         float2 fwd = c.zw / strength;
         strength = saturate(strength) * win;
         float2 back = -fwd, lat = float2(-fwd.y, fwd.x);
+        if (strength > length(o.track)) o.track = back * strength;
         float U = hull.x, L = hull.y, hb = hull.z;
         float k0 = 9.81 / (U * U);
         float fr = U / sqrt(9.81 * L);
+        frMax = max(frMax, fr);
         // no gravity wave travels slower than 0.23 m/s: under about half a knot the hull leaves only its lane
         float gate = smoothstep(0.15, 0.45, U) * strength * _FLKelvinLook.x
                    * lerp(1.0, 0.45, smoothstep(0.42, 0.8, fr));   // faster, the wave-equation wake and white water take over
         // the water the wavelets cross is never uniform: their strength comes and goes in patches fixed in the water, so
         // the pattern, which stands still beside the hull, is seen to pass through water that does not
         gate *= 0.5 + 1.0 * FLK_Noise(qf * 0.8 + float2(0.05, -0.03) * time) * (0.7 + 0.6 * FLK_Noise(qf * 2.7 + 9.1));
+        // physical wake: the grid carries every wave it resolves; the analytic wavelets fade over 6 to 12 texels of 2 pi U^2 / g
+        if (FL_PhysicalWake()) { float texel = max(_WakeGridParams.w, 1e-3); gate *= 1.0 - smoothstep(6.0 * texel, 12.0 * texel, 6.2831853 * U * U / 9.81); }
         float height = 0.0;
         float2 g = FLK_System(c.x - 0.1 * L, c.y, k0, U, fr, 1.0, footprint, back, lat, height);
         g += FLK_System(c.x - 0.96 * L, c.y, k0, U, fr, -0.85, footprint, back, lat, height);
@@ -203,7 +213,10 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
             // the stirred wedge behind each stern: short chop inside a narrow V, a low ridge along each of its edges
             float wHalf = hb + 0.05 + 0.21 * X;
             float wedge = smoothstep(0.5, 1.6, U) * strength * start * exp(-X / max(U * 4.5, 1.5));
-            chop = max(chop, wedge * (1.0 - smoothstep(0.8 * wHalf, 1.05 * wHalf, ay)));
+            // the stipple is agitation, not waves: it dies within a second or two (the lace's span), while the wedge's
+            // ridges and the slick beside it carry on
+            float roughL = max(1.1 * U, 0.8);
+            chop = max(chop, wedge * exp(-(X * X) / (roughL * roughL)) * (1.0 - smoothstep(0.8 * wHalf, 1.05 * wHalf, ay)));
             // between two hulls and outside both of their wedges the water is left glassy
             slickN += 1.0; slickSide *= c.y < 0.0 ? -1.0 : 1.0;
             slickOut = min(slickOut, smoothstep(wHalf, 1.25 * wHalf + 0.06, ay) * wedge * smoothstep(-0.3, 0.3, as));
@@ -211,6 +224,31 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
             churn = max(churn, 0.75 * wedge * _FLKelvinLook2.w * exp(-X / max(1.1 * U, 0.8)) * (1.0 - smoothstep(0.6 * wHalf, wHalf, ay)));
             float rw = 0.07 + 0.02 * X, re = (ay - wHalf) / rw;
             o.slope += lat * ((c.y < 0.0 ? -1.0 : 1.0) * wedge * _FLKelvinLook2.w * 0.012 * (-2.0 * re / rw) * exp(-re * re));
+
+            // the rudder blade: a thin white tail straight off it, a narrow V of breaking white whose two edges diverge
+            // about 9 degrees, and a low mound right behind it (shading only). Gone in about two seconds of water.
+            float4 rud = _FLKelvinRudder[h];
+            float runR = (rud.w > 0.5 && !FL_PhysicalWake()) ? smoothstep(1.4, 3.2, U) * strength * saturate(rud.y * 2.5) * _FLKelvinLook2.w * FL_WakeLayerKeep(11) : 0.0;
+            float Xs = as - rud.x;
+            [branch] if (runR > 0.0 && Xs > -0.15)
+            {
+                float Xr = max(Xs, 0.0);
+                float onR = smoothstep(-0.15, 0.05, Xs);
+                float lifeR = exp(-Xr / max(1.0 * U, 0.8));
+                float wV = 0.03 + 0.22 * Xr, wE = 0.03 + 0.03 * sqrt(Xr);
+                float edgeR = exp(-((ay - wV) * (ay - wV)) / (wE * wE));
+                float2 qr = float2(dot(qf, lat), dot(qf, back));
+                edgeR *= smoothstep(0.30, 0.62, FLK_Noise(float2(qr.x * 6.0, qr.y * 1.3) + 4.1)) * (0.6 + 0.4 * FLK_Noise(qr * 3.0 - 2.2));
+                float insideR = 1.0 - smoothstep(0.7 * wV, wV, ay);
+                float wT = 0.03 + 0.02 * sqrt(Xr);
+                float tailR = exp(-(ay * ay) / (wT * wT)) * exp(-Xr / max(0.35 * U, 0.5));
+                // solid white only right at the blade; further back it is lace (the lace path below thins churn under ~0.6)
+                churn = max(churn, runR * onR * lifeR * max(max(edgeR, 0.9 * tailR), 0.35 * insideR) * lerp(1.0, 0.55, smoothstep(0.4, 1.4, Xr)));
+                float sxR = 0.18 + 0.05 * U, syR = 0.07 + 0.12 * Xr;
+                float mxR = (Xr - 0.25 - 0.06 * U) / sxR, myR = ay / syR;
+                float moundR = runR * onR * 0.04 * U * exp(-mxR * mxR - myR * myR);
+                o.slope += (back * (-2.0 * mxR / sxR) + lat * ((c.y < 0.0 ? -1.0 : 1.0) * -2.0 * myR / syR)) * moundR;
+            }
         }
     }
     [branch] if (chop > 0.01 && footprint < 0.2)
@@ -222,8 +260,10 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
         o.slope += cs * (0.025 * chop * _FLKelvinLook2.w * (1.0 - smoothstep(0.05, 0.2, footprint)));
     }
     o.slick = (abs(slickN - 2.0) < 0.5 && slickSide < 0.0) ? saturate(1.6 * slickOut) : 0.0;
+    if (FL_PhysicalWake()) o.slick *= 1.0 - smoothstep(0.34, 0.5, frMax);   // a sailing cat's stern waves cross and break there: no glassy triangle
     o.slope *= 1.0 - 0.7 * o.slick;
-    o.lane = saturate(o.lane) * saturate(_FLKelvinLook.y);
+    o.lane = saturate(o.lane) * saturate(_FLKelvinLook.y) * FL_WakeLayerKeep(6);
+    if (FL_PhysicalWake()) churn = 0.0;   // the analytic transom and wedge churn: the field already holds that white water
     float dens = saturate(fleckDensity * _FLKelvinLook.z);
     [branch] if (dens > 0.004 || churn > 0.004)
     {
@@ -238,7 +278,7 @@ FLKelvin FL_Kelvin(float2 p, float2 drift, float time, float footprint)
             // churn: seething fine bubbles, broken up so it is never a solid white bar
             float n = FLK_Noise(qf * 34.0 + float2(0.0, 3.1) * time) * 0.6 + FLK_Noise(qf * 13.0 - float2(1.7, 0.0) * time) * 0.4;
             // solid white only where it is thickest; elsewhere thin curling filaments (lace), not blots
-            fl = max(fl, smoothstep(1.0 - 0.45 * churn, 1.06 - 0.45 * churn, n + 0.15) * saturate(1.5 * churn));
+            fl = max(fl, smoothstep(1.0 - 0.45 * churn, 1.06 - 0.45 * churn, n + 0.15) * saturate(1.5 * churn) * smoothstep(0.6, 0.9, churn));
             // lace: short, thin, broken filaments a few centimetres across (close to, long thick ones read as worms)
             float n2 = FLK_Noise(qf * 58.0 + float2(0.0, 2.3) * time) * 0.5 + FLK_Noise(qf * 29.0 - float2(1.3, 0.0) * time) * 0.5;
             float broken = smoothstep(0.38, 0.62, FLK_Noise(qf * 8.0 + 3.3));

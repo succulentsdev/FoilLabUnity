@@ -68,6 +68,8 @@ namespace FoilLab
         public float WaveMetres => WaveM(_wind01);
         /// <summary>HelmSequenceCapture: stop pinning the boat so a scripted run can sail on the Test Mode water.</summary>
         public bool FreeSail;
+        /// <summary>LookDevSailingRig: the heading (rad) a moving boat is held on, so repeat captures sail the same straight track; null = free to yaw.</summary>
+        public double? HoldPsi;
         /// <summary>LookDevSailingRig: held forward speed (kt); 0 = moored at the origin. The same value the strip's Boat speed slider sets.</summary>
         public float SpeedKt { get => _speedKt; set => _speedKt = Mathf.Max(0f, value); }
 
@@ -285,6 +287,7 @@ namespace FoilLab
             var st = _runner.Sim.St;
             if (_speedKt <= 0.05f) { st.Px = 0.0; st.Pz = 0.0; st.U = 0.0; }
             else st.U = _speedKt * 0.514444;   // held forward speed; position is free so the hull really moves through the water
+            if (HoldPsi.HasValue && _speedKt > 0.05f) { st.Psi = HoldPsi.Value; st.R = 0.0; }   // no helmsman: unheld, it yaws a different way every run
         }
 
         // ------------------------------------------------------------------ strip

@@ -1,0 +1,16 @@
+{
+ "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/grant_side_honda_marine.jpg",
+ "source": "Photo Grant supplied 2026-12-16 (Honda Marine, side-on under spinnaker; reference only, not committed)",
+ "notes": "Hand-traced in original pixels (900x900). Heeled toward the camera, so the bottom shows and the apparent depth amidships is inflated: only the forward half (narrow, little heel distortion) is traced. The transom foot is in the water, so horizontal comes from the deck line (horizontal_from sheer). 410 px hull = ~75 px/m.",
+ "loa": 5.486,
+ "tolerance_m": 0.08,
+ "max_pitch_deg": 3.0,
+ "horizontal_from": "sheer",
+ "anchors": {
+  "bow_tip": [609, 692],
+  "transom_top": [200, 765]
+ },
+ "sheer": [[520, 702], [570, 696], [609, 692]],
+ "keel": [[520, 750], [540, 742], [580, 732], [612, 725]],
+ "uncertain": {"sheer": [], "keel": [[520, 750]], "reason": "aft-most keel point: heel starts to show the bottom here"}
+}

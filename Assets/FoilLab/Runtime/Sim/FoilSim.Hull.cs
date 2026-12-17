@@ -25,6 +25,7 @@ namespace FoilLab.Sim
         double _wetRest = 1, _gMax, _latDmp, _hullScale, _canoeDepth, _stShift;
         double _residDrag, _fricDrag, _bowImm, _sternImm, _wetLen;
         bool _hullBuiltSmallCat;
+        HullWaterline _hullModel;   // Realism.HullFromModel: the sections are the boat model's own (HullWaterlines), not the section law
         double _hullBuiltRestDraft = double.NaN, _hullBuiltHalfBeam = double.NaN, _hullBuiltDesignMass = double.NaN;
         // clipping scratch (Reset only)
         readonly double[] _vy = new double[2 * NVert + 2], _vz = new double[2 * NVert + 2], _oy = new double[4 * NVert + 8], _oz = new double[4 * NVert + 8];
@@ -49,7 +50,15 @@ namespace FoilLab.Sim
             double halfBeam = R.HalfBeam ?? (_nHulls == 2 ? 0.06 * h.Length : 0.45 * h.BeamOverall);
             _hullScale = halfBeam;
             double need = (R.DesignMass ?? Boat.Mass.Total) / RHO_WATER;
-            if (R.UseNaturalHullGeometry)
+            _hullModel = R.HullFromModel ? HullWaterlines.Find(Boat.Id, false) : null;
+            if (_hullModel != null)
+            {
+                // the drawn hull as it is: its keel line, sections, bow and transom where the model has them. Not scaled to a
+                // draft nor slid under the CG: she floats where her volume puts her and trims to where the crew sits.
+                _hullScale = 1; _canoeDepth = 0; _stShift = 0;
+                SetStations(0);
+            }
+            else if (R.UseNaturalHullGeometry)
             {
                 _canoeDepth = 0; _stShift = 0;
                 SetStations(0);
@@ -101,6 +110,7 @@ namespace FoilLab.Sim
         void SetStations(double canoe)
         {
             var h = Boat.Hull; var R = Boat.Realism; int n = _nSt;
+            if (_hullModel != null) { SetModelStations(); return; }
             for (int i = 0; i < n; i++)
             {
                 double u = -1 + (2.0 * i + 1) / n;
@@ -110,6 +120,29 @@ namespace FoilLab.Sim
                 _stDs[i] = Math.Max(0.1 * h.Depth, h.Depth * (1 + 0.25 * u * u) - _stY0[i]);
                 double uk = Math.Pow(Math.Abs(u), R.BreadthPow);
                 _stB[i] = u > 0 ? 1 - uk : 1 - (1 - R.TransomK) * uk;   // unit half-breadth profile
+            }
+        }
+
+        /// <summary>Stations spread evenly over the model hull; keel = the model's bottom, depth = up to its sheer; _stB the
+        /// station's widest half-breadth (with _hullScale 1, as the transom and deck-wash terms read it).</summary>
+        void SetModelStations()
+        {
+            var w = _hullModel; int n = _nSt;
+            double mid = 0.5 * (w.X0 + w.X1), half = 0.5 * (w.X1 - w.X0), minDs = 0.1 * Boat.Hull.Depth;
+            for (int i = 0; i < n; i++)
+            {
+                double u = -1 + (2.0 * i + 1) / n, x = mid + u * half;
+                double y0 = Math.Min(w.BottomY(x), w.TopY - minDs), top = y0, bMax = 0;
+                for (int k = 0; k <= 60; k++)
+                {
+                    double y = y0 + (w.TopY - y0) * k / 60.0, b = w.HalfBreadth(x, y);
+                    if (b > 1e-3) top = y;
+                    if (b > bMax) bMax = b;
+                }
+                _stU[i] = u; _stX[i] = x;
+                _stY0[i] = y0; _stKeel[i] = y0;
+                _stDs[i] = Math.Max(minDs, top - y0);
+                _stB[i] = bMax;
             }
         }
 
@@ -162,6 +195,7 @@ namespace FoilLab.Sim
         /// <summary>Half-breadth of station i at height hgt above its keel.</summary>
         double HalfBreadth(int i, double hgt)
         {
+            if (_hullModel != null) return _hullModel.HalfBreadth(_stX[i], _stY0[i] + Math.Min(hgt, _stDs[i]));
             var R = Boat.Realism; double ds = _stDs[i], hc = Math.Max(1e-3, R.ChineK * ds);
             double t = Math.Min(hgt / hc, 1);
             double q = R.SectionQ > 0 ? Math.Pow(Math.Max(t, 0), R.SectionQ) : 1;

@@ -419,7 +419,7 @@ namespace FoilLab.Sim
         /// <summary>Agitation (drives the trail's spreading) per J/m^2.</summary>
         public const double AgitationPerJoule = 0.02;
         /// <summary>Lifetimes, s (time to 37 %): surface foam, bubbles, youth, agitation.</summary>
-        public const double FoamLife = 4.0, BubbleLife = 2.5, YouthLife = 4.0, AgitationLife = 1.5;
+        public const double FoamLife = 4.0, BubbleLife = 2.5, YouthLife = 4.0, AgitationLife = 3.0;
         /// <summary>Foam diffusivity at full agitation, m^2/s: two Hobie trails 2.3 m apart merge about 15 m back at 9 kt.</summary>
         public const double SpreadDiffusivity = 0.08;
         /// <summary>Share of a breaking wave's energy lost per period. 0.75 is Duncan's steady spilling breaker (loss
@@ -430,6 +430,10 @@ namespace FoilLab.Sim
         public const double YouthRate = 0.5;
         /// <summary>Local-fluid foam (FoilLabLocalFluid's A channel) to wide-field foam.</summary>
         public const double LocalHandoff = 1.0;
+        /// <summary>Share of a hull's skin-friction power (HullFrictionPower) that stirs the surface: laid as bubbles and agitation,
+        /// none as foam. A wet hull's boundary layer rolls up behind the stern as a turbulent, lightly aerated lane about a beam
+        /// wide (the pale, rough strip behind each hull in the medium-speed photos), not as white water.</summary>
+        public const double HullWakeShare = 0.25;
 
         // ---- physical constants ----
         /// <summary>Downward acceleration of a crest where breaking starts and where it is full, as shares of g
@@ -444,6 +448,8 @@ namespace FoilLab.Sim
         public const double SprayLaunchShare = 0.5, SprayElevationDeg = 25, SpraySideDeg = 30;
         /// <summary>Explicit diffusion stays stable while K dt / dx^2 is under 0.25; the kernel clamps to this.</summary>
         public const double MaxDiffusionNumber = 0.2;
+        /// <summary>Kinematic viscosity of sea water at 15 C, m^2/s.</summary>
+        public const double KinematicViscosity = 1.19e-6;
 
         static double Smooth(double a, double b, double x) { double t = Math.Max(0, Math.Min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
@@ -503,6 +509,15 @@ namespace FoilLab.Sim
         {
             if (!(transomDraft > 0) || !(halfBeam > 0)) return 0;
             return 0.5 * Rho * G * transomDraft * transomDraft * 2 * halfBeam * (2.0 / 3.0) * speed;
+        }
+
+        /// <summary>W dissipated in a hull's turbulent skin-friction wake: the ITTC-57 friction drag times speed,
+        /// 1/2 rho Cf S U^3 with Cf = 0.075 / (log10 Re - 2)^2, Re = U L / nu (floored at 1e5). wetLength m, wettedArea m^2.</summary>
+        public static double HullFrictionPower(double speed, double wetLength, double wettedArea)
+        {
+            if (!(speed > 0) || !(wetLength > 0) || !(wettedArea > 0)) return 0;
+            double lg = Math.Log10(Math.Max(speed * wetLength / KinematicViscosity, 1e5)) - 2;
+            return 0.5 * Rho * 0.075 / (lg * lg) * wettedArea * speed * speed * speed;
         }
 
         /// <summary>J/m^2 laid on the water by a source of power P (W) moving at U (m/s) and spreading over a band of the given half-width.</summary>

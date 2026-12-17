@@ -259,7 +259,7 @@ void FoilLabSeaDisplacement_float(float3 PositionOS, out float3 Displacement, ou
         float wh = SAMPLE_TEXTURE2D_LOD(_WakeHeightTex, sampler_WakeHeightTex, wuv, 0.0).r;
         d.y += wh * _WakeHeightScale * wf * (1.0 - smoothstep(3.0, 8.0, spacing));
     }
-    d.y += FL_Bow(w).x * (1.0 - smoothstep(0.25, 0.8, spacing));
+    d.y += FL_Bow(w).x * (1.0 - smoothstep(0.25, 0.8, spacing)) * (FL_PhysicalWake() ? 0.0 : 1.0);
     Displacement = float3(d.x, d.y, -d.z);
 #endif
 }
@@ -311,7 +311,7 @@ void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out flo
         float3 wake = max(SAMPLE_TEXTURE2D_LOD(_WakeFoamTex, sampler_WakeFoamTex, wuv, 0.0).rgb, 0.0);
         churn = float3(wake.rg * wf, wake.b);
     }
-    g += FL_Bow(w).yz * (1.0 - smoothstep(0.06, 0.35, footprint));
+    g += FL_Bow(w).yz * (1.0 - smoothstep(0.06, 0.35, footprint)) * (FL_PhysicalWake() ? 0.0 : 1.0);
     float2 cameraXZ = float2(_WorldSpaceCameraPos.x, -_WorldSpaceCameraPos.z);
     float dist = length(w - cameraXZ);
     float seaK = saturate(seaFactor * 4.0);

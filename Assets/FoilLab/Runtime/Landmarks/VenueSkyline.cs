@@ -71,7 +71,7 @@ namespace FoilLab
         /// <summary>As Build, but per chunk AND facade set: (mesh, CityFacadeLibrary entry index). With facades on (and a library packed) walls
         /// carry a +-10 % tint and roofs a flat gravel colour, and the mesh is drawn with CityFacades.Material(index); index -1 = the old
         /// vertex-colour look on the props material.</summary>
-        public static List<(Mesh mesh, int facade)> BuildFacades(TerrainQueries q, List<Building> bs, string venue, ICollection<int> skip = null, bool facades = true)
+        public static List<(Mesh mesh, int facade)> BuildFacades(TerrainQueries q, List<Building> bs, string venue, ICollection<int> skip = null, bool facades = true, GeoFrame? g = null)
         {
             var chunks = new Dictionary<(int, int, int), Buf>();
             for (int bi = 0; bi < bs.Count; bi++)
@@ -98,6 +98,11 @@ namespace FoilLab
                 if (!chunks.TryGetValue(key, out var buf)) chunks[key] = buf = new Buf();
                 var col = Pick(venue, b, bi); var roof = col * 0.72f; roof.a = 1; var foot = col * 0.55f; foot.a = 1;
                 if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac); }
+                if (venue == "sandiego" && g.HasValue && b.Colour.r + b.Colour.g + b.Colour.b == 0 && DowntownPalette.Box(g.Value, cen, b.Height, bi, out var pal))
+                {   // downtown towers: mixed white / glass / dark palette (facade tint multiplier, or the plain colour without a library)
+                    if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac) * DowntownPalette.Mul(pal); col.a = foot.a = roof.a = 1f; }
+                    else { col = pal; roof = pal * 0.8f; foot = pal * 0.55f; roof.a = foot.a = 1f; }
+                }
                 // silhouette: towers step back near the top, every roof edge gets a dark cornice cap and the roof a mechanical penthouse
                 // (cap and penthouse on the matte vertex-colour chunk, so they never take the facade's windows); low-rise stays a plain box
                 bool tower = b.Height >= 25f && water == 0 && b.MinHeight <= 0;

@@ -51,6 +51,35 @@ def _hy_grid(h, W, cols, w, z0, pitch, n, sill=0.8, head=0.45, d=0.06):
     lo, hi = min(cols) - w / 2 - 0.05, max(cols) + w / 2 + 0.05
     for k in range(1, n): _hy_wq(h, "sand", W, lo, hi, z0 + k * pitch - head, z0 + k * pitch + sill, d + 0.1)
 
+def _hy_rnd(*k):
+    v = 0.0
+    for i, x in enumerate(k): v += (x + 1.37) * (12.9898 + 7.7 * i)
+    v = math.sin(v) * 43758.5453
+    return v - math.floor(v)
+
+def _hy_grid2(h, W, cols, w, z0, pitch, n, seed, rev=0.45, sill=0.8, head=0.45, spk=0.1, glass_ratio=0.4):
+    """Punched windows with real reveals: window panes at the wall plane, proud sand piers between columns and proud spandrel
+    boxes (front + soffit) per floor, and a seeded scatter of reflective panes and half-drawn blinds on single floors."""
+    if not cols: return
+    cols = sorted(cols)
+    for c in cols: _hy_wq(h, "window", W, c - w / 2, c + w / 2, z0 + sill, z0 + n * pitch - head, 0.06)
+    lo, hi = cols[0] - w / 2 - 0.15, cols[-1] + w / 2 + 0.15
+    for k in range(1, n):
+        _hy_wbox(h, "sand", W, lo, hi, z0 + k * pitch - head, z0 + k * pitch + sill, 0.05, rev, skip=("top", "back", "s1", "s3"))
+    for a, b in zip(cols[:-1], cols[1:]):
+        _hy_wbox(h, "sand", W, a + w / 2, b - w / 2, z0 + sill - 0.2, z0 + n * pitch - head + 0.1, 0.0, rev + 0.04, skip=("bottom", "back", "top"))
+    for i, c in enumerate(cols):
+        for k in range(n):
+            r = _hy_rnd(seed, i, k)
+            za, zb = z0 + k * pitch + sill, z0 + (k + 1) * pitch - head
+            if k == 0: za = z0 + sill
+            if r < spk * glass_ratio:
+                _hy_wq(h, "glass", W, c - w / 2 + 0.05, c + w / 2 - 0.05, za + 0.05, zb - 0.05, 0.09)
+            elif r < spk:
+                _hy_wq(h, "precast", W, c - w / 2 + 0.05, c + w / 2 - 0.05, zb - 0.5 * (zb - za) * (0.4 + 0.5 * _hy_rnd(seed, k, i)), zb - 0.05, 0.09)
+            elif r > 0.965:
+                _hy_wq(h, "darkglass", W, c - w / 2 + 0.05, c + w / 2 - 0.05, za + 0.05, zb - 0.05, 0.09)
+
 def _hy_rows(h, W, u0, u1, bands, pitch=3.0, pw=1.1):
     """Low-rise punched windows: a dark band per storey and sand piers over them."""
     for z0, z1 in bands: _hy_wq(h, "window", W, u0, u1, z0, z1, 0.05)
@@ -126,7 +155,8 @@ def _hy_harbor(h, H):
     h.prism("sand", foot, SK, zc, top=False)
     ln = math.hypot(Hz, run); od, oz = 1.3 * Hz / ln, 1.3 * run / ln   # fin projection off the rake
 
-    def slab(T, xe, xi, yi, yo, vis_in, step_u, nb):
+    def slab(T, xe, xi, yi, yo, vis_in, step_u, nb, vis, sid):
+        vo, ve, vi, vs = vis
         Lo, Le = xi - xe, yo - yi
         Wo = _hy_wall(T(xi, yo), T(xe, yo))   # outer long face, u = xi - x
         We = _hy_wall(T(xe, yo), T(xe, yi))   # outer end, u = yo - y
@@ -150,18 +180,38 @@ def _hy_harbor(h, H):
             F = lambda u, s: _hy_P(Wo, u, zc + Hz * s + oz, -run * s + od)
             _hy_hexa(h, "sand", [B(u0, 0), B(u1, 0), F(u1, 0), F(u0, 0), B(u0, 1), B(u1, 1), F(u1, 1), F(u0, 1)], skip=("back",))
             _hy_wbox(h, "sand", Wo, u0, u1, 11.0, zc, 0, 0.6)
-        _hy_grid(h, Wo, [k * span + span * f for k in range(nb) for f in (0.25, 0.75)], min(1.8, span * 0.5 - 1.0), z0, pitch, n)
+        colsO = [k * span + span * f for k in range(nb) for f in (0.25, 0.75)]
+        if vo: _hy_grid2(h, Wo, colsO, min(1.8, span * 0.5 - 1.0), z0, pitch, n, sid * 10 + 1, rev=0.5)
+        else: _hy_grid(h, Wo, colsO, min(1.8, span * 0.5 - 1.0), z0, pitch, n)
+        if vo:   # sawtooth crown: sand ribs across the raked glazing between the fins, and string courses every ten floors
+            for k in range(nb):
+                ua, ub = max(0.0, k * span - 0.7) + 1.4, k * span + span - 0.7
+                for s in (0.14, 0.3, 0.46, 0.62, 0.78):
+                    Bp = lambda u, ss: _hy_P(Wo, u, zc + Hz * ss, -run * ss)
+                    Fp = lambda u, ss: _hy_P(Wo, u, zc + Hz * ss + 0.5 * oz, -run * ss + 0.5 * od)
+                    _hy_hexa(h, "sand", [Bp(ua, s), Bp(ub, s), Fp(ub, s), Fp(ua, s), Bp(ua, s + 0.05), Bp(ub, s + 0.05), Fp(ub, s + 0.05), Fp(ua, s + 0.05)], skip=("back", "top", "s1", "s3"))
+            for kf in (11, 22):
+                _hy_wbox(h, "sand", Wo, 0, Lo, z0 + kf * pitch - 0.5, z0 + kf * pitch + 0.55, 0, 0.8, skip=("top", "back", "s1", "s3"))
         # outer end: two blank pylons split by a full-height window slot; the WNW pylon's top follows the rake
         us = 6.9
         _hy_wbox(h, "sand", We, 0, us - 0.7, SK, zc, 0, 0.7, z1b=zc + Hz * (us - 0.7) / run)
         _hy_wbox(h, "sand", We, us + 0.7, Le, SK, H, 0, 0.7)
-        _hy_grid(h, We, [us], 1.1, z0, pitch, 38)
+        if ve:
+            _hy_grid2(h, We, [us], 1.1, z0, pitch, 38, sid * 10 + 2, rev=0.55, spk=0.1)
+            for (ua, ub) in ((0, us - 0.7), (us + 0.7, Le)):   # precast panel joints on the blank pylons
+                for kz in range(1, 9):
+                    zz = z0 + kz * 2 * pitch - 0.6
+                    if zz < zc - 1: _hy_wq(h, "concrete", We, ua + 0.1, ub - 0.1, zz, zz + 0.18, 0.72)
+                m = int((ub - ua) / 2.4)
+                for kj in range(1, m + 1):
+                    uj = ua + (ub - ua) * kj / (m + 1); _hy_wq(h, "concrete", We, uj - 0.08, uj + 0.08, SK + 4.0, zc - 1.0, 0.72)
+        else: _hy_grid(h, We, [us], 1.1, z0, pitch, 38)
         _hy_wq(h, "window", We, us - 0.6, us + 0.6, 0.3, z0 - 0.5, 0.06)
         _hy_wq(h, "window", We, 1.5, 4.1, zc + 0.5, zc + 3.5, 0.75)        # small opening at the crown base
         _hy_wq(h, "window", We, us + 1.3, us + 5.5, H - 14.0, H - 7.0, 0.75)  # big opening under the peak
         # inner long face (visible past the other slab) and the step face: plain punched grid
-        _hy_grid(h, Wi, _hy_cols(2.2, vis_in - 1.0, 2.9), 1.7, z0, pitch, 41)
-        _hy_grid(h, Ws, _hy_cols(step_u + 1.0, Le - 1.0, 3.2), 1.7, z0, pitch, n)
+        (_hy_grid2 if vi else _hy_grid)(*((h, Wi, _hy_cols(2.2, vis_in - 1.0, 2.9), 1.7, z0, pitch, 41) + ((sid * 10 + 3,) if vi else ())))
+        (_hy_grid2 if vs else _hy_grid)(*((h, Ws, _hy_cols(step_u + 1.0, Le - 1.0, 3.2), 1.7, z0, pitch, n) + ((sid * 10 + 4,) if vs else ())))
         _hy_wq(h, "window", Ws, (step_u + Le) / 2 - 1.3, (step_u + Le) / 2 + 1.3, zc + 0.5, zc + 3.5, 0.06)
         # ---- brief-2 detail: crown ledge, the ladder of ledges up the end pylon, opening surrounds, roof parapet and plant -----------
         _hy_wbox(h, "sand", Wo, 0, Lo, zc - 0.55, zc, 0, 1.0, skip=("back",))                       # ledge where the crown starts to rake
@@ -178,9 +228,15 @@ def _hy_harbor(h, H):
         _hy_tbox(h, "concrete", T, xm - 8, xm + 8, yi + 1.8, yi + 7.4, H, H + 3.3)                  # plant room under a louvred screen
         _hy_tbox(h, "metal", T, xm - 8.4, xm + 8.4, yi + 1.4, yi + 7.8, H + 3.3, H + 4.5)
         _hy_tbox(h, "concrete", T, xi - 9.5, xi - 4.5, yi + 2.4, yi + 6.8, H, H + 6.4)               # lift overrun
+        (mx, my), (cx, cy) = T(xi - 7.0, yi + 4.6), T(xm + 11.0, yi + 4.0)
+        h.beam("steel", (mx, my, H + 6.4), (mx, my, H + 16.0), 0.1); h.beam("steel", (mx, my, H + 11.0), (mx + 0.0, my + 0.0, H + 11.2), 0.7)   # antenna mast with a dish ring
+        _hy_tbox(h, "metal", T, xm + 5.0, xm + 9.0, yi + 1.6, yi + 3.4, H, H + 2.0)                 # cooling tower louvres
+        _hy_tbox(h, "concrete", T, xm - 14.0, xm - 10.5, yi + 2.0, yi + 4.6, H, H + 2.4)
+        gx, gy = T(xm - 3.0, yo - run - 0.8)                                                        # window-washing davit at the crown edge
+        h.beam("steel", (gx, gy, H), (gx, gy, H + 2.2), 0.12); h.beam("steel", (gx, gy, H + 2.2), (T(xm - 3.0, yo - run + 1.6)[0], T(xm - 3.0, yo - run + 1.6)[1], H + 2.0), 0.1)
 
-    slab(lambda x, y: (x, y), -34.4, 7.0, -3.4, 14.3, 22.7, 6.6, 6)        # SSW slab, bay side
-    slab(lambda x, y: (-x, -y), -34.4, 11.7, -3.2, 14.3, 27.4, 6.6, 7)     # NNE slab, its own frame turned 180 degrees
+    slab(lambda x, y: (x, y), -34.4, 7.0, -3.4, 14.3, 22.7, 6.6, 6, (True, True, False, False), 1)        # SSW slab, bay side
+    slab(lambda x, y: (-x, -y), -34.4, 11.7, -3.2, 14.3, 27.4, 6.6, 7, (False, False, True, True), 2)     # NNE slab, its own frame turned 180 degrees
 
     # ---- podium -----------------------------------------------------------------------------------------------------------------
     # A: ballroom block under the pool deck on the bay side: big arched windows, cornice, glass balustrade
@@ -253,6 +309,18 @@ def _hy_harbor(h, H):
     h.box("concrete", 12.0, 22.0, -21.0, -16.5, zC + 0.9, zC + 3.6); h.box("metal", 11.7, 22.3, -21.3, -16.2, zC + 3.6, zC + 4.5)
     h.box("concrete", 36.5, 40.5, -10.0, -3.0, zA + 0.9, zA + 3.0)
 
+    # ---- quality pass: arch glazing, pool-deck furniture, crown plant and masts ----------------------------------------------------
+    for k in range(6):     # mullions and a transom across each big arched window (front faces only)
+        uc = 9.0 + k * 13.0
+        for dx in (-1.13, 1.13): _hy_wq(h, "metal", WA, uc + dx - 0.07, uc + dx + 0.07, 2.4, 8.5, 0.14)
+        _hy_wq(h, "metal", WA, uc - 3.4, uc + 3.4, 5.2, 5.4, 0.14); _hy_wq(h, "metal", WA, uc - 3.4, uc + 3.4, 2.4, 2.9, 0.14)
+        _hy_wq(h, "metal", WA, uc - 0.07, uc + 0.07, 8.4, 10.6, 0.14)
+    for x in (-24.0, -18.0, -12.0, -6.0, -1.5):    # pool deck umbrellas and loungers on the bay side of the pool
+        h.pyramid("fabric", rect(1.5, 1.5, x, 21.6), zA + 2.9, zA + 3.5); h.beam("steel", (x, 21.6, zA), (x, 21.6, zA + 2.9), 0.05)
+        h.box("fabric", x - 1.0, x + 1.0, 20.4, 20.9, zA, zA + 0.35)
+    for x in (-22.0, -8.0, 8.0):                    # palm-wood planters along the deck edge
+        h.box("stone", x - 1.2, x + 1.2, 21.3, 22.0, zA, zA + 0.7)
+
 
 def _hy_seaport(h, H):
     a, b, ch = 37.8, 11.8, 3.0                     # OSM: 75.6 x 23.6 m, NNE corners chamfered
@@ -267,19 +335,28 @@ def _hy_seaport(h, H):
     for Wl in (Wn, Ws):
         _hy_wq(h, "window", Wl, 0.3, Ll - 0.3, 0.3, 7.4, 0.06)
         _hy_wq(h, "window", Wl, 0.3, Ll - 0.3, eave - 6.6, eave - 2.1, 0.06)
-        _hy_grid(h, Wl, [k * span + span * f for k in range(nb) for f in (0.25, 0.75)], 2.0, z0, pitch, n)
+        cl = [k * span + span * f for k in range(nb) for f in (0.25, 0.75)]
+        if Wl is Wn: _hy_grid2(h, Wl, cl, 2.0, z0, pitch, n, 31, rev=0.45)
+        else: _hy_grid(h, Wl, cl, 2.0, z0, pitch, n)
         for k in range(nb + 1):
             u0 = min(max(0.0, k * span - 0.5), Ll - 1.0)
             _hy_wbox(h, "sand", Wl, u0, u0 + 1.0, -1.0, eave - 1.2, 0, 0.55)
         # brief-2: stone plinth and arcade lintel, and the crown loggia's projecting balcony slab with a steel rail between the pilasters
         _hy_wbox(h, "stone", Wl, 0, Ll, -1.0, 0.9, 0, 0.75)
         _hy_wbox(h, "stone", Wl, 0, Ll, 7.4, 8.1, 0, 0.8, skip=("back",))
+        if Wl is Wn:   # arcade: stone piers with round-headed bays and a steel transom across the glazing
+            for k in range(nb + 1):
+                u0 = min(max(0.0, k * span - 0.45), Ll - 0.9); _hy_wbox(h, "stone", Wl, u0, u0 + 0.9, 0.3, 7.4, 0, 0.5, skip=("bottom", "back", "top"))
+            for k in range(nb):
+                uc = (k + 0.5) * span; _hy_wq(h, "steel", Wl, uc - span / 2 + 0.5, uc + span / 2 - 0.5, 4.1, 4.3, 0.1)
+                _hy_wq(h, "steel", Wl, uc - 0.06, uc + 0.06, 0.3, 7.2, 0.1)
         _hy_wbox(h, "sand", Wl, 0, Ll, eave - 7.2, eave - 6.6, 0, 1.15, skip=("back",))
         for k in range(nb): _hy_wq(h, "steel", Wl, k * span + 0.6, (k + 1) * span - 0.6, eave - 6.6, eave - 5.5, 1.13)
     # SSW end (above the low block) and NNE end: five window columns, loggia pair and the round window between them
     for We, Le, cols, zs in ((Wsw, 2 * b, [b - y for y in (-8.55, -4.6, 0, 4.6, 8.55)], 18.6), (Wne, 2 * (b - ch), [(b - ch) + y for y in (-6.6, -3.3, 0, 3.3, 6.6)], z0)):
         k0 = int(round((zs - z0) / pitch))
-        _hy_grid(h, We, cols, 2.4 if Le > 20 else 2.1, z0 + k0 * pitch, pitch, n - k0)
+        if We is Wsw: _hy_grid2(h, We, cols, 2.4, z0 + k0 * pitch, pitch, n - k0, 32, rev=0.45)
+        else: _hy_grid(h, We, cols, 2.4 if Le > 20 else 2.1, z0 + k0 * pitch, pitch, n - k0)
         m = Le / 2
         for u0 in (m - 5.4, m + 2.8): _hy_wq(h, "window", We, u0, u0 + 2.6, eave - 6.6, eave - 2.1, 0.06)
         h.poly("window", [_hy_P(We, m + 1.4 * math.cos(2 * math.pi * j / 10), eave - 4.35 + 1.4 * math.sin(2 * math.pi * j / 10), 0.06) for j in range(10)])
@@ -288,6 +365,12 @@ def _hy_seaport(h, H):
         for ua, ub in ((1.5, m - 2.5), (m - 1.5, m + 1.5), (m + 2.5, Le - 1.5)): _hy_wq(h, "steel", We, ua, ub, eave - 6.6, eave - 5.5, 1.13)
     _hy_wq(h, "window", Wne, 0.3, 2 * (b - ch) - 0.3, 0.3, 7.4, 0.06)
     for W in (_hy_wall((a - ch, -b), (a, -b + ch)), _hy_wall((a, b - ch), (a - ch, b))): _hy_grid(h, W, [ch * 0.7071], 1.6, z0, pitch, n)
+    # visible faces only: eave corbels, and two stone string courses at the tower's thirds
+    for Wv, Lv in ((Wn, Ll), (Wsw, 2 * b)):
+        for k in range(int(Lv / 1.8)):
+            u = 0.9 + k * 1.8
+            if u < Lv - 0.4: _hy_wbox(h, "sand", Wv, u - 0.3, u + 0.3, eave - 1.9, eave - 0.9, 0.0, 1.05, skip=("top", "back", "s1", "s3"))
+        for kz in (11, 21): _hy_wbox(h, "stone", Wv, 0, Lv, z0 + kz * pitch - 0.45, z0 + kz * pitch + 0.45, 0, 0.8, skip=("top", "back", "s1", "s3"))
     # eave cornice and the steep pale hip roof
     o, t = 0.9, 0.9 * 0.4142
     h.prism("sand", [(-a - o, -b - o), (a - ch + t, -b - o), (a + o, -b + ch - t), (a + o, b - ch + t), (a - ch + t, b + o), (-a - o, b + o)], eave - 0.9, eave + 0.3, bottom=True)
@@ -302,6 +385,14 @@ def _hy_seaport(h, H):
     for k, sx in ((0, -1), (5, -1), (1, 1), (4, 1), (2, 1), (3, 1)):
         h.beam("steel", (ring[k][0], ring[k][1], zb + 0.1), (sx * xr, 0.0, H), 0.2)
     h.beam("steel", (-xr, 0, H), (xr, 0, H), 0.25)
+    # standing seams up the two long slopes and the SSW hip (the slopes that face the bay and the marina)
+    def seam(e0, e1, r0, r1, nrm, cnt, w=0.16, g="steel"):
+        for i in range(1, cnt):
+            t = i / cnt
+            E = [e0[j] + (e1[j] - e0[j]) * t for j in range(3)]; Rr = [r0[j] + (r1[j] - r0[j]) * t for j in range(3)]
+            h.poly(g, _hy_orient([(E[0] - w * nrm[0], E[1] - w * nrm[1], E[2]), (E[0] + w * nrm[0], E[1] + w * nrm[1], E[2]), (Rr[0] + w * nrm[0], Rr[1] + w * nrm[1], Rr[2]), (Rr[0] - w * nrm[0], Rr[1] - w * nrm[1], Rr[2])], c))
+    seam((ring[4][0], ring[4][1], zb + 0.05), (ring[5][0], ring[5][1], zb + 0.05), (xr, 0, H - 0.05), (-xr, 0, H - 0.05), (1, 0, 0), 22)
+    seam((ring[5][0], ring[5][1], zb + 0.05), (ring[0][0], ring[0][1], zb + 0.05), (-xr, 0, H - 0.05), (-xr, 0, H - 0.05), (0, 1, 0), 7)
     for i in range(1, 9): h.box("steel", -xr + 2 * xr * i / 9 - 0.3, -xr + 2 * xr * i / 9 + 0.3, -0.3, 0.3, H, H + 1.1)
     # five-storey block at the SSW end and along the ESE side (between the towers), punched windows in bands
     ringB = [(-45.5, -19.5), (20.0, -19.5), (20.0, -b), (-a, -b), (-a, 15.0), (-45.5, 15.0)]

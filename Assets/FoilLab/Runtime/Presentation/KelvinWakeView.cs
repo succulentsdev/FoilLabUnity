@@ -69,6 +69,7 @@ namespace FoilLab
         readonly int[] _idx = new int[MaxPoints * (Across - 1) * 6];
         readonly float[] _px = new float[MaxPoints + 1], _pz = new float[MaxPoints + 1], _ps = new float[MaxPoints + 1], _pa = new float[MaxPoints + 1];
         readonly Vector4[] _hull = new Vector4[MaxHulls];
+        readonly Vector4[] _rudder = new Vector4[MaxHulls];
         readonly RenderTexture _rt;
         readonly Material _mat;
         readonly CommandBuffer _cmd = new CommandBuffer { name = "FoilLab Kelvin Tracks" };
@@ -76,7 +77,8 @@ namespace FoilLab
 
         static readonly int IdTex = Shader.PropertyToID("_FLKelvinTex"), IdXf = Shader.PropertyToID("_FLKelvinXf"),
             IdHull = Shader.PropertyToID("_FLKelvinHull"), IdLook = Shader.PropertyToID("_FLKelvinLook"),
-            IdLook2 = Shader.PropertyToID("_FLKelvinLook2"), IdRasterXf = Shader.PropertyToID("_FLKelvinRasterXf"), IdLook3 = Shader.PropertyToID("_FLKelvinLook3");
+            IdLook2 = Shader.PropertyToID("_FLKelvinLook2"), IdRasterXf = Shader.PropertyToID("_FLKelvinRasterXf"), IdLook3 = Shader.PropertyToID("_FLKelvinLook3"),
+            IdRudder = Shader.PropertyToID("_FLKelvinRudder");
 
         public KelvinWakeView(bool small, Shader trackShader)
         {
@@ -144,6 +146,7 @@ namespace FoilLab
                 var tr = _tracks[h];
                 int ni = Build(tr, (float)t, h);
                 _hull[h] = ni > 0 ? new Vector4(tr.Speed, tr.Length, tr.Beam, 1f) : Vector4.zero;
+                _rudder[h] = ni > 0 && h < count ? RudderFor(d, d.Hulls[h], tr.Beam) : Vector4.zero;
                 if (ni <= 0) continue;
                 _cmd.SetViewport(new Rect(h * N, 0, N, N));
                 _cmd.DrawMesh(_meshes[h], Matrix4x4.identity, _mat, 0, 0);
@@ -153,9 +156,30 @@ namespace FoilLab
             Shader.SetGlobalTexture(IdTex, _rt);
             Shader.SetGlobalVector(IdXf, xf);
             Shader.SetGlobalVectorArray(IdHull, _hull);
+            Shader.SetGlobalVectorArray(IdRudder, _rudder);
             Shader.SetGlobalVector(IdLook, new Vector4(WaveletSlope, Lane, Flecks, Mathf.Max(LifeSeconds, 0.5f)));
             Shader.SetGlobalVector(IdLook3, new Vector4(Mathf.Clamp01(SlowWhiteWater), 0f, 0f, 0f));
             Shader.SetGlobalVector(IdLook2, new Vector4(Transverse, 6.2831853f / Mathf.Max(MinWavelength, 0.02f), BodyContrast, SternChurn));
+        }
+
+        /// <summary>x: m the rudder blade sits behind the stern, y: its 0..1 strength, w: 1 when a blade of this hull is in the water.</summary>
+        static Vector4 RudderFor(WaterUniformDriver d, in WaterUniformDriver.HullFx hull, float beam)
+        {
+            float sx = (float)hull.Stern.x, sz = (float)hull.Stern.z;
+            float fx = (float)(hull.Bow.x - hull.Stern.x), fz = (float)(hull.Bow.z - hull.Stern.z);
+            float len = Mathf.Sqrt(fx * fx + fz * fz);
+            if (len < 0.2f) return Vector4.zero;
+            fx /= len; fz /= len;
+            float maxLat = Mathf.Max(0.5f, beam);
+            int n = d.RudderPierceCount;
+            for (int i = 0; i < n; i++)
+            {
+                if (!d.RudderPierce(i, out var p, out double s)) break;
+                float dx = (float)p.x - sx, dz = (float)p.z - sz;
+                float along = dx * fx + dz * fz, lateral = Mathf.Abs(dx * fz - dz * fx);
+                if (lateral < maxLat && along >= -1.0f && along <= 0.5f) return new Vector4(-along, (float)s, 0f, 1f);
+            }
+            return Vector4.zero;
         }
 
         void Drift(Track tr, float dt, float cx, float cz)

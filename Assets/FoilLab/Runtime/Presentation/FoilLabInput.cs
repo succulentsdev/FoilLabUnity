@@ -52,6 +52,17 @@ namespace FoilLab
                 return d;
             }
         }
-        public static float Scroll => Mouse.current != null ? Mouse.current.scroll.ReadValue().y / 120f : 0f;
+        /// <summary>Wheel notches this frame (up = +). The project's Input System setting is UniformAcrossAllPlatforms, which reports one notch as
+        /// about 1; raw Windows deltas are 120 a notch. Dividing both by 120 made a notch ~0.008, so wheel zoom and the small cats' wheel sheets did almost nothing.</summary>
+        const float WheelGain = 1f;   // scales the small (uniform-scroll) wheel values: 1 = one notch is about 1
+        public static float Scroll
+        {
+            get
+            {
+                if (Mouse.current == null) return 0f;
+                float y = Mouse.current.scroll.ReadValue().y;
+                return Mathf.Abs(y) >= 20f ? y / 120f : y * WheelGain;
+            }
+        }
     }
 }

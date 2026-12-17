@@ -12,6 +12,8 @@
 #ifndef FOILLAB_WAKE_INCLUDED
 #define FOILLAB_WAKE_INCLUDED
 
+#include "FoilLabWakeLayers.hlsl"
+
 uniform float4 uWakeMaskXf;      // xy = web-frame xz of mask uv (0, 0), z = 1 / window (m), w = on
 uniform float2 uWakeMaskDrift;   // the water's drift (m/s), as the trails use it
 uniform float4 uWakeLook;        // x cell scale, y edge softness (cell units), z erosion, w outward spread (m per s of age)
@@ -47,6 +49,20 @@ float FLW_VNoise(float2 x)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
+// the wake's medium and bubble noise (x = medN, y = bubN) at p
+float2 FLW_MedBub(float2 p, float scale)
+{
+    float medN = FLW_VNoise(p / (2.0 * scale)) * 0.6 + FLW_VNoise(p / (0.9 * scale) + 31.7) * 0.4;
+    float bubN = FLW_VNoise(p / (0.22 * scale) + 5.1) * 0.55 + FLW_VNoise(p / (0.1 * scale) - 3.3) * 0.45;
+    return float2(medN, bubN);
+}
+// p squeezed by k along the fixed direction at angle th: a rigid linear map, so the pattern is continuous everywhere
+float2 FLW_Squeeze(float2 p, float th, float k)
+{
+    float2 a = float2(cos(th), sin(th));
+    return p + a * (dot(p, a) * (1.0 / k - 1.0));
+}
+
 float4 FLW_Mask(float2 pw)
 {
     float2 uv = (pw - uWakeMaskXf.xy) * uWakeMaskXf.z;
@@ -60,15 +76,17 @@ float4 FLW_Mask(float2 pw)
 // footprint: metres per pixel here (taken by the caller outside any branch: no derivatives are taken in here).
 // fieldYouthIn: the field's own freshness (1 just made … 0 old; the wave-equation wake's B channel), or < 0 to derive it from
 // the foam amount. With it the foam already sits only on the crests, so the stern hold-down below is skipped.
-FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
-    float fieldYouthIn, bool useMask)
+FLWakeLayers FL_WakeEvalDir(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
+    float fieldYouthIn, bool useMask, float2 track)
 {
     FLWakeLayers o = (FLWakeLayers)0;
     float4 m = useMask && uWakeMaskXf.w > 0.5 ? FLW_Mask(pw) : 0;
+    m.r *= FL_PhysicalWake() ? 0.0 : FL_WakeLayerKeep(3);   // physical wake: the field alone; the mask's foam and bubbles are dropped
+    m.b *= FL_PhysicalWake() ? 0.0 : FL_WakeLayerKeep(4);
     // Soft-knee mapping retains the difference between light and energetic sources without early clipping.
-    float fieldC = 1.0 - exp(-max(fieldFoam, 0.0) * 0.55);
+    float fieldC = 1.0 - exp(-max(fieldFoam, 0.0) * (FL_PhysicalWake() ? FLWL_PHYS_FOAM_GAIN : 0.55));
     float c = max(m.r, fieldC);
-    float fieldBubbles = 1.0 - exp(-max(0.23 * fieldAir + 0.13 * kelvinAir, 0.0));
+    float fieldBubbles = 1.0 - exp(-max((FL_PhysicalWake() ? FLWL_PHYS_AIR_GAIN : 0.23) * fieldAir + 0.13 * kelvinAir, 0.0));
     float airC = max(0.60 * m.b, fieldBubbles);
     [branch] if (c + airC < 0.003 || dist > 1200.0) return o;
 
@@ -116,16 +134,31 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float pq = 0.09 / scale;
     float pn = FLW_VNoise(q * pq + warp * 0.4) * 0.7 + FLW_VNoise(q * (pq * 2.7) + 5.5) * 0.3;
     float patch = smoothstep(0.30, 0.72, pn);
-    float cP = cE * lerp(1.0, smoothstep(0.16, 0.70, pn), smoothstep(0.03, 0.43, ageN));
+    float cP = cE * lerp(1.0, smoothstep(0.16, 0.70, pn), smoothstep(0.03, 0.43, ageN) * (FL_PhysicalWake() ? FLWL_PHYS_CLUMP : 1.0));
 
     // erosion: density falls with age; the filaments thin with it until only a sparse web is left, then nothing
-    float ero = pow(smoothstep(0.02, 0.8, ageN), 0.7) * look.z;
+    float ero = pow(smoothstep(0.02, 0.8, ageN), 0.7) * look.z * (FL_PhysicalWake() ? FLWL_PHYS_ERO : 1.0);
     float density = saturate(cP * saturate(1.0 - ero) * stern * tailK);
     // organic foam, no cellular noise: a domain-warped broken mask (lp is already warped) under a bubbly micro layer.
     // Coverage is ~60% sparser than the old lace; the density (the wave sim's crest / hull-entry foam, aged) sets the threshold.
     float dens = density * 0.85;
-    float medN = FLW_VNoise(lp / (2.0 * scale)) * 0.6 + FLW_VNoise(lp / (0.9 * scale) + 31.7) * 0.4;
-    float bubN = FLW_VNoise(lp / (0.22 * scale) + 5.1) * 0.55 + FLW_VNoise(lp / (0.1 * scale) - 3.3) * 0.45;
+    // along a hull's track the churned water is drawn out into filaments. The stretch is done in 8 fixed directions
+    // (a squeeze is the same either way along a line, so 8 cover 180 degrees) and the two nearest are blended by value,
+    // as is the isotropic noise off the tracks: no coordinate here depends on position, so nothing tears.
+    float2 mb = FLW_MedBub(lp, scale);
+    float aw = smoothstep(0.1, 0.5, length(track));
+    [branch] if (aw > 0.0)
+    {
+        float s = atan2(track.y, track.x) * (8.0 / 3.14159265);
+        float i0 = floor(s);
+        float f = smoothstep(0.25, 0.75, s - i0);
+        float dth = 3.14159265 / 8.0;
+        float2 m0 = FLW_MedBub(FLW_Squeeze(lp, i0 * dth, 5.0), scale);
+        float2 m1 = FLW_MedBub(FLW_Squeeze(lp, (i0 + 1.0) * dth, 5.0), scale);
+        mb = lerp(mb, lerp(m0, m1, f), aw);
+    }
+    float medN = mb.x;
+    float bubN = mb.y;
     // Band-pass the warped field. High frequency noise punctures the strands,
     // while the shrinking band leaves disconnected tips as the foam ages.
     float ridge = abs(medN + 0.19 * (bubN - 0.5) - 0.51);
@@ -154,10 +187,61 @@ FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvi
     float breakup = smoothstep(0.38, 0.68, clouds + 0.05 * youth);
     breakup = lerp(breakup, 0.36, smoothstep(0.16 * scale, 0.6 * scale, footprint));
     float dilution = lerp(0.8, 0.08, smoothstep(0.02, 0.45, ageN));   // the bubble plume clears sooner: long uniform pale ribbons read as paint
-    o.air = airC * breakup * dilution * tailK;
+    o.air = FL_PhysicalWake() ? airC * breakup * FLWL_PHYS_AIR_KEEP : airC * breakup * dilution * tailK;
     o.airDepth = lerp(0.13, 0.62, ageN) * lerp(1.25, 0.75, clouds);
     o.youth = youth;
     return o;
+}
+
+FLWakeLayers FL_WakeEval(float2 pw, float fieldFoam, float fieldAir, float kelvinAir, float t, float dist, float footprint,
+    float fieldYouthIn, bool useMask)
+{
+    return FL_WakeEvalDir(pw, fieldFoam, fieldAir, kelvinAir, t, dist, footprint, fieldYouthIn, useMask, float2(0.0, 0.0));
+}
+
+// ---- Hull froth ------------------------------------------------------------------------------------------------------
+// The white water a hull drags along its waterline (LocalHullFluid's foam: the bow's compression, the skin layer's air, the
+// fallen side spray). That field is 5 cm cells of smooth density; real froth is bubbles of a centimetre or two. Here the
+// density is the threshold on bubble-scale noise that lives in the water's frame: where the foam is dense and new the
+// bubbles close into a raft with pinholes; as it decays (the field's value is density and age at once) the raft opens along
+// the hull's path into streaks, then single flecks, then clear water. Nothing is drawn where the field holds no foam.
+uniform float _FLHullFrothDelta;   // LocalHullFluid.Froth - 1 (unset reads 0: the tuned froth)
+
+// x: bubble rafts (7 cm) broken by bubbles (3 cm), y: a centimetre grain that winks as bubbles burst
+float2 FLW_FrothNoise(float2 p, float t, float footprint)
+{
+    float rafts = FLW_VNoise(p * 14.0 + 3.1);
+    float bubbles = lerp(FLW_VNoise(p * 34.0 - 7.7), 0.5, smoothstep(0.012, 0.045, footprint));
+    float grain = lerp(FLW_VNoise(p * 64.0 + float2(0.9, -0.7) * t), 0.5, smoothstep(0.006, 0.022, footprint));
+    return float2(0.58 * rafts + 0.42 * bubbles, grain);
+}
+
+// pw: web-frame xz; density: the local field's foam here, 0..1; along: any vector along the hull's path (web xz, either
+// way); footprint: metres per pixel (from the caller: no derivatives are taken in here).
+// Returns x: coverage 0..1, y: bubble structure for the foam's diffuse light.
+float2 FL_HullFroth(float2 pw, float density, float2 along, float t, float footprint)
+{
+    float f = saturate(density * max(0.0, 1.0 + _FLHullFrothDelta));
+    [branch] if (f < 0.03) return 0.0;
+    float2 q = pw - uWakeMaskDrift * t;
+    q += (float2(FLW_VNoise(q * 2.3 + 1.7), FLW_VNoise(q * 2.3 - 6.2)) - 0.5) * 0.12;
+    // drawn out along the path: two of 8 fixed directions blended by value, as the wake's filaments, so a turn never
+    // slides the pattern
+    float s = atan2(along.y, along.x) * (8.0 / 3.14159265);
+    float i0 = floor(s);
+    float w = smoothstep(0.25, 0.75, s - i0);
+    float dth = 3.14159265 / 8.0;
+    float2 n = lerp(FLW_FrothNoise(FLW_Squeeze(q, i0 * dth, 3.5), t, footprint),
+                    FLW_FrothNoise(FLW_Squeeze(q, (i0 + 1.0) * dth, 3.5), t, footprint), w);
+    // each bubble patch holds until the density falls under its own level: most by 0.45, the last flecks to 0.12
+    float level = 0.12 + 0.70 * saturate((n.x - 0.5) * 2.1 + 0.5);
+    float aa = 0.05 + clamp(footprint * 1.5, 0.0, 0.12);
+    float cover = smoothstep(level - aa, level + aa, f);
+    // pinholes: even a closed raft shows water between its bubbles
+    cover *= lerp(0.70, 1.0, smoothstep(0.32, 0.6, n.y));
+    // far off a pixel spans many bubbles: their average instead of their sparkle
+    cover = lerp(cover, 0.85 * smoothstep(0.15, 0.80, f), smoothstep(0.03, 0.12, footprint));
+    return float2(saturate(cover), 0.5 * n.x + 0.5 * n.y);
 }
 
 #endif

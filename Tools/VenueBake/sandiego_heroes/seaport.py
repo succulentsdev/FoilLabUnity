@@ -111,7 +111,95 @@ def _sp_dormer(h, P, tc, hw, s_f, zr0, ze0, S, g="terracotta", wall="stucco", hw
     _sp_poly_out(h, "window", [f(tc - hw + 0.35, s_f + 0.04, zf + 0.35), f(tc + hw - 0.35, s_f + 0.04, zf + 0.35), f(tc + hw - 0.35, s_f + 0.04, zt - 0.15), f(tc - hw + 0.35, s_f + 0.04, zt - 0.15)], cen)
 
 
+import random as _spr
+
+def _sp_rib(h, a, b, g="terracotta", w=0.07, ht=0.12):
+    """A low triangular rib (a tile roll or shingle course) from a to b lying on a roof surface: two visible faces."""
+    d = [b[i] - a[i] for i in range(3)]; L = math.sqrt(sum(x * x for x in d))
+    if L < 1e-6: return
+    e = [x / L for x in d]; sd = (-e[1], e[0], 0.0); sl = math.hypot(sd[0], sd[1])
+    if sl < 1e-6: sd = (0.0, 1.0, 0.0); sl = 1.0
+    sd = (sd[0] / sl, sd[1] / sl, 0.0); nn = cross(sd, e); nn = tuple(-x for x in nn) if nn[2] < 0 else nn
+    P = lambda q, k, m: (q[0] + sd[0] * w * k + nn[0] * ht * m, q[1] + sd[1] * w * k + nn[1] * ht * m, q[2] + sd[2] * w * k + nn[2] * ht * m)
+    c = (a[0] + b[0]) / 2 - nn[0], (a[1] + b[1]) / 2 - nn[1], (a[2] + b[2]) / 2 - nn[2]
+    _sp_poly_out(h, g, [P(a, -1, 0), P(b, -1, 0), P(b, 0, 1), P(a, 0, 1)], c)
+    _sp_poly_out(h, g, [P(a, 1, 0), P(b, 1, 0), P(b, 0, 1), P(a, 0, 1)], c)
+
+def _sp_hip_ribs(h, x0, x1, y0, y1, z0, z1, over, sp=1.05, courses=3, skip=()):
+    """Tile rolls up the seaward (-y) slope of a hip roof built by _sp_hip (ridge along x) and horizontal tile courses across it."""
+    X0, X1, Y0, Y1 = x0 - over, x1 + over, y0 - over, y1 + over; cy = (Y0 + Y1) / 2; hw = (Y1 - Y0) / 2
+    R1x, R2x = X0 + hw, X1 - hw; x = R1x + sp / 2
+    while x < R2x - sp / 3:
+        if not any(abs(x - s_) < 1.5 for s_ in skip): _sp_rib(h, (x, Y0 - 0.05, z0 - 0.02), (x, cy, z1))
+        x += sp
+    for k in range(1, courses + 1):
+        f = k / (courses + 1.0); zz = z0 + (z1 - z0) * f; yy = Y0 + hw * f - 0.02
+        _sp_rib(h, (X0 + hw * f + 0.3, yy, zz), (X1 - hw * f - 0.3, yy, zz), w=0.09, ht=0.09)
+
+def _sp_win_trim(h, a, b, y, z0, z1, shut=True, sill=True, face=-1, g="stucco"):
+    """Sill, lintel and a pair of louvred shutters around one window opening on a wall at y."""
+    yo = y + face * 0.12
+    if sill: h.box(g, a - 0.25, b + 0.25, y + face * 0.3, y, z0 - 0.22, z0 - 0.02, top=True)
+    h.box(g, a - 0.2, b + 0.2, y + face * 0.18, y, z1 + 0.02, z1 + 0.24)
+    if shut:
+        for x0_, x1_ in ((a - 0.62, a - 0.08), (b + 0.08, b + 0.62)):
+            q = [(x0_, yo, z0 - 0.05), (x1_, yo, z0 - 0.05), (x1_, yo, z1 + 0.05), (x0_, yo, z1 + 0.05)]
+            h.poly("wood", q if face < 0 else q[::-1])
+            for k in range(1, 4):                                                                                       # louvre slats
+                zz = z0 + (z1 - z0) * k / 4.0
+                h.box("wood", x0_, x1_, yo + face * 0.0, yo + face * 0.05, zz, zz + 0.07, top=True)
+
+def _sp_lamp(h, x, y):
+    h.beam("metal", (x, y, 0.0), (x, y, 3.8), 0.07); h.box("metal", x - 0.22, x + 0.22, y - 0.22, y + 0.22, 3.8, 3.86)
+    h.box("fabric", x - 0.17, x + 0.17, y - 0.17, y + 0.17, 3.86, 4.3, top=False)
+    h.pyramid("metal", [(x - 0.28, y - 0.28), (x + 0.28, y - 0.28), (x + 0.28, y + 0.28), (x - 0.28, y + 0.28)], 4.3, 4.65)
+
+def _sp_palm(h, x, y, ht, lean=0.0):
+    tl = (x + lean, y + 0.0)
+    for k in range(4):                                                                                                  # a slightly leaning ringed trunk
+        z0, z1 = ht * k / 4.0, ht * (k + 1) / 4.0; l0, l1 = lean * k / 4.0, lean * (k + 1) / 4.0
+        r0, r1 = 0.30 - 0.03 * k, 0.30 - 0.03 * (k + 1)
+        for j in range(6):
+            a0, a1 = 2 * math.pi * j / 6, 2 * math.pi * (j + 1) / 6
+            h.quad("wood", (x + l0 + r0 * math.cos(a0), y + r0 * math.sin(a0), z0), (x + l0 + r0 * math.cos(a1), y + r0 * math.sin(a1), z0),
+                   (x + l1 + r1 * math.cos(a1), y + r1 * math.sin(a1), z1), (x + l1 + r1 * math.cos(a0), y + r1 * math.sin(a0), z1))
+    cx, cz = x + lean, ht
+    for j in range(11):                                                                                                  # drooping fronds
+        a = 2 * math.pi * j / 11 + 0.3 * j; ca, sa = math.cos(a), math.sin(a); ln = 3.2 + 0.5 * ((j * 7) % 3)
+        tip = (cx + ca * ln, y + sa * ln, cz - 0.8 - 0.3 * (j % 2)); mid = (cx + ca * ln * 0.55, y + sa * ln * 0.55, cz + 0.55)
+        pa = (-sa * 0.65, ca * 0.65)
+        f = [(cx, y, cz + 0.1), (mid[0] + pa[0], mid[1] + pa[1], mid[2]), tip, (mid[0] - pa[0], mid[1] - pa[1], mid[2])]
+        h.poly("wood", f); h.poly("wood", f[::-1])
+    h.box("wood", cx - 0.25, cx + 0.25, y - 0.25, y + 0.25, cz - 0.3, cz + 0.2)
+
+def _sp_barrel(h, x, y, r=0.55, ht=0.8):
+    ring = ngon(x, y, r, 8); h.prism("wood", ring, 0.0, ht, top=False)
+    h.cap("sand", scale(ring, 0.9), ht - 0.06, True)
+    h.prism("metal", scale(ring, 1.03), ht * 0.3, ht * 0.38, top=False); h.prism("metal", scale(ring, 1.03), ht * 0.72, ht * 0.8, top=False)
+
+def _sp_carousel(h, cx, cy):
+    """The carousel pavilion: an octagonal platform, eight slim posts, a striped canopy cone with a valance and a gilt finial."""
+    R = 4.6; ring = ngon(cx, cy, R, 8, math.pi / 8)
+    h.prism("concrete", scale(ring, 1.12), 0.0, 0.35); h.prism("stucco", ring, 0.35, 0.55)
+    h.prism("paint", scale(ring, 0.28), 0.55, 4.0, top=False)                                                       # central drum
+    for i, p in enumerate(ring):
+        h.beam("stucco", (p[0], p[1], 0.55), (p[0], p[1], 4.0), 0.11)
+    top = ngon(cx, cy, R + 0.6, 8, math.pi / 8)
+    for i in range(8):                                                                                                    # canopy panels, alternating red / cream
+        a, b = top[i], top[(i + 1) % 8]; g = "terracotta" if i % 2 == 0 else "fabric"
+        _sp_poly_out(h, g, [(a[0], a[1], 4.0), (b[0], b[1], 4.0), (cx, cy, 6.3)], (cx, cy, 3.0))
+        _sp_poly_out(h, "fabric" if i % 2 == 0 else "terracotta", [(a[0], a[1], 4.0), (b[0], b[1], 4.0), (b[0], b[1], 3.45), (a[0], a[1], 3.45)], (cx, cy, 3.0))
+    h.beam("metal", (cx, cy, 6.2), (cx, cy, 7.4), 0.06); h.box("stucco", cx - 0.2, cx + 0.2, cy - 0.2, cy + 0.2, 6.2, 6.5)
+    for i in range(0, 8, 2):                                                                                              # horses
+        p = ring[i]; q = ngon(cx, cy, R * 0.6, 4, math.pi / 4 * i / 2)[0]
+        h.box("paint", q[0] - 0.3, q[0] + 0.3, q[1] - 0.12, q[1] + 0.12, 0.7, 1.9)
+
+def _sp_seat_wall(h, x0, x1, y0, y1, g="stucco"):
+    h.box(g, x0, x1, y0, y1, 0.0, 0.55); h.box("stone", x0 - 0.06, x1 + 0.06, y0 - 0.06, y1 + 0.06, 0.55, 0.65)
+
+
 def seaport_village():
+    _spr.seed(7)
     h = Hero("Seaport Village", 32.708657, -117.170075, 125.0, 110.0, 26.0)
     SKs = -2.0
     # A: the long arcaded restaurant at the west end, one storey, white with a terracotta hip roof and a dark arcade of arched openings
@@ -157,11 +245,11 @@ def seaport_village():
     _sp_chimney(h, -6.0, -1.6, 9.0, 12.6)
     _sp_awning(h, -13, 3, -5, 3.6, 1.3, 0.8)
     # E: small shop and a few low stucco annexes behind (terracotta hip roofs)
-    h.box("stucco", 8, 22, -6, 2, SKs, 3.8); _sp_hip(h, 8, 22, -6, 2, 3.8, 6.4, 0.6); _sp_shop(h, 8, 22, -6, 0.5, 2.9, 3, 1.0, 1.4)
+    h.box(_spr.choice(("precast", "stucco")), 8, 22, -6, 2, SKs, 3.8); _sp_hip(h, 8, 22, -6, 2, 3.8, 6.4, 0.6); _sp_shop(h, 8, 22, -6, 0.5, 2.9, 3, 1.0, 1.4)
     _sp_awning(h, 9, 21, -6, 3.3, 1.2, 0.7)
     _sp_chimney(h, 14.0, -3.0, 5.0, 8.0)
     for (xa, xb, ya, yb, zh) in ((-98, -82, 6, 16, 3.9), (-30, -12, 9, 18, 4.2), (4, 22, 8, 17, 3.8)):
-        h.box("stucco", xa, xb, ya, yb, SKs, zh); _sp_hip(h, xa, xb, ya, yb, zh, zh + 2.7, 0.55)
+        h.box(_spr.choice(("stucco", "precast", "paint")), xa, xb, ya, yb, SKs, zh); _sp_hip(h, xa, xb, ya, yb, zh, zh + 2.7, 0.55)
         _sp_shop(h, xa, xb, ya, 0.6, 2.8, 3, 1.0, 1.4)
     # F: the big dark-timber hall, steep grey-brown shingle roof, front gable to the bay; a rake fascia, ridge cap, flank dormers, a shed-roofed porch
     h.box("wood", 28, 58, -9, 5, SKs, 5.4)
@@ -178,3 +266,78 @@ def seaport_village():
     # G: a second small dark-timber building at the marina end
     h.box("wood", 76, 92, -5, 3, SKs, 3.8); _sp_gable(h, 76, 92, -5, 3, 3.8, 7.0, "x", "wood", "roof", 0.6, rake="wood"); _sp_shop(h, 76, 92, -5, 0.6, 2.8, 3, 1.2, 1.4)
     _sp_awning(h, 77, 91, -5, 3.2, 1.1, 0.6, g="roof")
+
+    # ---- detail pass: roofs, trim, promenade, seawall, lamps, palms, carousel, dock -------------------------------------------------------------------
+    # tile rolls and courses on every terracotta hip / gable slope that faces the bay
+    _sp_hip_ribs(h, -108, -72, -9, 3, 4.6, 7.6, 0.6, courses=2)
+    _sp_hip_ribs(h, -58, -22, -8, 4, 8.0, 12.4, 0.8, courses=3)
+    _sp_hip_ribs(h, 8, 22, -6, 2, 3.8, 6.4, 0.6, courses=2)
+    # D (gable, ridge along x): rolls up the bay slope between the dormers
+    for x in [-13.0 + 1.05 * i for i in range(16)]:
+        if all(abs(x - t) > 1.7 for t in (-8.5, -1.5)): _sp_rib(h, (x, -5.62, 5.38), (x, -1.0, 10.4))
+    for k in (1, 2, 3): zz = 5.4 + 5.0 * k / 4.0; _sp_rib(h, (-13.7, -5.6 + 4.6 * k / 4.0, zz), (4.3, -5.6 + 4.6 * k / 4.0, zz), w=0.09, ht=0.09)
+    # F and the two dark-timber shops: shingle courses on the grey roofs (dark edges read as the shadow line of each course)
+    for sgn in (-1, 1):
+        for k in range(1, 8):
+            f = k / 8.0; xx = 43.0 + sgn * 15.8 * (1 - f); zz = 5.4 + 7.0 * f
+            _sp_rib(h, (xx, -9.75, zz), (xx, 5.75, zz), "wood", 0.1, 0.10)
+    for (xa, xb, ya, yb, z0_, z1_) in ((58, 70, -6, 3, 3.8, 6.6), (76, 92, -5, 3, 3.8, 7.0)):
+        for k in range(1, 4):
+            f = k / 4.0; yy = ya - 0.6 + (yb - ya + 1.2) / 2 * f
+            _sp_rib(h, (xa - 0.2, yy, z0_ + (z1_ - z0_) * f), (xb + 0.2, yy, z0_ + (z1_ - z0_) * f), "wood", 0.1, 0.09)
+    # weathered plank battens on the timber walls facing the bay
+    for (xa, xb, ya, z0_, z1_) in ((28, 58, -9, 0.2, 5.3), (58, 70, -6, 0.2, 3.7), (76, 92, -5, 0.2, 3.7)):
+        x = xa + 0.8
+        while x < xb - 1.0:
+            w_ = 0.22 + 0.2 * _spr.random(); za = z0_ + _spr.random() * 1.2; zb = z1_ - _spr.random() * 1.5
+            h.poly("roof", [(x, ya - 0.06, za), (x + w_, ya - 0.06, za), (x + w_, ya - 0.06, zb), (x, ya - 0.06, zb)])
+            x += 0.9 + 1.3 * _spr.random()
+    # F: front-gable attic window with surround, and wide double-door openings with transoms
+    h.poly("window", [(41.5, -9.88, 8.2), (44.5, -9.88, 8.2), (44.5, -9.88, 10.4), (43.0, -9.88, 11.4), (41.5, -9.88, 10.4)][::-1]); h.box("stucco", 41.2, 44.8, -10.0, -9.8, 7.9, 8.1)
+    # C: sills, lintels and shutters on the seaward upper windows; hanging signs under the balcony; eave rafter tails
+    wC = ((36.4) - 2.4 - 1.3 * 6) / 7
+    for i in range(7):
+        a = -58.2 + 1.2 + i * (wC + 1.3); _sp_win_trim(h, a, a + wC, -8.2, 5.2, 7.2, shut=(i % 2 == 0))
+    for i, (xa, wd, g) in enumerate(((-54.0, 2.6, "fabric"), (-45.5, 3.0, "paint"), (-36.0, 2.4, "fabric"), (-27.5, 2.8, "paint"))):
+        h.box(g, xa, xa + wd, -9.3, -9.2, 3.0, 3.8); h.box("wood", xa + 0.2, xa + 0.28, -9.3, -9.2, 3.8, 4.3); h.box("wood", xa + wd - 0.28, xa + wd - 0.2, -9.3, -9.2, 3.8, 4.3)
+    for (x0_, x1_, y0_, z_) in ((-108.6, -71.4, -9.6, 4.6), (-58.8, -21.2, -8.8, 8.0)):
+        x = x0_ + 0.5
+        while x < x1_ - 0.3:
+            h.box("wood", x, x + 0.2, y0_ - 0.45, y0_ + 0.1, z_ - 0.55, z_ - 0.3); x += 1.5
+    # A: stucco surrounds on the arch piers' cap blocks and a cornice shadow band; corner buttress at the west end
+    h.box("stucco", -109.0, -107.2, -10.0, -8.2, SKs, 3.6); h.box("stone", -109.2, -107.0, -10.2, -8.0, 3.6, 3.8)
+    # D: sills and shutters on the four seaward windows
+    wD = (18 - 2.8 - 1.5 * 3) / 4
+    for i in range(4):
+        a = -14 + 1.4 + i * (wD + 1.5); _sp_win_trim(h, a, a + wD, -5.0, 0.5, 3.3, shut=True)
+    for i in range(3):                                                                                                   # E shop
+        a = 8 + 1.0 + i * (((14) - 2.0 - 2.8) / 3 + 1.4); _sp_win_trim(h, a, a + ((14) - 2.0 - 2.8) / 3, -6.0, 0.5, 2.9, shut=False)
+    # campanile: ribs on the hip and a bell in the bay-side belfry opening
+    TX0, TX1, TY0, TY1 = -69.7, -61.3, -6.7, 1.7; cxT, cyT = -65.5, -2.5
+    for k, f in enumerate((0.25, 0.5, 0.75)):
+        _sp_rib(h, (TX0 + (TX1 - TX0) * f, TY0 - 0.02, 13.5), (cxT, cyT, 18.2), w=0.07, ht=0.1)
+    h.box("metal", -66.0, -65.0, -6.0, -5.85, 9.8, 11.2)
+    # ---- the waterfront: seawall lip, brick promenade, rail, lamps, palms, planters, carousel, dock --------------------------------------------------
+    PY0, PY1 = -9.8, -19.0
+    h.box("concrete", -112, 96, PY1 - 1.0, PY1, SKs - 0.5, 0.55)                                                          # seawall block
+    h.box("stone", -112.2, 96.2, PY1 - 1.2, PY1 + 0.15, 0.55, 0.7)                                                       # its cap lip
+    h.box("terracotta", -111.0, 95.0, PY1 + 0.15, PY0, -0.2, 0.12, top=True)                                              # the brick-red paved promenade
+    for x in [-110 + 6.0 * i for i in range(35)]:                                                                         # concrete expansion bands every 6 m
+        h.poly("concrete", [(x, PY0, 0.125), (x + 0.12, PY0, 0.125), (x + 0.12, PY1 + 0.15, 0.125), (x, PY1 + 0.15, 0.125)][::-1])
+    for y_ in (PY0 - 0.15, PY1 + 0.45):
+        h.poly("concrete", [(-111.0, y_, 0.125), (95.0, y_, 0.125), (95.0, y_ - 0.35, 0.125), (-111.0, y_ - 0.35, 0.125)])
+    x = -111.5
+    while x < 96:                                                                                                         # rail posts on the lip
+        h.box("metal", x, x + 0.1, PY1 - 0.12, PY1 + 0.0, 0.7, 1.6, top=True); x += 3.4
+    h.beam("metal", (-111.5, PY1 - 0.06, 1.55), (95.5, PY1 - 0.06, 1.55), 0.045); h.beam("metal", (-111.5, PY1 - 0.06, 1.1), (95.5, PY1 - 0.06, 1.1), 0.03)
+    for x in [-106, -92, -76, -52, -34, -16, 2, 25, 46, 62, 80]: _sp_lamp(h, x, PY0 - 4.2 if x not in (25,) else PY0 - 1.0)
+    for x, ht, ln in ((-104, 8.4, 0.5), (-84, 7.2, -0.4), (-64.5, 9.0, 0.3), (-20, 8.0, -0.3), (-4, 9.2, 0.4), (-10, 7.6, 0.0), (27, 8.5, 0.4), (63, 7.0, -0.4), (74, 9.4, 0.3)): _sp_palm(h, x, PY0 - 2.0 - 1.5 * _spr.random(), ht, ln)
+    for x, y_ in ((-101, -11.8), (-79, -11.4), (-60, -11.6), (-17, -11.5), (6, -11.4), (25, -12.8), (60, -9.6), (74, -9.0), (92, -9.0)): _sp_barrel(h, x, y_)
+    for (xa, xb) in ((-88, -82), (-69, -64), (-45, -41), (-8, -3), (30, 35)):
+        _sp_seat_wall(h, xa, xb, PY0 - 2.6, PY0 - 2.1)
+    _sp_carousel(h, 15.0, -14.5)
+    # the small pier at the west end: deck on piles with a rail
+    h.box("deck", -101.0, -97.8, PY1 - 14.0, PY1 + 0.15, -0.35, 0.0)
+    for k in range(6):
+        for sx in (-101.0, -98.1): h.box("wood", sx, sx + 0.3, PY1 - 13.9 + k * 2.6, PY1 - 13.6 + k * 2.6, -3.0, 0.9)
+    for sx in (-101.0, -97.9): h.beam("metal", (sx + 0.05, PY1 - 13.8, 1.0), (sx + 0.05, PY1 - 0.2, 1.0), 0.04)

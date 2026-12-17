@@ -1,0 +1,92 @@
+{
+ "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/web/sb2022_IMG_0172.jpg",
+ "source": "https://www.sailingscuttlebutt.com/wp-content/uploads/2022/03/IMG_0172.jpg (Royal Oak, 2022; reference only, not committed)",
+ "notes": "Hand-traced 2026-12-16 in original-image pixels (1440x1064). Near side-on, sailing: heeled slightly and pitched bow-up a few degrees, the stern partly in spray, so this trace is good to a few cm. Horizontal is taken from the aft keel (transom foot to keel_ref), which assumes the flat aft bottom the class is known for. Scale is the 5.486 m hull from transom to bow deck tip.",
+ "loa": 5.486,
+ "tolerance_m": 0.08,
+ "anchors": {
+  "bow_tip": [
+   975,
+   826
+  ],
+  "transom_top": [
+   493,
+   900
+  ],
+  "transom_foot": [
+   493,
+   945
+  ],
+  "keel_ref": [
+   730,
+   935
+  ]
+ },
+ "sheer": [
+  [
+   493,
+   900
+  ],
+  [
+   730,
+   872
+  ],
+  [
+   820,
+   850
+  ],
+  [
+   880,
+   843
+  ],
+  [
+   930,
+   836
+  ],
+  [
+   975,
+   826
+  ]
+ ],
+ "keel": [
+  [
+   730,
+   935
+  ],
+  [
+   820,
+   918
+  ],
+  [
+   880,
+   905
+  ],
+  [
+   920,
+   895
+  ],
+  [
+   960,
+   882
+  ],
+  [
+   970,
+   879
+  ]
+ ],
+ "uncertain": {
+  "sheer": [
+   [
+    493,
+    900
+   ],
+   [
+    730,
+    872
+   ]
+  ],
+  "keel": [],
+  "reason": "aft deck edge behind the rack and crew. The transom foot (in spray, and the raked transom) is an anchor only, not a checked point."
+ },
+ "max_pitch_deg": 3.0
+}

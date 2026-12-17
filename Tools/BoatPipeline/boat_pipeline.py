@@ -370,6 +370,34 @@ def cmd_auto_create(args: argparse.Namespace) -> None:
     print(json.dumps(res, indent=2))
 
 
+def cmd_side_scan(args: argparse.Namespace) -> None:
+    """Camera-matched side scan of the tracked master against traced reference photos (see bp_side_scan.py)."""
+    from bp_common import ART_SOURCE_BLEND
+    from bp_side_scan import run_side_scan
+    ws = boat_workspace(args.slug)
+    art = ART_SOURCE_BLEND / ws["slug"]
+    if args.input:
+        master = Path(args.input)
+    else:   # prefer the tracked ArtSource master over a builder's workspace master.blend
+        masters = [m for m in sorted(art.glob("*master*.blend")) if ".prev" not in m.name]
+        master = masters[0] if masters else find_master_blend(args.slug, ws)
+    if master is None or not Path(master).is_file():
+        raise SystemExit(f"No master .blend for '{args.slug}'; pass --input <master.blend>.")
+    specs = [Path(s) for s in args.scan] if args.scan else sorted((art / "refs").glob("side_scan_*.json"))
+    if not specs:
+        raise SystemExit(f"No scan specs: pass --scan or add {art / 'refs'}/side_scan_<name>.json (see bp_side_scan.py).")
+    out_dir = Path(args.out_dir) if args.out_dir else ws["comparisons"] / "side_scan"
+    res = run_side_scan(Path(master), specs, out_dir.resolve(), hull=args.hull, loa=args.loa, hide=args.hide,
+                        log_dir=ws["logs"])
+    for f in res["fails"]:
+        print("@@SCAN FAIL", f)
+    print(json.dumps({k: v for k, v in res.items() if k != "scans"} |
+                     {"scans": {n: {"pose": r["pose"], "scan_png": r["scan_png"]} for n, r in res["scans"].items()}},
+                     indent=2))
+    if not res["passed"]:
+        sys.exit(1)
+
+
 def cmd_status(args: argparse.Namespace) -> None:
     ws = boat_workspace(args.slug)
     if not ws["root"].is_dir():
@@ -559,6 +587,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-rendered", action="store_true", help="Reuse existing renders if present")
     p.add_argument("--foil-lab-dir")
     p.set_defaults(func=cmd_batch_audit)
+
+    p = sub.add_parser("side-scan", help="Fit the hull to traced reference photos (heel/pitch/yaw camera match), render it from that camera, report shape error")
+    p.add_argument("slug")
+    p.add_argument("--scan", action="append", help="Scan spec JSON (repeatable); default ArtSource/blend/<slug>/refs/side_scan_*.json")
+    p.add_argument("--input", help="Master .blend (default: the tracked ArtSource master)")
+    p.add_argument("--hull", default="Hull", help="Mesh object whose silhouette is fitted")
+    p.add_argument("--loa", type=float, help="Hull length for the starting scale (default: the mesh's x extent)")
+    p.add_argument("--hide", default="REFS,SCRATCH,PIVOTS", help="Collections hidden in the matched render")
+    p.add_argument("--out-dir")
+    p.set_defaults(func=cmd_side_scan)
 
     p = sub.add_parser("status", help="Inspect workspace state and QA status")
     p.add_argument("slug")

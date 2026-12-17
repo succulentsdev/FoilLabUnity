@@ -45,6 +45,36 @@ def _om_chain(h, ring, i0, i1, d_out, d_in, z0, z1, g, soffit=True):
 def _om_post(h, x, y, hx, hy, z0, z1, g):
     h.prism(g, [(x - hx, y - hy), (x + hx, y - hy), (x + hx, y + hy), (x - hx, y + hy)], z0, z1, top=False)
 
+
+# ---- quality pass: curtain-wall spandrels, mullion rhythm and seeded pane variation on the curved water-side face (the tower reads as a floor-by-floor
+# glass wall, not an extruded block). Only the curved WSW face and the penthouse are detailed; the precast faces are left flat.
+def _om_hash(a, b, c): return (a * 73856093 ^ b * 19349663 ^ c * 83492791) & 0xffff
+
+def _om_facet(h, p0, p1, z0, floors, fh, tag, zmull, bay=2.25):
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]; L = math.hypot(dx, dy); t = (dx / L, dy / L); n = (t[1], -t[0])
+    nb = max(1, int(round(L / bay))); w = L / nb
+    P = lambda u, d, z: (p0[0] + t[0] * u + n[0] * d, p0[1] + t[1] * u + n[1] * d, z)
+    for f in range(floors):
+        zf = z0 + f * fh
+        a, b = P(0, 0.14, zf), P(L, 0.14, zf)
+        h.quad("metal", a, b, (b[0], b[1], zf + 1.1), (a[0], a[1], zf + 1.1))                     # dark spandrel
+        h.quad("metal", (a[0], a[1], zf + 1.1), (b[0], b[1], zf + 1.1), P(L, 0.0, zf + 1.1), P(0, 0.0, zf + 1.1))
+        for i in range(nb):
+            r = _om_hash(i, f, tag) % 100
+            if r < 18:
+                za, zb = zf + 1.15, zf + fh - 0.08
+                h.quad("darkglass", P(i * w + 0.1, 0.04, za), P((i + 1) * w - 0.1, 0.04, za), P((i + 1) * w - 0.1, 0.04, zb), P(i * w + 0.1, 0.04, zb))
+            elif r < 26:
+                za, zb = zf + fh * 0.55, zf + fh - 0.08
+                h.quad("steel", P(i * w + 0.1, 0.04, za), P((i + 1) * w - 0.1, 0.04, za), P((i + 1) * w - 0.1, 0.04, zb), P(i * w + 0.1, 0.04, zb))
+    for i in range(1, nb):                                                                       # mullion, three faces
+        u = i * w; hw = 0.06; d = 0.2
+        A, B = P(u - hw, d, z0), P(u + hw, d, z0); A1, B1 = P(u - hw, d, zmull), P(u + hw, d, zmull)
+        h.quad("metal", A, B, (B1[0], B1[1], zmull), (A1[0], A1[1], zmull))
+        a0, b0 = P(u - hw, 0, z0), P(u + hw, 0, z0)
+        h.quad("metal", a0, A, (A1[0], A1[1], zmull), (a0[0], a0[1], zmull))
+        h.quad("metal", B, b0, (b0[0], b0[1], zmull), (B1[0], B1[1], zmull))
+
 def omni_hotel():
     lat0, lon0, hd = 32.706913, -117.158938, 164.0
     OX, OY = -5.0, 2.75
@@ -96,6 +126,16 @@ def omni_hotel():
     h.prism("metal", _om_offset(ring, -2.2), 108.5, 109.3, top_g="roof", bottom=True)      # thin projecting roof blade
     h.prism("metal", T([(-18, -6.5), (6, -4.5), (7, 8.5), (-16, 13.5)]), 109.3, 112.0, top_g="roof")   # plant screen, lower step
     h.prism("metal", T([(-15, -3.5), (3, -2.0), (4, 5.5), (-13, 9.0)]), 112.0, 114.3, top_g="roof")    # upper step (lift overrun / aviation light stand)
+    # curtain-wall detail on the 10 curved facets: tower floors 10.2 -> 98 (24 floors of 3.66 m); the penthouse glass gets its own stack
+    for k in range(NA):
+        _om_facet(h, ring[k], ring[k + 1], 10.2, 24, (98.0 - 10.2) / 24.0, k + 1, 98.0)
+    # crown: vertical blades on the penthouse glass and a plant mast
+    for k in range(NA):
+        a, b = up[k], up[k + 1]
+        dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy); t = (dx / l, dy / l); n = (t[1], -t[0])
+        for u in (0.0, l / 2):
+            _om_strip(h, a, b, u - 0.1, u + 0.1, 99.2, 108.5, 0.0, 0.35, "metal")
+    h.beam("metal", (-8.5 - OX, 2.0 - OY, 114.3), (-8.5 - OX, 2.0 - OY, 128.0), 0.12)
     # L Street entry: a flat canopy slab on slim posts off the SSE end (the hotel's street front is 675 L Street; OSM-frame coordinates)
     h.prism("concrete", T([(16.3, 0.5), (22.8, 0.5), (22.8, 10.0), (16.3, 10.0)]), 6.2, 6.8, top_g="roof", bottom=True)
     for yy in (1.2, 9.3):

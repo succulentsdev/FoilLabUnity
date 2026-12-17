@@ -55,7 +55,7 @@ Not fixed: the boats, hills and buildings use hand-written shaders that don't re
 cloud shadows but no sun shadows (no shadow of the sail on the deck, of a building on the beach). That is the largest
 remaining reason the light looks flat, and a bigger shader job of its own.
 
-## The thirteen looks
+## The twenty looks
 
 Every look uses SkyWeatherController's physical sky. Elevations are where the sun is set on the venue's date; a date
 whose noon sun is too low moves to midsummer, and a sun higher than the venue's midsummer noon (High Summer Noon in Coeur
@@ -76,6 +76,13 @@ d'Alene, about 66°) stops at noon.
 | 11 | Squall Line | Squall | 30° afternoon | +0.7 | 18 / -4 / -6 / 0 / 0.3 | sim |
 | 12 | Marine Layer Morning | Marine Fog | 12° morning | +0.7 | 4 / -10 / -5 / 0 / 0.2 | sim |
 | 13 | Clearing After Rain | Fair Cumulus, 45% cover, density 0.8 | 22° afternoon | +0.4 | 16 / 12 / -2 / 0 / 0.2 | 30 km |
+| 14 | Bright Overcast | Overcast | 50° afternoon | +1.0 | 10 / 2 / -2 / 0 / 0.15 | 14 km |
+| 15 | Thin High Cloud | Fair Cumulus, 85% cover, density 0.3 | 40° afternoon | +0.7 | 10 / 2 / 1 / 0 / 0.15 | 11 km |
+| 16 | Broken Cloud, Soft Light | Fair Cumulus, 72% cover, density 0.7 | 32° afternoon | +0.7 | 12 / 4 / 0 / 0 / 0.18 | 16 km |
+| 17 | Coastal Daytime Haze | Fair Cumulus, 8% cover, aerosol x1.6 | 45° afternoon | +0.5 | 8 / -2 / -1 / 0 / 0.15 | 4.5 km |
+| 18 | Hazy Coastal Sunset | Fair Cumulus, 20% cover, density 0.5, aerosol x1.7 | 5° afternoon | +0.3 | 8 / 2 / 6 / 0 / 0.22 | 6 km |
+| 19 | Silver Afternoon | Overcast, 90% cover, density 0.55 | 16° afternoon | +0.9 | 12 / 0 / -3 / 0 / 0.2 | 12 km |
+| 20 | June Gloom Burn-off | Fair Cumulus, 88% cover, density 0.4, aerosol x1.4 | 52° morning | +0.8 | 9 / 3 / -2 / 0 / 0.15 | 7 km |
 
 ### What each look sets
 

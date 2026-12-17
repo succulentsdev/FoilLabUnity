@@ -78,6 +78,12 @@ namespace FoilLab
         float _waveOffLog;
         [Tooltip("Resolve the local hull disturbance on a 24 m grid on desktop hardware.")]
         [SerializeField] bool localHullWater = true;
+        [Tooltip("The white edge along each hull side: skin-layer foam and the foam where the side spray falls back (0 = none).")]
+        [Range(0f, 2f)] public float waterlineFoam = 1f;
+        [Tooltip("Fine bubble froth drawn from the near-hull foam: dense at the waterline, opening into streaks astern (0 = lace only).")]
+        [Range(0f, 2f)] public float hullFroth = 1f;
+        [Tooltip("Droplets torn off the edge of the side spray sheets (0 = none).")]
+        [Range(0f, 2f)] public float sheetDroplets = 1f;
         [Tooltip("Display sampled GPU volume and energy, bow flow and fixed-step pressure in Play mode.")]
         [SerializeField] bool showHullFluidBudget;
         [Tooltip("Hull wake diagnostics: per-source gains (1 = no change) and Logs/wake.log. Docs/HDRP_WAKE.md.")]
@@ -89,6 +95,7 @@ namespace FoilLab
         WakeWaveSimulator _waveSim;  // the 120 m wave-equation wake the realistic water uses (the 64 m field serves the web look)
         bool _waveWasOn;
         BowSheetView _sheets;
+        ChineSprayView _chine;
         static readonly ProfilerMarker HullWetnessMarker = new ProfilerMarker("FoilLab.HullWetness");
         readonly Vector4[] _wetStations = new Vector4[9];
         double _lastWetTime = double.NaN;
@@ -289,6 +296,8 @@ namespace FoilLab
             _kelvin = new KelvinWakeView(smallDevice, Shader.Find("Hidden/FoilLab/KelvinTrack"));
             var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
+            var chine = Shader.Find("FoilLab/ChineSpray");
+            if (chine != null && !smallDevice) _chine = new ChineSprayView(transform, chine, noReflectLayer);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
             var lk = FoilLabLaunch.TestMode ? null : LakeAssets.Find(lakes, FoilLabLaunch.Lake) ?? TerrainView.FindLakeInScene(FoilLabLaunch.Lake);
@@ -682,11 +691,15 @@ namespace FoilLab
                 Seg(3);
                 if (d.Reset || !_waveWasOn) _waveSim.Clear();
                 _waveSim.BindWaves(runner.Waves);
-                _waveSim.Step(d);
+                _waveSim.Step(d, runner.Sim);
                 if (localHullWater && _localFluid != null)
                 {
                     Seg(4);
                     _localFluid.FoamGain = (float)WhiteWater.LocalFoamGain(d.Hulls, d.HullFxCount, _waveSim.whiteWater);
+                    _localFluid.WhiteWaterAmount = _waveSim.whiteWater;
+                    _localFluid.SkinGain = waterlineFoam;
+                    _localFluid.SplashGain = _chine != null ? waterlineFoam * Mathf.Clamp01(_chine.Gain) : 0f;
+                    _localFluid.Froth = hullFroth;
                     _localFluid.Step(runner.Sim, d);
                 }
                 else _localFluid?.Hide();
@@ -801,10 +814,9 @@ namespace FoilLab
             Seg(11);
             _under?.Update(viewCamera, w, runner.Waves, d.SeaTime);
             w.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
-            Seg(12);
-            if (_sheets != null)
+            // The bow sheet and the chine spray ride the same pressure surface as the water.
+            void PublishPressure(Material material)
             {
-                var material = _sheets.Material;
                 material.SetFloat("_FLBowCount", count);
                 if (count > 0)
                 {
@@ -820,7 +832,18 @@ namespace FoilLab
                     _wake.Publish(material);
                     material.SetFloat("uWakeHeight", _waterStyle.wakeHeight);
                 }
+            }
+            Seg(12);
+            if (_sheets != null)
+            {
+                PublishPressure(_sheets.Material);
                 _sheets.Push(d, w, runner.Waves);
+            }
+            if (_chine != null)
+            {
+                PublishPressure(_chine.Material);
+                _chine.DropletGain = sheetDroplets;
+                _chine.Push(d, w, runner.Waves);
             }
             w.SetVector(EnvironmentViewIds.uBoatPos, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
             w.SetVector(EnvironmentViewIds.uBoatFwd, new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
@@ -907,6 +930,7 @@ namespace FoilLab
             _fx?.Dispose();
             _localFluid?.Dispose();
             _sheets?.Dispose();
+            _chine?.Dispose();
             _ground?.Dispose();
             _optics?.Dispose();
             _under?.Dispose();

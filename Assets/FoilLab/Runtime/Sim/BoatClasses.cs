@@ -64,9 +64,11 @@ namespace FoilLab.Sim
                 X = 0.49, Main = new[] { ZY(P(0.83, 0.20), P(0.83, -0.22)) }, Chords = new[] { new[] { 1.3 } }, Kinds = new[] { new[] { S } },
                 RudderX = -2.59, RudderZ = 1.005, RudderYTop = 0.25, RudderTipY = -0.45, RudderChord = 0.22, ElevSpan = 0, ElevChord = 0,
             });
-            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.13, FMast = 0.09, FSail = 0.07, FAppend = 0.09, HeaveCv = 0.7, SwayCh = 0, HalfBeam = 0.27, RestDraft = 0.25,
-                // 0.25 m hull draft; the banana rocker sits mostly above the waterline (LWL ≈ 4.6 m of 5.04), full-ended waterplane, flared
-                // topsides that add volume as the bow buries. With the parabolic default she had a third of a real H16's pitch stiffness and pitchpoled in 15 kt
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.13, FMast = 0.09, FSail = 0.07, FAppend = 0.09, HeaveCv = 0.7, SwayCh = 0, HalfBeam = 0.19, RestDraft = 0.17,
+                // Buoyancy is the model hull's own (hobie-16/Hull waterlines, 15 stations): LWL 4.6 m, fine bow and full transom, banana
+                // rocker. The empty boat's LCB is x -0.15 (= CgBoatX: she floats level); with crew she trims stern-down. 0.17 m: the model's
+                // level draft at 213 kg. The section-law values below only feed what still reads them (emitters, hull look)
+                HullFromModel = true, Stations = 15,
                 RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0: the lateral-plane struts already stand in for the hulls
             return p;
         }

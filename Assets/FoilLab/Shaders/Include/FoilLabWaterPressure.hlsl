@@ -2,6 +2,7 @@
 #define FOILLAB_WATER_PRESSURE_INCLUDED
 
 #include "FoilLabBow.hlsl"
+#include "FoilLabWakeLayers.hlsl"
 
 float uWakeOn, uWakeSize, uWakeHeight;
 uniform float2 uWakeOrigin;
@@ -140,7 +141,7 @@ float FL_PressureHeight(float2 pointXZ, float spacing, float wakeDebug)
         }
         else height += FL_LegacyPressureHeight(pointXZ, spacing);
     }
-    [branch] if (mix.bowWeight > 0.0)
+    [branch] if (mix.bowWeight > 0.0 && !FL_PhysicalWake())   // physical wake: the field already holds the bow and stern waves
         height += mix.bowWeight * (FL_Bow(pointXZ).x + FL_Collar(pointXZ).x);
     return height;
 }

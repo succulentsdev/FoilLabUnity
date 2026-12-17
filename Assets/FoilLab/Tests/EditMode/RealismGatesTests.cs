@@ -57,8 +57,7 @@ namespace FoilLab.Tests
                 Run(a, 40); Run(b, 40);
                 Assert.AreEqual(1, b.Out.Buoy / (b.Boat.Mass.Total * 9.81), 0.01, id + " carries her weight");
                 double heelLift = b.Boat.Hull.CentreZ * Math.Abs(Math.Sin(b.Out.Roll));   // a cat pivots on her lee hull
-                double deeper = id == "hobie16" ? 0.25 - 0.179 : 0;   // documented departure: her real 0.25 m hull draft (Legacy rides at 0.179)
-                Assert.AreEqual(a.Out.Ride - deeper, b.Out.Ride, 0.02 + heelLift, id + " rest ride");
+                Assert.AreEqual(a.Out.Ride, b.Out.Ride, 0.02 + heelLift, id + " rest ride");   // hobie16: her model hull floats within 1 cm of Legacy
                 Assert.AreEqual(a.Out.Pitch, b.Out.Pitch, 0.035, id + " rest trim");
             }
         }

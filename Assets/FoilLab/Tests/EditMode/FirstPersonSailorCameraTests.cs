@@ -26,6 +26,10 @@ namespace FoilLab.Tests
             Assert.AreEqual(0.2f, FirstPersonMath.RollShare(0.8f), 1e-5f);
             Assert.AreEqual(1f, FirstPersonMath.SwaySpeedScale(0), 1e-5f);
             Assert.Less(FirstPersonMath.SwaySpeedScale(25), 0.25f);
+            Assert.AreEqual(0f, FirstPersonMath.BuffetScale(10, 0), 1e-5f);
+            Assert.Greater(FirstPersonMath.BuffetScale(25, 0), 0.4f);
+            Assert.Greater(FirstPersonMath.BuffetScale(8, 0.8), 0.5f);
+            Assert.LessOrEqual(FirstPersonMath.BuffetScale(60, 1), 1f);
         }
 
         [Test]

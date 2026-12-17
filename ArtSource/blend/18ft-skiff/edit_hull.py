@@ -18,31 +18,39 @@ OWNED = ("Hull", "CockpitFittings", "Foredeck")
 LOA = 5.486
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 N_STATIONS = 100
-N_BOT, N_LOW, N_UP, N_DECK = 6, 7, 4, 8  # keel->chine, chine->knuckle, knuckle->gunwale, gunwale->centreline
+N_BOT, N_ARC, N_SIDE, N_DECK = 6, 5, 6, 7
+SIDE_FLARE = math.radians(22.0)  # one flat flared panel, chine to gunwale
+BOW_R = 0.035
+BOW_RAKE = math.radians(3.0)  # keel->chine, chine->knuckle, knuckle->gunwale, gunwale->centreline
 UP_FLARE = math.radians(8.0)  # upper topside flare from vertical
 GUNWALE_R = 0.015
 TRANSOM_R = 0.025
+N_FWD_SPACING = 0.035
 RAKE = math.radians(5.0)
 KNUCKLE_FRAC = 0.33          # knuckle depth below gunwale as a fraction of (sheer - keel)
 
 # ------------------------------------------------------------------ lines table
 # x, keel z, chine half-breadth, chine z, gunwale half-breadth, sheer z, topside bulge (cross-section convexity)
 LINES = np.array([
-    # x      zk      yc     zc      yg     zs     (zk keel z, yc/zc chine, yg gunwale half-breadth, zs sheer z)
-    (-2.743, -0.085, 0.450, -0.020, 0.750, 0.360, 0),
-    (-2.000, -0.108, 0.500, -0.020, 0.820, 0.373, 0),
-    (-1.000, -0.122, 0.505, -0.015, 0.845, 0.397, 0),
-    (-0.300, -0.124, 0.490, -0.005, 0.850, 0.440, 0),
-    (0.300, -0.124, 0.460, 0.010, 0.845, 0.470, 0),
-    (1.000, -0.122, 0.390, 0.050, 0.800, 0.520, 0),
-    (1.600, -0.116, 0.290, 0.120, 0.720, 0.572, 0),
-    (2.100, -0.100, 0.165, 0.210, 0.550, 0.622, 0),
-    (2.450, -0.060, 0.085, 0.300, 0.360, 0.665, 0),
-    (2.650, -0.015, 0.040, 0.360, 0.160, 0.688, 0),
-    (2.743, 0.020, 0.012, 0.400, 0.012, 0.700, 0),
+    # x      zk      (yc unused)  zc      yg      (zs unused)   zk keel z, zc chine z, yg gunwale half-breadth
+    (-2.743, -0.085, 0, 0.080, 0.750, 0, 0),
+    (-2.000, -0.108, 0, 0.085, 0.820, 0, 0),
+    (-1.000, -0.122, 0, 0.100, 0.845, 0, 0),
+    (-0.300, -0.124, 0, 0.140, 0.850, 0, 0),
+    (0.300, -0.124, 0, 0.180, 0.845, 0, 0),
+    (0.600, -0.124, 0, 0.215, 0.830, 0, 0),
+    (1.000, -0.075, 0, 0.265, 0.800, 0, 0),
+    (1.300, -0.020, 0, 0.310, 0.760, 0, 0),
+    (1.600, 0.030, 0, 0.360, 0.705, 0, 0),
+    (2.000, 0.075, 0, 0.430, 0.620, 0, 0),
+    (2.400, 0.140, 0, 0.500, 0.470, 0, 0),
+    (2.648, 0.183, 0, 0.545, 0.300, 0, 0),
+    (2.708, 0.215, 0, 0.555, 0.200, 0, 0),
+    (2.736, 0.259, 0, 0.562, 0.110, 0, 0),
+    (2.743, 0.300, 0, 0.565, 0.075, 0, 0),
 ])
 CROWN_X = (0.30, 1.30)   # foredeck crown ramps in between
-CROWN_H = 0.050          # centreline crown above gunwale at full crown
+CROWN_H = 0.040          # centreline crown above gunwale at full crown
 
 
 def pchip(xs, ys, x):
@@ -78,10 +86,28 @@ def sstep(t):
     return t * t * (3 - 2 * t)
 
 
-SHEER_PTS = ((-2.743, 0.36), (0.3, 0.47), (1.6, 0.60), (2.743, 0.70))  # single PCHIP sheer (table col 5 unused)
+SHEER_PTS = ((-2.743, 0.36), (-0.75, 0.37), (0.3, 0.44), (0.58, 0.47), (1.6, 0.51), (2.0, 0.55), (2.743, 0.64))
+
+
+_SM = {}
+
+
+def _smoothed(k, sigma=0.10):
+    if k not in _SM:
+        g = np.arange(X_STERN, X_BOW + 1e-9, 0.005)
+        v = np.array([pchip(LINES[:, 0], LINES[:, k], x) for x in g])
+        n = int(3 * sigma / 0.005)
+        w = np.exp(-0.5 * (np.arange(-n, n + 1) * 0.005 / sigma) ** 2)
+        w /= w.sum()
+        pad = np.concatenate([np.full(n, v[0]), v, np.full(n, v[-1])])
+        _SM[k] = (g, np.convolve(pad, w, mode="valid"))
+    return _SM[k]
 
 
 def channel(k, x):
+    if k in (3, 4):   # chine z and gunwale half-breadth: gaussian-faired (C2-ish) over ~0.1 m
+        g, v = _smoothed(k)
+        return float(np.interp(x, g, v))
     if k == 5:
         return float(pchip([p[0] for p in SHEER_PTS], [p[1] for p in SHEER_PTS], x))
     return float(pchip(LINES[:, 0], LINES[:, k], x))
@@ -105,37 +131,37 @@ def deck_profile(x, y, yg, zs):
     d = 1.0 - sstep((x - 0.02) / 0.18)   # cockpit step exists aft of x=0.02, fully gone by x=0.20
     z = zs - FLOOR_DROP * d * sstep(t)
     if y < ysd:
-        z += CROWN_H * k * (1 - sstep((x - 2.2) / 0.543)) * (1 - (y / max(ysd, 1e-6)) ** 2)
+        z += CROWN_H * k * (1 - sstep((x - 1.5) / 1.243)) * (1 - (y / max(ysd, 1e-6)) ** 2)
     return z
 
 
 def half_ring(x):
-    zk, yc, zc, yg, zs = (channel(k, x) for k in range(1, 6))
-    zn = zs - KNUCKLE_FRAC * (zs - zk)             # knuckle height
-    yn = max(yg - math.tan(UP_FLARE) * (zs - zn), yc + 0.004)  # knuckle half-breadth (upper side near vertical)
-    zn = max(zn, zc + 0.02)
-    pts = []
-    # bottom keel -> chine, stopping short of the chine so it can be rounded
-    r = 0.028
+    zk, zc, yg = channel(1, x), channel(3, x), channel(4, x)
+    zs = channel(5, x)
+    zc = min(zc, zs - 0.05)
+    yc = max(yg - math.tan(SIDE_FLARE) * (zs - zc), 0.004)
     def lerp(a, b, t):
         return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    K, C, N, G = (0.0, zk), (yc, zc), (yn, zn), (yg, zs)
-    lb = math.dist(K, C)
-    lc = math.dist(C, N)
-    ta = max(1 - r / lb, 0.5)
-    tb = min(r / lc, 0.5)
-    for i in range(1, N_BOT + 1):
-        pts.append(lerp(K, C, ta * i / N_BOT))
-    pts.append(lerp(C, N, tb))             # rounded chine (two points either side)
-    for i in range(1, N_LOW + 1):          # lower topside, strongly flared, ends at the crisp knuckle
-        pts.append(lerp(C, N, tb + (1 - tb) * i / N_LOW))
-    n_knuckle = len(pts) - 1
-    len_u = math.dist(N, G)
+    K, C, G = (0.0, zk), (yc, zc), (yg, zs)
+    len1, len_u = math.dist(K, C), math.dist(C, G)
     re = min(GUNWALE_R, 0.3 * yg, 0.4 * len_u)
-    U = lerp(N, G, 1 - re / max(len_u, 1e-9))
+    # chine radius: crisp aft, growing into a soft rounded bow over the forward ~0.75 m
+    rr = 0.012 + 0.32 * sstep((x - 2.0) / 0.743)
+    rr = min(rr, 0.45 * len1, 0.45 * (len_u - re))
+    P1 = lerp(K, C, 1 - rr / max(len1, 1e-9))
+    P2 = lerp(C, G, rr / max(len_u, 1e-9))
+    U = lerp(C, G, 1 - re / max(len_u, 1e-9))
     D = (yg - re, deck_profile(x, yg - re, yg, zs))
-    for i in range(1, N_UP + 1):           # upper topside, near vertical
-        pts.append(lerp(N, U, i / N_UP))
+    pts = []
+    for i in range(1, N_BOT + 1):          # V bottom, keel -> chine
+        sb = i / N_BOT
+        pb = 1.0 + 1.3 * sstep((x - 0.6) / 1.8)   # V aft, rounding into a soft U bottom toward the bow
+        pts.append((P1[0] * sb, K[1] + (P1[1] - K[1]) * sb ** pb))
+    for j in range(1, N_ARC + 1):          # chine arc (quadratic bezier P1-C-P2)
+        t = j / N_ARC
+        pts.append(tuple((1 - t) ** 2 * np.array(P1) + 2 * t * (1 - t) * np.array(C) + t * t * np.array(P2)))
+    for i in range(1, N_SIDE + 1):         # flat flared side panel
+        pts.append(lerp(P2, U, i / N_SIDE))
     for t in (0.25, 0.5, 0.75):            # rolled gunwale edge (quadratic bezier U-G-D)
         pts.append(tuple((1 - t) ** 2 * np.array(U) + 2 * t * (1 - t) * np.array(G) + t * t * np.array(D)))
     n_side = len(pts)
@@ -149,20 +175,25 @@ def half_ring(x):
 
 
 def station_xs():
-    t = np.linspace(0, 1, N_STATIONS)
-    s = 0.5 - 0.5 * np.cos(np.pi * t)  # cluster at both transom and stem
-    xs = X_STERN + LOA * s
-    xs[-1] = X_BOW
-    out = []
     r = TRANSOM_R
+    out = []
     for th in (0, 30, 60, 90):          # rounded transom corner: (inset e, depth s) on a quarter circle
         a = math.radians(th)
         out.append((X_STERN + r * (1 - math.cos(a)), r * (1 - math.sin(a))))
-    out += [(float(x), 0.0) for x in xs if x > X_STERN + r + 0.012]
+    x0 = X_STERN + r + 0.02
+    x1, x2 = 1.2, X_BOW - BOW_R - 0.02
+    aft = x0 + (x1 - x0) * np.linspace(0, 1, 46) ** 1.25          # clustered toward the transom
+    nf = int(round((x2 - x1) / N_FWD_SPACING))
+    fwd = x1 + (x2 - x1) * np.linspace(0, 1, nf + 1)[1:]
+    out += [(float(x), 0.0) for x in aft]
+    out += [(float(x), 0.0) for x in fwd]
+    for th in (90, 60, 30, 0):          # rounded stem edge
+        a = math.radians(th)
+        out.append((X_BOW - BOW_R * (1 - math.cos(a)), BOW_R * (1 - math.sin(a))))
     return out
 
 
-def offset_ring(P, e):
+def offset_ring(P, e, bow=False):
     n = len(P)
     P = np.array(P, float)
     area = sum(P[i, 0] * P[(i + 1) % n, 1] - P[(i + 1) % n, 0] * P[i, 1] for i in range(n))
@@ -177,14 +208,16 @@ def offset_ring(P, e):
         nb = sg * np.array([-b[1], b[0]])
         mv = na + nb
         mv /= max(np.linalg.norm(mv), 1e-12)
-        wz = 1.0 - sstep((P[i][1] - 0.18) / 0.12)   # round side/bottom corners; keep the deck edge crisp
+        wz = (1.0 - 0.8 * sstep((P[i][1] - 0.40) / 0.20)) if bow else 1.0 - sstep((P[i][1] - 0.18) / 0.12)
         out.append(P[i] + e * wz * mv / max(float(mv @ na), 0.6))
     return out
 
 
 def shear_x(x, z):
     w = 1.0 - sstep((x - X_STERN) / 0.6)
-    return x + (channel(5, X_STERN) - z) * math.tan(RAKE) * w
+    x = x + (channel(5, X_STERN) - z) * math.tan(RAKE) * w
+    wb = sstep((x - 2.45) / (X_BOW - 2.45))   # short stem rakes: deck tip is the most forward point
+    return x - min(0.35, max(channel(5, X_BOW) - 0.0125 - z, 0.0)) * math.tan(BOW_RAKE) * wb
 
 
 def build(out_name="Hull"):
@@ -196,9 +229,7 @@ def build(out_name="Hull"):
         zk, half, n_side = half_ring(float(x))
         yz = [(0.0, zk)] + list(half) + [(-y, z) for y, z in half[:-1]][::-1]
         if e > 0:
-            yz = offset_ring(yz, e)
-        if x == st[-1][0]:
-            yz = [(0.0, z) for _, z in yz]   # stem: collapse the sliver onto the centreline (welded below)
+            yz = offset_ring(yz, e, bow=(x > 0))
         ring = [(shear_x(float(x), z), y, z) for y, z in yz]
         rings.append(ring)
         if ring_n is None:
@@ -231,6 +262,15 @@ def build(out_name="Hull"):
         for lp, (ii, jj, vv) in zip(f.loops, ((i, j, 1.0), (i, 0, 1.0), (i + 1, 0, 1.0), (i + 1, j, 1.0))):
             lp[uv].uv = (U0 + (U1 - U0) * u_vals[ii], girth[jj] if jj else 1.0)
     # end caps (transom flat, stem sliver)
+    # stem cap: fan from the ring centroid (small convex lens, keeps every triangle well shaped)
+    vb = bv[-1]
+    cen = np.mean([[v.co.x, v.co.y, v.co.z] for v in vb], axis=0)
+    cv = bm.verts.new(tuple(cen))
+    for a_, b_ in zip(vb, vb[1:] + vb[:1]):
+        f = bm.faces.new((a_, b_, cv))
+        f.material_index = 0
+        for lp in f.loops:
+            lp[uv].uv = (0.97, 0.5)
     for ring_idx, flip, ox in ((0, True, 0.90),):
         vs = bv[ring_idx][::-1] if flip else bv[ring_idx]
         f = bm.faces.new(vs)
@@ -249,7 +289,17 @@ def build(out_name="Hull"):
     if sv < 0:  # recalc picked the inward orientation: flip the whole shell outward
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
     caps = [f for f in bm.faces if len(f.verts) > 4]
-    bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="BEAUTY")
+    for _ in range(6):  # ear-clip leaves collinear sliver tris on straight panels: flip their long edge
+        slivers = [f for f in bm.faces if f.calc_area() < 1e-9]
+        if not slivers:
+            break
+        es = []
+        for f in slivers:
+            e = max(f.edges, key=lambda e: e.calc_length())
+            if len(e.link_faces) == 2 and e not in es:
+                es.append(e)
+        bmesh.ops.rotate_edges(bm, edges=es, use_ccw=False)
     me = bpy.data.meshes.new(out_name)
     bm.to_mesh(me)
     bm.free()
@@ -321,7 +371,7 @@ def main():
     try:
         me.shade_smooth()
         if hasattr(me, "set_sharp_from_angle"):
-            me.set_sharp_from_angle(angle=math.radians(38))
+            me.set_sharp_from_angle(angle=math.radians(55))
     except Exception as e:
         print("shade warn", e)
     me.update()
@@ -352,6 +402,7 @@ def main():
     print("@@HULL zero_area_faces=%d" % sum(1 for f in me.polygons if f.area < 1e-9))
     print("@@HULL verts=%d tris=%d nonmanifold_edges=%d volume=%.4f" % (len(me.vertices), tris, nm, vol))
     print("@@HULL bbox x[%.3f,%.3f] y[%.3f,%.3f] z[%.3f,%.3f]" % (min(xs_), max(xs_), min(ys_), max(ys_), min(zs), max(zs)))
+    print("@@KEEL " + " ".join("x=%.3f:%.3f" % (xq, channel(1, xq)) for xq in (0.8, 1.6, 2.3, 2.743)))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
     print("@@SAVED", out)

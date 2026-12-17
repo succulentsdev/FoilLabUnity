@@ -19,6 +19,35 @@ by `seed_master.py` (collections per `ArtSource/blend/README.md`, pivots convert
 - Min all-up weight 170 kg. No hydrofoils. One centreboard, one rudder.
 - Further sourced numbers: `Tools/BoatPipeline/workspace/18ft-skiff/SOURCES.md`.
 
+## Grant's rulings (hard rules: every brief starts from these, and none may contradict them)
+- Racks are a SINGLE flat layer per side: gunwale tube, outer rail and crossbars in one plane, one net sheet, thin struts
+  underneath. No box, lattice, skirt panel or second rail (2026-12-16, ref grant_rack_single_layer.png).
+- Bow (supersedes the earlier swept-up-keel ruling, 2026-12-16): match Grant's Honda Marine bow drawing
+  (refs grant_honda_drawing.jpg; drawn ~5 deg bow-up). Levelled: near-plumb stem (~2 deg), 0.70 m from bow deck to the
+  forefoot, a small rounded forefoot (~0.07 m), keel nearly flat right up to it, knuckle ~0.3 m above the keel. Not knife-sharp.
+- Deck: mostly flat on top (crown ~1 cm) with a straight sheer rising to the bow. No deck step or lip (v7's was rejected).
+  Start hull work from hull v2 v5 lines (hull_v2_lines.json), not v6/v7.
+- Topsides are flat, clean panels with no lumps or rounded shoulders. The chine is a crisp line rising toward the bow.
+- Livery: plain white fiberglass.
+- Grant signs off on a side-by-side image (render beside the matching photo) before any rebuild that changes the hull
+  is exported or committed.
+
+## How changes are checked (stops briefs written from memory)
+- Briefs quote the photo they come from, by file, and say what in the photo shows it. No shape claims from memory.
+- Every critique and every image sent to Grant puts the render beside the matching reference photo.
+- Profile gate (`profile_dump.py` + `profile_gate.py`, run by `build_master.ps1`): the hull's side silhouette is checked
+  against each hand-traced photo in `refs/profile_trace_*.json`. Photo pitch and height are fitted (pitch held to +-3 deg,
+  since a free pitch hides rocker errors), then every traced deck-edge and keel point must be within `tolerance_m`
+  (0.08 m; uncertain points 2x). Overlays (`*_overlay.png`) draw the model outline on the photo; look at them.
+  `-AllowProfileFail` overrides it, and the reason goes in this file.
+- Side scan (`boat_pipeline.py side-scan 18ft-skiff`, also run by `build_master.ps1`): fits the hull to each
+  `refs/side_scan_*.json` traced photo by solving heel, pitch and yaw, renders the boat in Blender from that camera
+  over the photo, and fails points off by more than 5 cm. This replaces guessing pitch/heel by eye: the Honda Marine
+  photo fits at heel ~2 deg, pitch ~9 deg bow-up, rms ~4 px. Prefer it to the profile gate when judging shape.
+- Prefer side-on photos with the whole hull visible, and note each one's pitch and heel. Sailing photos are pitched and
+  heeled, so a trace from one is good to a few cm only. Add more traces (refs/) to tighten it.
+- Reference traces: `refs/profile_trace_royal_oak.json` (sb2022_IMG_0172, Royal Oak, near side-on, 88 px/m).
+
 ## Swarm protocol (2026-12-16)
 - One integrator (Opus orchestrator) edits the master. Part agents never write the master.
 - Each part agent owns one idempotent script `edit_<part>.py` here:

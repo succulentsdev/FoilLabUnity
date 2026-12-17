@@ -108,6 +108,19 @@ namespace FoilLab
 
         struct Pierce { public V3 pos; public double s, lz; public char side, station; public int keyN, keyPlus; }
 
+        /// <summary>This frame's rudder blades where they cross the surface (web-frame position, 0..1 strength).</summary>
+        public int RudderPierceCount { get { int n = 0; for (int i = 0; i < _pierce.Count; i++) if (_pierce[i].station == 'R') n++; return n; } }
+        public bool RudderPierce(int i, out V3 pos, out double strength)
+        {
+            int n = 0;
+            for (int k = 0; k < _pierce.Count; k++)
+            {
+                if (_pierce[k].station != 'R') continue;
+                if (n++ == i) { pos = _pierce[k].pos; strength = _pierce[k].s; return true; }
+            }
+            pos = default; strength = 0; return false;
+        }
+
         /// <summary>Whisker spray off every wet bow (BowSpray), scaled by that hull's bow-wave strength. Not in the web build: 0
         /// gives back its spray exactly.</summary>
         public double BowSprayGain = 1;
@@ -656,19 +669,32 @@ namespace FoilLab
                 var a = pose.Point(segment.A);
                 var b = pose.Point(segment.B);
                 double d0 = Depth(a), d1 = Depth(b);
-                if ((d0 > 0) == (d1 > 0)) continue;
-                double lo = 0, hi = 1, fraction = 0;
-                for (int k = 0; k < 12; k++)
+                // a rudder's blade carries on up as its stock: a blade drowned to its head still cuts the surface there
+                bool drowned = segment.Rudder && d0 > 0 && d1 > 0;
+                if ((d0 > 0) == (d1 > 0) && !drowned) continue;
+                V3 point, local;
+                if (drowned)
                 {
-                    fraction = RenderHullContact.RootStep(lo, hi, d0, d1);
-                    double d = Depth(a + (b - a) * fraction);
-                    if (Math.Abs(d) < 0.001) break;
-                    if ((d > 0) == (d0 > 0)) { lo = fraction; d0 = d; }
-                    else { hi = fraction; d1 = d; }
+                    bool headA = d0 < d1;
+                    var head = headA ? a : b;
+                    point = new V3(head.x, (waves?.HeightAt(head.x, head.z, SeaTime, false) ?? 0), head.z);
+                    local = headA ? segment.A : segment.B;
                 }
+                else
+                {
+                    double lo = 0, hi = 1, fraction = 0;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        fraction = RenderHullContact.RootStep(lo, hi, d0, d1);
+                        double d = Depth(a + (b - a) * fraction);
+                        if (Math.Abs(d) < 0.001) break;
+                        if ((d > 0) == (d0 > 0)) { lo = fraction; d0 = d; }
+                        else { hi = fraction; d1 = d; }
+                    }
 
-                var point = a + (b - a) * fraction;
-                var local = segment.A + (segment.B - segment.A) * fraction;
+                    point = a + (b - a) * fraction;
+                    local = segment.A + (segment.B - segment.A) * fraction;
+                }
                 var velocity = RelativeVelocity(point, waves);
                 double strength = SimMath.Clamp(Hyp(velocity.x, velocity.z) / 7, 0, 1) * (segment.Rudder ? 0.6 : 1);
                 _pierce.Add(new Pierce {

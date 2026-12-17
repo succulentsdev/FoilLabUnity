@@ -539,7 +539,8 @@ def build_frame(mats, parent, collection):
                                 rounded_rect(0.050, 0.060), stations=6))
         for bx, py in ((FRONT_BEAM_X, PYLON_Y_FRONT), (REAR_BEAM_X, PYLON_Y_REAR)):
             # Corner casting envelope + pylon + through-bolt
-            parts.append(beam_along((bx - 0.09, s * py, FRAME_Z), (bx + 0.09, s * py, FRAME_Z),
+            # long axis transverse (along the crossbeam), 0.135 fore-aft x 0.110 tall section
+            parts.append(beam_along((bx, s * py - 0.09, FRAME_Z), (bx, s * py + 0.09, FRAME_Z),
                                     rounded_rect(0.135, 0.110), stations=2))
             parts.append(pylon(bx, py, s))
             parts.append(beam_along((bx, s * (py - 0.085), FRAME_Z - 0.01),

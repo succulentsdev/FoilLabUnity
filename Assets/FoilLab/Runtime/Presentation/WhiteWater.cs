@@ -80,6 +80,23 @@ namespace FoilLab
             return 1 + amount * (g - 1);
         }
 
+        /// <summary>Most air a hull's skin layer entrains at its waterline, as a multiple of its Fr 0.5 amount.</summary>
+        public const double SkinCap = 1.5;
+
+        /// <summary>The air one hull's skin layer pulls under along its waterline (the white edge down each side), relative to the
+        /// same hull at Froude 0.5: the Visible breaking power limited to SkinCap, tapered by immersion; 0 dry or still. amount 0
+        /// (the web look) keeps the speed-gated onset instead of the power law.</summary>
+        public static double Skin(in WaterUniformDriver.HullFx e, double amount)
+        {
+            if (!e.Wet) return 0;
+            double L = WetLength(e);
+            if (!(L > 0.05) || !(e.Speed > 0)) return 0;
+            amount = Clamp(amount, 0, 1);
+            double gated = Breaking(e.Speed / Math.Sqrt(9.81 * L));
+            double power = Math.Min(SkinCap, Visible(Power(e.Speed, L, e.Immersion)));
+            return (gated + amount * (power - gated)) * Clamp(e.Immersion * 6, 0, 1);
+        }
+
         /// <summary>The most churned wet hull's Visible power, never under its SlowWash (for the stern foam trails; 0 when no hull is
         /// wet).</summary>
         public static double BoatVisible(WaterUniformDriver.HullFx[] hulls, int count)
