@@ -56,9 +56,12 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
 // Layer B, the surface lace: two world-space cellular patterns thresholded by the field's foam (dens 0..1)
 #define FLWL_WEB_M             0.60   // m: web cells (photos: foam webs 0.3..1 m between the hulls of a Hobie 16 at 8 kt)
 #define FLWL_WEB_WARP_M        1.70   // m: scale of the warp that bends the straight Voronoi edges into veins
-#define FLWL_WEB_WARP          0.35   // warp amplitude, in web cells
+#define FLWL_WEB_WARP          0.65   // warp amplitude, in web cells: enough that the cells stop reading as a honeycomb
+#define FLWL_CLUMP_M           2.2    // m: patches of thick churn vs open water (refs: clumps 1..3 m, not an even net)
+#define FLWL_CLUMP_LO          0.05   // density multiplier in the open patches: almost bare water
+#define FLWL_CLUMP_HI          1.80   // ... and in the thick patches: dense white with small holes
 #define FLWL_WEB_DENS_LO       0.12   // below this density there are no veins, only specks
-#define FLWL_WEB_W_MAX         0.45   // vein half-width in F2-F1 cell units at dens 1: veins with open holes, never a solid sheet
+#define FLWL_WEB_W_MAX         0.70   // vein half-width in F2-F1 cell units at dens 1: thick clumps go near-solid, thin ones veins (clumping keeps it off a sheet)
 #define FLWL_WEB_PORE          0.50   // micro-bubble pores punched into the web by the speck pattern
 #define FLWL_SPECK_M           0.07   // m: micro-bubble speckle cells (centimetre bubbles and clusters)
 #define FLWL_SPECK_R           0.30   // speck radius, in speck cells

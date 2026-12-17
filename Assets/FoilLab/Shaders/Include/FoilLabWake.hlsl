@@ -101,7 +101,10 @@ FLWakeLayers FLW_PhysLayers(float2 qL, float fieldC, float fieldBubbles, float y
     o.air = saturate(FLWL_SUB_BUB_K * fieldBubbles + FLWL_SUB_FOAM_K * fieldC);
     o.airDepth = lerp(FLWL_SUB_DEPTH_NEW, FLWL_SUB_DEPTH_OLD, ageN);
     o.foamTexture = 0.5;
-    float dens = fieldC;
+    // clumping: metre-scale patches of thick churn and open water, so the lace never reads as an even net
+    float2 cq = qL / FLWL_CLUMP_M;
+    float clump = 0.65 * FLW_VNoise(cq) + 0.35 * FLW_VNoise(cq * 2.3 + 5.1);
+    float dens = fieldC * lerp(FLWL_CLUMP_LO, FLWL_CLUMP_HI, smoothstep(0.25, 0.75, clump));
     [branch] if (dens < 0.01) return o;
 
     // speckle (also the web's pores): resolved while a pixel is under ~half a cell, its mean once wider than ~1.5 cells
