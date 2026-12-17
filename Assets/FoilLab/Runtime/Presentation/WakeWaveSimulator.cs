@@ -69,11 +69,11 @@ namespace FoilLab
 
         [Header("Foam")]
         [Tooltip("Seconds for crest foam to fade once the crest has moved on.")]
-        [Range(0.2f, 6f)] public float foamLife = 0.9f;
+        [Range(0.2f, 8f)] public float foamLife = 4.5f;   // long-lived foam: the trail thins into holes over seconds, not a 1 s flash
         [Tooltip("Seconds for the turquoise bubble trail to fade.")]
-        [Range(1f, 20f)] public float bubbleLife = 7f;
+        [Range(1f, 24f)] public float bubbleLife = 14f;
         [Tooltip("Seconds for fresh foam to age (drives the lace's erosion).")]
-        [Range(0.5f, 12f)] public float youthLife = 4f;
+        [Range(0.5f, 12f)] public float youthLife = 8f;
         [Tooltip("Curvature (1/m) where a crest starts making foam, and the range over which it reaches full.")]
         public Vector2 crestCurvature = new Vector2(0.12f, 0.42f);
         [Tooltip("Crest height (m) where foam starts, and the range over which it reaches full.")]
