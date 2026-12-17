@@ -69,6 +69,10 @@ namespace FoilLab.Sim
             public int State;   // 0 free, 1 computing, 2 ready
             public int Spec = -1;
             public readonly float[][][] F;
+            // the GPU upload's packing (PackGrid / PackMoments), done by whichever thread computed the grid, so the main thread
+            // only copies: d (ridden), the normal / slope half mip chain, the slope-moment half mip chain; per cascade
+            public float[][] PD; public ushort[][] PN, PM;
+            public bool Packed, PackedDetail;
             public Slot(OceanCascade[] cs)
             {
                 F = new float[cs.Length][][];
@@ -266,15 +270,43 @@ namespace FoilLab.Sim
             return best;
         }
 
-        void Compute(int si, OceanCascade.Scratch[] w)
+        void Compute(int si, OceanCascade.Scratch[] w, float[] mip)
         {
             var s = _slots[si]; var sp = _spec[s.Spec];
             double t = s.N * Step;
+            bool det = _detail;
+            s.Packed = false;
             for (int c = 0; c < Cascades.Length; c++)
             {
-                if (!Cascades[c].Ridden && !_detail) continue;
+                if (!Cascades[c].Ridden && !det) continue;
                 Cascades[c].Synthesize(sp.Bands[c], sp.Chop, t, w[c], s.F[c]);
             }
+            // pack for the GPU here (the worker, normally) instead of on the main thread at upload: ~5.5 ms a grid
+            int nc = Cascades.Length;
+            if (s.PN == null) { s.PD = new float[nc][]; s.PN = new ushort[nc][]; s.PM = new ushort[nc][]; }
+            for (int c = 0; c < nc; c++)
+            {
+                var cc = Cascades[c]; int nn = cc.N;
+                if (s.PN[c] == null)
+                {
+                    if (cc.Ridden) s.PD[c] = new float[nn * nn * 4];
+                    s.PN[c] = new ushort[MipChainLength(nn, cc.Ridden ? 4 : 2)];
+                    s.PM[c] = new ushort[MipChainLength(nn, 4)];
+                }
+                PackNrm(s.F[c], cc, det, s.PD[c], s.PN[c], mip);
+                PackMom(s.F[c], cc, det, s.PM[c], mip);
+            }
+            s.PackedDetail = det;
+            s.Packed = true;
+        }
+
+        float[] _mainMip, _workMip;
+        float[] MipScratch(bool worker)
+        {
+            int m = Sizes[0] * Sizes[0] * 4;
+            for (int i = 1; i < Sizes.Length; i++) m = Math.Max(m, Sizes[i] * Sizes[i] * 4);
+            if (worker) return _workMip ?? (_workMip = new float[m]);
+            return _mainMip ?? (_mainMip = new float[m]);
         }
 
         int Find(long n)
@@ -314,7 +346,7 @@ namespace FoilLab.Sim
                     if (claim < 0) { Monitor.Wait(_gate); continue; }
                 }
                 if (SpecFor(n) == _pending && !_pendingBuilt) BuildPending();   // waits if the worker is building it
-                Compute(claim, _mainScratch);
+                Compute(claim, _mainScratch, MipScratch(false));
                 lock (_gate)
                 {
                     _specRefs[_slots[claim].Spec]--;
@@ -325,12 +357,16 @@ namespace FoilLab.Sim
             }
         }
 
-        // note the newest grid wanted; frees slots far behind it and wakes the worker
+        // note the newest grid wanted; frees slots far behind it and wakes the worker. A clock rewound by more than the render lag
+        // (FoilSim.Reset sets T to 0: TakeoffDemo, CourseAutopilot, RaceSetup) moves it back too, else the worker keeps computing
+        // ahead of the old time and every grid the sim needs is synthesized on the main thread (~25 ms each) until it catches up.
         void Advance(long n)
         {
-            if (n <= _maxN) return;
+            bool rewind = _maxN != long.MinValue && n < _maxN - Lookahead - 2;
+            if (n <= _maxN && !rewind) return;
             lock (_gate)
             {
+                if (rewind && _pending >= 0 && _pendingFrom > n + Lead) _pendingFrom = n + Lead;   // a queued change still lands Lead steps on
                 _maxN = n;
                 Promote(n - 2);
                 Monitor.PulseAll(_gate);
@@ -378,7 +414,7 @@ namespace FoilLab.Sim
                 if (kind == 0 || (kind == 2 && claim < 0)) { Monitor.Wait(_gate, 500); return 0; }
             }
             if (kind == 1) { BuildPending(); return 1; }
-            Compute(claim, _workScratch);
+            Compute(claim, _workScratch, MipScratch(true));
             lock (_gate)
             {
                 _specRefs[_slots[claim].Spec]--;
@@ -639,19 +675,42 @@ namespace FoilLab.Sim
         /// <summary>Offset of mip `level` in such a chain.</summary>
         public static int MipOffset(int n, int ch, int level) { int t = 0, s = n; for (int l = 0; l < level; l++, s >>= 1) t += s * s * ch; return t; }
 
-        float[] _mipF;
 
         /// <summary>Pack grid n of cascade c for upload. Ridden cascades: d = N²·4 floats (Dx, Dy, Dz, Jxz) and nrm = the half
-        /// mip chain of (Sx, Sz, Jxx, Jzz); the detail cascade: nrm = the half mip chain of (Sx, Sz), d unused. Main thread.</summary>
+        /// mip chain of (Sx, Sz, Jxx, Jzz); the detail cascade: nrm = the half mip chain of (Sx, Sz), d unused. Main thread.
+        /// Copies what the computing thread packed (Compute); packs here only if the detail switch changed since.</summary>
         public void PackGrid(long n, int c, float[] d, ushort[] nrm)
         {
             int si = Need(n, -1);
             lock (_gate) _pinA = si;
-            var f = _slots[si].F[c];
+            var s = _slots[si]; var cc = Cascades[c];
+            if (s.Packed && s.PackedDetail == _detail)
+            {
+                if (cc.Ridden) Array.Copy(s.PD[c], d, s.PD[c].Length);
+                Array.Copy(s.PN[c], nrm, s.PN[c].Length);
+                return;
+            }
+            PackNrm(s.F[c], cc, _detail, d, nrm, MipScratch(false));
+        }
+
+        /// <summary>Pack the second moments of cascade c's slope at grid n for LEAN mapping: the half mip chain of (Sx², Sz², SxSz, 0),
+        /// box-filtered like the slopes themselves, so mip(Sx²) − mip(Sx)² is the slope variance inside a pixel's footprint
+        /// (Olano and Baker 2010). Zero when the detail cascades are off. mom = MipChainLength(N, 4) elements. Main thread.</summary>
+        public void PackMoments(long n, int c, ushort[] mom)
+        {
             var cc = Cascades[c];
+            if (!cc.Ridden && !_detail) { Array.Clear(mom, 0, MipChainLength(cc.N, 4)); return; }
+            int si = Need(n, -1);
+            lock (_gate) _pinA = si;
+            var s = _slots[si];
+            if (s.Packed && s.PackedDetail == _detail) { Array.Copy(s.PM[c], mom, s.PM[c].Length); return; }
+            PackMom(s.F[c], cc, _detail, mom, MipScratch(false));
+        }
+
+        // the packing itself: thread-safe given its own scratch mf (>= N²·4 floats)
+        static void PackNrm(float[][] f, OceanCascade cc, bool detail, float[] d, ushort[] nrm, float[] mf)
+        {
             int nn = cc.N, m = nn * nn, ch = cc.Ridden ? 4 : 2;
-            if (_mipF == null || _mipF.Length < m * 4) _mipF = new float[m * 4];   // once, at the largest cascade
-            var mf = _mipF;
             if (cc.Ridden)
             {
                 float[] dx = f[OceanCascade.FDx], dy = f[OceanCascade.FDy], dz = f[OceanCascade.FDz], jxz = f[OceanCascade.FJxz];
@@ -666,11 +725,29 @@ namespace FoilLab.Sim
             else
             {
                 float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz];
-                bool on = _detail;
-                for (int i = 0; i < m; i++) { mf[2 * i] = on ? sx[i] : 0; mf[2 * i + 1] = on ? sz[i] : 0; }
+                for (int i = 0; i < m; i++) { mf[2 * i] = detail ? sx[i] : 0; mf[2 * i + 1] = detail ? sz[i] : 0; }
             }
-            // level 0, then box-filtered levels (the float averages are kept in place at the head of mf)
-            for (int i = 0; i < m * ch; i++) nrm[i] = Half(mf[i]);
+            MipChain(mf, nn, ch, nrm);
+        }
+
+        static void PackMom(float[][] f, OceanCascade cc, bool detail, ushort[] mom, float[] mf)
+        {
+            int nn = cc.N, m = nn * nn;
+            if (!cc.Ridden && !detail) { Array.Clear(mom, 0, MipChainLength(nn, 4)); return; }
+            float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz];
+            for (int i = 0; i < m; i++)
+            {
+                int o = 4 * i;
+                mf[o] = sx[i] * sx[i]; mf[o + 1] = sz[i] * sz[i]; mf[o + 2] = sx[i] * sz[i]; mf[o + 3] = 0;
+            }
+            MipChain(mf, nn, 4, mom);
+        }
+
+        // level 0, then box-filtered levels (the float averages are kept in place at the head of mf)
+        static void MipChain(float[] mf, int nn, int ch, ushort[] dst)
+        {
+            int m = nn * nn;
+            for (int i = 0; i < m * ch; i++) dst[i] = Half(mf[i]);
             int size = nn, off = m * ch;
             while (size > 1)
             {
@@ -681,48 +758,10 @@ namespace FoilLab.Sim
                         {
                             float v = 0.25f * (mf[((2 * y) * size + 2 * x) * ch + k] + mf[((2 * y) * size + 2 * x + 1) * ch + k]
                                              + mf[((2 * y + 1) * size + 2 * x) * ch + k] + mf[((2 * y + 1) * size + 2 * x + 1) * ch + k]);
-                            mf[(y * h + x) * ch + k] = v;   // reads stay ahead of writes (row 2y ≥ y)
-                            nrm[off + (y * h + x) * ch + k] = Half(v);
+                            mf[(y * h + x) * ch + k] = v;   // reads stay ahead of writes (row 2y >= y)
+                            dst[off + (y * h + x) * ch + k] = Half(v);
                         }
                 off += h * h * ch;
-                size = h;
-            }
-        }
-
-        /// <summary>Pack the second moments of cascade c's slope at grid n for LEAN mapping: the half mip chain of (Sx², Sz², SxSz, 0),
-        /// box-filtered like the slopes themselves, so mip(Sx²) − mip(Sx)² is the slope variance inside a pixel's footprint
-        /// (Olano and Baker 2010). Zero when the detail cascades are off. mom = MipChainLength(N, 4) elements. Main thread.</summary>
-        public void PackMoments(long n, int c, ushort[] mom)
-        {
-            var cc = Cascades[c];
-            int nn = cc.N, m = nn * nn;
-            if (_mipF == null || _mipF.Length < m * 4) _mipF = new float[m * 4];
-            var mf = _mipF;
-            if (!cc.Ridden && !_detail) { Array.Clear(mom, 0, MipChainLength(nn, 4)); return; }
-            int si = Need(n, -1);
-            lock (_gate) _pinA = si;
-            var f = _slots[si].F[c];
-            float[] sx = f[OceanCascade.FSx], sz = f[OceanCascade.FSz];
-            for (int i = 0; i < m; i++)
-            {
-                int o = 4 * i;
-                mf[o] = sx[i] * sx[i]; mf[o + 1] = sz[i] * sz[i]; mf[o + 2] = sx[i] * sz[i]; mf[o + 3] = 0;
-            }
-            for (int i = 0; i < m * 4; i++) mom[i] = Half(mf[i]);
-            int size = nn, off = m * 4;
-            while (size > 1)
-            {
-                int h = size >> 1;
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < h; x++)
-                        for (int k = 0; k < 4; k++)
-                        {
-                            float v = 0.25f * (mf[((2 * y) * size + 2 * x) * 4 + k] + mf[((2 * y) * size + 2 * x + 1) * 4 + k]
-                                             + mf[((2 * y + 1) * size + 2 * x) * 4 + k] + mf[((2 * y + 1) * size + 2 * x + 1) * 4 + k]);
-                            mf[(y * h + x) * 4 + k] = v;
-                            mom[off + (y * h + x) * 4 + k] = Half(v);
-                        }
-                off += h * h * 4;
                 size = h;
             }
         }

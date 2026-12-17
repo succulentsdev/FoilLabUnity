@@ -608,9 +608,29 @@ namespace FoilLab
             return t;
         }
 
+        // per-section markers (FoilLab.Env.*) so the Profiler shows where this frame's water / sky work goes
+        static readonly string[] SegNames = { "Setup", "WaveUploadPush", "DriverUpdate", "WaveSimStep", "LocalFluidStep", "WakeLog",
+            "Uniforms", "FftUpload", "FxPush", "WakeMaskKelvin", "HullWetnessBow", "Underwater", "SheetsChine", "SkyLight" };
+        static ProfilerMarker[] _segMarkers;
+        int _seg = -1;
+        void Seg(int k)
+        {
+            if (_segMarkers == null) { _segMarkers = new ProfilerMarker[SegNames.Length]; for (int i = 0; i < SegNames.Length; i++) _segMarkers[i] = new ProfilerMarker("FoilLab.Env." + SegNames[i]); }
+            if (_seg >= 0) _segMarkers[_seg].End();
+            _seg = k; _segMarkers[k].Begin();
+        }
+        void SegEnd() { if (_seg >= 0) { _segMarkers[_seg].End(); _seg = -1; } }
+
         void LateUpdate()
         {
+            try { LateUpdateBody(); }
+            finally { SegEnd(); }
+        }
+
+        void LateUpdateBody()
+        {
             if (runner == null || runner.Sim == null || viewCamera == null) return;
+            Seg(0);
             if (_appliedDay != day || _appliedExternal != ExternalSky) ApplyLook();
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
             if (_driver.IsWater == null && (Time.frameCount & 31) == 0)   // the terrain builds its DEM queries after this view starts
@@ -639,6 +659,7 @@ namespace FoilLab
             }
             if (_shelter != null && runner.Waves != null && !ReferenceEquals(runner.Waves.Shelter, _shelter)) runner.Waves.SetShelter(_shelter);
             if (runner.Sim != null && !ReferenceEquals(runner.Sim.Seabed, _shelter)) runner.Sim.Seabed = _shelter;   // grounding (Realism)
+            Seg(1);
             _waveUpload.Push(runner.Waves != null ? runner.Waves.Shelter : null);
             // realistic water: the wave-equation wake (120 m, displaces and bends the surface); web look: the web build's field
             bool waveOn = _waveSim != null && _waveSim.Supported && _water.GetShaderPassEnabled("SRPDefaultUnlit");
@@ -652,16 +673,19 @@ namespace FoilLab
             if (_waveSim != null) _waveSim.Diagnostics = diag;
             Shader.SetGlobalFloat(LocalComposeDeltaId, diag.localComposite - 1f);
             Shader.SetGlobalFloat(LocalOverlapId, diag.oldLocalOverlap ? 1f : 0f);   // unset reads 0: the partition
+            Seg(2);
             runner.GetInterpolatedPose(out var hullPosition, out var hullRotation);
             _driver.Update(runner.Sim, runner.Waves, camWeb, runner.RenderTime, RenderWaterPose.FromUnity(hullPosition, hullRotation));
             var d = _driver;
             if (waveOn)
             {
+                Seg(3);
                 if (d.Reset || !_waveWasOn) _waveSim.Clear();
                 _waveSim.BindWaves(runner.Waves);
                 _waveSim.Step(d);
                 if (localHullWater && _localFluid != null)
                 {
+                    Seg(4);
                     _localFluid.FoamGain = (float)WhiteWater.LocalFoamGain(d.Hulls, d.HullFxCount, _waveSim.whiteWater);
                     _localFluid.Step(runner.Sim, d);
                 }
@@ -676,6 +700,7 @@ namespace FoilLab
                 _wake.Step(d);
                 _wake.Publish(_water);
             }
+            Seg(5);
             _waveWasOn = waveOn;
             if (d.Reset) _wakeLog.Reset();
             _wakeLog.Update(diag, runner.Sim, d, waveOn ? _waveSim : null, waveOn && localHullWater ? _localFluid : null);
@@ -697,6 +722,7 @@ namespace FoilLab
             for (int i = 0; i < WaterUniformDriver.NC; i++)
                 _contacts[i] = new Vector4(d.Contacts[i * 4], d.Contacts[i * 4 + 1], d.Contacts[i * 4 + 2], d.Contacts[i * 4 + 3]);
 
+            Seg(6);
             var w = _water;
             var optical = runner.Sim.Out;
             float ch = Mathf.Cos((float)optical.Heading), sh = Mathf.Sin((float)optical.Heading);
@@ -725,10 +751,14 @@ namespace FoilLab
                 ocean.DetailEnabled = tier == WaterMeshTier.Ultra || tier == WaterMeshTier.High;
                 if (_fftUpload == null) _fftUpload = new FftOceanUpload();
             }
+            Seg(7);
             _fftUpload?.Update(ocean, d.SeaTime, d.GridOffX, d.GridOffZ, w);
+            Seg(8);
             _fx.Push(d, _waveA, _waveB, viewCamera);
+            Seg(9);
             _wakeMask?.Render(d, w, w.GetShaderPassEnabled("SRPDefaultUnlit"), !waveOn);   // realistic pass on: the water draws the wake (the ribbon mask only without the wave wake)
             _kelvin?.Render(d, w.GetShaderPassEnabled("SRPDefaultUnlit"));
+            Seg(10);
             UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
@@ -768,8 +798,10 @@ namespace FoilLab
             w.SetVector(EnvironmentViewIds.uDetailAmp, new Vector4((float)d.DetailAmpX, (float)d.DetailAmpY, 0, 0));
             w.SetFloat(EnvironmentViewIds.uWhitecap, (float)d.Whitecap);
             w.SetFloat(EnvironmentViewIds.uCamUnder, d.CamUnder ? 1 : 0);
+            Seg(11);
             _under?.Update(viewCamera, w, runner.Waves, d.SeaTime);
             w.SetVector(EnvironmentViewIds.uGridOffset, new Vector4((float)d.GridOffX, (float)d.GridOffZ, 0, 0));
+            Seg(12);
             if (_sheets != null)
             {
                 var material = _sheets.Material;
@@ -796,6 +828,7 @@ namespace FoilLab
             bool shadows = day && quality == WaterQuality.High && mainLight != null && mainLight.shadows != LightShadows.None;
             w.SetVector(EnvironmentViewIds.uSunShadowP, new Vector4(shadows ? 1 : 0, 0, 0, 0));
 
+            Seg(13);
             _sky.SetFloat(EnvironmentViewIds.uUnder, d.CamUnder ? 1 : 0);
             _sky.SetFloat(EnvironmentViewIds.uTime, (float)d.Time);
             _skyT.position = viewCamera.transform.position;
