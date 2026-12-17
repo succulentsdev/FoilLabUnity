@@ -332,9 +332,10 @@ namespace FoilLab.Sim
             double fr = Math.Abs(st.U) / Math.Sqrt(G * hull.Length);
             double frLift = Clamp(fr - 0.35, 0, 1.2);
             double frSquat = R.SquatK > 0 ? Clamp((fr - 0.22) / 0.40, 0, 1) * (1 - 0.55 * Clamp((fr - 0.85) / 0.60, 0, 1)) : 0;
+            _sprayHull = _sprayRudder = 0;
             for (int hIdx = 0; hIdx < _nHulls; hIdx++)
             {
-                double wl = 0;
+                double wl = 0, spB = 0; V3 spAt = V3.Zero; bool aftWet = false;
                 double z0 = _nHulls == 2 ? (hIdx == 0 ? -hull.CentreZ : hull.CentreZ) : 0;
                 for (int i = 0; i < n; i++)
                 {
@@ -459,9 +460,28 @@ namespace FoilLab.Sim
                     _M = new V3(_M.x - cR * st.P, _M.y, _M.z);
                     _cRoll += cR;
                     AccStation(cL, a * dx, T, dx, cI, cLat, kI);
+                    if (_stU[i] > 0.2 && _stU[i] < 0.8 && bwl > spB) { spB = bwl; spAt = cL; }   // the bow shoulder: the spray root
+                    if (_stU[i] < -0.6) aftWet = true;
+                }
+                // spray (FoilSim.Spray.cs): each hull's bow sheet, and its rudder blade's rooster tail while the hull is down aft
+                if (R.SprayCdHull > 0 && spB > 0)
+                {
+                    // the spray root is the hull's running waterline beam, no wider than its design beam: a bow driven into a wave
+                    // face is the deck-wash term's (DeckCd), not a wider spray sheet
+                    double d = SprayDrag(Math.Abs(st.U), Math.Min(spB, R.HalfBeam.HasValue ? 2 * R.HalfBeam.Value : spB), fr, -st.Th * R2D * R.SprayTrimK, R.SprayCdHull);
+                    ApplyAt(spAt, new V3(-d * Math.Sign(st.U), 0, 0)); _sprayHull += d;
+                }
+                if (R.SprayCdRudder > 0 && aftWet && Boat.Rudder != null)
+                {
+                    double d = SprayDrag(Math.Abs(st.U), R.RudderSprayT, fr, 0, R.SprayCdRudder);
+                    ApplyAt(ToLevel(new V3(Boat.Rudder.X, 0, z0)), new V3(-d * Math.Sign(st.U), 0, 0)); _sprayRudder += d;
                 }
             }
         }
+        double _sprayHull, _sprayRudder;
+        /// <summary>Spray drag of the hulls and of the rudder blades in the last step (N).</summary>
+        public double SprayDragHulls => _sprayHull;
+        public double SprayDragRudders => _sprayRudder;
 
         /// <summary>Residuary (wave-making) resistance: buoyant weight × a wall in Froude number, softened by slenderness.
         /// Realism.PerHullWave (cats): each hull pays for its own load. The wall's slenderness law, Rr/Δ ∝ (L/∇^⅓)^-1.5, read per

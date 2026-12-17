@@ -62,9 +62,10 @@ namespace FoilLab.Tests
         [TestCase(TwoUp.Off, true)]
         public void ReachesHardWithoutPitchpoling(TwoUp twoUp, bool realistic)
         {
+            // in 20 kt the crew sit right aft (CrewX -1), as real H16 sailors do; further forward, solo, she trips on her bow spray and pitchpoles
             foreach (var (tws, twa) in new[] { (15.0, 90.0), (15.0, 120.0), (20.0, 90.0), (20.0, 120.0) })
             {
-                var c = new SimControls { Tws = tws, Twa = twa, MainSheet = 80, JibSheet = 80, CrewMode = CrewMode.Trapeze, Foil = FoilType.J, TwoUp = twoUp, SmallCatRealistic = realistic, CrewMassOverride = realistic ? 80 : (double?)null };
+                var c = new SimControls { Tws = tws, Twa = twa, MainSheet = 80, JibSheet = 80, CrewMode = CrewMode.Trapeze, CrewX = tws >= 18 ? -1 : -0.8, Foil = FoilType.J, TwoUp = twoUp, SmallCatRealistic = realistic, CrewMassOverride = realistic ? 80 : (double?)null };
                 var s = new FoilSim("hobie16", c, null, new ResetOptions { Model = PhysicsModel.Realism });
                 s.Reset(new ResetOptions { Controls = ControlPatch.From(c), U0 = 4 });
                 double minP = 0;

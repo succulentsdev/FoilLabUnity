@@ -251,6 +251,10 @@ namespace FoilLab.Sim
         public double ResidRise = 0;          // residuary past the hump: the wall grows by 1 + this·(Fr_L − 0.6) (to Fr_L 1.8) instead of levelling off
         public double DownwindFullK = 0;      // downwind sail shape: mast fully rotated, outhaul and downhaul eased, so the leeward
         public double DownwindFromDeg = 60, DownwindSpanDeg = 30;   // sails carry this much more lift and drag from this AWA (full over the span)
+        public double SprayCdHull = 0;        // spray drag of each hull's bow sheet, on ½ρV²·bwl² (FoilSim.SprayDrag; 0 = off)
+        public double SprayTrimK = 1;         // how strongly bow-down trim grows the hull spray (1: 5° bow down doubles it)
+        public double SprayCdRudder = 0;      // a surface-piercing rudder's spray, on ½ρV²·t² (Hoerner: ~0.24 for a strut)
+        public double RudderSprayT = 0.026;   // rudder blade thickness at the waterline (m)
         public bool PerHullWave = false;      // cats: wave drag per hull at its own live load (Rr ∝ Δ^1.5), so flying a hull costs drag
         public double HullInterference = 0;   // cats (PerHullWave): scale on the Insel/Molland hull-to-hull wave interference τ(Fn, s/L); 0 = off
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
