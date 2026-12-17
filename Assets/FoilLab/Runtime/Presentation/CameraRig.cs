@@ -113,6 +113,18 @@ namespace FoilLab
         bool _cursorLockedByRig;
         bool _freeLookCursorFree;                            // small cats' unlocked first person: the cursor was freed (Esc / M) until you click the view
         const double FreeLookDegPerPixel = 0.13;
+        // Small cats, the Rail camera (a second first-person view; C from Helm), sat out on the rail or out on the wire: the head is locked to the boat with a wide lens. The mouse
+        // tilts it a little (RailLockPitchDeg), A/D pan it slowly (RailLockPanRate, up to RailLockYawDeg) and it eases back to the bow
+        // when they are let go; RMB + mouse is the tiller (ManualHelm), the arrows still steer.
+        [Tooltip("Horizontal FOV (deg) of the locked rail / trapeze first-person view.")]
+        [SerializeField, Range(80f, 115f)] float railLockedHFov = 100f;
+        const double RailLockPitchDeg = 15, RailLockYawDeg = 35, RailLockPanRate = 30, RailLockReturnRate = 2.5;
+        double _railYawT, _railPitchT;
+        bool _railCam;   // the second first-person camera (C from Helm on a small cat): locked on the rail / wire; off it, the free look
+        /// <summary>The Rail camera is chosen (a second first-person view, small cats only).</summary>
+        public bool RailCam => _railCam && preset == Preset.Fpv;
+        /// <summary>The Rail camera is on and you are on the rail / wire, so the view is locked (ManualHelm: A/D pan the view, not the tiller).</summary>
+        public static bool RailLockedView { get; private set; }
         const float FreeLookMaxPitchDeg = 85f;
         // Horizon leveling & wave-slam micro-shake
         readonly HorizonLeveler _horizon = new HorizonLeveler();
@@ -126,7 +138,7 @@ namespace FoilLab
         /// <summary>True while the opening shot plays (no view button lit).</summary>
         public bool InIntro => _intro;
         /// <summary>The dock's camera buttons: pick a view now; it stops the opening shot as cameras.js setPreset does.</summary>
-        public void Choose(Preset p) { preset = p; if (_intro && p != Preset.Intro) SetPreset(p); }
+        public void Choose(Preset p) { preset = p; _railCam = false; if (_intro && p != Preset.Intro) SetPreset(p); }
 
         BoatCameraProfile Profile
         {
@@ -276,8 +288,14 @@ namespace FoilLab
             if (FoilLabInput.Pressed(FoilLabInput.K.C))
             {
                 Preset cur = _intro ? Preset.Intro : preset;
-                int idx = Array.IndexOf(CycleOrder, cur);
-                preset = idx < 0 ? CycleOrder[0] : CycleOrder[(idx + 1) % CycleOrder.Length];
+                bool smallCatNow = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
+                if (cur == Preset.Fpv && !_railCam && smallCatNow) _railCam = true;   // small cats: Helm -> Rail (the locked rail / wire view) -> next
+                else
+                {
+                    _railCam = false;
+                    int idx = Array.IndexOf(CycleOrder, cur);
+                    preset = idx < 0 ? CycleOrder[0] : CycleOrder[(idx + 1) % CycleOrder.Length];
+                }
             }
             // a real drag (> 6 px) stops the intro and hands the view to Orbit where it is
             if (_intro && Dragging)
@@ -489,6 +507,7 @@ namespace FoilLab
 
         void LateUpdate()
         {
+            RailLockedView = false;
             if (runner == null || runner.Sim == null || _o == null || cam == null)
             {
                 SetHelmCursorLock(false);
@@ -524,7 +543,7 @@ namespace FoilLab
             {
                 OrbitLive(boat, cfg, prof, t, dt);
                 _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
-                SetHelmCursorLock(false);
+                SetHelmCursorLock(ManualHelm.MouseSteering);   // RMB + mouse steers: the cursor is held while it does
                 ApplyFirstPersonState(false, Vector3.zero);
                 Apply(_active, cfg, prof, o, t, dt);
                 return;
@@ -542,7 +561,7 @@ namespace FoilLab
                 return;
             }
 
-            SetHelmCursorLock(false);
+            SetHelmCursorLock(ManualHelm.MouseSteering);   // RMB + mouse steers: the cursor is held while it does
             ApplyFirstPersonState(false, Vector3.zero);
 
             Desired(o, prof, boat, posU, rotU, h, ride, t, out var desPos, out var desTgt);
@@ -623,7 +642,35 @@ namespace FoilLab
             // panel the gaze holds where it was.
             bool smallCat = runner != null && runner.Sim != null && SmallCatBuoyancy.IsSmallCat(runner.Sim.Boat.Id);
             float maxYaw, minPitch, maxPitch;
-            if (smallCat)
+            bool railLock = _railCam && smallCat && o != null && (o.CrewStance == (int)CatamaranCrewStance.Hiking || o.CrewStance == (int)CatamaranCrewStance.Trapeze)
+                && !CatamaranCrewController.PlayerWalking;   // sat out on the rail or out on the wire (the player's crew or the auto-crew)
+            if (railLock)
+            {   // locked rail / wire view (see RailLockedView): cursor captured as for the free look, so the mouse never leaves the window
+                RailLockedView = true;
+                if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.M].wasPressedThisFrame)) _freeLookCursorFree = true;
+                var mouse = Mouse.current;
+                if (_freeLookCursorFree && mouse != null && mouse.leftButton.wasPressedThisFrame && Application.isFocused && !panelOpen && !OverUI)
+                    _freeLookCursorFree = false;
+                bool capture = Application.isFocused && Time.timeScale > 0.01f && (runner == null || !runner.Paused) && !altHeld && !panelOpen && !_freeLookCursorFree;
+                SetHelmCursorLock(capture || ManualHelm.MouseSteering);
+                if (kb != null && kb[UnityEngine.InputSystem.Key.T].wasPressedThisFrame) { _railYawT = 0; _railPitchT = 0; }   // T: eyes front
+                if (capture && mouse != null && !ManualHelm.MouseSteering)
+                {   // the mouse tilts the head (up / down only: sideways it is the tiller's, with RMB)
+                    double yNone = 0;
+                    CameraModel.AccumulateHelmLook(ref yNone, ref _railPitchT, 0, mouse.delta.ReadValue().y, helmLookSensitivity * FreeLookDegPerPixel / 0.45, 0, -RailLockPitchDeg, RailLockPitchDeg);
+                }
+                bool panL = !ManualHelm.InputBlocked && kb != null && kb[UnityEngine.InputSystem.Key.A].isPressed;
+                bool panR = !ManualHelm.InputBlocked && kb != null && kb[UnityEngine.InputSystem.Key.D].isPressed;
+                if (panL != panR) _railYawT = Clamp(_railYawT + (panR ? 1 : -1) * RailLockPanRate * dt, -RailLockYawDeg, RailLockYawDeg);
+                else _railYawT *= Math.Exp(-RailLockReturnRate * dt);   // let go: back to the bow
+                double kr = 1 - Math.Exp(-8 * dt);   // eases in from wherever the free look left the head
+                _headYaw = (_headYaw + 540.0) % 360.0 - 180.0;
+                _headYaw += (_railYawT - _headYaw) * kr;
+                _headPitch += (_railPitchT - _headPitch) * kr;
+                _helmYawT = _headYaw; _helmPitchT = _headPitch; _trapLook = 0f;
+                maxYaw = 1e6f; minPitch = -FreeLookMaxPitchDeg; maxPitch = FreeLookMaxPitchDeg;
+            }
+            else if (smallCat)
             {   // Small cats: the first-person view is unlocked. The mouse turns the head freely (all the way round, nearly straight up and
                 // down) with the cursor captured, trapeze included. Esc / M or holding Alt frees the cursor; a click on the view takes it back.
                 if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.M].wasPressedThisFrame)) _freeLookCursorFree = true;
@@ -633,7 +680,8 @@ namespace FoilLab
                 bool capture = Application.isFocused && Time.timeScale > 0.01f && (runner == null || !runner.Paused) && !altHeld && !panelOpen && !_freeLookCursorFree;
                 SetHelmCursorLock(capture);
                 if (kb != null && kb[UnityEngine.InputSystem.Key.T].wasPressedThisFrame) { _headYaw = 0; _headPitch = 0; }   // T: eyes front
-                if (capture && mouse != null)
+                _railYawT = 0; _railPitchT = 0;   // the next time on the rail starts eyes front
+                if (capture && mouse != null && !ManualHelm.MouseSteering)
                 {
                     var d = mouse.delta.ReadValue();
                     CameraModel.AccumulateHelmLook(ref _headYaw, ref _headPitch, d.x, d.y, helmLookSensitivity * FreeLookDegPerPixel / 0.45, 1e6, -FreeLookMaxPitchDeg, FreeLookMaxPitchDeg);
@@ -912,6 +960,8 @@ namespace FoilLab
 
             if (!manageFov) return;
             double target = FovTarget(active, prof, o.SpeedKt);
+            if (active == Preset.Fpv && RailLockedView && !_intro && cam != null)   // the wide locked rail / wire lens, as a vertical FOV for this aspect
+                target = 2 * Math.Atan(Math.Tan(railLockedHFov * 0.5 * D2R) / Clamp(cam.aspect, 0.3, 4)) * SimMath.R2D;
             if (active != Preset.Orbit && active != Preset.Intro && !_intro)
             {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in. Small cats: the wheel trims the sheets
                 if (!OverUI && !CatamaranCrewController.WheelSheets) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));

@@ -43,6 +43,8 @@ namespace FoilLab
         [SerializeField] Key aftKey = Key.S;
         [SerializeField] Key portKey = Key.A;
         [SerializeField] Key starboardKey = Key.D;
+        [SerializeField] Key slideAftKey = Key.Q;     // on the rail / wire: Q slides you aft, E forward
+        [SerializeField] Key slideForeKey = Key.E;
         [SerializeField] Key trapezeInteractKey = Key.F;
         [SerializeField] Key crouchKey = Key.LeftCtrl;
         [SerializeField] Key altCrouchKey = Key.RightCtrl;
@@ -235,11 +237,14 @@ namespace FoilLab
             if (!_initializedForBoat || !string.Equals(_activeClassId, runner.Sim.Boat.Id, System.StringComparison.OrdinalIgnoreCase))
                 OnBoatRebuilt();
 
-            // Rail-locked scheme. On the rail (sat out or trapezed) and at the tiller, Q/E steer and the wheel sheets (ManualHelm); A/D slide you
-            // along the rail (screen-left/right, you face outboard); F hooks / unhooks the wire; Ctrl brings you in off the wire, then steps you off
-            // the rail into 1st-person WASD walking. Walking, WASD move you, Ctrl crouches, F takes the tiller (or furls the jib); walk into the rail to sit on it again.
+            // Rail-locked scheme. On the rail (sat out or trapezed) and at the tiller, A/D steer and the wheel sheets (ManualHelm); Q/E slide you
+            // aft/forward along the rail. W climbs: wire -> rail -> 1st-person WASD walking; S goes back down: rail -> wire (F also hooks / unhooks).
+            // Ctrl crouches on the wire (weight inboard). Walking, WASD move you, Ctrl crouches, F takes the tiller (or furls the jib); walk into the rail to sit on it again.
             var kb = Keyboard.current;
             float fa = (KeyHeld(kb, foreKey) ? 1f : 0f) - (KeyHeld(kb, aftKey) ? 1f : 0f);
+            float slide = (KeyHeld(kb, slideForeKey) ? 1f : 0f) - (KeyHeld(kb, slideAftKey) ? 1f : 0f);
+            bool wasManual = manualCrewActive;
+            bool upPressed = KeyPressed(kb, foreKey), downPressed = KeyPressed(kb, aftKey);
             float lat = (KeyHeld(kb, starboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey) ? 1f : 0f);
             bool interactE = KeyPressed(kb, trapezeInteractKey);
             bool ctrlHeld = KeyHeld(kb, crouchKey, altCrouchKey);
@@ -253,7 +258,7 @@ namespace FoilLab
             if (jibToggle) _jibFurlTarget = _jibFurlTarget > 0.5f ? 0f : 1f;
 
             // taking the crew from the auto-crew: put them on the rail first, so the rail commands below have a rail to act on
-            bool takeCrew = !manualCrewActive && (fa != 0f || lat != 0f || cross || ctrlPressed || (interactE && !jibToggle));
+            bool takeCrew = !manualCrewActive && (fa != 0f || slide != 0f || cross || ctrlPressed || (interactE && !jibToggle));
             if (takeCrew)
             {
                 EnableManualCrew(true);
@@ -270,14 +275,12 @@ namespace FoilLab
                 if (onTramp && cameraRig != null && cameraRig.Current != CameraRig.Preset.Fpv)
                     _pendingSnapRail = true;   // walking and tillering are 1st person; leaving it sits you back on the rail
 
-                if (ctrlPressed && _model.Stance == CatamaranCrewStance.Trapeze && !_model.IsCrossing)
+                // W climbs the ladder (wire -> rail -> walking), S goes back down (rail -> wire); taps only, and not on the frame the crew was taken
+                if (wasManual && !_model.IsCrossing)
                 {
-                    _pendingInteractTrap = true; _ctrlLatch = true;   // come in off the wire; Ctrl again steps off the rail
-                }
-                if (ctrlPressed && _model.Stance == CatamaranCrewStance.Hiking)
-                {
-                    _pendingStepOff = true; _ctrlLatch = true;
-                    EnterFirstPerson();
+                    if (upPressed && _model.Stance == CatamaranCrewStance.Trapeze) _pendingInteractTrap = true;
+                    else if (upPressed && _model.Stance == CatamaranCrewStance.Hiking) { _pendingStepOff = true; EnterFirstPerson(); }
+                    else if (downPressed && _model.Stance == CatamaranCrewStance.Hiking) _pendingInteractTrap = true;
                 }
                 if (interactE && !jibToggle)
                 {
@@ -295,10 +298,10 @@ namespace FoilLab
                 if (m > 1f) { rf /= m; rr /= m; }
                 fa = rf; lat = rr;
             }
-            if (!onTramp) fa = -lat * _model.ActiveSide;   // on the rail you face outboard: bow is screen-left on starboard (A), screen-right on port (D)
+            if (!onTramp) fa = slide;   // on the rail / wire: E slides you forward, Q back
             _heldForeAft = fa;
-            _heldLateral = onTramp ? lat : 0f;   // Q/E are the rudder; A/D walk the trampoline or slide the rail
-            _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance == CatamaranCrewStance.OnTrampoline;
+            _heldLateral = onTramp ? lat : 0f;   // A/D are the rudder; they strafe only on the open trampoline
+            _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance != CatamaranCrewStance.Hiking;   // crouch on the wire (draws you in, weight inboard) or the tramp
         }
 
         const float TillerReach = 3.4f, TillerLookSlackM = 0.18f, TillerLookConeDeg = 9f;
@@ -544,7 +547,7 @@ namespace FoilLab
                 : _promptIsJib ? (_jibFurlTarget > 0.5f ? "Furl jib" : "Unfurl jib") : _promptTrapezed ? "Unhook wire" : "Trapeze";
             GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), label, _labelStyle);
             if (_promptTrapezed)
-                GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "A/D slide · Ctrl come in · Q/E steer", _subStyle);
+                GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "Q/E slide · W in · Ctrl crouch", _subStyle);
         }
 
         void EnsureGuiResources()

@@ -23,6 +23,9 @@ namespace FoilLab
         public static bool PlayerSheetingIn;
         /// <summary>Set while you're walking the deck: the helm keys don't sail her (A/D, Shift/Ctrl are yours to walk with).</summary>
         public static bool InputBlocked;
+        /// <summary>RMB is held and the mouse is the tiller (CameraRig keeps the cursor captured meanwhile).</summary>
+        public static bool MouseSteering { get; private set; }
+        const double MOUSE_TILLER_DEG_PER_PX = 0.08, MOUSE_TWA_DEG_PER_PX = 0.12;   // ~375 px from centre to full lock
         /// <summary>HelmSequenceCapture: a scripted steer in -1..1 (+1 port) and power 0..1 in place of the keys; NaN = off.</summary>
         public static float ScriptedSteer = float.NaN, ScriptedPower = float.NaN;
         public enum Assist { Full, Sport, Sim }
@@ -93,6 +96,7 @@ namespace FoilLab
             // the main-dumping crew: off only for a Sim sailor in Manual
             c.AutoEase = manual && !demo && assist == Assist.Sim ? AutoEase.Late : AutoEase.On;
             PlayerSheetingIn = false;
+            MouseSteering = false;
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
@@ -104,10 +108,14 @@ namespace FoilLab
             bool crewKeys = CatamaranCrewController.SmallCatActiveNow;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            // small cats: Q/E steer (A/D slide you along the rail / walk you); every other boat keeps A/D
-            Key kl = crewKeys ? Key.Q : Key.A, kr = crewKeys ? Key.E : Key.D;
-            bool left = Down(kb, Key.LeftArrow) || Down(kb, kl) || ls.x < -0.4f;
-            bool right = Down(kb, Key.RightArrow) || Down(kb, kr) || ls.x > 0.4f;
+            bool adSteer = !CameraRig.RailLockedView;   // the locked rail / wire view pans with A/D; the arrows and RMB + mouse still steer
+            bool left = Down(kb, Key.LeftArrow) || (adSteer && Down(kb, Key.A)) || ls.x < -0.4f;
+            bool right = Down(kb, Key.RightArrow) || (adSteer && Down(kb, Key.D)) || ls.x > 0.4f;
+            // RMB + mouse: the mouse is on the tiller extension (right moves the bow right), in every view
+            var mouse = blocked ? null : Mouse.current;
+            MouseSteering = mouse != null && mouse.rightButton.isPressed && Application.isFocused && Time.timeScale > 0.01f
+                && (MouseSteering || !mouse.rightButton.wasPressedThisFrame || CameraRig.PointerOverUI == null || !CameraRig.PointerOverUI());
+            double mouseDx = MouseSteering ? mouse.delta.ReadValue().x : 0;
             float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
             if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)
@@ -124,7 +132,13 @@ namespace FoilLab
                 bool hingeBoat = _o != null && _o.HasTillerModel;   // a boat with a hinge model
                 bool hinge = hingeBoat && !double.IsNaN(_o.RudderTrailDeg);   // ... and a blade in the water
                 double load = _o != null ? System.Math.Abs(_o.TillerForceN) : 0;
-                if (steer != 0)
+                if (MouseSteering)
+                {   // held: the tiller sits where the mouse puts it (no trailing); flipped astern like the keys
+                    double m = -mouseDx * MOUSE_TILLER_DEG_PER_PX * (_astern && assist != Assist.Sim ? -1 : 1);
+                    double slow = hinge && m * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
+                    _tiller += m / slow;
+                }
+                else if (steer != 0)
                 {
                     double slow = hinge && steer * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
                     _tiller += steer * TILLER_RATE / (1 + kt / 15) / slow * dt;
@@ -141,8 +155,9 @@ namespace FoilLab
             }
             else
             {
-                if (double.IsNaN(_twa) || steer == 0) _twa = c.Twa;
+                if (double.IsNaN(_twa) || (steer == 0 && !MouseSteering)) _twa = c.Twa;
                 if (steer != 0) { _twa = Clamp(_twa + steer * side * STEER_RATE * dt, TWA_MIN, TWA_MAX); c.Twa = _twa; }
+                else if (MouseSteering && mouseDx != 0) { _twa = Clamp(_twa - mouseDx * side * MOUSE_TWA_DEG_PER_PX, TWA_MIN, TWA_MAX); c.Twa = _twa; }
             }
 
             bool up = Down(kb, Key.LeftShift) || Down(kb, Key.RightShift) || Down(kb, Key.UpArrow) || ls.y > 0.4f;
