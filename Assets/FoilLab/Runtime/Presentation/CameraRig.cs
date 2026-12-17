@@ -839,7 +839,7 @@ namespace FoilLab
                 var d = boat - _lastBoat; d.y = (float)(_camBaseY + _flyAbove - _lastCamY); _orbitTarget += d;
             }
             if (Dragging) { var md = FoilLabInput.MouseDelta; _oVaz += md.x * 0.005; _oVel -= md.y * 0.005; }
-            if (!OverUI) _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
+            if (!OverUI && !CatamaranCrewController.WheelSheets) _oDist = Clamp(_oDist * Math.Exp(-FoilLabInput.Scroll * 0.1), prof.MinOrbitDist, prof.MaxOrbitDist);
             _oAz += _oVaz; _oEl = Clamp(_oEl + _oVel, -Math.PI * 0.02, Math.PI * 0.5 - 0.01);
             _oVaz *= 1 - 0.08 * 60 * dt; _oVel *= 1 - 0.08 * 60 * dt;
             var tU = ToUnity(_orbitTarget);
@@ -891,8 +891,8 @@ namespace FoilLab
             if (!manageFov) return;
             double target = FovTarget(active, prof, o.SpeedKt);
             if (active != Preset.Orbit && active != Preset.Intro && !_intro)
-            {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in
-                if (!OverUI) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));
+            {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in. Small cats: the wheel trims the sheets
+                if (!OverUI && !CatamaranCrewController.WheelSheets) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));
                 target = Clamp(target * Math.Exp(_scrollZoom), 12, 100);
             }
             double fovOmega = active == Preset.Fpv ? 6.0 : 3.5;

@@ -3,8 +3,9 @@
 //   Sport — you trim (Shift / Ctrl = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
 //   Sim   — Shift / Ctrl sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
 // A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed, eases back to the [ / ] helm trim when
-// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats with the crew under your hands (WASD crew,
-// Ctrl crouch) steer with ←/→ and power with Shift and ↑/↓. While you walk the deck (DeckWalkController) InputBlocked holds the
+// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up =
+// sheets in) while you sit on the rail, trapeze or hold the tiller; Ctrl is the crew's there, never a sheet key. Off the rail, walking
+// the trampoline (CatamaranCrewController.PlayerWalking), the keys are off and the helmsman holds the TWA. While you walk the deck (DeckWalkController) InputBlocked holds the
 // keys off: the tiller eases back to the helm trim and the trimmers and the crew carry on. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
 // runner applies them (with the TWA left to the sim while on the tiller). Off = the built-in helmsman holds the TWA.
 using FoilLab.Sim;
@@ -30,7 +31,7 @@ namespace FoilLab
         [Range(0, 1)] [SerializeField] float power = 0.8f;
         [SerializeField] bool autoRake = true;
 
-        const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5;
+        const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5, WHEEL_SHEET = 4, WHEEL_POWER = 0.04;
         const double TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
         static readonly double[][] MANUAL_TRIM = { new[] { 40.0, 92, 92 }, new[] { 60.0, 86, 86 }, new[] { 75.0, 84, 84 }, new[] { 90.0, 80, 80 }, new[] { 105.0, 74, 74 },
             new[] { 120.0, 64, 62 }, new[] { 140.0, 50, 46 }, new[] { 160.0, 38, 34 }, new[] { 180.0, 28, 24 } };
@@ -77,7 +78,8 @@ namespace FoilLab
 
             // syncSimHelm: the player's tiller only in Manual with dynamic yaw; else the built-in helmsman holds the TWA
             bool demo = runner.Demo != null && runner.Demo.Playing;   // app.js demoActive: the demo has the helm
-            var want = manual && !classicYaw && !demo ? HelmMode.Rudder : HelmMode.Twa;
+            bool walking = CatamaranCrewController.PlayerWalking;   // small cat, off the rail: nobody holds the tiller, the helmsman holds the TWA
+            var want = manual && !classicYaw && !demo && !walking ? HelmMode.Rudder : HelmMode.Twa;
             if (c.Helm != want)
             {
                 if (want == HelmMode.Rudder) { _tiller = _o != null ? _o.RudderDeg : 0; c.Rudder = _tiller; }
@@ -90,15 +92,16 @@ namespace FoilLab
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
-            var kb = InputBlocked ? null : Keyboard.current;
-            var pad = InputBlocked ? null : Gamepad.current;
+            bool blocked = InputBlocked || walking;   // walking the trampoline: no steering or trimming
+            var kb = blocked ? null : Keyboard.current;
+            var pad = blocked ? null : Gamepad.current;
             Vector2 ls = pad != null ? pad.leftStick.ReadValue() : Vector2.zero;
-            // small cats with the crew under your hands: WASD walks the crew and Ctrl crouches, so steer ←/→ and power Shift ↑/↓
-            bool crewKeys = CatamaranCrewController.ManualOverrideActive;
+            // small cats: Ctrl is the crew's (crouch on the wire, step off the rail), so it never eases the sheets; the mouse wheel trims instead
+            bool crewKeys = CatamaranCrewController.SmallCatActiveNow;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            bool left = Down(kb, Key.LeftArrow) || (!crewKeys && Down(kb, Key.A)) || ls.x < -0.4f;
-            bool right = Down(kb, Key.RightArrow) || (!crewKeys && Down(kb, Key.D)) || ls.x > 0.4f;
+            bool left = Down(kb, Key.LeftArrow) || Down(kb, Key.A) || ls.x < -0.4f;
+            bool right = Down(kb, Key.RightArrow) || Down(kb, Key.D) || ls.x > 0.4f;
             float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
             if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)
@@ -123,7 +126,15 @@ namespace FoilLab
             bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow) || ls.y < -0.4f;
             int pw = (up ? 1 : 0) - (down ? 1 : 0);
             if (!float.IsNaN(ScriptedPower)) { power = ScriptedPower; _autoTrim = true; pw = 0; }
-            PlayerSheetingIn = pw > 0 && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
+            // small cats: the mouse wheel trims (notch up = in); it is the sheet control while you steer from the rail, trapeze or tiller
+            float wheel = !blocked && CatamaranCrewController.WheelSheets &&!(CameraRig.PointerOverUI != null && CameraRig.PointerOverUI())
+                ? FoilLabInput.Scroll : 0f;
+            if (wheel != 0f)
+            {
+                if (assist == Assist.Full) { power = (float)Clamp(power + wheel * WHEEL_POWER, 0, 1); _autoTrim = true; }
+                else { _autoTrim = false; c.MainSheet = Clamp(c.MainSheet + wheel * WHEEL_SHEET, 0, 100); c.JibSheet = Clamp(c.JibSheet + wheel * WHEEL_SHEET, 0, 100); }
+            }
+            PlayerSheetingIn = (pw > 0 || wheel > 0) && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
             {   // Sport / Sim: Shift / Ctrl (or ↑/↓) pull the sheets in / ease them, main and jib together

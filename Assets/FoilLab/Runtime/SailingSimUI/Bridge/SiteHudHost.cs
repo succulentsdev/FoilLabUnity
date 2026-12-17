@@ -325,12 +325,13 @@ namespace SailingSim.UI.Bridge
             if (helm != null && helm.Manual)
             {
                 string lvl = helm.Level == ManualHelm.Assist.Full ? "Full" : helm.Level == ManualHelm.Assist.Sim ? "Sim" : "Sport";
-                bool crewKeys = CatamaranCrewController.ManualOverrideActive;   // small cat, crew in hand: WASD / Ctrl are the crew's
+                bool crewKeys = CatamaranCrewController.SmallCatActiveNow;   // small cat: the wheel trims, Ctrl is the crew's
                 string pw = crewKeys
-                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/\u2193 power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/\u2193 sheets")
+                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 wheel power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 wheel sheets")
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/Ctrl sheets");
                 string steer = crewKeys
-                    ? (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 \u2190/\u2192 steer \u00b7 [/] trim" : "\u2190/\u2192 steer")
+                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk \u00b7 Ctrl crouch \u00b7 E tiller \u00b7 walk into the rail to sit"
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim \u00b7 Tab 1st person" : "A/D steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " \u00b7 Z/X rake" : "")

@@ -13,6 +13,16 @@ namespace FoilLab
     {
         public static CatamaranCrewController ActiveInstance { get; private set; }
         public static bool ManualOverrideActive => ActiveInstance != null && ActiveInstance.IsSmallCatActive && ActiveInstance.ManualCrewActive;
+        /// <summary>A small cat is the active boat: Ctrl never sheets (it steps off the rail / crouches) and the mouse wheel sheets.</summary>
+        public static bool SmallCatActiveNow => ActiveInstance != null && ActiveInstance.IsSmallCatActive;
+        /// <summary>Crew in hand and off the rail, free on the trampoline (not at the tiller): WASD walk, nobody is steering or trimming.</summary>
+        public static bool PlayerWalking => ManualOverrideActive && ActiveInstance._model.Stance == CatamaranCrewStance.OnTrampoline && !ActiveInstance._model.AtTiller;
+        /// <summary>The player has the boat: sat on the rail, trapezed, at the tiller, or the auto crew has it. A/D steer, the wheel sheets.</summary>
+        public static bool HelmingNow => SmallCatActiveNow && !PlayerWalking;
+        /// <summary>Right mouse held: the wheel zooms the camera instead of trimming the sheets.</summary>
+        public static bool WheelZoomsCamera => Mouse.current != null && Mouse.current.rightButton.isPressed;
+        /// <summary>The wheel trims the sheets: small cat, steering from the rail / trapeze / tiller, right mouse not held.</summary>
+        public static bool WheelSheets => HelmingNow && !WheelZoomsCamera;
 
         [Header("References")]
         [SerializeField] SimRunner runner;
@@ -50,9 +60,14 @@ namespace FoilLab
         bool _initializedForBoat;
         string _activeClassId;
         bool _pendingInteractTrap, _pendingCrouchPress, _pendingCross, _heldCrouch;
+        bool _pendingStepOff, _pendingTiller, _pendingSnapRail, _ctrlLatch;
+        CameraRig.Preset _prevPreset = CameraRig.Preset.Follow;
         float _heldForeAft, _heldLateral;
 
         bool _promptVisibleThisFrame, _promptTrapezed, _promptIsJib;
+        string _promptTillerText;
+        bool _tillerLook, _tillerGrabOk;   // the camera is on the tiller, in reach: E would grab it (_tillerGrabOk: it was when E went down)
+        Vector3 _tillerAnchorU;
         Vector3 _promptWorldPosU;
 
         // Jib furl/stow: [E] near the jib toggles the target; the sim's JibFurl ramps to it (drives sail area, so power, heel and balance)
@@ -164,7 +179,7 @@ namespace FoilLab
             if (runner == null || runner.Sim == null || !_initializedForBoat) return false;
             var rig = runner.Sim.Boat.Rig;
             if (rig.JibArea <= 0) return false;
-            if (_model.WirePromptVisible || _model.IsCrossing || _model.Stance == CatamaranCrewStance.Trapeze) return false;
+            if (_model.IsCrossing || _model.Stance != CatamaranCrewStance.OnTrampoline || _model.AtTiller) return false;
             var o = runner.Sim.Out;
             double dx = o.CrewX - rig.JibCE.x, dz = o.CrewZ;
             return dx * dx + dz * dz < JibInteractRadius * JibInteractRadius;
@@ -175,6 +190,7 @@ namespace FoilLab
             if (runner != null && runner.Settings != null && runner.Settings.controls != null)
                 _jibFurlTarget = runner.Settings.controls.JibFurl > 0.5 ? 1f : 0f;
             _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
+            _pendingStepOff = _pendingTiller = _pendingSnapRail = _ctrlLatch = false;
             _heldForeAft = _heldLateral = 0f;
             _promptVisibleThisFrame = false;
             if (rigView == null) rigView = FindFirstObjectByType<BoatRigView>();
@@ -212,34 +228,111 @@ namespace FoilLab
             if (!LiveGameplayActive)
             {
                 _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
+                _pendingStepOff = _pendingTiller = _pendingSnapRail = _ctrlLatch = _tillerLook = _tillerGrabOk = false;
                 _heldForeAft = _heldLateral = 0f;
                 return;
             }
             if (!_initializedForBoat || !string.Equals(_activeClassId, runner.Sim.Boat.Id, System.StringComparison.OrdinalIgnoreCase))
                 OnBoatRebuilt();
 
+            // Rail-locked scheme. On the rail (sat out or trapezed) and at the tiller, A/D steer and the wheel sheets (ManualHelm); W/S slide you
+            // fore/aft along the rail; E hooks / unhooks the wire; Ctrl crouches on the wire, or steps you off the rail into 1st-person WASD
+            // walking. Walking, WASD move you, Ctrl crouches, E takes the tiller (or furls the jib); walk into the rail to sit on it again.
             var kb = Keyboard.current;
             float fa = (KeyHeld(kb, foreKey) ? 1f : 0f) - (KeyHeld(kb, aftKey) ? 1f : 0f);
             float lat = (KeyHeld(kb, starboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey) ? 1f : 0f);
             bool interactE = KeyPressed(kb, trapezeInteractKey);
-            bool crouchHeld = KeyHeld(kb, crouchKey, altCrouchKey);
-            bool crouchPressed = KeyPressed(kb, crouchKey) || KeyPressed(kb, altCrouchKey);
+            bool ctrlHeld = KeyHeld(kb, crouchKey, altCrouchKey);
+            bool ctrlPressed = KeyPressed(kb, crouchKey) || KeyPressed(kb, altCrouchKey);
             bool cross = KeyPressed(kb, crossTrampolineKey);
+            if (!ctrlHeld) _ctrlLatch = false;
 
-            _heldForeAft = fa;
-            _heldLateral = lat;
-            _heldCrouch = crouchHeld;
+            if (KeyPressed(kb, Key.Tab)) ToggleFirstPerson();
+
             bool jibToggle = interactE && JibPromptAvailable();
             if (jibToggle) _jibFurlTarget = _jibFurlTarget > 0.5f ? 0f : 1f;
-            else if (interactE && (manualCrewActive || _model.WirePromptVisible)) _pendingInteractTrap = true;
-            if (crouchPressed) _pendingCrouchPress = true;
-            if (cross) _pendingCross = true;
 
-            // A/D steer and Ctrl powers down on every boat (ManualHelm), so only W/S, Space and E on the wire take the crew in hand;
-            // once you have the crew, A/D walk them and Ctrl crouches (steer ←/→, power Shift ↑/↓)
-            bool anyCrewInput = fa != 0f || cross || (interactE && _model.WirePromptVisible);
-            if (anyCrewInput && !manualCrewActive)
+            // taking the crew from the auto-crew: put them on the rail first, so the rail commands below have a rail to act on
+            bool takeCrew = !manualCrewActive && (fa != 0f || cross || ctrlPressed || (interactE && !jibToggle));
+            if (takeCrew)
+            {
                 EnableManualCrew(true);
+                if (_model.Stance == CatamaranCrewStance.OnTrampoline)
+                    _model.SnapToRail(runner.Sim.St.TackSide);
+            }
+
+            bool onTramp = _model.Stance == CatamaranCrewStance.OnTrampoline;
+            _tillerAnchorU = default;
+            bool look = manualCrewActive && onTramp && !_model.IsCrossing && TillerLookedAt(out _tillerAnchorU);
+            _tillerLook = look && !_model.AtTiller;
+            if (manualCrewActive)
+            {
+                if (onTramp && cameraRig != null && cameraRig.Current != CameraRig.Preset.Fpv)
+                    _pendingSnapRail = true;   // walking and tillering are 1st person; leaving it sits you back on the rail
+
+                if (ctrlPressed && _model.Stance == CatamaranCrewStance.Hiking)
+                {
+                    _pendingStepOff = true; _ctrlLatch = true;
+                    EnterFirstPerson();
+                }
+                if (interactE && !jibToggle)
+                {
+                    if (onTramp) { if (_model.AtTiller || _tillerLook) { _pendingTiller = true; _tillerGrabOk = _tillerLook; } }   // grabbing needs you to be looking at it
+                    else _pendingInteractTrap = true;
+                }
+                if (cross && !onTramp) _pendingCross = true;
+            }
+
+            _heldForeAft = fa;
+            _heldLateral = onTramp ? lat : 0f;   // A/D are the rudder everywhere but the open trampoline
+            _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance != CatamaranCrewStance.Hiking;
+        }
+
+        const float TillerReach = 3.4f, TillerLookSlackM = 0.18f, TillerLookConeDeg = 9f;
+
+        /// <summary>True when the camera is looking at the tiller within reach: the view ray hits the tiller arm / rudder castings (a little
+        /// fattened), or passes within a small cone of them. Without a glb tiller to look at, standing at the station counts.
+        /// anchorU = where the E prompt sits (Unity world).</summary>
+        bool TillerLookedAt(out Vector3 anchorU)
+        {
+            anchorU = default;
+            var drv = GlbHardwareDriver.Active;
+            if (drv != null && drv.isActiveAndEnabled && drv.HasTillerGrab && drv.TillerGrabBounds(out var b))
+            {
+                var cam = Camera.main;
+                if (cam == null) return false;
+                anchorU = b.center + Vector3.up * 0.3f;
+                Vector3 eye = cam.transform.position, fwd = cam.transform.forward;
+                var fat = b; fat.Expand(TillerLookSlackM * 2f);
+                if (fat.IntersectRay(new Ray(eye, fwd), out float d) && d <= TillerReach) return true;
+                Vector3 to = b.center - eye;
+                float dist = to.magnitude;
+                return dist <= TillerReach && dist > 1e-3f && Vector3.Angle(fwd, to) <= TillerLookConeDeg;
+            }
+            if (_model.NearTiller)
+            {
+                var ta = _model.TillerAnchorLocal(runner.Sim.Boat);
+                runner.GetInterpolatedPose(out var bp, out var br);
+                anchorU = bp + br * SimToUnity.Point(ta.x, ta.y, ta.z);
+                return true;
+            }
+            return false;
+        }
+
+        void EnterFirstPerson()
+        {
+            if (cameraRig == null || cameraRig.Current == CameraRig.Preset.Fpv) return;
+            var cur = cameraRig.Current;
+            _prevPreset = cur == CameraRig.Preset.Intro ? CameraRig.Preset.Follow : cur;
+            cameraRig.Choose(CameraRig.Preset.Fpv);
+        }
+
+        void ToggleFirstPerson()
+        {
+            if (cameraRig == null) return;
+            if (cameraRig.Current == CameraRig.Preset.Fpv)
+                cameraRig.Choose(_prevPreset == CameraRig.Preset.Fpv ? CameraRig.Preset.Follow : _prevPreset);
+            else EnterFirstPerson();
         }
 
         void FixedUpdate()
@@ -258,6 +351,7 @@ namespace FoilLab
             if (!manualCrewActive)
             {
                 _pendingInteractTrap = _pendingCrouchPress = _pendingCross = false;
+                _pendingStepOff = _pendingTiller = _pendingSnapRail = false;
                 int side = o.CrewSide != 0 ? o.CrewSide : sim.St.TackSide;
                 _model.SetStance((CatamaranCrewStance)Mathf.Clamp((int)o.CrewMode, 0, 2), side);
                 _model.SetNormalizedPosition(sim.Ctl.CrewX, side * 0.85, o.CrewMode == CrewMode.Trapeze ? 0.9 : 0.0);
@@ -266,20 +360,32 @@ namespace FoilLab
                 return;
             }
 
+            if (_pendingSnapRail)
+            {
+                _pendingSnapRail = false;
+                if (_model.Stance == CatamaranCrewStance.OnTrampoline) _model.SnapToRail(sim.St.TackSide);
+            }
+
             var cmd = new CatamaranCrewCommand
             {
+                RailLock = true,
                 ForeAftInput = _heldForeAft,
                 LateralInput = _heldLateral,
                 InteractTrapeze = _pendingInteractTrap,
+                TillerInteract = _pendingTiller,
+                TillerTarget = _tillerGrabOk,
+                StepOffRail = _pendingStepOff,
                 CrouchHeld = _heldCrouch,
                 CrouchPressed = _pendingCrouchPress,
-                RailRelativeTrapeze = true,
+                RailRelativeTrapeze = false,
                 CrossTrampoline = _pendingCross,
                 AutoCrossOnTack = autoCrossOnTack,
             };
             _pendingInteractTrap = false;
             _pendingCrouchPress = false;
             _pendingCross = false;
+            _pendingStepOff = false;
+            _pendingTiller = false;
 
             _model.Step(sim.Boat, sim.St.TackSide, in cmd, dt);
             var direct = _model.ToDirectCrewInput(sim.Boat);
@@ -295,6 +401,13 @@ namespace FoilLab
         void LateUpdate()
         {
             _promptVisibleThisFrame = false;
+            var tillerGlb = GlbHardwareDriver.Active;
+            if (tillerGlb != null)
+            {   // a faint outline on the tiller arm and rudder castings while you walk the trampoline; stronger when you look at them
+                bool walkNearTiller = IsSmallCatActive && _initializedForBoat && manualCrewActive && LiveGameplayActive
+                    && _model.Stance == CatamaranCrewStance.OnTrampoline && !_model.AtTiller && !_model.IsCrossing;
+                tillerGlb.SetTillerHighlight(walkNearTiller ? (_tillerLook ? 2 : 1) : 0);
+            }
             if (!IsSmallCatActive || !_initializedForBoat)
             {
                 if (_visRoot != null && _visRoot.gameObject.activeSelf) _visRoot.gameObject.SetActive(false);
@@ -305,7 +418,17 @@ namespace FoilLab
             bool hobie14 = string.Equals(runner.Sim.Boat.Id, "hobie", System.StringComparison.OrdinalIgnoreCase);
 
             // World-anchored [E] interact prompt on the active/nearest trapeze wire for all small cats
-            if (showWirePrompt && FoilLabHud.PromptsAllowed && LiveGameplayActive && !_model.IsCrossing && _model.WirePromptVisible)
+            _promptTillerText = null;
+            if (showWirePrompt && FoilLabHud.PromptsAllowed && LiveGameplayActive && manualCrewActive && !_model.IsCrossing
+                && _model.Stance == CatamaranCrewStance.OnTrampoline && (_model.AtTiller || _tillerLook) && !JibPromptAvailable())
+            {   // looking at the tiller (or holding it): E takes it (leaves WASD walking) or lets go
+                _promptWorldPosU = _tillerAnchorU;
+                _promptTrapezed = false; _promptIsJib = false;
+                _promptTillerText = _model.AtTiller ? "Leave tiller" : "Take tiller";
+                _promptVisibleThisFrame = true;
+            }
+            else if (showWirePrompt && FoilLabHud.PromptsAllowed && LiveGameplayActive && !_model.IsCrossing && _model.WirePromptVisible
+                && _model.Stance != CatamaranCrewStance.OnTrampoline)
             {
                 int side = _model.PromptWireSide;
                 Vector3 anchorWeb;
@@ -394,7 +517,7 @@ namespace FoilLab
 
             EnsureGuiResources();
 
-            float w = _promptTrapezed ? 172f : _promptIsJib ? 140f : 126f;
+            float w = _promptTrapezed ? 196f : _promptIsJib || _promptTillerText != null ? 140f : 126f;
             float h = _promptTrapezed ? 44f : 28f;
             float x = Mathf.Clamp(sp.x - w * 0.5f, 12f, Screen.width - w - 12f);
             float y = Mathf.Clamp(Screen.height - sp.y - h - 10f, 12f, Screen.height - h - 12f);
@@ -403,9 +526,11 @@ namespace FoilLab
             GUI.DrawTexture(new Rect(x, y, w, h), _pillTex);
             GUI.DrawTexture(new Rect(x + 5f, y + 4f, 20f, 20f), _keyTex);
             GUI.Label(new Rect(x + 5f, y + 4f, 20f, 20f), "E", _keyStyle);
-            GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), _promptIsJib ? (_jibFurlTarget > 0.5f ? "Furl jib" : "Unfurl jib") : _promptTrapezed ? "Unhook wire" : "Trapeze", _labelStyle);
+            string label = _promptTillerText != null ? _promptTillerText
+                : _promptIsJib ? (_jibFurlTarget > 0.5f ? "Furl jib" : "Unfurl jib") : _promptTrapezed ? "Unhook wire" : "Trapeze";
+            GUI.Label(new Rect(x + 30f, y + 4f, w - 34f, 20f), label, _labelStyle);
             if (_promptTrapezed)
-                GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "A/D rail · W/S wire · Ctrl in", _subStyle);
+                GUI.Label(new Rect(x + 8f, y + 24f, w - 16f, 16f), "W/S slide · Ctrl crouch · A/D steer", _subStyle);
         }
 
         void EnsureGuiResources()

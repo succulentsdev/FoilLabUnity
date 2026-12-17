@@ -85,12 +85,13 @@ namespace FoilLab
             if (helm != null && helm.Manual)
             {
                 string lvl = helm.Level == ManualHelm.Assist.Full ? "Full" : helm.Level == ManualHelm.Assist.Sim ? "Sim" : "Sport";
-                bool crewKeys = CatamaranCrewController.ManualOverrideActive;   // small cat, crew in hand: WASD / Ctrl are the crew's
+                bool crewKeys = CatamaranCrewController.SmallCatActiveNow;   // small cat: the wheel trims, Ctrl is the crew's
                 string pw = crewKeys
-                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · Shift/↓ power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · Shift/↓ sheets")
+                    ? (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · wheel power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · wheel sheets")
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · Shift/Ctrl sheets");
                 string steer = crewKeys
-                    ? (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · ←/→ steer · [/] trim" : "←/→ steer")
+                    ? (CatamaranCrewController.PlayerWalking ? "WASD walk · Ctrl crouch · E tiller · walk into the rail to sit"
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim · Tab 1st person" : "A/D steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " · Z/X rake" : "")

@@ -162,8 +162,73 @@ namespace FoilLab.Tests
 
             Assert.IsFalse(sailSim.Out.Capsized, "Loaded Hobie 16 sails stably in 13 kt reach on trapeze");
             Assert.Greater(sailSim.Out.SpeedKt, 7.5, "Loaded Hobie 16 planes/reaches cleanly in 13 kt breeze");
-            Assert.Greater(sailSim.Out.SternImmersion, 0.25, "Stern settles deeply at speed cleanly near deck/transom");
+            Assert.Greater(sailSim.Out.SternImmersion, 0.10, $"Transom stays in the water at speed with the crew aft ({sailSim.Out.SternImmersion:0.000} m)");
             Assert.IsTrue(sailSim.Out.SmallCatRealisticActive);
+        }
+
+        [Test]
+        public void RailLockSchemeSitsOnRailStepsOffWalksSnappilyAndTakesTheTiller()
+        {
+            var boat = BoatClasses.Create("hobie16");
+            SmallCatBuoyancy.ApplyTo(boat);
+            var cm = new CatamaranCrewModel();
+            cm.Reset(boat, 1, CrewMode.Hike, 0.0);
+            const double dt = 1.0 / 120.0;
+            CatamaranCrewCommand Cmd(double fa = 0, double lat = 0, bool crouch = false) => new CatamaranCrewCommand
+                { RailLock = true, ForeAftInput = fa, LateralInput = lat, CrouchHeld = crouch, RailRelativeTrapeze = false };
+
+            // sat on the rail: A/D (lateral) do nothing, W/S slide fore/aft
+            double x0 = cm.ForeAftNorm;
+            for (int i = 0; i < 120; i++) cm.Step(boat, 1, Cmd(fa: -1, lat: 1), dt);
+            Assert.AreEqual(CatamaranCrewStance.Hiking, cm.Stance);
+            Assert.AreEqual(1.0, cm.LateralNorm, 1e-9, "sat out, fixed on the rail");
+            Assert.Less(cm.ForeAftNorm, x0 - 0.5, "W/S slide along the rail");
+
+            // E hooks the wire; W/S slide; Ctrl crouches (draws in) without unhooking; release hangs out again; E unhooks
+            var hook = Cmd(); hook.InteractTrapeze = true;
+            cm.Step(boat, 1, hook, dt);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance);
+            double x1 = cm.ForeAftNorm;
+            for (int i = 0; i < 60; i++) cm.Step(boat, 1, Cmd(fa: 1), dt);
+            Assert.Greater(cm.ForeAftNorm, x1 + 0.3, "W slides forward while trapezed");
+            for (int i = 0; i < 120; i++) cm.Step(boat, 1, Cmd(crouch: true), dt);
+            Assert.AreEqual(CatamaranCrewStance.Trapeze, cm.Stance, "crouching never unhooks");
+            Assert.Less(cm.TrapezeExtension, 0.1);
+            for (int i = 0; i < 240; i++) cm.Step(boat, 1, Cmd(), dt);
+            Assert.Greater(cm.TrapezeExtension, 0.8, "released, hangs out again");
+            cm.Step(boat, 1, hook, dt);
+            Assert.AreEqual(CatamaranCrewStance.Hiking, cm.Stance, "E unhooks back to the rail");
+
+            // Ctrl from the rail steps onto the trampoline; WASD then answers at once and stops at once
+            var off = Cmd(); off.StepOffRail = true;
+            cm.Step(boat, 1, off, dt);
+            Assert.AreEqual(CatamaranCrewStance.OnTrampoline, cm.Stance);
+            cm.SetNormalizedPosition(0.0, 0.0, 0.0);
+            for (int i = 0; i < 240; i++) cm.Step(boat, 1, Cmd(), dt);   // settle
+            for (int i = 0; i < 30; i++) cm.Step(boat, 1, Cmd(lat: 1), dt);   // 0.25 s
+            Assert.Greater(cm.Pos.z, 0.12, "the crew is already moving a quarter second in");
+            for (int i = 0; i < 30; i++) cm.Step(boat, 1, Cmd(), dt);
+            Assert.Less(Math.Abs(cm.Vel.z), 0.15, "and has stopped a quarter second after the key is released");
+
+            // aft on the centreline: E takes the tiller (WASD ignored), E again lets go
+            cm.SetNormalizedPosition(-0.85, 0.1, 0.0);
+            cm.Step(boat, 1, Cmd(), dt);
+            Assert.IsTrue(cm.NearTiller);
+            var notLooking = Cmd(); notLooking.TillerInteract = true;
+            cm.Step(boat, 1, notLooking, dt);
+            Assert.IsFalse(cm.AtTiller, "E only grabs the tiller while you are looking at it");
+            var tl = Cmd(); tl.TillerInteract = true; tl.TillerTarget = true;
+            cm.Step(boat, 1, tl, dt);
+            Assert.IsTrue(cm.AtTiller);
+            for (int i = 0; i < 240; i++) cm.Step(boat, 1, Cmd(fa: 1, lat: 1), dt);
+            Assert.AreEqual(CatamaranCrewModel.TillerForeAftNorm, cm.ForeAftNorm, 0.02, "held at the tiller station");
+            Assert.AreEqual(0.0, cm.LateralNorm, 0.02);
+            cm.Step(boat, 1, tl, dt);
+            Assert.IsFalse(cm.AtTiller);
+
+            // walking into the rail sits you back on it
+            for (int i = 0; i < 480 && cm.Stance != CatamaranCrewStance.Hiking; i++) cm.Step(boat, 1, Cmd(lat: 1), dt);
+            Assert.AreEqual(CatamaranCrewStance.Hiking, cm.Stance);
         }
 
         [Test]

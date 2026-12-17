@@ -21,8 +21,79 @@ namespace FoilLab
         /// <summary>True when the loaded glb for this class draws and animates the named node itself.</summary>
         public static bool Owns(string classId, string node) => classId != null && _owned.TryGetValue(classId, out var s) && s.Contains(node);
 
+        /// <summary>The driver on the loaded glb (null when none is loaded).</summary>
+        public static GlbHardwareDriver Active { get; private set; }
+
         SimRunner _runner; string _classId;
         public string ClassId => _classId;
+
+        // ---- the grabbable tiller: the tiller arm (TillerBar) and the rudder castings. CatamaranCrewController asks for their bounds to test
+        // "looking at it", and lights a faint box outline round each (they sit under the rudder pivots, so the outline yaws with the rudder).
+        readonly List<Renderer> _grab = new List<Renderer>();
+        readonly List<LineRenderer> _outline = new List<LineRenderer>();
+        Material _outlineMat;
+        int _highlight;   // 0 off, 1 faint (the tiller is in reach of a walking crew), 2 strong (looked at)
+        float _highlightBlend;
+        public bool HasTillerGrab => _grab.Count > 0;
+
+        /// <summary>World bounds of the tiller arm and rudder castings.</summary>
+        public bool TillerGrabBounds(out Bounds b)
+        {
+            b = default; bool any = false;
+            foreach (var r in _grab)
+            {
+                if (r == null) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            return any;
+        }
+
+        public void SetTillerHighlight(int level) => _highlight = level;
+
+        void BuildTillerGrab(Transform root)
+        {
+            var bar = Find(root, "TillerBar") ?? _tiller;
+            var groups = new List<Transform>();
+            if (bar != null) groups.Add(bar);
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("RudderCasting")) groups.Add(t);
+            if (groups.Count == 0) return;
+
+            var sh = Shader.Find("FoilLab/UnlitAdditive");
+            if (sh != null) _outlineMat = new Material(sh) { color = new Color(1f, 0.72f, 0.28f, 0f) };
+            foreach (var g in groups)
+            {
+                var rends = g.GetComponentsInChildren<Renderer>(true);
+                bool any = false; var box = new Bounds();
+                foreach (var r in rends)
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    _grab.Add(r);
+                    var mb = mf.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                        var p = g.InverseTransformPoint(r.transform.TransformPoint(corner));
+                        if (!any) { box = new Bounds(p, Vector3.zero); any = true; } else box.Encapsulate(p);
+                    }
+                }
+                if (!any || _outlineMat == null) continue;
+                box.Expand(0.03f);
+                Vector3 c = box.center, e = box.extents;
+                Vector3 P(int x, int y, int z) => c + new Vector3(x * e.x, y * e.y, z * e.z);
+                // one continuous path over all 12 edges of the box
+                var path = new[] { P(-1,-1,-1), P(1,-1,-1), P(1,-1,1), P(-1,-1,1), P(-1,-1,-1), P(-1,1,-1), P(1,1,-1), P(1,-1,-1), P(1,-1,1), P(1,1,1),
+                                   P(-1,1,1), P(-1,-1,1), P(-1,1,1), P(-1,1,-1), P(1,1,-1), P(1,1,1) };
+                var go = new GameObject("TillerOutline"); go.transform.SetParent(g, false);
+                var lr = go.AddComponent<LineRenderer>();
+                lr.useWorldSpace = false; lr.positionCount = path.Length; lr.SetPositions(path);
+                lr.startWidth = lr.endWidth = 0.014f; lr.numCornerVertices = 2;
+                lr.sharedMaterial = _outlineMat; lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; lr.receiveShadows = false;
+                lr.enabled = false;
+                _outline.Add(lr);
+            }
+        }
         Transform _tiller, _furler;
         Quaternion _tiller0, _furler0;
         readonly List<(Transform t, Quaternion rest)> _rudders = new List<(Transform, Quaternion)>();
@@ -39,6 +110,8 @@ namespace FoilLab
             if (tiller != null) d._tiller0 = tiller.localRotation;
             if (furler != null) d._furler0 = furler.localRotation;
             foreach (var r in rudders) d._rudders.Add((r, r.localRotation));
+            d.BuildTillerGrab(holder.transform);
+            Active = d;
             if (tiller != null) foreach (var r in rudders) if (tiller.IsChildOf(r)) d._tillerUnderRudder = true;
             if (!_owned.TryGetValue(classId, out var set)) _owned[classId] = set = new HashSet<string>();
             if (tiller != null) set.Add("Tiller");
@@ -66,10 +139,30 @@ namespace FoilLab
             return found;
         }
 
-        void OnDestroy() { if (_classId != null) _owned.Remove(_classId); }
+        void OnDestroy()
+        {
+            if (_classId != null) _owned.Remove(_classId);
+            if (Active == this) Active = null;
+            if (_outlineMat != null) Destroy(_outlineMat);
+        }
+
+        void UpdateOutline()
+        {
+            if (_outline.Count == 0 || _outlineMat == null) return;
+            float target = _highlight == 2 ? 1f : _highlight == 1 ? 0.35f : 0f;
+            _highlightBlend += (target - _highlightBlend) * (1f - Mathf.Exp(-10f * Time.deltaTime));
+            bool on = _highlightBlend > 0.02f;
+            if (on)
+            {
+                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 4f);
+                _outlineMat.color = new Color(1f, 0.72f, 0.28f, 0.55f * _highlightBlend * pulse);
+            }
+            foreach (var lr in _outline) if (lr != null && lr.enabled != on) lr.enabled = on;
+        }
 
         void LateUpdate()
         {
+            UpdateOutline();
             if (_runner == null || _runner.Sim == null || !gameObject.activeInHierarchy) return;
             var o = _runner.Sim.Out; var c = _runner.Sim.Ctl;
             if (_tiller != null || _rudders.Count > 0)
