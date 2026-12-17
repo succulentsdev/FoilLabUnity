@@ -55,6 +55,7 @@ Shader "FoilLab/Terrain"
         _Curve ("Earth-curvature drop", Float) = 1
         _FwLandmark ("Firewatch: unifyMaterial even on the tree variant", Float) = 0
         _NoFw ("Never Firewatch-patched (the buoys)", Float) = 0
+        _WindowGlass ("Window decal: dark pane pixels are glass (OSM2World window overlays)", Float) = 0
         _Sway ("Kelp sway (ax, az, pw)", Vector) = (0, 0, 1, 0)
         _FacadeAlbedo ("Facade colour (sRGB)", 2D) = "white" {}
         _FacadeNormal ("Facade normal (OpenGL)", 2D) = "bump" {}
@@ -80,7 +81,7 @@ Shader "FoilLab/Terrain"
         float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
         float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
-        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl, _FoliageOn;
+        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl, _FoliageOn, _WindowGlass;
         float4 _FacadeGlassTint, _FacadeStoneTint, _FacadePbr, _FacadeGlassRemap, _FacadeFlood;
     CBUFFER_END
 
@@ -318,6 +319,16 @@ Shader "FoilLab/Terrain"
                     float3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
                     float m = max(dot(T, T), dot(B, B));
                     if (m > 1e-20) { float k = rsqrt(m); float3 nb = T * k * tn.x + B * k * tn.y + n * tn.z; if (dot(nb, nb) > 1e-8) n = normalize(nb); }   // uv-less meshes (the bake's far cones) keep n
+                }
+                if (_WindowGlass > 0.5 && n.y < 0.5)
+                {   // OSM2World window decals: the dark pane pixels are glass (smooth: sky reflection and the sun), the white frames stay matte. Each window
+                    // tilts a little (~+-6 %) so a low sun glints on scattered windows instead of only on the one wall at the mirror angle.
+                    float pane = 1.0 - smoothstep(0.15, 0.4, dot(mapC.rgb, float3(0.2126, 0.7152, 0.0722)));
+                    float3 wc = floor(i.posWS / 1.8);
+                    float2 wh = frac(sin(float2(dot(wc, float3(12.9898, 78.233, 37.719)), dot(wc, float3(39.346, 11.135, 83.155)))) * 43758.5453) - 0.5;
+                    float3 wt = normalize(cross(float3(0, 1, 0), n) + 1e-5);
+                    n = normalize(n + pane * 0.12 * (wh.x * wt + wh.y * float3(0, 1, 0)));
+                    rough = lerp(rough, 0.2, pane);
                 }
                 float facadeAO = 1.0, facadeGlass = 0.0, facadeGlassRough = 0.12; float3 facadeSpec = 1.0, facadeTU = 0.0, facadeNGeo = 0.0, facadePaneN = 0.0;
                 #if defined(_FL_FACADE)

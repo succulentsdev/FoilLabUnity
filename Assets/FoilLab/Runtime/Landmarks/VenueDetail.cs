@@ -16,7 +16,12 @@ namespace FoilLab
         public sealed class Detail { public int SkylineBytes; public HashSet<int> Covered = new HashSet<int>(); public List<Part> Parts = new List<Part>(); }
 
         /// <summary>Resources/Skylines/&lt;id&gt;-detail bytes, or null.</summary>
-        public static byte[] Load(string id) { var t = Resources.Load<TextAsset>("Skylines/" + id + "-detail"); return t != null ? t.bytes : null; }
+        public static byte[] Load(string id)
+        {
+            var t = Resources.Load<TextAsset>("Skylines/" + id + "-detail"); if (t == null) return null;
+            var b = t.bytes; Resources.UnloadAsset(t);   // the asset's own native copy (tens of MB) is not needed once the bytes are out; the next load reads it again
+            return b;
+        }
 
         /// <summary>Meshes in the Unity frame (z mirrored, winding flipped); colours are linear albedo tints over the texture.</summary>
         public static Detail Read(byte[] b)
@@ -34,17 +39,24 @@ namespace FoilLab
                 for (int p = 0; p < np; p++)
                 {
                     int ti = r.ReadUInt16(); var o = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); int nv = (int)r.ReadUInt32();
-                    var v = new Vector3[nv]; var n = new Vector3[nv]; var uv = new Vector2[nv]; var c = new Color32[nv];
+                    // bulk: straight from the bake's bytes (little-endian) into MeshIo's interleaved scratch, one vertex buffer upload, no per-channel arrays
                     const float q = 1f / 64f;
-                    for (int i = 0; i < nv; i++) v[i] = new Vector3(o.x + r.ReadInt16() * q, o.y + r.ReadInt16() * q, -(o.z + r.ReadInt16() * q));   // web -> Unity: z mirrored
-                    for (int i = 0; i < nv; i++) { n[i] = new Vector3(r.ReadSByte(), r.ReadSByte(), -r.ReadSByte()) / 127f; r.ReadSByte(); }
-                    for (int i = 0; i < nv; i++) uv[i] = new Vector2(r.ReadSingle(), r.ReadSingle());
-                    for (int i = 0; i < nv; i++) c[i] = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
-                    int ni = (int)r.ReadUInt32(); var idx = new int[ni];
-                    for (int i = 0; i < ni; i += 3) { idx[i] = (int)r.ReadUInt32(); idx[i + 2] = (int)r.ReadUInt32(); idx[i + 1] = (int)r.ReadUInt32(); }   // and the winding flipped
-                    var cols = new Color[nv]; for (int i = 0; i < nv; i++) cols[i] = new Color(c[i].r / 63.75f, c[i].g / 63.75f, c[i].b / 63.75f, 1);   // 0..4: tint x texture
-                    var mesh = new Mesh { name = $"detail {p} {tex[ti].name}", indexFormat = nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                    mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetColors(cols); mesh.SetTriangles(idx, 0); mesh.RecalculateBounds();
+                    var vs = MeshIo.ScratchCUv(nv);
+                    int at = (int)r.BaseStream.Position;
+                    var pos = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(new System.ReadOnlySpan<byte>(b, at, nv * 6)); at += nv * 6;
+                    for (int i = 0; i < nv; i++) vs[i].P = new Vector3(o.x + pos[3 * i] * q, o.y + pos[3 * i + 1] * q, -(o.z + pos[3 * i + 2] * q));   // web -> Unity: z mirrored
+                    for (int i = 0, k = at; i < nv; i++, k += 4) vs[i].N = new Vector3((sbyte)b[k], (sbyte)b[k + 1], -(sbyte)b[k + 2]) / 127f;
+                    at += nv * 4;
+                    var uv = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Vector2>(new System.ReadOnlySpan<byte>(b, at, nv * 8)); at += nv * 8;
+                    for (int i = 0; i < nv; i++) vs[i].UV = uv[i];
+                    for (int i = 0, k = at; i < nv; i++, k += 4) vs[i].C = new Color(b[k] / 63.75f, b[k + 1] / 63.75f, b[k + 2] / 63.75f, 1);   // 0..4: tint x texture
+                    at += nv * 4;
+                    r.BaseStream.Position = at;
+                    int ni = (int)r.ReadUInt32(); at = (int)r.BaseStream.Position;
+                    var src = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(new System.ReadOnlySpan<byte>(b, at, ni * 4)); var idx = MeshIo.ScratchIdx(ni);
+                    for (int i = 0; i < ni; i += 3) { idx[i] = src[i]; idx[i + 1] = src[i + 2]; idx[i + 2] = src[i + 1]; }   // and the winding flipped
+                    r.BaseStream.Position = at + ni * 4;
+                    var mesh = MeshIo.CreateCUv($"detail {p} {tex[ti].name}", nv, ni, nv > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16);
                     d.Parts.Add(new Part { Mesh = mesh, Texture = tex[ti].name, Overlay = tex[ti].overlay });
                 }
                 if (r.BaseStream.Position != b.Length) throw new InvalidDataException("detail bake: trailing bytes");
@@ -66,20 +78,27 @@ namespace FoilLab
         /// <summary>Splits a detail part into one mesh per CityFacadeLibrary set. Buildings are found as connected components of the mesh (corners
         /// weld to 6 cm), and each takes a set from its own height and position, so a building never changes facade mid-wall. Walls get a +-10 %
         /// tint in the vertex colour (the shader draws roofs flat gravel x that tint). A building with no set (-1) keeps the bake's colours.</summary>
+        /// <summary>A vertex's weld cell (1/16 m) packed in a long: 21 bits a coordinate, +-65 km.</summary>
+        internal static long WeldKey(Vector3 p)
+        {
+            long q(float a) => (Mathf.Clamp(Mathf.RoundToInt(a * 16f), -1048575, 1048575) + 1048576L) & 0x1FFFFF;
+            return (q(p.x) << 42) | (q(p.y) << 21) | q(p.z);
+        }
+
         public static List<(Mesh mesh, int facade, int bucket, Color glass)> SplitFacades(Mesh src, GeoFrame? downtown = null, List<Bounds> skinned = null)
         {   // downtown != null: only palette towers (DowntownPalette.Tower) take a set (glass / punched by palette, tint = Tint x Mul(albedo), glass retinted per bucket); the rest keep the bake's colours (-1).
             // Their footprints go to skinned so the window decals over them can be dropped (DropOverlayIn).
-            var v = src.vertices; var nrm = src.normals; var col = src.colors; var idx = src.triangles; int nv = v.Length;
-            var pid = new int[nv]; var map = new Dictionary<(int, int, int), int>();
+            var v = MeshIo.Verts(src); var nrm = MeshIo.Normals(src); var col = MeshIo.Colors(src); var idx = MeshIo.Tris(src); int nv = v.Count;   // shared read-back lists: nothing below calls another MeshIo reader
+            var pid = new int[nv]; var map = new Dictionary<long, int>(nv);
             for (int i = 0; i < nv; i++)
             {
-                var key = (Mathf.RoundToInt(v[i].x * 16f), Mathf.RoundToInt(v[i].y * 16f), Mathf.RoundToInt(v[i].z * 16f));
+                long key = WeldKey(v[i]);   // packed long, not a (int, int, int) tuple: much faster to hash in Mono
                 if (!map.TryGetValue(key, out int q)) map[key] = q = map.Count;
                 pid[i] = q;
             }
             int P = map.Count; var par = new int[P]; for (int i = 0; i < P; i++) par[i] = i;
             int Find(int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; }
-            for (int t = 0; t < idx.Length; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
+            for (int t = 0; t < idx.Count; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
             var minY = new float[P]; var maxY = new float[P]; var minX = new float[P]; var minZ = new float[P];
             var maxX = new float[P]; var maxZ = new float[P]; var sx = new float[P]; var sz = new float[P]; var cnt = new int[P];
             for (int i = 0; i < P; i++) { minY[i] = minX[i] = minZ[i] = float.MaxValue; maxY[i] = maxX[i] = maxZ[i] = float.MinValue; }
@@ -92,7 +111,7 @@ namespace FoilLab
             const float S = (float)TerrainQueries.S;
             var fac = new int[P]; var tint = new Color[P]; var seen = new bool[P]; var bkt = new int[P]; var gl = new Color[P];
             var groups = new Dictionary<(int, int), List<int>>();
-            for (int t = 0; t < idx.Length; t += 3)
+            for (int t = 0; t < idx.Count; t += 3)
             {
                 int r = Find(pid[idx[t]]);
                 if (!seen[r])
@@ -118,21 +137,22 @@ namespace FoilLab
                 l.Add(t);
             }
             var res = new List<(Mesh, int, int, Color)>();
+            var remap = new int[nv]; for (int i = 0; i < nv; i++) remap[i] = -1;   // one table for every group: a group clears only the entries it set
+            var nvx = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var ni = new List<int>(); var used = new List<int>();
             foreach (var kv in groups)
             {
-                var remap = new int[nv]; for (int i = 0; i < nv; i++) remap[i] = -1;
-                var nvx = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var ni = new List<int>();
+                nvx.Clear(); nn.Clear(); nc.Clear(); ni.Clear(); used.Clear();
                 int kf = kv.Key.Item1, kb = kv.Key.Item2; Color kg = default;
                 foreach (int t in kv.Value) { if (kb > 0) { kg = gl[Find(pid[idx[t]])]; break; } }
                 foreach (int t in kv.Value)
                     for (int k = 0; k < 3; k++)
                     {
                         int o = idx[t + k];
-                        if (remap[o] < 0) { remap[o] = nvx.Count; nvx.Add(v[o]); nn.Add(nrm[o]); nc.Add(kf >= 0 ? tint[Find(pid[o])] : col[o]); }
+                        if (remap[o] < 0) { remap[o] = nvx.Count; used.Add(o); nvx.Add(v[o]); nn.Add(nrm[o]); nc.Add(kf >= 0 ? tint[Find(pid[o])] : col[o]); }
                         ni.Add(remap[o]);
                     }
-                var m = new Mesh { name = src.name + (kf >= 0 ? " f" + kf : ""), indexFormat = IndexFormat.UInt32 };
-                m.SetVertices(nvx); m.SetNormals(nn); m.SetColors(nc); m.SetTriangles(ni, 0); m.RecalculateBounds();
+                var m = MeshIo.CreateC(src.name + (kf >= 0 ? " f" + kf : ""), nvx, nn, nc, ni);
+                for (int i = 0; i < used.Count; i++) remap[used[i]] = -1;
                 res.Add((m, kf, kb, kg));
             }
             return res;
@@ -142,15 +162,15 @@ namespace FoilLab
         public static bool DropOverlayIn(Mesh m, List<Bounds> skinned)
         {
             if (skinned == null || skinned.Count == 0) return false;
-            var v = m.vertices; var idx = m.triangles; var keep = new List<int>(idx.Length); var bb = new Bounds[skinned.Count];
+            var v = MeshIo.Verts(m); var idx = MeshIo.Tris(m); var keep = MeshIo.Keep; keep.Clear(); var bb = new Bounds[skinned.Count];
             for (int i = 0; i < bb.Length; i++) { bb[i] = skinned[i]; bb[i].Expand(new Vector3(0.6f, 0.2f, 0.6f)); }
-            for (int t = 0; t < idx.Length; t += 3)
+            for (int t = 0; t < idx.Count; t += 3)
             {
                 var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f; bool drop = false;
                 for (int i = 0; i < bb.Length && !drop; i++) drop = bb[i].Contains(c);
                 if (!drop) { keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]); }
             }
-            if (keep.Count == idx.Length) return false;
+            if (keep.Count == idx.Count) return false;
             m.SetTriangles(keep, 0); m.RecalculateBounds(); return true;
         }
 
@@ -168,6 +188,7 @@ namespace FoilLab
                 if (t == null) Debug.LogWarning("VenueDetail: missing texture " + p.Texture); else m.SetTexture("_Map", t);
             }
             if (p.Overlay) { m.SetFloat("_AlphaClip", 0.5f); m.SetShaderPassEnabled("DepthForwardOnly", false); m.SetShaderPassEnabled("ShadowCaster", false); }
+            if (IsWindowOverlay(p)) { m.SetFloat("_WindowGlass", 1f); m.SetFloat("_EnvIntensity", 1f); }   // panes reflect the sky and catch the sun (Terrain.shader); frames stay matte
             return cache[key] = m;
         }
     }
