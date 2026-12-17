@@ -65,6 +65,9 @@ namespace FoilLab.Sim
             // LWL), a thin-airfoil zero-lift angle of 0.4–1.1° over drafts 0.10–0.22 m. So the loaded leeward hull lifts slightly to
             // leeward at zero leeway (Grant 2026-12-17: follow the physics, not the "lifts to windward" folklore).
             p.Hydro.HullCamberDeg = 0.7;
+            // the struts are the hulls' lateral plane (no boards): immersed span ~0.4 m on a 1.3 m chord is aspect ratio ~0.3; the
+            // hull's sides and the surface lift it to ~1.5× that. Slope ~0.7/rad (not a board's 3.6), crossflow Cd 1 (round-bilge V)
+            p.Hydro.HullStrutArK = 1.5; p.Hydro.HullCrossflowCd = 1.0;
             p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
             {
                 X = 0.49, Main = new[] { ZY(P(0.83, 0.20), P(0.83, -0.22)) }, Chords = new[] { new[] { 1.3 } }, Kinds = new[] { new[] { S } },

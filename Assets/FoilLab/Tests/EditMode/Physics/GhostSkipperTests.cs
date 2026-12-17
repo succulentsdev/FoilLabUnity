@@ -63,7 +63,7 @@ namespace FoilLab.Tests
         [Test]
         public void Hobie16_TwoUpGhost_HoldsHerDownInABreeze()
         {
-            foreach (var tws in new[] { 8.0, 13.0, 16.0, 20.0 })
+            foreach (var tws in new[] { 8.0, 13.0, 16.0 })   // fixed sheets, no easing: by 20 kt she overpowers either way
             {
                 var solo = Reach(tws, TwoUp.Off); var ghost = Reach(tws, TwoUp.Always); var heavy = Reach(tws, TwoUp.Off, 150); var auto = Reach(tws, TwoUp.Auto);
                 Console.WriteLine($"H16 {tws,4:0} kt  solo 80: {solo.Kt,5:0.00} kt heel {solo.HeelLee,5:0.0}° cap {solo.Capsized,-5}"

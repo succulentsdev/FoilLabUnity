@@ -1038,8 +1038,23 @@ namespace FoilLab.Sim
             double alpha = incidence + Math.Atan2(wn, ux);
             double slope = s.IsWing ? (s.Ar > 0 ? Foils.LiftSlope(s.Ar) : H.WingSlope) : H.StrutSlope;
             double stall = H.StallDeg * D2R;
-            double CL = (s.IsWing && !s.Rudder ? OrElse(H.WingCL0, 0) * s.N.y : 0) + slope * alpha;
-            if (Math.Abs(alpha) > stall) CL = slope * stall * Sign(alpha) * Math.Max(0.55, 1 - (Math.Abs(alpha) - stall) * 3);
+            bool hullBody = H.HullStrutArK > 0 && !s.IsWing && !s.Rudder;
+            double CL, cdBody = 0;
+            if (hullBody)
+            {   // a hull's lateral plane: low-aspect-ratio lift plus crossflow, as a normal force (no stall: a hull sliding sideways
+                // keeps its grip, turning to drag). Lift ⟂ flow = CN·cosα, drag = CN·sinα (slender body: no leading-edge suction)
+                double arE = H.HullStrutArK * area / (s.Chord * s.Chord);
+                slope = 2 * Math.PI * arE / (2 + Math.Sqrt(arE * arE + 4));
+                double sAl = Math.Sin(alpha), cAl = Math.Cos(alpha);
+                double cn = slope * sAl * cAl + H.HullCrossflowCd * sAl * Math.Abs(sAl);
+                CL = cn * cAl; cdBody = Math.Abs(cn * sAl);
+                stall = Math.PI / 2;
+            }
+            else
+            {
+                CL = (s.IsWing && !s.Rudder ? OrElse(H.WingCL0, 0) * s.N.y : 0) + slope * alpha;
+                if (Math.Abs(alpha) > stall) CL = slope * stall * Sign(alpha) * Math.Max(0.55, 1 - (Math.Abs(alpha) - stall) * 3);
+            }
             // depth effects
             double sm = sa + (sb - sa) * (ta + tb) / 2;
             double depthMid = sm - midL.y;
@@ -1082,7 +1097,8 @@ namespace FoilLab.Sim
                 if (ventK > 1e-3) CL = LiftingSurface.Ventilated(CL, slope * stall, ventK, out cdVent);
             }
             double q = 0.5 * RHO_WATER * (ux * ux + wn * wn);
-            double CD = H.Cd0 * cdVent + (s.Ar > 0 ? Foils.InducedK(s.Ar) : H.KInduced) * CL * CL + (fac < 0.5 ? 0.03 : 0);   // ventilated: profile drag ×(1 + 2k) (Legacy: cdVent = 1)
+            double CD = hullBody ? cdBody * fac
+                : H.Cd0 * cdVent + (s.Ar > 0 ? Foils.InducedK(s.Ar) : H.KInduced) * CL * CL + (fac < 0.5 ? 0.03 : 0);   // ventilated: profile drag ×(1 + 2k) (Legacy: cdVent = 1)
             if (s.Rudder && !s.Elevator && Math.Abs(alpha) > stall)
             {
                 _rudStall = true;

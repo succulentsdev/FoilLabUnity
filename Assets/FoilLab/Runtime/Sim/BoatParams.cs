@@ -131,6 +131,12 @@ namespace FoilLab.Sim
         /// <summary>Asymmetric hulls: the zero-lift angle (deg) of each off-centre lateral-plane strut, lifting toward its hull's
         /// curved outboard side. Thin-airfoil value of the model's waterline mean line; 0 for symmetric hulls.</summary>
         public double HullCamberDeg = 0;
+        /// <summary>> 0: the class's main struts are its hulls' lateral plane (no boards: Hobie 16), not foils. They then lift as a
+        /// low-aspect-ratio body: Helmbold slope at an effective aspect ratio of this × immersed span / chord, plus crossflow
+        /// (HullCrossflowCd·sin²α), no stall, the normal force's rearward part as their only drag (the hull model already has
+        /// their friction, so no profile drag).</summary>
+        public double HullStrutArK = 0;
+        public double HullCrossflowCd = 1.0;
         public double VentEnterDepth = 0.25, VentExitDepth = 0.60, VentExitTime = 0.40, VentLiftFactor = 0.12, PierceVentAlphaDeg = 10;
         public double HullCf = 0.0065, HullWetAreaPt = 0.55;
         public double WaveHump = 0.02, WaveHumpFr = 0.64, WaveHumpW = 0.16, WaveBase = 0.0;
