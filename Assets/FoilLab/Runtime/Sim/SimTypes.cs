@@ -120,6 +120,7 @@ namespace FoilLab.Sim
         public double Boom, BoomVel, BoomSpan, JibBoom, JibBoomVel, JibSpan, SlamT = 9; public bool BoomInit, MainSwing, JibSwing; public int Maneuver;
         public double Ease, EaseI, Hike = 1;
         public CrewPos Crew;
+        public CrewPos Ghost; public double GhostTrap;   // the ghost skipper (Mass.Ghost > 0): its position, its wire share 0..1
         public V3 CgB;
         public bool Capsized;
         public double ReT; public bool WasWet, WasVent;
@@ -185,6 +186,7 @@ namespace FoilLab.Sim
         public Contact[] Contacts = Array.Empty<Contact>();
         public readonly List<Piercing> Piercings = new List<Piercing>(16);
         public double Flight, HullDepthMax;
+        public double GhostX, GhostY, GhostZ, GhostTrap;   // the ghost skipper (Mass.Ghost > 0), boat-local; for a future second sailor model
         public double CrewX, CrewY, CrewLever; public int CrewSide; public CrewMode CrewMode;
         public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension, CrewCrouch;
         public int CrewStance; public bool TrapezeHooked, CanHookTrapeze, SmallCatRealisticActive;

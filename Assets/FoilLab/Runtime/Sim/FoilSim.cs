@@ -336,6 +336,17 @@ namespace FoilLab.Sim
             return new CrewPos { x = x, y = y, z = side * lever, lever = lever };
         }
 
+        /// <summary>The player's side (+1 starboard): where the ghost skipper sits.</summary>
+        int GhostSide() => DirectCrew.Active && DirectCrew.Side != 0 ? DirectCrew.Side : St.TackSide;
+
+        CrewPos GhostTarget()
+        {
+            int side = GhostSide();
+            var mode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
+            double crewIn = _rz ? Boat.Realism.CrewInDeg : 90;
+            return GhostSkipper.Target(Boat, side, mode, St.GhostTrap, St.Ph * side * R2D, crewIn);
+        }
+
         V3 CgBoat()
         {
             double m = Boat.Mass.Total, mc = Boat.Mass.Crew;
@@ -344,6 +355,8 @@ namespace FoilLab.Sim
             double mb = Boat.Mass.Boat - 2 * ma;
             var c = St.Crew;
             double x = mb * Boat.Crew.CgBoatX + mc * c.x, y = mb * Boat.Crew.CgBoatY + mc * c.y, z = mc * c.z;
+            double mg = Boat.Mass.Ghost;
+            if (mg > 0) { var g = St.Ghost; x += mg * g.x; y += mg * g.y; z += mg * g.z; }
             if (ma != 0)
                 for (int side = 0; side < 2; side++)
                 {
@@ -405,6 +418,7 @@ namespace FoilLab.Sim
             st.VentRud = new[] { new VentState(), new VentState() };
             st.Hike = Boat.Crew.AutoHike != null ? Math.Max(0, Boat.Crew.AutoHike.Min) : 1;   // Min < 0 (may cross to leeward): start on centreline
             st.Crew = CrewGeom();
+            st.GhostTrap = 0; st.Ghost = GhostTarget();
             st.CgB = CgBoat();
             st.Capsized = false;
             st.ReT = 0; st.WasWet = true; st.WasVent = false;
@@ -492,6 +506,14 @@ namespace FoilLab.Sim
             double c0 = Math.Cos(st.Th), s0 = Math.Sin(st.Th), c1 = Math.Cos(st.Ph), s1 = Math.Sin(st.Ph);
             double originY = st.Yc - V3.Rot(st.CgB, c0, s0, c1, s1).y;
             st.Crew = new CrewPos { x = Lerp(st.Crew.x, cTarget.x, kc), y = Lerp(st.Crew.y, cTarget.y, kc), z = Lerp(st.Crew.z, cTarget.z, kc), lever = cTarget.lever };
+            if (Boat.Mass.Ghost > 0)
+            {
+                bool onWire = (DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode) == CrewMode.Trapeze;
+                st.GhostTrap = GhostSkipper.StepTrap(st.GhostTrap, -st.Ph * GhostSide() * R2D, onWire, dt);
+                var gT = GhostTarget();
+                double kg = dt > 0 ? 1 - Math.Exp(-dt / GhostSkipper.MoveTau) : 1;
+                st.Ghost = new CrewPos { x = Lerp(st.Ghost.x, gT.x, kg), y = Lerp(st.Ghost.y, gT.y, kg), z = Lerp(st.Ghost.z, gT.z, kg), lever = gT.lever };
+            }
             st.CgB = CgBoat();
             st.Yc = originY + V3.Rot(st.CgB, c0, s0, c1, s1).y;
 
@@ -817,7 +839,7 @@ namespace FoilLab.Sim
 
             // ---- integrate (semi-implicit Euler) ----
             double crewLever = Math.Abs(st.Crew.z);
-            double Iroll = mass.Iroll + mass.Crew * crewLever * crewLever * 0.8;
+            double Iroll = mass.Iroll + mass.Crew * crewLever * crewLever * 0.8 + mass.Ghost * st.Ghost.z * st.Ghost.z * 0.8;
             double Ipitch = mass.Ipitch;
             if (_rz) ApplyGrounding(contacts, ci, m);
             if (_rz) { if (Math.Abs(st.Ph) > 45 * D2R) RigImmersion(); if (dt > 0) { IntegrateRealism(dt, dyn, m, wetArea); EmitEvents(contacts, ci, m); } }
@@ -878,6 +900,7 @@ namespace FoilLab.Sim
             o.Contacts = contacts;
             o.Flight = Clamp(-minHullDepth / (0.02 * hull.Length), 0, 1); o.HullDepthMax = minHullDepth;
             o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewZ = st.Crew.z; o.CrewLever = st.Crew.lever;
+            o.GhostX = st.Ghost.x; o.GhostY = st.Ghost.y; o.GhostZ = st.Ghost.z; o.GhostTrap = st.GhostTrap;
             o.CrewSide = DirectCrew.Active && DirectCrew.Side != 0 ? DirectCrew.Side : st.TackSide;
             o.CrewMode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
             o.CrewForeAftNorm = DirectCrew.Active ? DirectCrew.ForeAftNorm : Ctl.CrewX;

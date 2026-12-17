@@ -138,7 +138,7 @@ namespace FoilLab.Sim
                 : prof.DefaultCrewMass;
 
             boat.Mass.SetMassSplit(dry, crew);
-            double massRatio = Math.Max(0.6, boat.Mass.Total / Math.Max(1.0, prof.BaseTotalMass));
+            double massRatio = Math.Max(0.6, (boat.Mass.Total - boat.Mass.Ghost) / Math.Max(1.0, prof.BaseTotalMass));   // the ghost's own inertia comes from its position
             boat.Mass.Ipitch = prof.BaseIpitch * massRatio;
             boat.Mass.Iroll = prof.BaseIroll * massRatio;
 

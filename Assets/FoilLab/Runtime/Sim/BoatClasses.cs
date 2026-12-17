@@ -52,11 +52,13 @@ namespace FoilLab.Sim
         static BoatParams Hobie16()
         {
             var p = new BoatParams { Id = "hobie16", Name = "Hobie 16", Short = "H16", Sub = "Beach cat, no foils", Mode = "displacement" };
-            p.Mass.Total = 213; p.Mass.Crew = 68; p.Mass.Ipitch = 550; p.Mass.Iroll = 285;
+            // two-up with one player: a 70 kg ghost skipper (GhostSkipper) rides aft on the player's side, so she has a two-up
+            // boat's weight and righting moment (class crews ~130–150 kg)
+            p.Mass.Total = 213 + 70; p.Mass.Crew = 68; p.Mass.Ghost = 70; p.Mass.Ipitch = 550; p.Mass.Iroll = 285;
             var h = p.Hull; h.Count = 2; h.Length = 5.04; h.HalfLength = 2.52; h.CentreZ = 1.005; h.BeamOverall = 2.41; h.Depth = 0.57; h.DeckY = 0.57; h.TramY = 0.85;
             h.RockerBow = 0.18; h.RockerStern = 0.185; h.WaterplaneStiffness = 19000; h.SpringPointsX = new[] { 1.6, 0.0, -1.6 }; h.CrossbarX = new[] { 0.49, -1.52 };
             var r = p.Rig; r.Type = "soft"; r.MainArea = 13.94; r.JibArea = 5.12; r.MainCE = new V3(-0.36, 3.97, 0); r.JibCE = new V3(1.24, 3.1, 0); r.MastX = 0.49; r.MastBaseY = 0.90; r.MastTopY = 8.96; r.CeAftX = 0;
-            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75;
+            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75; c.GhostX = -1.1;
             var u = p.Rudder; u.X = -2.59; u.Z = 1.005; u.TipY = -0.45; u.ElevatorSpan = 0; u.ElevatorChord = 0.095; u.ElevatorRake = 0;
             p.Hydro.HullWetAreaPt = 0.62; p.Hydro.PlatformCdA = 1.3;
             // Asymmetric hulls, curved outboard and flat inboard: the model's waterline mean line bows ~25 mm outboard (0.6 % of

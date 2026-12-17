@@ -39,6 +39,7 @@ namespace FoilLab.Sim
             // the whole boat scales together (crew, cant arms, inertias), so she keeps the class's radii of gyration
             boat.Mass.Total = b.Mass.Total * TotalMass;
             boat.Mass.Crew = b.Mass.Crew * TotalMass;
+            boat.Mass.Ghost = b.Mass.Ghost * TotalMass;
             boat.Mass.Iroll = b.Mass.Iroll * TotalMass;
             boat.Mass.Ipitch = b.Mass.Ipitch * TotalMass;
             if (b.Mass.Iyaw.HasValue) boat.Mass.Iyaw = b.Mass.Iyaw.Value * TotalMass;

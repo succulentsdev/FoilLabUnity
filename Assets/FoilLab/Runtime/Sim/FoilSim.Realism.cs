@@ -158,6 +158,11 @@ namespace FoilLab.Sim
                 double mc = Boat.Mass.Crew, x = St.Crew.x - cg.x, y = St.Crew.y - cg.y, z = St.Crew.z - cg.z;
                 ixx += mc * (y * y + z * z); iyy += mc * (x * x + z * z); izz += mc * (x * x + y * y);
             }
+            if (Boat.Mass.Ghost > 0)
+            {
+                double mg = Boat.Mass.Ghost, x = St.Ghost.x - cg.x, y = St.Ghost.y - cg.y, z = St.Ghost.z - cg.z;
+                ixx += mg * (y * y + z * z); iyy += mg * (x * x + z * z); izz += mg * (x * x + y * y);
+            }
             if (ma != 0)
                 for (int side = 0; side < 2; side++)
                 {

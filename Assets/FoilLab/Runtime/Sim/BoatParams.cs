@@ -13,17 +13,18 @@ namespace FoilLab.Sim
     public sealed class MassParams
     {
         public double Total = 395 * SimMath.LB;   // 179.2 kg, boat + crew
-        public double Crew = 68;
+        public double Crew = 68;                   // the player's sailor
+        public double Ghost = 0;                   // the unseen second sailor of a two-up boat (GhostSkipper); part of Total
         public double Ipitch = 330;                // kg·m² about the CG
         public double Iroll = 200;                 // boat alone; the sim adds the crew's share
         public double? Iyaw = null;                // null: Ipitch + Iroll
-        public double Boat => Total - Crew;
-        public double DryMass => Total - Crew;
+        public double Boat => Total - Crew - Ghost;
+        public double DryMass => Total - Crew - Ghost;
         public double YawInertia => Iyaw ?? Ipitch + Iroll;
         public void SetMassSplit(double dryBoatMass, double crewMass)
         {
             Crew = Math.Max(0, crewMass);
-            Total = Math.Max(1, dryBoatMass) + Crew;
+            Total = Math.Max(1, dryBoatMass) + Crew + Ghost;
         }
     }
 
@@ -87,6 +88,7 @@ namespace FoilLab.Sim
         public double LeverTramp = 0.6, LeverHike = 1.4, LeverTrapeze = 2.2;
         public double XMin = -1.3, XMax = 0.4;     // fore/aft slider range on the tramp
         public double CgBoatX = -0.10, CgBoatY = 0.60;
+        public double GhostX = -1.0;               // where the ghost skipper sits fore/aft (by the tiller), when Mass.Ghost > 0
         public AutoHikeParams AutoHike = null;     // dinghy assist (the sailor hikes only as far as needed)
         public double Lever(CrewMode m) => m == CrewMode.Tramp ? LeverTramp : m == CrewMode.Hike ? LeverHike : LeverTrapeze;
     }
