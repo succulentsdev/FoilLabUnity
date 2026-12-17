@@ -388,6 +388,7 @@ namespace FoilLab
                 RailRelativeTrapeze = false,
                 CrossTrampoline = _pendingCross,
                 AutoCrossOnTack = autoCrossOnTack,
+                BoatSpeedKt = sim.Out != null ? sim.Out.SpeedKt : 0,
             };
             _pendingInteractTrap = false;
             _pendingCrouchPress = false;

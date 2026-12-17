@@ -27,6 +27,8 @@ namespace FoilLab.Sim
         /// <summary>Rail-locked scheme: hiking and trapeze never leave the rail (W/S slide fore/aft; the trapeze hangs out unless Ctrl crouches
         /// it in), WASD walks the trampoline with snappy acceleration, and E takes / leaves the tiller. Off = the legacy scheme.</summary>
         public bool RailLock;
+        /// <summary>Boat speed (kt): from Crew.XMinFastKt the crew may walk back past the trampoline to the corner casting.</summary>
+        public double BoatSpeedKt;
         /// <summary>Single-frame: step off the rail onto the trampoline (RailLock, hiking only).</summary>
         public bool StepOffRail;
         /// <summary>Single-frame E on the trampoline: take the tiller when standing at it, or let go (RailLock).</summary>
@@ -293,6 +295,8 @@ namespace FoilLab.Sim
             if (dt > 0.0)
             {
                 bool trapRailRelative = Stance == CatamaranCrewStance.Trapeze && !IsCrossing && cmd.RailRelativeTrapeze;
+                double nMin = AftNormMin(boat, cmd.BoatSpeedKt);
+                if (ForeAftNorm < nMin) ForeAftNorm = MoveToward(ForeAftNorm, nMin, 0.6 * dt);   // slowed down: step back onto the trampoline
                 if (walkNow)
                 {   // WASD walk: accelerate to speed fast, brake faster, so the crew follows the keys at once
                     var wprof = SmallCatBuoyancy.ProfileFor(boat.Id);
@@ -301,7 +305,7 @@ namespace FoilLab.Sim
                     double sF = WalkSpeedFore / halfX, sL = WalkSpeedLat / halfZ;   // m/s of walking, as normalised units per second
                     _walkVF = Approach(_walkVF, fa * sF, sF / (Math.Abs(fa) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
                     _walkVL = Approach(_walkVL, lat * sL, sL / (Math.Abs(lat) > 1e-3 ? WalkAccelTime : WalkBrakeTime) * dt);
-                    ForeAftNorm = Clamp(ForeAftNorm + _walkVF * dt, -1.0, 1.0);
+                    ForeAftNorm = Clamp(ForeAftNorm + _walkVF * dt, Math.Min(nMin, ForeAftNorm), 1.0);
                     LateralNorm = Clamp(LateralNorm + _walkVL * dt, -1.0, 1.0);
                 }
                 else
@@ -313,7 +317,7 @@ namespace FoilLab.Sim
                         LateralNorm = MoveToward(LateralNorm, 0.0, 1.8 * dt);
                     }
                     else if (!trapRailRelative && Math.Abs(fa) > 1e-3)
-                        ForeAftNorm = Clamp(ForeAftNorm + fa * ForeAftSpeed * dt, -1.0, 1.0);
+                        ForeAftNorm = Clamp(ForeAftNorm + fa * ForeAftSpeed * dt, Math.Min(nMin, ForeAftNorm), 1.0);
                 }
 
                 if (IsCrossing)
@@ -408,7 +412,7 @@ namespace FoilLab.Sim
                                 // Facing inboard across tramp: starboard D (+1) -> bow, A (-1) -> stern; port A (-1) -> bow, D (+1) -> stern
                                 double walkDir = ActiveSide * lat;
                                 if (Math.Abs(walkDir) > 1e-3)
-                                    ForeAftNorm = Clamp(ForeAftNorm + walkDir * ForeAftSpeed * dt, -1.0, 1.0);
+                                    ForeAftNorm = Clamp(ForeAftNorm + walkDir * ForeAftSpeed * dt, Math.Min(nMin, ForeAftNorm), 1.0);
 
                                 if (fa < -0.25) _pullingInFromTrapeze = false;
                             }
@@ -635,6 +639,18 @@ namespace FoilLab.Sim
             double x = xMin + (xMax - xMin) * ((TillerForeAftNorm + 1.0) * 0.5);
             double tramY = boat.Hull.TramY > 0.1 ? boat.Hull.TramY : boat.Hull.DeckY + 0.1;
             return new V3(x - 0.15, tramY + 0.75, 0.0);
+        }
+
+        /// <summary>The aftmost ForeAftNorm allowed: -1 (Crew.XMin) normally; at Crew.XMinFastKt and up, past -1 to Crew.XMinFast
+        /// (the rear corner casting). Fades over the last knot so the limit has no step.</summary>
+        public static double AftNormMin(BoatParams boat, double speedKt)
+        {
+            var c = boat.Crew;
+            if (!c.XMinFast.HasValue) return -1.0;
+            double xMin = Clamp(c.XMin, -boat.Hull.HalfLength * 0.85, 0.0), xMax = Clamp(c.XMax, -0.2, boat.Hull.HalfLength * 0.70);
+            double xFast = Math.Max(c.XMinFast.Value, -boat.Hull.HalfLength * 0.85);
+            double ext = 2 * Math.Max(0, xMin - xFast) / Math.Max(0.1, xMax - xMin);
+            return -1.0 - ext * Clamp(speedKt - (c.XMinFastKt - 1), 0, 1);
         }
 
         static double Approach(double v, double target, double maxDelta)

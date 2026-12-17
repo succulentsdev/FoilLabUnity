@@ -88,6 +88,8 @@ namespace FoilLab.Sim
     {
         public double LeverTramp = 0.6, LeverHike = 1.4, LeverTrapeze = 2.2;
         public double XMin = -1.3, XMax = 0.4;     // fore/aft slider range on the tramp
+        public double? XMinFast = null;            // at speed the crew may go back past XMin to here (H16: the rear corner casting)
+        public double XMinFastKt = 10;             // boat speed (kt) from which XMinFast opens (closes again 1 kt below)
         public double CgBoatX = -0.10, CgBoatY = 0.60;
         public double GhostX = -1.0;               // where the ghost skipper sits fore/aft (by the tiller), when Mass.Ghost > 0
         public double? GhostXAft = null;           // fast / bow-down: how far back the ghost goes (null: stays at GhostX)
