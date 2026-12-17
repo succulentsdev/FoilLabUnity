@@ -39,6 +39,7 @@ namespace FoilLab
         public const double MinSprayHalfWidth = 0.06; // m
         public const double TransomDraftBeams = 1.4;  // transom draft = Area / (1.4 HalfBeam)
         public const double MinBlobTexels = 1.5;
+        public const double DraftSmoothTime = 1.5;    // s, longer than one wave encounter
 
         /// <summary>Hull footprints (every hull's stations in <paramref name="sections"/>, HullStations each) then one point per
         /// blade. Writes up to the spans' capacity (3 x 34 segments and 16 points hold the driver's maximum).</summary>
@@ -67,7 +68,7 @@ namespace FoilLab
         /// Then, per wet hull, a friction-wake blob at the same place: power HullFrictionPower (ITTC-57 over the wet stations'
         /// girth x spacing), half-width max(widest HalfBeam, 1.5 dx), no foam, bubbles and agitation times HullWakeShare.</summary>
         public static void BuildBlobs(ReadOnlySpan<HullSection> sections, int hullCount, ReadOnlySpan<WakeBlade> blades, double fwdX, double fwdZ,
-            double dt, double dx, long ox, long oz, Span<WakeBlob> blobs, out int count)
+            double dt, double dx, long ox, long oz, Span<WakeBlob> blobs, out int count, double[] draftLP = null)
         {
             count = 0;
             if (!(dt > 0)) return;
@@ -94,12 +95,18 @@ namespace FoilLab
                     double along = hull[k].X * fwdX + hull[k].Z * fwdZ;
                     if (along < best) { best = along; stern = k; }
                 }
-                if (stern < 0) continue;                       // a flown hull lays no transom blob
+                if (stern < 0) { if (draftLP != null && h < draftLP.Length) draftLP[h] = 0; continue; }   // a flown hull lays no transom blob
                 var s = hull[stern];
                 double vx = fwdX * s.Surge + rightX * s.Sway, vz = fwdZ * s.Surge + rightZ * s.Sway;
                 double u = Math.Sqrt(vx * vx + vz * vz);
                 if (u < MinSpeed) continue;
                 double draft = s.Area / (TransomDraftBeams * s.HalfBeam);
+                if (draftLP != null && h < draftLP.Length)
+                {
+                    double raw = draft;
+                    if (draftLP[h] <= 0) draftLP[h] = raw; else draftLP[h] += (1 - Math.Exp(-dt / DraftSmoothTime)) * (raw - draftLP[h]);
+                    draft = draftLP[h];
+                }
                 double power = WakeWhiteWater.TransomPower(u, s.HalfBeam, draft);
                 if (!(power > 0)) continue;
                 double dry = WakeWhiteWater.TransomDry(u, draft);
@@ -149,6 +156,7 @@ namespace FoilLab
 
         static readonly WakeBlade[] _blades = new WakeBlade[MaxPoints];
         static readonly WakeBlob[] _blobScratch = new WakeBlob[MaxBlobs];
+        static readonly double[] _draftLP = new double[4];   // low-passed transom draft per hull (stops foam switching on/off each wave)
 
         /// <summary>Footprint (hull segments, strut points) for the window whose corner is texel (ox, oz). The blade positions
         /// use the pose RenderWaterPose.FromOutput(sim.Out); pass a pose to match a Unity-interpolated hull transform.</summary>
@@ -175,7 +183,7 @@ namespace FoilLab
             int blades = FindBlades(d, sim, pose);
             int cap = Math.Min(MaxBlobs, blobs.Length / 3);
             WakeSpectralSourcesCore.BuildBlobs(d.RenderHullSections, d.HullFxCount, new ReadOnlySpan<WakeBlade>(_blades, 0, blades), d.BoatFwdX, d.BoatFwdZ,
-                dt, dx, ox, oz, new Span<WakeBlob>(_blobScratch, 0, cap), out count);
+                dt, dx, ox, oz, new Span<WakeBlob>(_blobScratch, 0, cap), out count, _draftLP);
             for (int k = 0; k < count; k++)
             {
                 var b = _blobScratch[k];

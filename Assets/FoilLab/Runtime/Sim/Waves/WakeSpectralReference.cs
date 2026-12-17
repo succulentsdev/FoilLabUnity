@@ -413,15 +413,15 @@ namespace FoilLab.Sim
 
         // ---- look constants: the only ones in the physical wake. Tune against the photos, all three speeds at once. ----
         /// <summary>Foam (0..1 coverage) per J/m^2 dissipated. 0.012 makes a 9 kt Hobie rudder trail (about 170 J/m^2) solid white.</summary>
-        public const double FoamPerJoule = 0.005;   // was 0.012: both hulls saturated, so a skimming windward hull read as white as the leeward one
+        public const double FoamPerJoule = 0.007;   // was 0.005: slightly more per joule now that FoamLife is shorter (trail must still read at speed)
         /// <summary>Bubbles (the pale lane) per J/m^2.</summary>
         public const double BubblesPerJoule = 0.02;
         /// <summary>Agitation (drives the trail's spreading) per J/m^2.</summary>
         public const double AgitationPerJoule = 0.02;
         /// <summary>Lifetimes, s (time to 37 %): surface foam, bubbles, youth, agitation.</summary>
-        public const double FoamLife = 4.0, BubbleLife = 6.0, YouthLife = 4.0, AgitationLife = 5.0;   // agitation lasts longer so trails keep fanning outward astern
+        public const double FoamLife = 2.0, BubbleLife = 6.0, YouthLife = 4.0, AgitationLife = 5.0;   // FoamLife was 4.0: slow speed too dense, the foam trail should clear in 1-2 boat lengths; agitation lasts longer so trails keep fanning outward astern
         /// <summary>Foam diffusivity at full agitation, m^2/s: two Hobie trails 2.3 m apart merge about 15 m back at 9 kt.</summary>
-        public const double SpreadDiffusivity = 0.25;   // was 0.08: a trail starts hull-narrow and widens with age (refs: fans out over a few boat lengths)
+        public const double SpreadDiffusivity = 0.15;   // was 0.25: spread thinned the slow-speed foam too much into a dense sheet; still fans out with age
         /// <summary>Share of a breaking wave's energy lost per period. 0.75 is Duncan's steady spilling breaker (loss
         /// b rho c^5 / g per metre of crest, b = 0.03) for a crest of steepness 0.4 breaking over a quarter wavelength:
         /// beta = 4 b / steepness^2. Measured b runs 0.01 to 0.07, so this is known to a factor of two either way.</summary>
@@ -429,7 +429,7 @@ namespace FoilLab.Sim
         /// <summary>Foam laid per second that reads as fresh (youth 1).</summary>
         public const double YouthRate = 0.5;
         /// <summary>Local-fluid foam (FoilLabLocalFluid's A channel) to wide-field foam.</summary>
-        public const double LocalHandoff = 1.0;
+        public const double LocalHandoff = 0.3;   // was 1.0: local-fluid foam made slow speeds too dense
         /// <summary>Share of a hull's skin-friction power (HullFrictionPower) that stirs the surface: laid as bubbles and agitation,
         /// none as foam. A wet hull's boundary layer rolls up behind the stern as a turbulent, lightly aerated lane about a beam
         /// wide (the pale, rough strip behind each hull in the medium-speed photos), not as white water.</summary>

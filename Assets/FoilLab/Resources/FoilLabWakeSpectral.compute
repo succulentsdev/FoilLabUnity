@@ -276,7 +276,7 @@ void Foam(uint3 id : SV_DispatchThreadID)
         if (inside > 0.0)
         {
             float lf = _LocalState.SampleLevel(sampler_LinearClamp, uv, 0.0).a * _LocalHandoff * inside;
-            if (lf > foam) { youth = max(youth, saturate((lf - foam) * 4.0)); foam = lf; }
+            if (lf > foam) { youth = max(youth, saturate((lf - foam) * 1.0)); foam = lf; }
         }
     }
 

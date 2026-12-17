@@ -49,21 +49,21 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
 // ---- physical-wake white water as two layers (Docs/WAKE_FOAM_LAYERS_PLAN.md). Used only behind FL_PhysicalWake(). ----
 // Layer A, the subsurface bubble cloud: smooth, never white, a lighter turquoise in the water body
 #define FLWL_SUB_BUB_K         0.75   // field bubbles (already 1 - exp(-0.9 b)) to cloud; the old FLWL_PHYS_AIR_KEEP
-#define FLWL_SUB_FOAM_K        0.35   // field foam counts as entrained air under it: the white water sits on a bubble plume
+#define FLWL_SUB_FOAM_K        0.5  // field foam counts as entrained air under it: the white water sits on a bubble plume
 #define FLWL_SUB_DEPTH_NEW     0.30   // m: fresh bubbles sit just under the surface (light, close to the foam's colour) ...
-#define FLWL_SUB_DEPTH_OLD     0.90   // ... old ones deeper, so the water filters them green-blue
-#define FLWL_SUB_TINT          float3(0.62, 0.92, 0.88)   // bubble light times this: light turquoise, red cut the most (water absorbs red)
+#define FLWL_SUB_DEPTH_OLD     1.2    // ... old ones deeper (was 0.9, more turquoise), so the water filters them green-blue
+#define FLWL_SUB_TINT          float3(0.45, 0.90, 0.85)   // (was 0.62 red: stronger turquoise) bubble light times this: light turquoise, red cut the most (water absorbs red)
 // Layer B, the surface lace: two world-space cellular patterns thresholded by the field's foam (dens 0..1)
 #define FLWL_WEB_M             0.60   // m: web cells (photos: foam webs 0.3..1 m between the hulls of a Hobie 16 at 8 kt)
-#define FLWL_WEB_WARP_M        1.70   // m: scale of the warp that bends the straight Voronoi edges into veins
-#define FLWL_WEB_WARP          0.65   // warp amplitude, in web cells: enough that the cells stop reading as a honeycomb
-#define FLWL_LACE_OPACITY_OLD  0.35   // aged lace opacity: a translucent film, the water's greens and blues come through (ref: yacht wake interior)
-#define FLWL_LACE_FRESH_K      1.6    // youth to "fresh": youth above ~0.6 and dense foam read fully white (crest edges, transom churn)
+#define FLWL_WEB_WARP_M        1.0    // (was 1.7: tighter bends) m: scale of the warp that bends the straight Voronoi edges into veins
+#define FLWL_WEB_WARP          0.9    // (was 0.65: more vein-like) warp amplitude, in web cells: enough that the cells stop reading as a honeycomb
+#define FLWL_LACE_OPACITY_OLD  0.25   // (was 0.35) aged lace opacity: a translucent film, the water's greens and blues come through (ref: yacht wake interior)
+#define FLWL_LACE_FRESH_K      1.0    // (was 1.6: less foam reads fresh white) youth to "fresh": youth above ~0.6 and dense foam read fully white (crest edges, transom churn)
 #define FLWL_CLUMP_M          2.2    // m: patches of thick churn vs open water (refs: clumps 1..3 m, not an even net)
 #define FLWL_CLUMP_LO          0.05   // density multiplier in the open patches: almost bare water
-#define FLWL_CLUMP_HI          1.80   // ... and in the thick patches: dense white with small holes
+#define FLWL_CLUMP_HI          1.20   // (was 1.8) ... and in the thick patches: dense white with small holes
 #define FLWL_WEB_DENS_LO       0.12   // below this density there are no veins, only specks
-#define FLWL_WEB_W_MAX         0.70   // vein half-width in F2-F1 cell units at dens 1: thick clumps go near-solid, thin ones veins (clumping keeps it off a sheet)
+#define FLWL_WEB_W_MAX         0.35   // (was 0.7: thin threads, not solid tiles) vein half-width in F2-F1 cell units at dens 1: thick clumps go near-solid, thin ones veins (clumping keeps it off a sheet)
 #define FLWL_WEB_PORE          0.50   // micro-bubble pores punched into the web by the speck pattern
 #define FLWL_SPECK_M           0.07   // m: micro-bubble speckle cells (centimetre bubbles and clusters)
 #define FLWL_SPECK_R           0.30   // speck radius, in speck cells

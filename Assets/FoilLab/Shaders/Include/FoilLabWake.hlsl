@@ -122,7 +122,7 @@ FLWakeLayers FLW_PhysLayers(float2 qL, float fieldC, float fieldBubbles, float y
     }
 
     // web: veins along the warped cell borders, wider with density
-    float wW = FLWL_WEB_W_MAX * pow(saturate((dens - FLWL_WEB_DENS_LO) / (1.0 - FLWL_WEB_DENS_LO)), 0.7);
+    float wW = FLWL_WEB_W_MAX * pow(saturate((dens - FLWL_WEB_DENS_LO) / (1.0 - FLWL_WEB_DENS_LO)), 0.7) * lerp(0.35, 1.0, saturate(ageN * 1.5));
     float web = 0.0;
     [branch] if (wW > 0.0)
     {
@@ -141,7 +141,7 @@ FLWakeLayers FLW_PhysLayers(float2 qL, float fieldC, float fieldBubbles, float y
     }
     o.foam = saturate(max(web, FLWL_SPECK_GAIN * speck)) * smoothstep(0.0, 0.08, dens);
     // only fresh, dense foam is opaque white; aged lace is a thin film the turquoise bubble water shows through
-    o.foam *= lerp(FLWL_LACE_OPACITY_OLD, 1.0, saturate(youth * FLWL_LACE_FRESH_K) * smoothstep(0.2, 0.9, dens));
+    o.foam *= lerp(FLWL_LACE_OPACITY_OLD, 1.0, saturate(youth * FLWL_LACE_FRESH_K) * smoothstep(0.4, 1.0, dens));
     return o;
 }
 

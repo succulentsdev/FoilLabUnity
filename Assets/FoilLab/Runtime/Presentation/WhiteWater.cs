@@ -86,6 +86,13 @@ namespace FoilLab
         /// <summary>The air one hull's skin layer pulls under along its waterline (the white edge down each side), relative to the
         /// same hull at Froude 0.5: the Visible breaking power limited to SkinCap, tapered by immersion; 0 dry or still. amount 0
         /// (the web look) keeps the speed-gated onset instead of the power law.</summary>
+        /// <summary>0..1 by hull depth (m): a skimming hull (under ~4 cm) lays almost no skin foam, a normally loaded one (~18 cm) full.</summary>
+        static double SkimFade(double immersion)
+        {
+            double s = Clamp((immersion - 0.04) / 0.14, 0, 1);
+            return s * s * (3 - 2 * s);
+        }
+
         public static double Skin(in WaterUniformDriver.HullFx e, double amount)
         {
             if (!e.Wet) return 0;
@@ -94,7 +101,7 @@ namespace FoilLab
             amount = Clamp(amount, 0, 1);
             double gated = Breaking(e.Speed / Math.Sqrt(9.81 * L));
             double power = Math.Min(SkinCap, Visible(Power(e.Speed, L, e.Immersion)));
-            return (gated + amount * (power - gated)) * Clamp(e.Immersion * 6, 0, 1);
+            return (gated + amount * (power - gated)) * SkimFade(e.Immersion);
         }
 
         /// <summary>The most churned wet hull's Visible power, never under its SlowWash (for the stern foam trails; 0 when no hull is
