@@ -1,0 +1,297 @@
+// FoilLabWakeSpectral.compute — the physical wide wake: a dispersive (deep- or finite-depth) linear wave field stepped exactly in
+// wavenumber space, forced by the hulls' pressure footprint, plus the one white-water state it feeds.
+// The CPU twin, kernel for kernel and index for index, is FoilLab.Sim.WakeSpectralReference (Runtime/Sim/Waves); the
+// white-water laws are FoilLab.Sim.WakeWhiteWater. Change one, change the other. Design: Docs/WAKE_OVERHAUL_PLAN.md.
+//
+//   d(eta)/dt = kappa phi,  d(phi)/dt = -g (eta + D),  kappa = |k| tanh(|k| h)
+// eta: raw surface height (m). phi: surface velocity potential (m^2/s). D: the footprint, metres of equivalent draft.
+// H = eta + D (the surface with the hull's own static dent taken out) and phi rotate freely per wavenumber, so a frame is exact
+// for any dt. The footprint that forces the waves sits at the boat's mid-frame place; the one added back for the published
+// height sits at its end-of-frame place.
+//
+// One frame (WakeWaveSimulator, Spectral solver):
+//   Pre      state (shifted with the window) + footprint  ->  Z = (eta + D_mid) + i phi  in channels xy of an FFT target
+//   FftPass  x log2(N) along x, then x log2(N) along z, forward (_Sign -1)
+//   Advance  per wavenumber: rotate, filter; also writes the spectrum of w + i a (vertical velocity and acceleration) in zw
+//   FftPass  x 2 log2(N), inverse (_Sign +1)
+//   Post     1 / N^2, sponge, breaking loss, store (eta, phi, w, a), publish H
+//   Foam     the white-water state (R foam, G bubbles, B youth, A agitation), same meaning as the legacy field's
+//   Half     2x2 mean of H for the physics readback (keeps the 512 x 512 readback when N is 1024)
+// Texel (x, z)'s centre is at (origin + (x, z) + 0.5) * dx, web frame.
+#pragma kernel Pre
+#pragma kernel FftPass
+#pragma kernel Advance
+#pragma kernel Post
+#pragma kernel Foam
+#pragma kernel Half
+
+#define FLW_G 9.81
+#define FLW_PI 3.14159265358979
+
+int _N;            // texels per side (a power of two)
+float _Dx;         // texel, m
+float _W;          // window, m
+float _Dt;         // this frame, s
+
+bool Inside(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < _N && p.y < _N; }
+
+// ------------------------------------------------------------------------------------------------ Pre
+Texture2D<float4> _StateIn;          // last frame: (eta, phi, w, a)
+RWTexture2D<float4> _FftOut;
+RWTexture2D<float2> _DraftOut;       // (D at the mid-frame place, D at the end-of-frame place)
+StructuredBuffer<float4> _Segments;  // 3 per segment: (x0, z0, x1, z1) texels, (peak0, peak1 m, halfWidth0, halfWidth1 texels), (cap0, cap1 texels, 0, 0)
+StructuredBuffer<float4> _Points;    // (x, z, sigma texels, peak m)
+int _SegmentCount, _PointCount;
+float4 _FootBounds;                  // texel box holding every footprint at both places (xy min, zw max): the draft is 0 outside it
+float4 _Shift;                       // xy: whole-texel window move (new[p] = old[p + shift]); z > 0.5: start settled (eta = -D)
+float4 _Lead;                        // xy: half the boat's move this frame, texels
+
+// WakeSpectralReference.FootprintAt
+float Footprint(float2 p)
+{
+    float d = 0.0;
+    int i;
+    for (i = 0; i < _SegmentCount; i++)
+    {
+        float4 a = _Segments[i * 3], b = _Segments[i * 3 + 1], c = _Segments[i * 3 + 2];
+        float2 ax = a.zw - a.xy;
+        float len = length(ax);
+        if (!(len > 1e-5)) continue;
+        float2 u = ax / len, r = p - a.xy;
+        float along = dot(r, u), across = -r.x * u.y + r.y * u.x;
+        float t = along / len, end = 1.0;
+        if (t < 0.0)
+        {
+            if (!(c.x > 0.0) || -along >= c.x) continue;
+            float e0 = along / c.x; e0 = 1.0 - e0 * e0; end = e0 * e0; t = 0.0;
+        }
+        else if (t >= 1.0)
+        {
+            float past = along - len;
+            if (!(c.y > 0.0) || past >= c.y) continue;
+            float e1 = past / c.y; e1 = 1.0 - e1 * e1; end = e1 * e1; t = 1.0;
+        }
+        float w = lerp(b.z, b.w, t);
+        if (!(w > 1e-5) || abs(across) >= w) continue;
+        float y = across / w, q = 1.0 - y * y;
+        d += lerp(b.x, b.y, t) * q * q * end;
+    }
+    for (i = 0; i < _PointCount; i++)
+    {
+        float4 s = _Points[i];
+        float2 r = p - s.xy;
+        float r2 = dot(r, r) / (s.z * s.z);
+        if (r2 < 9.0) d += s.w * exp(-0.5 * r2);
+    }
+    return d;
+}
+
+[numthreads(8, 8, 1)]
+void Pre(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    int2 p = int2(id.xy), q = p + int2(_Shift.xy);
+    float2 st = Inside(q) ? _StateIn[q].xy : float2(0.0, 0.0);
+    float2 pc = float2(p) + 0.5;
+    float dEnd = 0.0, dMid = 0.0;
+    if (pc.x >= _FootBounds.x && pc.y >= _FootBounds.y && pc.x <= _FootBounds.z && pc.y <= _FootBounds.w)
+    {
+        dEnd = Footprint(pc);
+        dMid = any(_Lead.xy != 0.0) ? Footprint(pc + _Lead.xy) : dEnd;
+    }
+    if (_Shift.z > 0.5) st = float2(-dMid, 0.0);
+    _DraftOut[id.xy] = float2(dMid, dEnd);
+    _FftOut[id.xy] = float4(st.x + dMid, st.y, 0.0, 0.0);
+}
+
+// ------------------------------------------------------------------------------------------------ FFT
+// Stockham autosort radix-2: natural order in and out, no bit reversal. Two complex channels (xy, zw) per texel.
+// One dispatch per pass; _M = 1, 2, 4 ... N/2 along x (_Columns 0), then the same along z (_Columns 1).
+// For output index i on the axis: q = i / (2m), j = i % (2m), e = q m + (j % m), o = e + N/2,
+//   out[i] = in[e] + exp(_Sign 2 pi i j / (2m)) in[o]      (_Sign -1 forward, +1 inverse; unnormalised)
+Texture2D<float4> _FftIn;
+int _M, _Columns;
+float _Sign;
+
+[numthreads(8, 8, 1)]
+void FftPass(uint3 id : SV_DispatchThreadID)
+{
+    uint n = (uint)_N, m = (uint)_M, span = 2u * m;
+    if (id.x >= n || id.y >= n) return;
+    uint i = _Columns != 0 ? id.y : id.x;
+    uint q = i / span, j = i % span;
+    uint e = q * m + (j % m), o = e + n / 2u;
+    float s, c;
+    sincos(_Sign * 2.0 * FLW_PI * (float)j / (float)span, s, c);
+    uint2 pe = _Columns != 0 ? uint2(id.x, e) : uint2(e, id.y);
+    uint2 po = _Columns != 0 ? uint2(id.x, o) : uint2(o, id.y);
+    float4 a = _FftIn[pe], b = _FftIn[po];
+    _FftOut[id.xy] = a + float4(c * b.x - s * b.y, c * b.y + s * b.x, c * b.z - s * b.w, c * b.w + s * b.z);
+}
+
+// ------------------------------------------------------------------------------------------------ Advance
+float _Depth;      // water depth, m; <= 0: deep
+float _FilterDt;   // dt / FilterTime: loss at the Nyquist wavenumber is exp(-_FilterDt), scaling as (k / kNyquist)^4
+
+[numthreads(8, 8, 1)]
+void Advance(uint3 id : SV_DispatchThreadID)
+{
+    int n = _N, h = _N / 2;
+    int ix = (int)id.x, iy = (int)id.y;
+    if (ix >= n || iy >= n) return;
+    // the mean (no restoring force: it would drift) and the Nyquist row and column (no -k partner)
+    if ((ix == 0 && iy == 0) || ix == h || iy == h) { _FftOut[id.xy] = 0.0; return; }
+    float2 z = _FftIn[id.xy].xy;
+    float2 mz = _FftIn[uint2((uint)((n - ix) % n), (uint)((n - iy) % n))].xy;
+    // H^ = (Z(k) + conj Z(-k)) / 2,  phi^ = (Z(k) - conj Z(-k)) / (2i)
+    float2 hh = 0.5 * float2(z.x + mz.x, z.y - mz.y);
+    float2 ph = 0.5 * float2(z.y + mz.y, mz.x - z.x);
+    float dk = 2.0 * FLW_PI / _W;
+    float2 kv = dk * float2(ix < h ? ix : ix - n, iy < h ? iy : iy - n);
+    float k = length(kv);
+    float kappa = _Depth > 0.0 ? k * tanh(min(k * _Depth, 20.0)) : k;
+    float om = sqrt(FLW_G * kappa);
+    float s, c;
+    sincos(om * _Dt, s, c);
+    float r = k * _Dx / FLW_PI; r *= r;
+    float keep = exp(-_FilterDt * r * r);
+    float a1 = kappa / om * s, a2 = FLW_G / om * s;
+    float2 nh = (hh * c + a1 * ph) * keep;
+    float2 np = (ph * c - a2 * hh) * keep;
+    // xy: Z' = H' + i phi'.  zw: w^ + i a^, with w^ = kappa phi' and a^ = -g kappa H'
+    float2 w = kappa * np, acc = -FLW_G * kappa * nh;
+    _FftOut[id.xy] = float4(nh.x - np.y, nh.y + np.x, w.x - acc.y, w.y + acc.x);
+}
+
+// ------------------------------------------------------------------------------------------------ Post
+Texture2D<float2> _Draft;
+RWTexture2D<float4> _StateOut;       // (eta, phi, w, a)
+RWTexture2D<float> _HeightOut;       // H, metres: _WakeHeightTex
+float _Sponge;     // sponge width, texels
+float _SpongeDt;   // absorption at the very edge x dt
+float _Clamp;      // m
+float4 _BreakLoss; // x: onset, y: full (m/s^2 downward; y <= 0: off); z: 0.5 lossPerPeriod / (2 pi) x dt; w: highest frequency the grid carries, rad/s
+
+float SpongeKeep(float2 pc)
+{
+    float2 ed = min(pc, (float)_N - pc);
+    float sg = saturate(1.0 - min(ed.x, ed.y) / max(_Sponge, 1.0));
+    return exp(-_SpongeDt * sg * sg);
+}
+
+[numthreads(8, 8, 1)]
+void Post(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    float4 f = _FftIn[id.xy] / ((float)_N * (float)_N);
+    f *= SpongeKeep(float2(id.xy) + 0.5);
+    if (!all(isfinite(f))) f = 0.0;
+    // a breaking crest loses energy at the white-water law's rate (WakeWhiteWater.BreakingKeep)
+    if (_BreakLoss.y > 0.0 && f.x > 0.0 && -f.w > _BreakLoss.x)
+    {
+        float om = min(sqrt(-f.w / max(f.x, 1e-3)), _BreakLoss.w);
+        f.xy *= exp(-smoothstep(_BreakLoss.x, _BreakLoss.y, -f.w) * _BreakLoss.z * om);
+    }
+    float2 d = _Draft[id.xy];
+    float raw = f.x - d.x;
+    _StateOut[id.xy] = float4(raw, f.y, f.z, f.w);
+    _HeightOut[id.xy] = clamp(raw + d.y, -_Clamp, _Clamp);
+}
+
+// ------------------------------------------------------------------------------------------------ Foam
+// Everything that whitens the water is first dissipated energy per square metre (J/m^2); _Rates turns it into foam, bubbles
+// and agitation (WakeWhiteWater.FoamPerJoule etc.). Foam stays where it was laid on the water (the window moves in whole
+// texels, so nothing is resampled and nothing blurs); agitation spreads it sideways (a turbulent wake widening) and all four
+// channels decay.
+Texture2D<float4> _FoamIn;
+RWTexture2D<float4> _FoamOut;
+Texture2D<float4> _State;            // this frame's (eta, phi, w, a)
+Texture2D<float> _Height;
+StructuredBuffer<float4> _Blobs;     // 3 per blob: (cx, cz, dirX, dirZ) texels / unit, (halfLength, halfWidth texels, foam, bubbles), (agitation, 0, 0, 0)
+int _BlobCount;                      //   foam / bubbles / agitation: what the blob's centre gains this frame
+float4 _Decay;     // per-frame keep: foam, bubbles, youth, agitation
+float4 _Rates;     // x: foam per J/m^2, y: bubbles per J/m^2, z: agitation per J/m^2, w: K0 dt / dx^2 at full agitation
+float4 _Break;     // x: onset, y: full (m/s^2 downward); z: lossPerPeriod rho g / (2 pi); w: largest diffusion number (0.2)
+float _YouthRate;  // foam laid per second that reads as fresh (youth 1)
+Texture2D<float4> _LocalState;       // FoilLabLocalFluid's state (A: foam); only read when _LocalGrid.z > 0
+SamplerState sampler_LinearClamp;
+float4 _LocalGrid; // web corner xz, window m, texel m (as _FLLocalGrid)
+float4 _Origin;    // xy: this window's web corner, m
+float _LocalHandoff;
+
+float4 FoamAt(int2 p) { return Inside(p) ? _FoamIn[p] : float4(0.0, 0.0, 0.0, 0.0); }
+
+[numthreads(8, 8, 1)]
+void Foam(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N || (int)id.y >= _N) return;
+    int2 p = int2(id.xy), q = p + int2(_Shift.xy);
+    float2 pc = float2(p) + 0.5;
+    float4 f0 = FoamAt(q);
+
+    // spreading: conservative diffusion with the diffusivity taken at each face from the agitation there
+    float3 flux = 0.0;
+    static const int2 nb[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
+    for (int i = 0; i < 4; i++)
+    {
+        float4 fn = FoamAt(q + nb[i]);
+        float nu = min(_Rates.w * saturate(0.5 * (f0.a + fn.a)), _Break.w);
+        flux += nu * (fn.rga - f0.rga);
+    }
+    float foam = (f0.r + flux.x) * _Decay.x;
+    float bub = (f0.g + flux.y) * _Decay.y;
+    float agit = (f0.a + flux.z) * _Decay.w;
+
+    // breaking (WakeWhiteWater.BreakingPower): W/m^2 where a raised surface accelerates downward faster than the onset
+    float h = _Height[p], acc = _State[p].w;
+    float wet = 1.0 - saturate(_Draft[p].y / 0.01);          // nothing breaks under the hull itself
+    float energy = 0.0;                                       // J/m^2 this frame
+    if (h > 0.0 && -acc > _Break.x)
+    {
+        float b = smoothstep(_Break.x, _Break.y, -acc);
+        energy = b * _Break.z * h * h * min(sqrt(-acc / max(h, 1e-3)), _BreakLoss.w) * _Dt * wet;
+    }
+    float dFoam = energy * _Rates.x, dBub = energy * _Rates.y, dAgit = energy * _Rates.z;
+
+    // blades and transoms: a blob per source, quartic along and across, already in foam / bubbles / agitation per frame
+    for (int k = 0; k < _BlobCount; k++)
+    {
+        float4 a = _Blobs[k * 3], b = _Blobs[k * 3 + 1];
+        float2 r = pc - a.xy;
+        float al = dot(r, a.zw) / b.x, ac = (-r.x * a.w + r.y * a.z) / b.y;
+        if (abs(al) >= 1.0 || abs(ac) >= 1.0) continue;
+        float g = (1.0 - al * al) * (1.0 - ac * ac);
+        g *= g;
+        dFoam += b.z * g; dBub += b.w * g; dAgit += _Blobs[k * 3 + 2].x * g;
+    }
+    foam += dFoam; bub += dBub; agit += dAgit;
+    float youth = max(f0.b * _Decay.z, saturate(dFoam / max(_YouthRate * _Dt, 1e-6)));
+
+    // the near-hull solver's bow and side white water, handed into the wide trail
+    if (_LocalGrid.z > 0.0)
+    {
+        float2 uv = (_Origin.xy + pc * _Dx - _LocalGrid.xy) / _LocalGrid.z;
+        float2 e = min(uv, 1.0 - uv);
+        float inside = saturate(min(e.x, e.y) / 0.05);
+        if (inside > 0.0)
+        {
+            float lf = _LocalState.SampleLevel(sampler_LinearClamp, uv, 0.0).a * _LocalHandoff * inside;
+            if (lf > foam) { youth = max(youth, saturate((lf - foam) * 4.0)); foam = lf; }
+        }
+    }
+
+    float4 o = float4(min(foam, 2.0), min(bub, 2.0), youth, saturate(agit)) * SpongeKeep(pc);
+    _FoamOut[id.xy] = all(isfinite(o)) ? max(o, 0.0) : float4(0.0, 0.0, 0.0, 0.0);
+}
+
+// ------------------------------------------------------------------------------------------------ Half
+Texture2D<float> _HeightIn;
+RWTexture2D<float> _HalfOut;        // N/2 x N/2
+
+[numthreads(8, 8, 1)]
+void Half(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _N / 2 || (int)id.y >= _N / 2) return;
+    uint2 b = id.xy * 2u;
+    _HalfOut[id.xy] = 0.25 * (_HeightIn[b] + _HeightIn[b + uint2(1, 0)] + _HeightIn[b + uint2(0, 1)] + _HeightIn[b + uint2(1, 1)]);
+}
