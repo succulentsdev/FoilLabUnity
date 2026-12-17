@@ -17,6 +17,10 @@ namespace FoilLab.Tests
             {
                 vx = 1; vy = 0; vz = 0;
             }
+            public void AccelerationAt(double x, double y, double z, double t, bool phys, out double ax, out double ay, out double az)
+            {
+                ax = 0; ay = 0; az = 0;
+            }
             public void SampleWave(double x, double z, double t, bool phys, out WaveSample sample)
             {
                 sample = new WaveSample { Height = HeightAt(x, z, t, phys), Normal = new V3(0, 1, 0), OrbitalVelocity = new V3(1, 0, 0) };

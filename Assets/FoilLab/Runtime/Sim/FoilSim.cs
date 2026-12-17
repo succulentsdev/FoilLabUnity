@@ -442,6 +442,15 @@ namespace FoilLab.Sim
             Waves.VelocityAt(WorldX(pL), pL.y, WorldZ(pL), St.T, true, out double ox, out double oy, out double oz);
             return new V3((ox * _cps0 - oz * _sps0) * _ob, oy * _ob, (ox * _sps0 + oz * _cps0) * _ob);
         }
+        /// <summary>The sea's water acceleration ∂u/∂t at pL, level frame (full strength: the Froude–Krylov pressure gradient).</summary>
+        V3 WaterAcc(V3 pL)
+        {
+            if (!_hasWaves) return V3.Zero;
+            Waves.AccelerationAt(WorldX(pL), pL.y, WorldZ(pL), St.T, true, out double ax, out double ay, out double az);
+            return new V3(ax * _cps0 - az * _sps0, ay, ax * _sps0 + az * _cps0);
+        }
+        /// <summary>Boat-wake height at pL (wakes carry no velocity field, so the hull feels their slope hydrostatically).</summary>
+        double WakeAt(V3 pL) => _hasWaves && Waves is WaveModel wm && wm.Wake != null ? wm.Wake.Sample(WorldX(pL), WorldZ(pL), St.T) : 0;
         V3 RelVel(V3 pL) => VelAt(pL) - WaterVel(pL);
         void ApplyAt(V3 pL, V3 f) { _F = _F + f; _M = _M + V3.Cross(pL - _cgPos, f); }
         V3 ToLevel(V3 pB) => _origin + V3.Rot(pB, _cth, _sth, _cph, _sph);

@@ -21,6 +21,9 @@ namespace FoilLab.Sim
         bool PhysicsSync { get; }
         double HeightAt(double x, double z, double t, bool phys);
         void VelocityAt(double x, double y, double z, double t, bool phys, out double vx, out double vy, out double vz);
+        /// <summary>∂u/∂t of the water at (x, y, z): in linear theory −∇p_dynamic/ρ, the wave's own pressure gradient (Froude–Krylov),
+        /// so it fades with depth like the orbital velocity and points along the local slope in any direction.</summary>
+        void AccelerationAt(double x, double y, double z, double t, bool phys, out double ax, out double ay, out double az);
         void SetPhysLength(double L);
         /// <summary>Height, normal, orbital velocity, crest factor and shore terms in one query (see WaveModel.SampleWave).</summary>
         void SampleWave(double x, double z, double t, bool phys, out WaveSample s);
@@ -562,6 +565,24 @@ namespace FoilLab.Sim
                 ax += e * c * w.dx; az += e * c * w.dz; ay += e * s;
             }
             vx = ax * f; vy = ay * f; vz = az * f;
+        }
+
+        /// <summary>∂/∂t of VelocityAt (θ = k·d·x − ω·t + φ): the local water acceleration, −∇p_dynamic/ρ in linear theory.</summary>
+        public void AccelerationAt(double x, double y, double z, double t, bool phys, out double ax, out double ay, out double az)
+        {
+            if (_ocean != null) { _ocean.AccelerationAt(x, y, z, t, out ax, out ay, out az); return; }
+            if (_sea) { _field.AccelerationAt(x, y, z, t, out ax, out ay, out az); return; }
+            double sx = 0, sy = 0, sz = 0;
+            double f = FadeAt(x, z), yy = Math.Min(0, y);
+            for (int i = 0; i < _active.Count; i++)
+            {
+                var w = _active[i];
+                double th = w.k * (w.dx * x + w.dz * z) - w.om * t + w.ph;
+                double e = w.a * (phys ? w.pf : 1) * w.om * w.om * Math.Exp(w.k * yy);
+                double c = Math.Cos(th), s = Math.Sin(th);
+                sx += e * s * w.dx; sz += e * s * w.dz; sy -= e * c;
+            }
+            ax = sx * f; ay = sy * f; az = sz * f;
         }
 
         public void Sample(double x, double z, double t, out double height, out V3 normal, out V3 orbitalVelocity)

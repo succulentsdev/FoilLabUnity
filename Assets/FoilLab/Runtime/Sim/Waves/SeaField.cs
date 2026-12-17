@@ -426,6 +426,25 @@ namespace FoilLab.Sim
             vx = ax; vy = ay; vz = az;
         }
 
+        /// <summary>∂/∂t of VelocityAt: the local water acceleration, −∇p_dynamic/ρ in finite-depth linear theory.</summary>
+        public void AccelerationAt(double x, double y, double z, double t, out double ax, out double ay, out double az)
+        {
+            Factors(x, z, t, out double fw, out double fs, out double depth);
+            double h = Math.Max(0.3, depth), yy = Math.Max(Math.Min(0, y), -h), sx = 0, sy = 0, sz = 0;
+            int n = Displaced;
+            for (int i = 0; i < n; i++)
+            {
+                double f = Band[i] == BandSwell ? fs : fw;
+                if (f == 0 || A[i] == 0) continue;
+                double k = K[i], th = k * (Dx[i] * x + Dz[i] * z) - Om[i] * t + Ph[i], kh = k * h, ch, sh;
+                if (kh > 20) { ch = sh = Math.Exp(k * yy); }
+                else { double sk = Math.Sinh(kh); ch = Math.Cosh(k * (yy + h)) / sk; sh = Math.Sinh(k * (yy + h)) / sk; }
+                double e = A[i] * f * Om[i] * Om[i], c = Math.Cos(th), sn = Math.Sin(th);
+                sx += e * ch * sn * Dx[i]; sz += e * ch * sn * Dz[i]; sy -= e * sh * c;
+            }
+            ax = sx; ay = sy; az = sz;
+        }
+
         /// <summary>Σ a over the displaced slots (the highest crest possible).</summary>
         public double Crest() { double c = 0; for (int i = 0; i < Displaced; i++) c += A[i]; return c; }
 

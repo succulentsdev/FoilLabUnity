@@ -3,7 +3,8 @@
 // transom taper) is clipped at Reset against a waterline at every heel 0–180° and every immersion, giving immersed area,
 // centroid, wetted girth and waterline breadth. Per step one wave sample per station gives the slice's immersion; buoyancy
 // acts at the true centroid (so form stability, the GZ peak and the angle of vanishing stability come from the shape and the
-// CG), along the local wave slope (surfing), with reserve buoyancy up to the deck and deck-wash drag beyond it. Friction is
+// CG), surfing is the sea's pressure gradient on each slice (both axes, fading with depth), with reserve buoyancy up to the
+// deck and deck-wash drag beyond it. Friction is
 // ITTC-57 on the wetted surface; wave-making is a residuary wall in Froude number scaled by slenderness. The section beam is
 // scaled so each class floats exactly at its RestDraft. Tables are built once; the step allocates nothing.
 using System;
@@ -20,7 +21,7 @@ namespace FoilLab.Sim
         double[] _stX = Array.Empty<double>(), _stU = Array.Empty<double>(), _stY0 = Array.Empty<double>(), _stDs = Array.Empty<double>(), _stB = Array.Empty<double>(), _stKeel = Array.Empty<double>();
         double[] _tA = Array.Empty<double>(), _tCy = Array.Empty<double>(), _tCz = Array.Empty<double>(), _tG = Array.Empty<double>();
         double[] _tPmin = Array.Empty<double>(), _tPmax = Array.Empty<double>();
-        double[] _eta = Array.Empty<double>(), _kxL = Array.Empty<double>(), _kd = Array.Empty<double>();
+        double[] _eta = Array.Empty<double>(), _etaW = Array.Empty<double>(), _kxL = Array.Empty<double>(), _kd = Array.Empty<double>();
         Contact[] _contactsR = Array.Empty<Contact>();
         double _wetRest = 1, _gMax, _latDmp, _hullScale, _canoeDepth, _stShift;
         double _residDrag, _fricDrag, _bowImm, _sternImm, _wetLen;
@@ -42,7 +43,7 @@ namespace FoilLab.Sim
             if (_stX.Length != n)
             {
                 _stX = new double[n]; _stU = new double[n]; _stY0 = new double[n]; _stDs = new double[n]; _stB = new double[n]; _stKeel = new double[n];
-                _eta = new double[n]; _kxL = new double[n]; _kd = new double[n];
+                _eta = new double[n]; _etaW = new double[n]; _kxL = new double[n]; _kd = new double[n];
                 _tA = new double[n * NPhi * NDraft]; _tCy = new double[_tA.Length]; _tCz = new double[_tA.Length]; _tG = new double[_tA.Length];
                 _tPmin = new double[n * NPhi]; _tPmax = new double[n * NPhi];
             }
@@ -324,7 +325,7 @@ namespace FoilLab.Sim
                     var pB = new V3(_stX[i], _stY0[i], z0);
                     var pL = ToLevel(pB);
                     double eta = Surf(pL);
-                    _eta[i] = eta; _kxL[i] = pL.x; _kd[i] = (eta - pL.y) / cth;
+                    _eta[i] = eta; _etaW[i] = WakeAt(pL); _kxL[i] = pL.x; _kd[i] = (eta - pL.y) / cth;
                     // the deepest point of the heeled section, not the centreline keel (a flat bottom heels onto its bilge)
                     _contactsR[ci++] = new Contact { Local = pB, Depth = (_kd[i] - PminAt(i, st.Ph)) * cth };
                     double imm = Math.Max(0, _kd[i] * cth);
@@ -355,8 +356,15 @@ namespace FoilLab.Sim
                     }
                     int i0 = i > 0 ? i - 1 : i, i1 = i < n - 1 ? i + 1 : i;
                     double ddx = _kxL[i1] - _kxL[i0];
-                    double slope = Math.Abs(ddx) > 1e-6 ? (_eta[i1] - _eta[i0]) / ddx : 0;
+                    double wakeSlope = Math.Abs(ddx) > 1e-6 ? (_etaW[i1] - _etaW[i0]) / ddx : 0;
                     var v = RelVel(cL);
+                    // Surfing (Froude–Krylov): the sea's pressure gradient on this section's displaced water, ρ·V·∂u/∂t at its
+                    // centroid, so it fades with depth as e^{k·y} and pushes along and across the hull; the wakes, with no
+                    // velocity field, by their along-hull slope. Capped at 0.5 g, about the steepest unbroken face.
+                    var acc = WaterAcc(cL);
+                    double surfM = RHO_WATER * a * dx * R.SurfK, capA = 0.5 * G;
+                    double surfX = surfM * Clamp(acc.x, -capA, capA) - fb * Clamp(wakeSlope, -0.5, 0.5) * R.SurfK;
+                    double surfZ = surfM * Clamp(acc.z, -capA, capA);
                     double kI = RHO_WATER * G * Math.Max(bwl, 0) * dx;
                     double cI = 2 * R.HeaveZeta * Math.Sqrt(kI * mShare);
                     double T = Clamp(_kd[i] * Math.Abs(cph), 0, _stDs[i]);
@@ -368,7 +376,7 @@ namespace FoilLab.Sim
                     double fy = Math.Max(vertical, fyMin);
                     if (hullPressure)
                         fy += HullPressureAt(pressureIndex, cL, v.y, bwl * dx, cI, m * G / (n * _nHulls), vertical - fyMin);
-                    ApplyAt(cL, new V3(-fb * Clamp(slope, -0.5, 0.5) * R.SurfK, fy, -cLat * v.z));
+                    ApplyAt(cL, new V3(surfX, fy, surfZ - cLat * v.z));
                     buoy += fb;
                     _gzM += fb * (cL.z - _cgPos.z); double fz = -cLat * v.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR
                     double sw = g * dx; wetArea += sw;

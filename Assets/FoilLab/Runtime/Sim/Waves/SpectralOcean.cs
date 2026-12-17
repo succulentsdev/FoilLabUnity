@@ -586,6 +586,16 @@ namespace FoilLab.Sim
             Velocity(fr, x, y, z, out vx, out vy, out vz);
         }
 
+        /// <summary>∂/∂t of VelocityAt: the query blends grids n and n+1 linearly in time, so its rate is their difference over Step.</summary>
+        public void AccelerationAt(double x, double y, double z, double t, out double ax, out double ay, out double az)
+        {
+            var fr = Bracket(t);
+            fr.W = 0; Velocity(fr, x, y, z, out double x0, out double y0, out double z0);
+            fr.W = 1; Velocity(fr, x, y, z, out double x1, out double y1, out double z1);
+            double r = 1 / Step;
+            ax = (x1 - x0) * r; ay = (y1 - y0) * r; az = (z1 - z0) * r;
+        }
+
         void Velocity(in Frame fr, double x, double y, double z, out double vx, out double vy, out double vz)
         {
             var sp = fr.Sp;
