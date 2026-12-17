@@ -413,15 +413,15 @@ namespace FoilLab.Sim
 
         // ---- look constants: the only ones in the physical wake. Tune against the photos, all three speeds at once. ----
         /// <summary>Foam (0..1 coverage) per J/m^2 dissipated. 0.012 makes a 9 kt Hobie rudder trail (about 170 J/m^2) solid white.</summary>
-        public const double FoamPerJoule = 0.012;
+        public const double FoamPerJoule = 0.005;   // was 0.012: both hulls saturated, so a skimming windward hull read as white as the leeward one
         /// <summary>Bubbles (the pale lane) per J/m^2.</summary>
         public const double BubblesPerJoule = 0.02;
         /// <summary>Agitation (drives the trail's spreading) per J/m^2.</summary>
         public const double AgitationPerJoule = 0.02;
         /// <summary>Lifetimes, s (time to 37 %): surface foam, bubbles, youth, agitation.</summary>
-        public const double FoamLife = 4.0, BubbleLife = 2.5, YouthLife = 4.0, AgitationLife = 3.0;
+        public const double FoamLife = 4.0, BubbleLife = 2.5, YouthLife = 4.0, AgitationLife = 5.0;   // agitation lasts longer so trails keep fanning outward astern
         /// <summary>Foam diffusivity at full agitation, m^2/s: two Hobie trails 2.3 m apart merge about 15 m back at 9 kt.</summary>
-        public const double SpreadDiffusivity = 0.08;
+        public const double SpreadDiffusivity = 0.25;   // was 0.08: a trail starts hull-narrow and widens with age (refs: fans out over a few boat lengths)
         /// <summary>Share of a breaking wave's energy lost per period. 0.75 is Duncan's steady spilling breaker (loss
         /// b rho c^5 / g per metre of crest, b = 0.03) for a crest of steepness 0.4 breaking over a quarter wavelength:
         /// beta = 4 b / steepness^2. Measured b runs 0.01 to 0.07, so this is known to a factor of two either way.</summary>
