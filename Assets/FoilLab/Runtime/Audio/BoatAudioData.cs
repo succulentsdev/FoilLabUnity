@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace FoilLab.SailingAudio
 {
+    /// <summary>Where the listener is, for the per-view mix in the profile.</summary>
+    public enum AudioCameraView { Helm, Chase, Free }
+
     /// <summary>One frame of physics state, in SI units / degrees. Unset fields default to 0 (= calm, in the water, sail full).</summary>
     public struct BoatAudioData
     {
@@ -52,10 +55,27 @@ namespace FoilLab.SailingAudio
         public bool FoilCraft;
         /// <summary>True while the helm (first-person) camera is active: plays the close POV foil loop instead of the 15-20 ft chase recording.</summary>
         public bool PovCamera;
+        /// <summary>Which camera the player is on: on board at the helm, the chase views, or the free / drone orbit. Picks the profile's mix.</summary>
+        public AudioCameraView CameraView;
         /// <summary>0..1: foil lift share of weight, plus a short look-ahead on its rise. Starts the foil sound before the hulls are clear.</summary>
         public float FoilLift;
         /// <summary>0..1: 0 = foil well under the surface and wetted, 1 = ventilated or about to breach (predicted from ride height and rise rate).</summary>
         public float FoilBreach;
+        /// <summary>0..1: how hard the sails are loaded (lift coefficient / maximum, the larger of main and jib). For rig and hull creaks.</summary>
+        public float RigLoad;
+        /// <summary>0..1 per side: 0 = that side's hull is clear of the water, 1 = properly immersed. A monohull reports the same on both.</summary>
+        public float HullWetPort, HullWetStbd;
+        /// <summary>0..1: water being thrown by the bow (immersed bow at speed, or a slam). Drives the spray loop.</summary>
+        public float Spray;
+        /// <summary>True for one read when the hulls come back down after flying. TouchdownSpeed is the downward speed, m/s.</summary>
+        public bool Touchdown;
+        public float TouchdownSpeed;
+        /// <summary>True for one read when the hulls lift clear.</summary>
+        public bool Takeoff;
+        /// <summary>True for one read when the boat goes over.</summary>
+        public bool CapsizeStart;
+        /// <summary>Boat class id (e.g. "nacra17"). The controller loads Resources/SailingAudio/{id} when one exists. Optional.</summary>
+        public string BoatId;
     }
 
     /// <summary>Implement on a MonoBehaviour next to your boat controller, then drag it into SailingAudioController.</summary>

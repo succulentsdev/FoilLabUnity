@@ -35,6 +35,31 @@ Existing `BoatAudio` (simple procedural version) is untouched; disable it when y
    - Set `maxBoatSpeed`, `maxWindSpeed`, `maxHeelDeg`, `maxWaveHeight` first; they define what "1.0" means for every curve.
 7. **Tuning**: use Play mode, edit the profile live (changes apply immediately), and watch each group in the Audio Mixer window.
 
+## Per-class profiles
+
+Put a profile at `Assets/FoilLab/Resources/SailingAudio/{boat id}.asset` (ids from `BoatClasses.cs`: `nacra17`, `ac75`, `ilca`, ...). The controller swaps to it when that class is sailed and falls back to the profile assigned in the scene when there is none. Duplicate the default profile to start one.
+
+## Telemetry timing
+
+`SimBoatAudioTelemetry` takes rates (vertical velocity, sheet trim, lift) and events (touchdown, takeoff, capsize) in `SimRunner.Stepped` at 120 Hz, then hands the latest values to the controller once per frame. Wave height is the sim's own significant wave height (`WaveModel.Hs()`). `RigLoad`, `HullWetPort` and `HullWetStbd` are filled but no layer reads them yet.
+
+## Layers added after the first version (all silent until a clip is assigned)
+
+| Slot in the profile | Driven by | Notes |
+|---|---|---|
+| `hullCruise` / `hullPlaning` | per-side hull wetness | Each plays as two copies, port and starboard, panned by `hullStereoWidth` relative to the camera. A flown hull goes quiet on its side. |
+| `spray` (loop) | `Spray`: immersed bow at speed, or a slam | |
+| `foilVentilation` (loop) | `FoilBreach`, only while foiling | Fades in as the foil loops fade out. |
+| `touchdown`, `capsizeSplash` (one-shots) | sim events | Touchdown volume follows downward speed up to `touchdownFullSpeed`. |
+| `creak` | gusts, and jumps in sail load (`creakLoadDelta`) | The load trigger only runs when the set has real clips. |
+| `slamDuck`, `slamDuckRelease` | impact and touchdown one-shots | Dips the hull and ocean loops under the hit. Only real clips trigger it. |
+
+## Camera mixes and the speed cue
+
+- `helmMix`, `chaseMix`, `freeMix` set the level of hull, wind, sails, ambience and one-shots for each camera view (Helm = first person, Free = orbit, Chase = the rest). The controller eases between them over `cameraMixFade` seconds. They sit on top of the camera-distance curves. The shipped values are untuned starting points.
+- `hullSpeedPitch` and `hullSpeedLowpass` say how the bow wake and planing loops change from rest to top speed. Speed is carried mainly by the low-pass opening and by the wake-to-foam crossfade; pitch moves only a little.
+- `takeoff` is a one-shot slot for water shedding off the hulls as they lift.
+
 ## Behaviour summary
 
 | Layer | Input | Notes |

@@ -34,6 +34,13 @@ namespace FoilLab.SailingAudio
             Mathf.Exp(Mathf.Lerp(Mathf.Log(Mathf.Max(minCutoffHz, 10f)), Mathf.Log(Mathf.Max(maxCutoffHz, minCutoffHz + 1f)), v01));
     }
 
+    /// <summary>Level of each part of the mix for one camera view (1 = unchanged).</summary>
+    [Serializable]
+    public sealed class CameraMix
+    {
+        [Range(0f, 1.5f)] public float hull = 1f, wind = 1f, sails = 1f, ambience = 1f, sfx = 1f;
+    }
+
     [Serializable]
     public sealed class OneShotSet
     {
@@ -84,6 +91,19 @@ namespace FoilLab.SailingAudio
         public AnimationCurve heelPitch = new AnimationCurve(new Keyframe(0, 1), new Keyframe(1, 1.08f));
         [Tooltip("Cutoff scale on all hull loops by heel01 (1 = unchanged, <1 duller).")]
         public AnimationCurve heelLowpass = new AnimationCurve(new Keyframe(0, 1), new Keyframe(1, 0.8f));
+        [Tooltip("Bow wake and planing foam play as two copies, one per side of the boat, each following that side's hull. 0 = both centred, 1 = hard left / right. A catamaran flying a hull goes quiet on that side.")]
+        [Range(0f, 1f)] public float hullStereoWidth = 0.6f;
+        [Tooltip("Spray thrown by the bow. Input: Spray 0..1. Empty = silent.")]
+        public LoopLayer spray = new LoopLayer { name = "Spray", volumeSmooth = 0.12f };
+        [Tooltip("How far the hull and ocean loops dip under a slam or touchdown (0 = off), and how long they take to come back.")]
+        [Range(0f, 0.9f)] public float slamDuck = 0.35f;
+        public float slamDuckRelease = 0.5f;
+
+        [Tooltip("Pitch of the bow wake / planing loops at rest (x) and at top speed (y). Keep it narrow: pitching water noise barely reads as speed.")]
+        public Vector2 hullSpeedPitch = new Vector2(0.95f, 1.08f);
+        [Tooltip("How open the low-pass on those loops is at rest (x) and at top speed (y), 0..1. This is what makes fast water sound fast: dull and heavy when slow, bright and hissy when quick.")]
+        public Vector2 hullSpeedLowpass = new Vector2(0.4f, 1f);
+
         [Header("Helm distance from the nearest wetted hull (metres on the X axis)")]
         [Tooltip("Gain on the hull loops and hull impacts by distance (m). ~1 m = a dinghy/cat helm beside the hull; larger boats sit further away, so quieter.")]
         public AnimationCurve hullDistanceGain = new AnimationCurve(new Keyframe(0.3f, 1.4f), new Keyframe(1f, 1f), new Keyframe(2f, 0.6f), new Keyframe(4f, 0.3f), new Keyframe(8f, 0.12f), new Keyframe(16f, 0.05f));
@@ -98,6 +118,14 @@ namespace FoilLab.SailingAudio
         public bool waveImpacts = true;
         public OneShotSet hullSlap = new OneShotSet();
         public OneShotSet bowSplash = new OneShotSet();
+        [Tooltip("Hulls coming back down after flying (foilers, cats dropping a hull). Empty = silent.")]
+        public OneShotSet touchdown = new OneShotSet();
+        [Tooltip("Downward speed (m/s) at which a touchdown plays at full volume.")]
+        public float touchdownFullSpeed = 1.5f;
+        [Tooltip("Water shedding off the hulls as they lift clear. Empty = silent.")]
+        public OneShotSet takeoff = new OneShotSet();
+        [Tooltip("The boat going over. Empty = silent.")]
+        public OneShotSet capsizeSplash = new OneShotSet();
         [Tooltip("Min upward change in vertical velocity (m/s) to count as an impact.")]
         public float impactDeltaVMin = 1.2f;
         [Tooltip("Change in vertical velocity (m/s) that counts as a full-force impact.")]
@@ -181,6 +209,16 @@ namespace FoilLab.SailingAudio
         public float foilAttackSeconds = 0.08f, foilReleaseSeconds = 0.55f;
 
         // ───────────────────────── Camera distance ─────────────────────────
+        [Tooltip("Foil ventilating / breaking the surface. Input: FoilBreach 0..1, only while foiling. Empty = silent.")]
+        public LoopLayer foilVentilation = new LoopLayer { name = "Foil ventilation", volumeSmooth = 0.08f };
+
+        [Header("Mix per camera view (on top of the distance curves below). Starting values are untuned guesses: set them by ear.")]
+        public CameraMix helmMix = new CameraMix();
+        public CameraMix chaseMix = new CameraMix { sails = 0.85f, sfx = 0.9f };
+        public CameraMix freeMix = new CameraMix { hull = 0.85f, sails = 0.6f, sfx = 0.7f };
+        [Tooltip("Seconds to move from one view's mix to the next when the camera changes.")]
+        public float cameraMixFade = 0.6f;
+
         [Header("Camera distance (metres from camera to boat on X): POV ≈ 1-2 m, chase/orbit further")]
         [Tooltip("Gain on the small-cat cruise loop by camera distance: mostly heard from the helm.")]
         public AnimationCurve cameraDistanceGain = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(3f, 1f), new Keyframe(8f, 0.35f), new Keyframe(16f, 0.15f), new Keyframe(40f, 0.05f));
@@ -222,6 +260,8 @@ namespace FoilLab.SailingAudio
         public float creakTurnRate = 1.2f;
         [Tooltip("Apparent-wind rise above its 1.5 s average (m/s) that counts as a gust.")]
         public float creakGustDelta = 2f;
+        [Tooltip("Change in sail load (0..1) against its 1.5 s average that counts as a strong creak trigger. Only used when the creak set has clips.")]
+        public float creakLoadDelta = 0.15f;
         public Vector2 creakInterval = new Vector2(1.2f, 7f);   // x = at max stress, y = at min stress
 
         // ───────────────────────── Controls ─────────────────────────
