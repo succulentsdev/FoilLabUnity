@@ -23,9 +23,15 @@ namespace FoilLab
         public static bool PlayerSheetingIn;
         /// <summary>Set while you're walking the deck: the helm keys don't sail her (A/D, Shift/Ctrl are yours to walk with).</summary>
         public static bool InputBlocked;
-        /// <summary>RMB is held and the mouse is the tiller (CameraRig keeps the cursor captured meanwhile).</summary>
+        /// <summary>The mouse is the tiller: RMB held (any view), or the locked rail / wire view with no button (CameraRig.RailMouseSteer).</summary>
         public static bool MouseSteering { get; private set; }
+        /// <summary>Space held: the mainsheet is out of its cam cleat and running free.</summary>
+        public static bool MainDumping { get; private set; }
         const double MOUSE_TILLER_DEG_PER_PX = 0.08, MOUSE_TWA_DEG_PER_PX = 0.12;   // ~375 px from centre to full lock
+        // the mouse has no centre detent: a soft notch at 0 deg catches the tiller as it passes neutral and holds it until the mouse pushes
+        // NOTCH_BREAK deg past it; middle click centres the tiller outright
+        const double NOTCH_CATCH = 0.6, NOTCH_BREAK = 2.0, DUMP_RATE = 250;   // deg, deg, sheet %/s running out
+        bool _inNotch; double _notchAcc;
         /// <summary>HelmSequenceCapture: a scripted steer in -1..1 (+1 port) and power 0..1 in place of the keys; NaN = off.</summary>
         public static float ScriptedSteer = float.NaN, ScriptedPower = float.NaN;
         public enum Assist { Full, Sport, Sim }
@@ -96,7 +102,7 @@ namespace FoilLab
             // the main-dumping crew: off only for a Sim sailor in Manual
             c.AutoEase = manual && !demo && assist == Assist.Sim ? AutoEase.Late : AutoEase.On;
             PlayerSheetingIn = false;
-            MouseSteering = false;
+            MouseSteering = false; MainDumping = false;
             if (!manual || demo) return;
             c.AutoRake = autoRake;
 
@@ -108,14 +114,16 @@ namespace FoilLab
             bool crewKeys = CatamaranCrewController.SmallCatActiveNow;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            bool adSteer = !CameraRig.RailLockedView;   // the locked rail / wire view pans with A/D; the arrows and RMB + mouse still steer
-            bool left = Down(kb, Key.LeftArrow) || (adSteer && Down(kb, Key.A)) || ls.x < -0.4f;
-            bool right = Down(kb, Key.RightArrow) || (adSteer && Down(kb, Key.D)) || ls.x > 0.4f;
-            // RMB + mouse: the mouse is on the tiller extension (right moves the bow right), in every view
+            bool left = Down(kb, Key.LeftArrow) || Down(kb, Key.A) || ls.x < -0.4f;
+            bool right = Down(kb, Key.RightArrow) || Down(kb, Key.D) || ls.x > 0.4f;
+            // the mouse on the tiller: RMB + mouse in 3rd person and the unlocked 1st person; in the locked rail / wire view the bare mouse
+            // steers (LMB + mouse pans the head there instead). Direct (default): mouse right = bow right; Realistic tiller: the tiller follows the mouse
             var mouse = blocked ? null : Mouse.current;
-            MouseSteering = mouse != null && mouse.rightButton.isPressed && Application.isFocused && Time.timeScale > 0.01f
+            bool rmbSteer = mouse != null && mouse.rightButton.isPressed && Application.isFocused && Time.timeScale > 0.01f
                 && (MouseSteering || !mouse.rightButton.wasPressedThisFrame || CameraRig.PointerOverUI == null || !CameraRig.PointerOverUI());
-            double mouseDx = MouseSteering ? mouse.delta.ReadValue().x : 0;
+            MouseSteering = rmbSteer || (mouse != null && CameraRig.RailMouseSteer);
+            double mouseDx = MouseSteering ? mouse.delta.ReadValue().x * (FoilLabSettings.RealisticTiller ? -1 : 1) : 0;
+            bool centre = mouse != null && mouse.middleButton.wasPressedThisFrame;
             float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
             if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
             if (c.Helm == HelmMode.Rudder)
@@ -132,16 +140,32 @@ namespace FoilLab
                 bool hingeBoat = _o != null && _o.HasTillerModel;   // a boat with a hinge model
                 bool hinge = hingeBoat && !double.IsNaN(_o.RudderTrailDeg);   // ... and a blade in the water
                 double load = _o != null ? System.Math.Abs(_o.TillerForceN) : 0;
-                if (MouseSteering)
+                if (!MouseSteering) _inNotch = false;   // the notch is the mouse's; the keys and the trailing blades ignore it
+                if (centre) { _tiller = 0; _inNotch = MouseSteering; _notchAcc = 0; }   // middle click: tiller to the centreline
+                else if (MouseSteering)
                 {   // held: the tiller sits where the mouse puts it (no trailing); flipped astern like the keys
                     double m = -mouseDx * MOUSE_TILLER_DEG_PER_PX * (_astern && assist != Assist.Sim ? -1 : 1);
                     double slow = hinge && m * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
-                    _tiller += m / slow;
+                    m /= slow;
+                    if (_inNotch)
+                    {   // in the centre notch: the mouse has to push NOTCH_BREAK deg to pull the tiller out of it
+                        _notchAcc += m;
+                        if (System.Math.Abs(_notchAcc) > NOTCH_BREAK) { _inNotch = false; _tiller = _notchAcc - System.Math.Sign(_notchAcc) * NOTCH_BREAK; }
+                        else _tiller = 0;
+                    }
+                    else
+                    {
+                        double nt = _tiller + m;
+                        bool towardZero = System.Math.Abs(nt) < System.Math.Abs(_tiller);
+                        if (towardZero && (System.Math.Abs(nt) < NOTCH_CATCH || System.Math.Sign(nt) != System.Math.Sign(_tiller))) { _tiller = 0; _inNotch = true; _notchAcc = 0; }
+                        else _tiller = nt;
+                    }
                 }
                 else if (steer != 0)
                 {
                     double slow = hinge && steer * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
                     _tiller += steer * TILLER_RATE / (1 + kt / 15) / slow * dt;
+                    _inNotch = false;
                 }
                 else if (hinge)
                 {   // released / lightly held: drifts to the blades' zero-moment angle (plus the [ / ] offset), faster the heavier the load
@@ -181,8 +205,8 @@ namespace FoilLab
                 c.MainSheet = Clamp(c.MainSheet + d, 0, 100); c.JibSheet = Clamp(c.JibSheet + d, 0, 100);
             }
             bool catManual = CatamaranCrewController.ManualOverrideActive;
-            if (!_autoCrew && !catManual && !InputBlocked)
-            {   // Sim: R / V step the crew out / in, one step per 0.35 s held
+            if (!_autoCrew && !catManual && !crewKeys && !InputBlocked)
+            {   // Sim: R / V step the crew out / in, one step per 0.35 s held (not on the small cats: R crosses the trampoline there)
                 int cw = (FoilLabInput.Held(FoilLabInput.K.R) ? 1 : 0) - (FoilLabInput.Held(FoilLabInput.K.V) ? 1 : 0);
                 if (cw != 0 && st.T - _crewAt > 0.35)
                 {
@@ -204,6 +228,10 @@ namespace FoilLab
                 c.MainSheet += Clamp(tm - c.MainSheet, -r, r);
                 c.JibSheet += Clamp(tj - c.JibSheet, -r, r);
             }
+            // Space held: panic dump. The main pops out of the cam cleat and runs free (jib untouched) until Space is let go; then
+            // the trimmers (Full) haul it back to trim, or (Sport / Sim) it stays out for you to sheet back in
+            MainDumping = Down(kb, Key.Space);
+            if (MainDumping) { c.MainSheet = Clamp(c.MainSheet - DUMP_RATE * dt, 0, 100); PlayerSheetingIn = false; }
             if (_autoCrew && !catManual && st.T - _crewAt > 0.6)
             {   // auto weight: out as she heels to leeward, in as she heels to windward (heel + roll-rate lead)
                 int lee = -side; double heel = (st.Ph * lee + 0.35 * st.P * lee) * 57.2958;

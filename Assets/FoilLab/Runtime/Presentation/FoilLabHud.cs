@@ -94,7 +94,7 @@ namespace FoilLab
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % · Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % · Shift/Ctrl sheets");
                 string steer = crewKeys
                     ? (CatamaranCrewController.PlayerWalking ? "WASD walk · Ctrl crouch · F tiller · walk into the rail to sit"
-                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · Q/E steer · [/] trim · Tab 1st person" : "Q/E steer")
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim · Tab 1st person" : "A/D steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " · Z/X rake" : "")
@@ -110,7 +110,7 @@ namespace FoilLab
             if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
             string catLine = smallCat
                 ? (o.TrapezeHooked
-                    ? $"\nCrew: Trapeze · Rail {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Wire {o.TrapezeExtension * 100:0} %{(o.SmallCatRealisticActive ? " · Realistic" : "")}   A/D slide rail · Q/E steer · F unhook · Ctrl in · Space cross"
+                    ? $"\nCrew: Trapeze · Rail {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Wire {o.TrapezeExtension * 100:0} %{(o.SmallCatRealisticActive ? " · Realistic" : "")}   A/D steer · Q/E slide rail · W in · Ctrl crouch · Space cross"
                     : $"\nCrew: {(CatamaranCrewStance)o.CrewStance}{(o.CrewCrouch > 0.2 ? " (Crouch)" : "")} · F/A {o.CrewForeAftNorm:+0.0;-0.0;0.0} · Lat {o.CrewLateralNorm:+0.0;-0.0;0.0}{(o.SmallCatRealisticActive ? " · Realistic" : "")}   WASD move · {(o.CanHookTrapeze ? "F trapeze · " : "")}Ctrl crouch · Space cross")
                 : "";
             _label.text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"

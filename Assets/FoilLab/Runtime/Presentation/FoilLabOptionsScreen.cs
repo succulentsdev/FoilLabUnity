@@ -86,9 +86,12 @@ namespace FoilLab
             Toggle(audio, "Mute when in background", () => FoilLabSettings.MuteUnfocused, v => FoilLabSettings.MuteUnfocused = v);
 
             var cam = FoilLabPanel.Section(body, "Camera & HUD");
+            SliderLine(cam, "Chase camera field of view", 25f, 55f, () => FoilLabSettings.ChaseFov, v => FoilLabSettings.ChaseFov = v, v => v.ToString("0") + "° (" + (12f / Mathf.Tan(v * 0.5f * Mathf.Deg2Rad)).ToString("0") + " mm)");
+            SliderLine(cam, "Helm (first person) field of view", 35f, 75f, () => FoilLabSettings.HelmFov, v => FoilLabSettings.HelmFov = v, v => v.ToString("0") + "° (" + (12f / Mathf.Tan(v * 0.5f * Mathf.Deg2Rad)).ToString("0") + " mm)");
             SliderLine(cam, "Look sensitivity", 0.2f, 3f, () => FoilLabSettings.LookSensitivity, v => FoilLabSettings.LookSensitivity = v, v => v.ToString("0.0") + "×");
             Toggle(cam, "Invert look Y", () => FoilLabSettings.InvertY, v => FoilLabSettings.InvertY = v);
             Toggle(cam, "Wave-slam camera shake", () => FoilLabSettings.CameraShake, v => FoilLabSettings.CameraShake = v);
+            Toggle(cam, "Realistic tiller (push / pull mouse steering)", () => FoilLabSettings.RealisticTiller, v => FoilLabSettings.RealisticTiller = v);
             Toggle(cam, "Show HUD readout", () => FoilLabSettings.ShowHud, v => FoilLabSettings.ShowHud = v);
             return m;
         }
@@ -101,9 +104,11 @@ namespace FoilLab
             ("Walk the deck (bigger boats) · use · leave helm", "Tab · E · E", "— · B / Circle"),
             ("On deck: walk · sprint · crouch · jump", "W A S D · Shift · Ctrl · Space", "Left stick · — · — · A / Cross"),
             ("Crew out / in (Sim)", "R / V", "D-pad ↑ ↓"),
-            ("Small-cat helm with the crew in hand (steer · power)", "← / → · Shift, ↑ / ↓", "Left stick"),
-            ("Small-cat trampoline · trapeze rail walk", "W A S D (A/D slide on rail) · Q/E steer", "—"),
-            ("Small-cat hook / unhook · tiller · jib · come in", "F · F · F · Ctrl · Space cross", "—"),
+            ("Small-cat helm with the crew in hand (steer · power)", "A / D or ← / → · Shift, ↑ / ↓", "Left stick"),
+            ("Mouse tiller: RMB + mouse (rail view: mouse alone, LMB + mouse looks) · centre", "RMB + mouse · Middle click", "—"),
+            ("Dump the mainsheet (hold)", "Space", "—"),
+            ("Small-cat trampoline · trapeze rail walk", "W A S D · on rail Q/E slide left / right, W up, S down", "—"),
+            ("Small-cat hook / unhook · tiller · jib · wire crouch", "F · F · F · Ctrl crouch · R cross", "—"),
             ("Foil rake down / up (Sim)", "Z / X", "D-pad ← →"),
             ("Autopilot on / off", "P", "X / Square"),
             ("Gybe now (autopilot course)", "G", "A / Cross"),

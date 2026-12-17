@@ -19,9 +19,15 @@ namespace FoilLab
         public static float Volume { get => PlayerPrefs.GetFloat(P + "vol", 0.8f); set => PlayerPrefs.SetFloat(P + "vol", Mathf.Clamp01(value)); }
         public static bool MuteUnfocused { get => PlayerPrefs.GetInt(P + "muteBg", 1) == 1; set => PlayerPrefs.SetInt(P + "muteBg", value ? 1 : 0); }
         public static float LookSensitivity { get => PlayerPrefs.GetFloat(P + "look", 1f); set => PlayerPrefs.SetFloat(P + "look", Mathf.Clamp(value, 0.2f, 3f)); }
+        /// <summary>Chase camera vertical FOV (deg). Narrower = a longer lens: the skyline fills more of the screen; the camera pulls back to keep the boat framed.</summary>
+        public static float ChaseFov { get => PlayerPrefs.GetFloat(P + "chaseFov", 32f); set => PlayerPrefs.SetFloat(P + "chaseFov", Mathf.Clamp(value, 25f, 55f)); }
+        /// <summary>Helm (first person) vertical FOV (deg). The Rail view keeps its own wide lens.</summary>
+        public static float HelmFov { get => PlayerPrefs.GetFloat(P + "helmFov", 45f); set => PlayerPrefs.SetFloat(P + "helmFov", Mathf.Clamp(value, 35f, 75f)); }
         public static bool InvertY { get => PlayerPrefs.GetInt(P + "invY", 0) == 1; set => PlayerPrefs.SetInt(P + "invY", value ? 1 : 0); }
         public static bool ShowHud { get => PlayerPrefs.GetInt(P + "hud", 1) == 1; set => PlayerPrefs.SetInt(P + "hud", value ? 1 : 0); }
         public static bool CameraShake { get => PlayerPrefs.GetInt(P + "camShake", 1) == 1; set => PlayerPrefs.SetInt(P + "camShake", value ? 1 : 0); }
+        /// <summary>Mouse steering moves the tiller (push / pull: the tiller goes the way the mouse goes, so the bow goes the other way). Off (default): direct heading, the bow goes the way the mouse goes.</summary>
+        public static bool RealisticTiller { get => PlayerPrefs.GetInt(P + "realTiller", 0) == 1; set => PlayerPrefs.SetInt(P + "realTiller", value ? 1 : 0); }
         public static bool SeenControls { get => PlayerPrefs.GetInt(P + "seenControls", 0) == 1; set => PlayerPrefs.SetInt(P + "seenControls", value ? 1 : 0); }
 
         /// <summary>Distinct resolutions the main display offers, largest first.</summary>

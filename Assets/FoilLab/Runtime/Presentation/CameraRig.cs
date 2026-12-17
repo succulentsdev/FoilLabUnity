@@ -42,8 +42,17 @@ namespace FoilLab
         [SerializeField] bool manageFov = true;
         [Tooltip("Keep helm optics steady and use a longer lens for chase and waterline views. Scroll zoom remains available.")]
         [SerializeField] bool realisticLenses = true;
-        [SerializeField, Range(42f, 54f)] float chaseVerticalFov = 47f;
-        [SerializeField, Range(48f, 62f)] float waterlineVerticalFov = 55f;
+        [SerializeField, Range(45f, 55f)] float chaseVerticalFov = 50f;
+        [SerializeField, Range(45f, 55f)] float waterlineVerticalFov = 55f;
+        [Tooltip("Vertical FOV for promo / cinematic / store-page shots (28-38). The chase distance scales out with it, so the framing holds while the lens tightens.")]
+        [SerializeField, Range(28f, 38f)] float promoVerticalFov = 33f;
+        /// <summary>Set by capture tools for screenshots, trailers and Steam shots: tightens the vertical FOV to promoVerticalFov and pulls the camera back to match.
+        /// Normal sailing stays at 45-55 degrees vertical.</summary>
+        public static bool PromoShot;
+        double SailFov(double f) => PromoShot ? promoVerticalFov : Clamp(f, 45, 55);
+        // the Chase lens is the player's (Options, default 32 deg ~ 38 mm: the skyline reads big); chaseVerticalFov is the inspector's fallback
+        double ChaseFov => PromoShot ? promoVerticalFov : (FoilLabSettings.ChaseFov > 1 ? FoilLabSettings.ChaseFov : chaseVerticalFov);
+        const double ChasePullBack = 1.15;   // a touch further back than the lens alone asks, so the whole boat (bows to rudders, masthead) stays in frame
         [Tooltip("Play cameras.js's opening shot on start (app.js plays it on load)")] [SerializeField] bool introOnLoad = true;
         [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
         [SerializeField, Range(0f, 1f)] float surfaceClearance = 0.35f;
@@ -72,7 +81,7 @@ namespace FoilLab
         // Indexed by (int)Preset: Follow(0), Bow(1), Fpv(2), Orbit(3), Intro(4), LowWater(5)
         static readonly Cfg[] CFG =
         {
-            new Cfg { omega = 4.0,  hOmega = 3.0,  fov = 54, minY = 0.15 },   // Follow (Chase)
+            new Cfg { omega = 4.0,  hOmega = 30.0, fov = 54, minY = 0.15 },   // Follow (Chase): heading locked to the boat (was 3: it swung wide in turns)
             new Cfg { omega = 4.5,  hOmega = 9.0,  fov = 58, minY = 0.25 },   // Bow (Foil)
             new Cfg { omega = 22.0, hOmega = 12.0, fov = 72, minY = 0.08 },   // Fpv (Helm)
             new Cfg { omega = 4.0,  hOmega = 3.0,  fov = 50, minY = 0.15 },   // Orbit (Free)
@@ -114,8 +123,8 @@ namespace FoilLab
         bool _freeLookCursorFree;                            // small cats' unlocked first person: the cursor was freed (Esc / M) until you click the view
         const double FreeLookDegPerPixel = 0.13;
         // Small cats, the Rail camera (a second first-person view; C from Helm), sat out on the rail or out on the wire: the head is locked to the boat with a wide lens. The mouse
-        // tilts it a little (RailLockPitchDeg), A/D pan it slowly (RailLockPanRate, up to RailLockYawDeg) and it eases back to the bow
-        // when they are let go; RMB + mouse is the tiller (ManualHelm), the arrows still steer.
+        // tilts it a little (RailLockPitchDeg) and, sideways, is the tiller with no button (RailMouseSteer -> ManualHelm); LMB + mouse pans it
+        // (up to RailLockYawDeg) and it eases back to the bow when LMB is let go. A/D and the arrows steer too.
         [Tooltip("Horizontal FOV (deg) of the locked rail / trapeze first-person view.")]
         [SerializeField, Range(80f, 115f)] float railLockedHFov = 100f;
         const double RailLockPitchDeg = 15, RailLockYawDeg = 35, RailLockPanRate = 30, RailLockReturnRate = 2.5;
@@ -123,8 +132,10 @@ namespace FoilLab
         bool _railCam;   // the second first-person camera (C from Helm on a small cat): locked on the rail / wire; off it, the free look
         /// <summary>The Rail camera is chosen (a second first-person view, small cats only).</summary>
         public bool RailCam => _railCam && preset == Preset.Fpv;
-        /// <summary>The Rail camera is on and you are on the rail / wire, so the view is locked (ManualHelm: A/D pan the view, not the tiller).</summary>
+        /// <summary>The Rail camera is on and you are on the rail / wire, so the view is locked.</summary>
         public static bool RailLockedView { get; private set; }
+        /// <summary>Locked rail / wire view with the cursor captured and LMB up: the bare mouse is on the tiller (ManualHelm), no click needed.</summary>
+        public static bool RailMouseSteer { get; private set; }
         const float FreeLookMaxPitchDeg = 85f;
         // Horizon leveling & wave-slam micro-shake
         readonly HorizonLeveler _horizon = new HorizonLeveler();
@@ -435,10 +446,15 @@ namespace FoilLab
         {
             if (realisticLenses)
             {
-                if (p == Preset.Follow) return chaseVerticalFov;
-                if (p == Preset.LowWater) return waterlineVerticalFov;
-                // Retain the boat-specific horizontal lens and aspect conversion at the helm.
-                if (p == Preset.Fpv) speedKt = 0;
+                if (p == Preset.Follow) return ChaseFov;
+                if (p == Preset.LowWater) return PromoShot ? promoVerticalFov : waterlineVerticalFov;
+                if (p == Preset.Fpv)
+                {   // the player's Helm lens (Options, default 45 deg), widening a little with speed: +4 deg from 6 kt over the class's
+                    // SpeedFovSpanKt (FirstPersonSailorCamera adds its own +6 deg from 8 to 22 kt and the surge kick on top). The Rail view overrides it.
+                    double span = prof != null && prof.SpeedFovSpanKt > 1 ? prof.SpeedFovSpanKt : 20;
+                    double k = Clamp((speedKt - 6) / span, 0, 1);
+                    return FoilLabSettings.HelmFov + 4 * k * k * (3 - 2 * k);
+                }
             }
             return CameraModel.ComputeTargetFov((int)p, prof, speedKt, cam != null ? cam.aspect : 1.6);
         }
@@ -507,7 +523,7 @@ namespace FoilLab
 
         void LateUpdate()
         {
-            RailLockedView = false;
+            RailLockedView = false; RailMouseSteer = false;
             if (runner == null || runner.Sim == null || _o == null || cam == null)
             {
                 SetHelmCursorLock(false);
@@ -618,7 +634,7 @@ namespace FoilLab
             {
                 var q = Quaternion.LookRotation(look, Vector3.up);
                 if (!_init) _camRotU = q;
-                else _camRotU = Quaternion.Slerp(_camRotU, q, 1 - Mathf.Exp(-(float)(_transitionT < _glideTime ? 9 : 16) * (float)dt));
+                else _camRotU = Quaternion.Slerp(_camRotU, q, 1 - Mathf.Exp(-(float)(_transitionT < _glideTime ? 9 : _active == Preset.Follow ? 40 : 16) * (float)dt));   // Chase: aim locked too
             }
             if (_active == Preset.Orbit && !_orbitLive && _transitionT >= _glideTime) GoLive();
             _lastBoat = boat; _haveLastBoat = true; _lastH = h; _init = true;
@@ -654,15 +670,18 @@ namespace FoilLab
                 bool capture = Application.isFocused && Time.timeScale > 0.01f && (runner == null || !runner.Paused) && !altHeld && !panelOpen && !_freeLookCursorFree;
                 SetHelmCursorLock(capture || ManualHelm.MouseSteering);
                 if (kb != null && kb[UnityEngine.InputSystem.Key.T].wasPressedThisFrame) { _railYawT = 0; _railPitchT = 0; }   // T: eyes front
-                if (capture && mouse != null && !ManualHelm.MouseSteering)
-                {   // the mouse tilts the head (up / down only: sideways it is the tiller's, with RMB)
-                    double yNone = 0;
-                    CameraModel.AccumulateHelmLook(ref yNone, ref _railPitchT, 0, mouse.delta.ReadValue().y, helmLookSensitivity * FreeLookDegPerPixel / 0.45, 0, -RailLockPitchDeg, RailLockPitchDeg);
+                // the bare mouse is the tiller here (sideways; up / down still tilts the head); LMB + mouse pans the head instead, and
+                // when LMB is let go the view eases back to the bow. A/D steer, like everywhere else.
+                bool lmbPan = capture && mouse != null && mouse.leftButton.isPressed && !OverUI;
+                RailMouseSteer = capture && mouse != null && !lmbPan && !ManualHelm.InputBlocked;
+                if (capture && mouse != null)
+                {
+                    var d = mouse.delta.ReadValue();
+                    double yaw = _railYawT, sens = helmLookSensitivity * FreeLookDegPerPixel / 0.45;
+                    CameraModel.AccumulateHelmLook(ref yaw, ref _railPitchT, lmbPan ? d.x : 0, d.y, sens, RailLockYawDeg, -RailLockPitchDeg, RailLockPitchDeg);
+                    if (lmbPan) _railYawT = yaw;
                 }
-                bool panL = !ManualHelm.InputBlocked && kb != null && kb[UnityEngine.InputSystem.Key.A].isPressed;
-                bool panR = !ManualHelm.InputBlocked && kb != null && kb[UnityEngine.InputSystem.Key.D].isPressed;
-                if (panL != panR) _railYawT = Clamp(_railYawT + (panR ? 1 : -1) * RailLockPanRate * dt, -RailLockYawDeg, RailLockYawDeg);
-                else _railYawT *= Math.Exp(-RailLockReturnRate * dt);   // let go: back to the bow
+                if (!lmbPan) _railYawT *= Math.Exp(-RailLockReturnRate * dt);   // let go: back to the bow
                 double kr = 1 - Math.Exp(-8 * dt);   // eases in from wherever the free look left the head
                 _headYaw = (_headYaw + 540.0) % 360.0 - 180.0;
                 _headYaw += (_railYawT - _headYaw) * kr;
@@ -835,9 +854,10 @@ namespace FoilLab
             double flying = Math.Max(0, ride);
             double tanH = Math.Tan(Clamp(_fovS, 20, 100) * D2R / 2) * Clamp(cam != null ? cam.aspect : 1.6, 0.3, 4);
             double lensScale = manageFov && realisticLenses
-                ? Math.Tan(27 * D2R) / Math.Tan(chaseVerticalFov * 0.5 * D2R) : 1;
-            double d = Math.Max(FDist * s * lensScale, (FFitW * s) / (2 * tanH * FFitFrac));
-            double az = Clamp(_windS, -1, 1) * FAz * D2R;
+                ? Math.Tan(27 * D2R) / Math.Tan(ChaseFov * 0.5 * D2R) : 1;
+            double d = Math.Max(FDist * s * lensScale * (realisticLenses ? ChasePullBack : 1), (FFitW * s) / (2 * tanH * FFitFrac));
+            // locked dead astern: the old windward-quarter swing (WindSide(h) x FAz) follows cos(heading), so it orbited the boat as she turned
+            double az = 0;
             if (_haveEta) flying = _flyAbove;   // live: foil height over the water; the wave heave goes to the base instead
             double baseY = _haveEta ? _camBaseY : 0;
             relCam = new Vector3((float)(-d * Math.Cos(az)), (float)(baseY + FCamY * s + flying * FFlyY), (float)(d * Math.Sin(az)));
@@ -966,7 +986,10 @@ namespace FoilLab
             {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in. Small cats: the wheel trims the sheets
                 if (!OverUI && !CatamaranCrewController.WheelSheets) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));
                 target = Clamp(target * Math.Exp(_scrollZoom), 12, 100);
+                if (active == Preset.Follow && !PromoShot) target = Clamp(target, 20, 60);   // Chase: the player's lens, scroll zoom on top
+                else if (active != Preset.Fpv) target = SailFov(target);   // sailing 45-55 deg vertical (promo 28-38): long lenses feel awful to play
             }
+            else if (PromoShot && active == Preset.Orbit) target = promoVerticalFov;
             double fovOmega = active == Preset.Fpv ? 6.0 : 3.5;
             if (!_init) { _fovS = target; _fovV = 0; }
             else CritStep(ref _fovS, ref _fovV, target, fovOmega, dt);

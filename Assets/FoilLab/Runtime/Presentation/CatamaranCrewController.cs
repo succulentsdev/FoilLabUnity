@@ -43,12 +43,12 @@ namespace FoilLab
         [SerializeField] Key aftKey = Key.S;
         [SerializeField] Key portKey = Key.A;
         [SerializeField] Key starboardKey = Key.D;
-        [SerializeField] Key slideAftKey = Key.Q;     // on the rail / wire: Q slides you aft, E forward
-        [SerializeField] Key slideForeKey = Key.E;
+        [SerializeField] Key slideLeftKey = Key.Q;    // on the rail / wire: Q slides you screen-left, E screen-right (camera-relative, so it holds on both tacks)
+        [SerializeField] Key slideRightKey = Key.E;
         [SerializeField] Key trapezeInteractKey = Key.F;
         [SerializeField] Key crouchKey = Key.LeftCtrl;
         [SerializeField] Key altCrouchKey = Key.RightCtrl;
-        [SerializeField] Key crossTrampolineKey = Key.Space;
+        [SerializeField] Key crossTrampolineKey = Key.R;   // Space is the mainsheet dump (ManualHelm)
 
         readonly CatamaranCrewModel _model = new CatamaranCrewModel();
         Transform _visRoot, _figure, _vest, _head, _hips, _ringTrStbd, _ringTrPort;
@@ -238,11 +238,11 @@ namespace FoilLab
                 OnBoatRebuilt();
 
             // Rail-locked scheme. On the rail (sat out or trapezed) and at the tiller, A/D steer and the wheel sheets (ManualHelm); Q/E slide you
-            // aft/forward along the rail. W climbs: wire -> rail -> 1st-person WASD walking; S goes back down: rail -> wire (F also hooks / unhooks).
+            // screen-left / right along the rail (RailSlide), R crosses the trampoline, Space dumps the main. W climbs: wire -> rail -> 1st-person WASD walking; S goes back down: rail -> wire (F also hooks / unhooks).
             // Ctrl crouches on the wire (weight inboard). Walking, WASD move you, Ctrl crouches, F takes the tiller (or furls the jib); walk into the rail to sit on it again.
             var kb = Keyboard.current;
             float fa = (KeyHeld(kb, foreKey) ? 1f : 0f) - (KeyHeld(kb, aftKey) ? 1f : 0f);
-            float slide = (KeyHeld(kb, slideForeKey) ? 1f : 0f) - (KeyHeld(kb, slideAftKey) ? 1f : 0f);
+            float slide = (KeyHeld(kb, slideRightKey) ? 1f : 0f) - (KeyHeld(kb, slideLeftKey) ? 1f : 0f);   // screen-right +
             bool wasManual = manualCrewActive;
             bool upPressed = KeyPressed(kb, foreKey), downPressed = KeyPressed(kb, aftKey);
             float lat = (KeyHeld(kb, starboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey) ? 1f : 0f);
@@ -298,10 +298,39 @@ namespace FoilLab
                 if (m > 1f) { rf /= m; rr /= m; }
                 fa = rf; lat = rr;
             }
-            if (!onTramp) fa = slide;   // on the rail / wire: E slides you forward, Q back
+            if (!onTramp) fa = RailSlide(slide);   // on the rail / wire: Q / E slide you screen-left / right along it
+            else _slideDir = 0;
             _heldForeAft = fa;
             _heldLateral = onTramp ? lat : 0f;   // A/D are the rudder; they strafe only on the open trampoline
             _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance != CatamaranCrewStance.Hiking;   // crouch on the wire (draws you in, weight inboard) or the tramp
+        }
+
+        int _slideDir;   // +1: screen-right is toward the bow; latched while Q / E are held so a camera swing mid-slide can't reverse it
+
+        /// <summary>Q / E (screen-left / right, slideRight +1 = right) to a fore-aft slide (+1 = toward the bow), from where the camera looks.
+        /// Facing across the boat, screen-right is the bow on one tack and the stern on the other; looking along the boat (the rail view
+        /// eased to the bow), E slides toward where you look and Q away.</summary>
+        float RailSlide(float slideRight)
+        {
+            if (slideRight == 0f) { _slideDir = 0; return 0f; }
+            if (_slideDir == 0)
+            {
+                _slideDir = 1;
+                var cam = Camera.main;
+                if (cam != null && runner != null)
+                {
+                    runner.GetInterpolatedPose(out _, out var br);
+                    Vector3 bow = br * SimToUnity.Point(1, 0, 0); bow.y = 0f;
+                    Vector3 rt = cam.transform.right, fw = cam.transform.forward; rt.y = 0f; fw.y = 0f;
+                    if (bow.sqrMagnitude > 1e-6f && rt.sqrMagnitude > 1e-6f && fw.sqrMagnitude > 1e-6f)
+                    {
+                        bow.Normalize();
+                        float dr = Vector3.Dot(rt.normalized, bow), df = Vector3.Dot(fw.normalized, bow);
+                        _slideDir = Mathf.Abs(dr) > 0.35f ? (dr > 0f ? 1 : -1) : (df >= 0f ? 1 : -1);
+                    }
+                }
+            }
+            return slideRight * _slideDir;
         }
 
         const float TillerReach = 3.4f, TillerLookSlackM = 0.18f, TillerLookConeDeg = 9f;
