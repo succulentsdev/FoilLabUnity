@@ -105,7 +105,7 @@ namespace FoilLab.Sim
         void AddSide(FoilDef f, int sign, int side, bool rudder, List<FoilSegment> into)
         {
             foreach (var g in Foils.SideSegments(f, sign))
-                into.Add(new FoilSegment { A = g.A, B = g.B, Chord = g.Chord, Kind = g.Kind, Elevator = g.Elevator, Flap = g.Flap, Side = side, Rudder = rudder, Line = g.Line });
+                into.Add(new FoilSegment { A = g.A, B = g.B, Chord = g.Chord, Kind = g.Kind, Elevator = g.Elevator, Flap = g.Flap, Side = side, Rudder = rudder, Line = g.Line, Ar = g.Ar });
         }
         void Both(FoilDef g, bool rudder, List<FoilSegment> into)
         {
@@ -403,7 +403,7 @@ namespace FoilLab.Sim
             st.Ease = 0; st.EaseI = 0;
             st.Vent = new[] { new VentState(), new VentState() };
             st.VentRud = new[] { new VentState(), new VentState() };
-            st.Hike = Boat.Crew.AutoHike != null ? Boat.Crew.AutoHike.Min : 1;
+            st.Hike = Boat.Crew.AutoHike != null ? Math.Max(0, Boat.Crew.AutoHike.Min) : 1;   // Min < 0 (may cross to leeward): start on centreline
             st.Crew = CrewGeom();
             st.CgB = CgBoat();
             st.Capsized = false;
@@ -471,8 +471,11 @@ namespace FoilLab.Sim
             if (AH != null && dt > 0 && !DirectCrew.Active)
             {
                 double tgt = Lerp(AH.UpwindDeg, AH.ReachDeg, Clamp((Ctl.Twa - 60) / 50, 0, 1));
+                double flyK = Clamp(_outValid ? Out.Flight : 0, 0, 1);
+                if (AH.FlyDeg.HasValue) tgt = Lerp(tgt, AH.FlyDeg.Value, flyK);
+                double hMin = AH.FlyMin.HasValue ? Lerp(AH.Min, AH.FlyMin.Value, flyK) : AH.Min;
                 double hl = -st.Ph * st.TackSide * R2D, hr = -st.P * st.TackSide * R2D;
-                st.Hike = Clamp(st.Hike + dt * AH.Rate * (hl - tgt + 1.5 * hr), AH.Min, 1);
+                st.Hike = Clamp(st.Hike + dt * AH.Rate * (hl - tgt + 1.5 * hr), hMin, 1);
             }
             // crew moves smoothly (≈0.6 s), keeping the origin fixed while the CG shifts
             var cTarget = CrewGeom();
@@ -577,6 +580,19 @@ namespace FoilLab.Sim
                     }
                 }
             }
+            // sealed tubes (wing frames, mast): plain displacement, once they reach the water
+            double floatBuoy = 0;
+            if (hull.Floats != null)
+                foreach (var f in hull.Floats)
+                    for (int sd = 0; sd < (f.Mirror ? 2 : 1); sd++)
+                    {
+                        var pB = new V3(f.P.x, f.P.y, sd == 0 ? f.P.z : -f.P.z);
+                        var pL = ToLevel(pB);
+                        double sub = Clamp((Surf(pL) - pL.y) / (2 * f.R) + 0.5, 0, 1);
+                        if (sub <= 0) continue;
+                        double fy = RHO_WATER * G * f.Vol * sub - 2e4 * f.Vol * sub * RelVel(pL).y;
+                        ApplyAt(pL, new V3(0, fy, 0)); floatBuoy += Math.Max(0, fy);
+                    }
             // wave-making: scales with the weight the hulls still carry
             double hq = (Fr - H.WaveHumpFr) / H.WaveHumpW;
             double cw = H.WaveBase * Clamp(Fr / 0.3, 0, 1) + H.WaveHump * Math.Exp(-(hq * hq));
@@ -603,7 +619,8 @@ namespace FoilLab.Sim
             Out.Piercings.Clear();
             var cf = Boat.Foil; var rc = cf?.RideCtl;
             double flightPrev = _outValid ? Out.Flight : 0, ridePrev = _outValid ? Out.Ride : 0;
-            if (rc != null) st.RakeUsed = Ctl.AutoRake ? rc.Rake0 : Ctl.Rake;
+            bool rideOn = rc != null && (Ctl.AutoRake || rc.Mechanical);
+            if (rc != null) st.RakeUsed = rideOn ? rc.Rake0 : Ctl.Rake;
             else if (Ctl.AutoRake && Ctl.Foil != FoilType.T && Ctl.Foil != FoilType.N)
             {
                 var RF = cf?.RakeFly ?? RakeFlyParams.Default; var R0 = RakeFlyParams.Default;
@@ -620,7 +637,7 @@ namespace FoilLab.Sim
             double? rideTarget = null;
             if (rc != null && dt > 0)
             {
-                if (Ctl.AutoRake)
+                if (rideOn)
                 {
                     rideTarget = rc.Target + Clamp((Ctl.Rake - 4) * 0.15, -0.4, 0.5);
                     double e = rideTarget.Value - originY;
@@ -840,7 +857,7 @@ namespace FoilLab.Sim
             o.LiftVert = _liftVert; o.LiftMain = _liftMain; o.LiftRudder = _liftRudder;
             o.LiftSide[0] = _liftSide[0]; o.LiftSide[1] = _liftSide[1]; o.WetSide[0] = _wetSide[0]; o.WetSide[1] = _wetSide[1];
             o.Cant[0] = st.Cant != null ? st.Cant[0] : 0; o.Cant[1] = st.Cant != null ? st.Cant[1] : 0;
-            o.PlaneLift = planeLift; o.RideTarget = rideTarget; o.LiftPct = (_liftVert / (m * G)) * 100; o.Buoy = buoy; o.WaveDrag = waveDrag;
+            o.PlaneLift = planeLift; o.RideTarget = rideTarget; o.LiftPct = (_liftVert / (m * G)) * 100; o.Buoy = buoy + floatBuoy; o.WaveDrag = waveDrag;
             o.FoilDrag = _foilDrag; o.Drive = _drive; o.SideF = _sideF;
             o.Aws = aws; o.Awa = awa; o.Tws = tws; o.MainAngle = mainDraw; o.JibAngle = jibDraw; o.Maneuver = st.Maneuver; o.BoomSwingRate = st.MainSwing ? Math.Abs(st.BoomVel) : 0; o.GybeSlam = slamNow || st.SlamT < 0.1; o.Ease = st.Ease;
             o.MainLuff = mainLuff; o.JibLuff = jibLuff;
@@ -969,11 +986,11 @@ namespace FoilLab.Sim
             }
             double wn = -V3.Dot(vB, s.N);   // water velocity along the normal
             double incidence;
-            if (!s.Rudder) incidence = _rakeRad * s.N.y + (s.Flap ? st.Flap + st.FlapRoll * s.RollSgn : 0);
+            if (!s.Rudder) incidence = _rakeRad * s.N.y + (s.Flap ? H.FlapEff * (st.Flap + st.FlapRoll * s.RollSgn) : 0);
             else if (s.Elevator) incidence = Boat.Rudder.ElevatorRake + st.Elev;
             else incidence = st.Delta * s.N.z;   // rudder blade: the tiller angle
             double alpha = incidence + Math.Atan2(wn, ux);
-            double slope = s.IsWing ? H.WingSlope : H.StrutSlope;
+            double slope = s.IsWing ? (s.Ar > 0 ? Foils.LiftSlope(s.Ar) : H.WingSlope) : H.StrutSlope;
             double stall = H.StallDeg * D2R;
             double CL = (s.IsWing && !s.Rudder ? OrElse(H.WingCL0, 0) * s.N.y : 0) + slope * alpha;
             if (Math.Abs(alpha) > stall) CL = slope * stall * Sign(alpha) * Math.Max(0.55, 1 - (Math.Abs(alpha) - stall) * 3);
@@ -1019,7 +1036,7 @@ namespace FoilLab.Sim
                 if (ventK > 1e-3) CL = LiftingSurface.Ventilated(CL, slope * stall, ventK, out cdVent);
             }
             double q = 0.5 * RHO_WATER * (ux * ux + wn * wn);
-            double CD = H.Cd0 * cdVent + H.KInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);   // ventilated: profile drag ×(1 + 2k) (Legacy: cdVent = 1)
+            double CD = H.Cd0 * cdVent + (s.Ar > 0 ? Foils.InducedK(s.Ar) : H.KInduced) * CL * CL + (fac < 0.5 ? 0.03 : 0);   // ventilated: profile drag ×(1 + 2k) (Legacy: cdVent = 1)
             if (s.Rudder && !s.Elevator && Math.Abs(alpha) > stall)
             {
                 _rudStall = true;

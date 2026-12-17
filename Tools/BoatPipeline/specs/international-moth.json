@@ -16,12 +16,12 @@
   "beam": 2.25,
   "beamIncludes": "racks",
   "hullBeam": 0.35,
-  "hullDepth": 0.4,
+  "hullDepth": 0.381,
   "mastHeight": 6.25,
   "mastHeightBasis": "spar",
   "sailArea": 8.25,
   "draft": 1.05,
-  "waterlineOffsetY": 0.08,
+  "waterlineOffsetY": 0.054,
   "hasFoils": true,
   "foilType": "T-foil",
   "mainFoilSpan": 0.95,
@@ -33,37 +33,37 @@
   "hasJib": false,
   "pivots": {
     "Pivot_Mast": [
-      0.45,
-      0.27,
+      0.717,
+      0.368,
       0.0
     ],
     "Pivot_Boom": [
-      0.42,
-      0.42,
+      0.688,
+      0.518,
       0.0
     ],
     "Pivot_Centerboard": [
-      0.1,
+      0.198,
       0.27,
       0.0
     ],
     "Pivot_Rudder": [
-      -2.02,
-      0.18,
+      -2.027,
+      0.295,
       0.0
     ],
     "Pivot_Wand": [
-      2.02,
-      0.38,
+      2.052,
+      0.262,
       0.0
     ],
     "Pivot_Flap_Main": [
-      0.105,
+      0.203,
       -1.05,
       0.0
     ],
     "Pivot_Flap_Rudder": [
-      -2.085,
+      -2.092,
       -0.98,
       0.0
     ]
@@ -96,12 +96,13 @@
     "SCRATCH"
   ],
   "unverifiedFields": [
-    "hullBeam 0.35 / hullDepth 0.40 (deck crown to keel, reconciled round-2 vs measured 0.396 hull / 0.413 incl step casting): photo-proportioned (audit 02-model-audit.md); no dimensioned lines exist publicly",
     "draft: main-foil tip depth estimate; foil span 0.95 assumed (modern Mach2 2.41 foil data not public)",
-    "waterlineOffsetY: at-rest estimate, verify vs true side-at-rest photo",
     "loaOverall: hull+gantry estimate; wand-down span longer (~4.6 m paddle to rudder foil)",
     "pivots.Pivot_Rudder: gantry axis x=-2.02 is physical; Unity sim may expect transom pivot (foil separation 2.12 m physical vs 1.77 m old spec) - sim owner decision",
-    "replace: empty; no catalog/class-bake slot for classId moth yet, set deliberately at Unity integration",
-    "wand/flap driven names (Pivot_Wand, Pivot_Flap_*) need Unity driver support or ship static v1"
+    "wand/flap driven names (Pivot_Wand, Pivot_Flap_*) need Unity driver support or ship static v1",
+    "hullDepth 0.381 (keel -0.048 to deck 0.333): keel and stem camera-matched to photo 7 (Swift) within ~1-3 cm across two fits; aft third not visible in any photo",
+    "wing station: moved aft (front bar root x +0.08, rear bar near transom) from photo 6; not camera-fitted",
+    "waterlineOffsetY 0.054 = keel depth below the master's Z=0 (glb y0 -> class keel line + 0.054). Z=0 is the bare-boat (35 kg) waterline; with a 75 kg sailor the mesh floats at z +0.086 (draft 0.140 above keel) - that is the sim RestDraft",
+    "replace: empty - no class bake for moth; the GLB carries hull, wings, foils, gantry, wand"
   ]
 }

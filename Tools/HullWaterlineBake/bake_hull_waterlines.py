@@ -33,6 +33,7 @@ CLASSES = [
     ('nacra17', 'nacra-17', 'Hull', True, None),
     ('skiff18', '18ft-skiff', 'Hull', False, None),
     ('persico69f', 'persico-69f', 'Hull', False, None),
+    ('moth', 'international-moth', 'Hull', False, None),
     ('corsairF27', 'corsair-f27', 'Hull', False, 'Ama_Stbd'),
     ('ac40', 'ac40', 'Hull', False, None),
     ('ac50', 'ac50', 'Hull', True, None),

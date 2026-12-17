@@ -44,6 +44,7 @@ namespace FoilLab
                     case "corsairF27": return new Profile(0.50f, 0.85f, 0.85f);   // Dacron / light laminate cruiser-racer, slab battens, hanked jib
                     case "imoca": return new Profile(0.90f, 0.50f, 0.45f);     // membrane laminate, full battens, huge roach
                     case "persico69f": return new Profile(0.90f, 0.50f, 0.50f);   // carbon-laminate foiling monohull rig
+                    case "moth": return new Profile(0.85f, 0.45f, 0.55f);         // membrane main, full battens, deck-sweeper foot
                     case "jclass": return new Profile(0.50f, 0.80f, 1.05f);    // big, soft-ish J: long track luff, few battens, soft leech
                     case "ac50": case "f50": return new Profile(0.90f, 0.55f, 0.60f, rigidMain: true);   // wing main, soft laminate jib
                     case "ac75": case "ac72": case "ac40": case "gitana17": return new Profile(0.95f, 0.50f, 0.50f, rigidMain: true, rigidJib: true);   // wing main and wing / rigid jib

@@ -61,6 +61,7 @@ namespace FoilLab.Sim
                 case "f50": upLight = 42; upPower = 46; dnLight = 168; dnPower = 126; powerKt = 12; break;
                 case "jclass": upLight = 42; upPower = 42; dnLight = 165; dnPower = 165; powerKt = 99; break;
                 case "gitana17": upLight = 45; upPower = 44; dnLight = 140; dnPower = 118; powerKt = 10; break;
+                case "moth": upLight = 44; upPower = 42; dnLight = 150; dnPower = 135; powerKt = 8; break;   // foils from ~8 kt of wind: high, fast angles downwind
                 case "persico69f": upLight = 46; upPower = 46; dnLight = 168; dnPower = 118; powerKt = 12; break;
                 default: upLight = 45; upPower = 45; dnLight = 166; dnPower = 166; powerKt = 99; break;   // hobie, hobie16, corsairF27
             }

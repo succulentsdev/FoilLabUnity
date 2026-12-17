@@ -7,7 +7,7 @@ namespace FoilLab.Sim
 {
     public static class BoatClasses
     {
-        public static readonly string[] Ids = { "hobie", "hobie16", "corsairF27", "nacra17", "ilca", "49er", "skiff18", "persico69f", "imoca", "gitana17", "ac75", "ac40", "ac50", "f50", "ac72", "jclass" };
+        public static readonly string[] Ids = { "hobie", "hobie16", "corsairF27", "nacra17", "ilca", "49er", "skiff18", "persico69f", "imoca", "gitana17", "ac75", "ac40", "ac50", "f50", "ac72", "jclass", "moth" };
 
         /// <summary>A complete parameter set for a class id (unknown ids fall back to the Hobie, as setBoatClass does).</summary>
         public static BoatParams Create(string id)
@@ -30,6 +30,7 @@ namespace FoilLab.Sim
                 case "corsairF27": p = CorsairF27(); break;
                 case "gitana17": p = Gitana17(); break;
                 case "persico69f": p = Persico69f(); break;
+                case "moth": p = Moth(); break;
                 default: p = new BoatParams(); p.Realism.RigLeadX = 0.15; break;   // Hobie 14: CE a little ahead of Legacy's (CeAftX 0.25 aft)
             }
             // scaling rule: heave damping per buoyancy point from the point stiffness and the mass it carries (ζ ≈ 0.5)
@@ -311,6 +312,49 @@ namespace FoilLab.Sim
                 RudderX = -3.48, RudderZ = 0, RudderYTop = 0.3, RudderTipY = -1.13, RudderChord = 0.2, ElevSpan = 1.13, ElevChord = 0.13,
             });
             p.Realism = new RealismParams { FHull = 0.55, FPlatform = 0.10, FMast = 0.10, FSail = 0.07, FAppend = 0.18, HeaveCv = 0.9, HalfBeam = 0.95, SectionQ = 0.4, ChineK = 0.4, RestDraft = 0.194 };
+            return p;
+        }
+
+        // International Moth (modern foiler, Mach2-style): IMCA rules cap LOA 3355 mm, beam 2250 mm, sail 8.25 m², mast 6.25 m; rigged
+        // boat 30–45 kg (class site), 75 kg sailor. T main foil 0.95 × 0.12 m and 0.70 m T rudder (class foiling guide: 0.85–1.15 m main,
+        // rudder ≈ 75–80 % of its area). Ride height is mechanical: a bow wand drives the main flap through a pushrod, i.e. a proportional
+        // height loop with no integrator (Ki 0) and a little paddle damping; Ctl.Rake is the sailor's ride-height adjuster. The rudder
+        // elevator is set by the helm (tiller twist), so the pitch assist is kept small. Takeoff ~7–8 kt boat speed in ~6–8 kt of wind,
+        // top speeds past 30 kt (35.9 kt GPS record, Mach2 2014). Geometry and hydrostatics are the international-moth master's
+        // (ArtSource/blend/international-moth): keel 0.054 m below the glb's y 0; with 110 kg aboard the hull floats 0.14 m above the keel,
+        // displacing 0.107 m³, LCB x −0.30, waterplane 1.03 m² (10.3 kN/m), BM only 0.08 m: unstable at rest without the sailor, like the real boat.
+        static BoatParams Moth()
+        {
+            var p = new BoatParams { Id = "moth", Name = "International Moth", Short = "Moth", Sub = "Foiling singlehander", Mode = "foil" };
+            p.Mass.Total = 110; p.Mass.Crew = 75; p.Mass.Ipitch = 105; p.Mass.Iroll = 95;
+            var h = p.Hull; h.Count = 1; h.Length = 3.355; h.HalfLength = 1.6775; h.CentreZ = 0; h.BeamOverall = 2.25; h.Depth = 0.39; h.DeckY = 0.39; h.TramY = 0.95; h.GlbWaterlineY = 0.054;
+            h.RockerBow = 0.12; h.RockerStern = 0.01; h.WaterplaneStiffness = 10300; h.SpringPointsX = new[] { 1.1, 0.0, -1.2 };
+            h.SpringPointsZ = new[] { -0.12, 0, 0.12 }; h.SpringWeightsZ = new[] { 0.16, 0.68, 0.16 };
+            {   // sealed carbon tubes (master .blend): 50 mm wing frames at 41° dihedral, ~6.8 L a side; the 6.24 m mast, ~55 mm, ~15 L.
+                // Too little to hold her up with the sailor aboard (the real boat falls onto a wing too), but she lies on her side, not turtled.
+                V3 rootF = new V3(-0.20, 0.39, 0.17), rootA = new V3(-1.14, 0.39, 0.17), tipF = new V3(-0.63, 1.195, 1.105), tipA = new V3(-1.50, 1.195, 1.105);
+                var fl = new System.Collections.Generic.List<FloatPoint>();
+                fl.AddRange(FloatPoint.Tube(rootF, tipF, 0.05, 4, true)); fl.AddRange(FloatPoint.Tube(tipF, tipA, 0.05, 3, true)); fl.AddRange(FloatPoint.Tube(rootA, tipA, 0.05, 4, true));
+                fl.AddRange(FloatPoint.Tube(new V3(0.717, 0.42, 0), new V3(0.717, 6.66, 0), 0.055, 10, false));
+                h.Floats = fl.ToArray();
+            }
+            var r = p.Rig; r.Type = "soft"; r.MainArea = 8.25; r.JibArea = 0; r.MainCE = new V3(-0.05, 2.75, 0); r.JibCE = new V3(0.8, 1.5, 0);
+            r.MastX = 0.717; r.MastBaseY = 0.42; r.MastTopY = 6.66; r.HoundsY = 4.7; r.CeAftX = 0;   // deck-sweeper: the foot seals on the deck
+            var c = p.Crew; c.LeverTramp = 1.0; c.LeverHike = 1.6; c.LeverTrapeze = 1.6; c.XMin = -0.9; c.XMax = 0.1; c.CgBoatX = -0.1; c.CgBoatY = 0.35;   // sat on the wing edge (1.1 m out) at its front, just aft of the main foil, torso outboard: CG ~1.6 m out; no trapeze
+            c.AutoHike = new AutoHikeParams { UpwindDeg = 0, ReachDeg = 0, Rate = 3, Min = -1, FlyMin = -0.4, FlyDeg = -8 };   // the sailor is her only roll stiffness (GM < 0 at rest): he moves fast, sits on either wing to hold her upright hull-down, and flying holds her heeled to windward when he can (foil lift to windward, sail force lifting), crossing at most 0.4 of the way to leeward
+            var u = p.Rudder; u.X = -2.0275; u.Z = 0; u.TipY = -0.93; u.ElevatorSpan = 0.70; u.ElevatorChord = 0.11; u.ElevatorRake = -1.5 * Math.PI / 180;
+            var y = p.Hydro; y.HullWetAreaPt = 0.13; y.RefDraft = 0.12; y.PlatformCdA = 0.6; y.Cd0 = 0.009; y.AutoEaseStartDeg = 0; y.AutoEaseDispDeg = 8; y.TwistCE = 0.9; y.YawRateMax = 0.6; y.TurnHeelGain = 0.4;   // wetted hull ~1.2 m² at rest (9 points × 0.13); flying, eased only once she heels to leeward (the sailor holds her flat or to windward); vang/cunningham twist the head off (CE drops) as she eases
+            y.FlapEff = Foils.FlapEffectiveness(0.30);   // 30 % chord flap: ≈ 0.56
+            p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
+            {
+                Centre = true, X = 0.24, ArFromGeometry = true,   // main T AR 7.9, elevator AR 6.4
+                RideCtl = new RideCtlParams { Mechanical = true, Target = 0.5, Kp = 1.45, Kd = 0.27, Ki = 0, Kh = 0, Max = 0.21, Rake0 = 4, HeelT = 0,
+                    Kr = 0, Krd = 0, Kri = 0, RollMax = 0, PitchT = 0.8, KpP = 1.0, KdP = 0.2, ElevMax = 0.07, TuneKt = 15, RateMaxDeg = 90, ActuatorTau = 0.06 },
+                Main = new[] { ZY(P(0, 0.40), P(0, -1.0)), ZY(P(-0.475, -1.0), P(0, -1.0), P(0.475, -1.0)) },
+                Chords = new[] { new[] { 0.13 }, new[] { 0.12, 0.12 } }, Kinds = new[] { new[] { S }, new[] { W, W } },
+                RudderX = -2.0275, RudderZ = 0, RudderYTop = 0.37, RudderTipY = -0.93, RudderChord = 0.13, ElevSpan = 0.70, ElevChord = 0.11,
+            });
+            p.Realism = new RealismParams { FHull = 0.40, FPlatform = 0.20, FMast = 0.12, FSail = 0.08, FAppend = 0.20, HeaveCv = 0.7, HalfBeam = 0.175, RestDraft = 0.14, SectionQ = 0.5, ChineK = 0.5, Flare = 0, TransomK = 0.6, CrewInDeg = 14 };   // the sailor stays out while she is flown heeled to windward
             return p;
         }
 

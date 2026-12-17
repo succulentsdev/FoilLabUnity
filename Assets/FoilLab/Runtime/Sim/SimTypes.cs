@@ -224,6 +224,7 @@ namespace FoilLab.Sim
     {
         public V3 A, B, N, Span, A0, B0, N0;
         public double Chord, LenFull, RollSgn;
+        public double Ar;       // > 0: own aspect ratio (lift slope, induced drag); 0: the class HydroParams
         public double MaFull;   // Realism: added mass of the whole segment immersed, normal to its plane (kg)
         public double ClLag = double.NaN;   // Realism: lagged section CL (NaN: take the quasi-steady value next step)
         public FoilKind Kind;

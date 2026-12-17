@@ -269,6 +269,7 @@ namespace FoilLab.Sim
             ["ilca"]       = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = false, X = -0.85, RailZ = 0.62,  DeckY = 0.34, EyeH = 0.82, HFov = 100, Dip = 7.0, Lee = 10.0, RollShare = 0.34, PitchShare = 0.55 },
             ["49er"]       = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = true,  X = -1.10, RailZ = 1.38,  DeckY = 0.51, EyeH = 0.82, HFov = 100, Dip = 7.0, Lee = 11.0, RollShare = 0.32, PitchShare = 0.55 },
             ["skiff18"]    = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = true,  X = -1.55, RailZ = 1.95,  DeckY = 0.72, EyeH = 0.82, HFov = 102, Dip = 7.0, Lee = 12.0, RollShare = 0.32, PitchShare = 0.55 },
+            ["moth"]       = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = false, X = -0.70, RailZ = 1.05,  DeckY = 1.15, EyeH = 0.82, HFov = 98,  Dip = 7.0, Lee = 10.0, RollShare = 0.32, PitchShare = 0.55 },   // sat on the wing edge, no trapeze
             ["persico69f"] = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = false, X = -2.20, RailZ = 1.72,  DeckY = 0.64, EyeH = 0.82, HFov = 96,  Dip = 6.5, Lee = 10.0, RollShare = 0.30, PitchShare = 0.55 },
             ["corsairF27"] = new HelmSpec { Pose = CameraPoseMode.Sit,   Wire = false, X = -2.15, RailZ = 0.62,  DeckY = 1.15, EyeH = 0.82, HFov = 92,  Dip = 6.0, Lee = 9.0,  RollShare = 0.30, PitchShare = 0.52 },
             // Offshore & big-boat helm wheels (more enclosed/sheltered sightlines behind coachroof / cuddy / coamings)

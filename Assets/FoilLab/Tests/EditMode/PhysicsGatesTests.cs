@@ -301,6 +301,30 @@ namespace FoilLab.Tests
             Assert.IsTrue(!wv.Capsized && wv.Flight > 0.9, "69F wave-coupled 15 kt chop: flies, no capsize: " + wv);
         }
 
+        // International Moth (real: ~20–25 kt reaching in 15 kt, 15–20 kt in 10 kt, ~12–14 kt foiling upwind in 12–16 kt, 35.9 kt record).
+        // She is flown flat or heeled to windward (the auto-hike's FlyDeg) and takes off from a standing start in 10 kt; the wand keeps
+        // flying with fixed rake (mechanical linkage: Ctl.Rake only shifts the ride height).
+        [Test]
+        public void Moth_Flies()
+        {
+            var r15 = Run("moth", AC(15), u0: 6, initialU0: 6, T: 40);
+            Assert.IsTrue(!r15.Capsized && r15.Flight > 0.99 && InR(r15.Kt, 19, 26) && InR(r15.Ride, 0.4, 0.9) && r15.HeelMax < 4, "Moth 15 kt/100: flies at 19–26 kt, ride 0.4–0.9, flat or to windward: " + r15);
+            var r10 = Run("moth", AC(10), u0: 2, T: 40);
+            Assert.IsTrue(!r10.Capsized && r10.Flight > 0.99 && InR(r10.Kt, 15, 21), "Moth 10 kt/100: takes off from a standing start, 15–21 kt: " + r10);
+            var r25 = Run("moth", AC(25, 140), u0: 3, T: 40);
+            Assert.IsTrue(!r25.Capsized && r25.Flight > 0.99 && InR(r25.Kt, 28, 38), "Moth 25 kt/140: flies at 28–38 kt (35.9 kt record): " + r25);
+            var up = Up12(); up.AutoRake = true;
+            var u12 = Run("moth", up, u0: 6, initialU0: 6, T: 40);
+            Assert.IsTrue(!u12.Capsized && u12.Flight > 0.99 && InR(u12.Kt, 9, 15), "Moth upwind 45°/12 kt: foils at 9–15 kt: " + u12);
+            var fixedRake = AC(15); fixedRake.AutoRake = false; fixedRake.Rake = 5;
+            var rf = Run("moth", fixedRake, u0: 6, initialU0: 6, T: 40);
+            Assert.IsTrue(!rf.Capsized && rf.Flight > 0.99 && rf.Ride > r15.Ride + 0.05, "Moth fixed rake 5: the wand still flies her, a notch higher: " + rf + " vs " + r15);
+            var lt = Run("moth", AC(6, 45), u0: 2, T: 40);
+            Assert.IsTrue(!lt.Capsized && lt.Flight < 0.01, "Moth 6 kt upwind: sails hull-down, no capsize: " + lt);
+            var wv = Run("moth", AC(15), u0: 6, initialU0: 6, T: 40, waves: true);
+            Assert.IsTrue(!wv.Capsized && wv.Flight > 0.9, "Moth wave-coupled 15 kt chop: flies, no capsize: " + wv);
+        }
+
         // ---------------------------------------------------------------- dynamic yaw
         static FoilSim FlyH()
         {

@@ -249,7 +249,7 @@
      "p": [
       0.49,
       0.655,
-      -0.0
+      0
      ]
     },
     {
@@ -257,7 +257,7 @@
      "p": [
       0.4551,
       1.1538,
-      -0.0
+      0
      ]
     },
     {
@@ -990,28 +990,28 @@
    "classId": "moth",
    "model": "models/boats/international-moth/model.glb",
    "replace": [],
-   "waterlineY": 0.08,
+   "waterlineY": 0.054,
    "pivots": [
     {
      "name": "Pivot_Mast",
      "p": [
-      0.45,
-      0.27,
+      0.7175,
+      0.368,
       0
      ]
     },
     {
      "name": "Pivot_Boom",
      "p": [
-      0.42,
-      0.42,
+      0.6875,
+      0.518,
       0
      ]
     },
     {
      "name": "Pivot_Centerboard",
      "p": [
-      0.1,
+      0.1975,
       0.27,
       0
      ]
@@ -1019,23 +1019,23 @@
     {
      "name": "Pivot_Rudder",
      "p": [
-      -2.02,
-      0.18,
+      -2.0275,
+      0.2952,
       0
      ]
     },
     {
      "name": "Pivot_Wand",
      "p": [
-      2.02,
-      0.38,
+      2.052,
+      0.2617,
       0
      ]
     },
     {
      "name": "Pivot_Flap_Main",
      "p": [
-      0.105,
+      0.2025,
       -1.05,
       0
      ]
@@ -1043,7 +1043,7 @@
     {
      "name": "Pivot_Flap_Rudder",
      "p": [
-      -2.085,
+      -2.0925,
       -0.98,
       0
      ]

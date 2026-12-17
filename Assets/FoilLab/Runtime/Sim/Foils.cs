@@ -17,6 +17,7 @@ namespace FoilLab.Sim
         public bool Elevator;   // rudder T elevator
         public bool Flap;       // class main wings: the ride-height flap acts on them
         public int Line;        // class main foil: index of its ClassFoilSpec.Main polyline
+        public double Ar;       // > 0: the aspect ratio of the wing this segment belongs to (lift slope and induced drag from it); 0: the class HydroParams
         public FoilSegDef(V3 a, V3 b, double chord, FoilKind kind, bool elevator = false, bool flap = false)
         { A = a; B = b; Chord = chord; Kind = kind; Elevator = elevator; Flap = flap; }
     }
@@ -45,6 +46,8 @@ namespace FoilLab.Sim
         public double Kr = 0.02, Krd = 0.01, Kri = 0.01, RollMax = 0.20, PitchT = 0.8, KpP = 1.0, KdP = 0.4, ElevMax = 0.07;
         // Realism: the gains above hold at TuneKt; elsewhere they scale by q(TuneKt)/q. Flap slew limit (deg/s), actuator lag (s).
         public double TuneKt = 30, RateMaxDeg = 30, ActuatorTau = 0.12;
+        // Mechanical: a wand linkage (Moth), always flying the flap: fixed-rake control does not switch it off, Ctl.Rake only offsets the ride height
+        public bool Mechanical;
         public RideCtlParams Clone() => (RideCtlParams)MemberwiseClone();
     }
 
@@ -70,6 +73,7 @@ namespace FoilLab.Sim
         public CantSpec Cant;
         public RideCtlParams RideCtl;
         public RakeFlyParams RakeFly;
+        public bool ArFromGeometry;      // give each wing (main T, rudder elevator) its own aspect ratio from its span and chords
     }
 
     public sealed class CantSpec
@@ -182,8 +186,16 @@ namespace FoilLab.Sim
         public static IEnumerable<FoilSegDef> SideSegments(FoilDef foil, int sign)
         {
             foreach (var g in foil.Segments)
-                yield return new FoilSegDef(new V3(g.A.x, g.A.y, g.A.z * sign), new V3(g.B.x, g.B.y, g.B.z * sign), g.Chord, g.Kind, g.Elevator, g.Flap) { Line = g.Line };
+                yield return new FoilSegDef(new V3(g.A.x, g.A.y, g.A.z * sign), new V3(g.B.x, g.B.y, g.B.z * sign), g.Chord, g.Kind, g.Elevator, g.Flap) { Line = g.Line, Ar = g.Ar };
         }
+
+        /// <summary>Lifting-line wing: 3D lift slope (per rad) for aspect ratio ar from a section slope of 0.95 × 2π (a cambered
+        /// NACA 6-series section at Re ~1e6), and the induced-drag factor 1 / (π e AR) with span efficiency e = 0.85 (a T with a fuselage).</summary>
+        public static double LiftSlope(double ar) => 0.95 * 2 * Math.PI * ar / (ar + 2);
+        public static double InducedK(double ar) => 1 / (Math.PI * 0.85 * ar);
+        /// <summary>Plain trailing-edge flap: thin-aerofoil effectiveness dα/dδ for a flap of chord fraction cf, × 0.85 for the hinge gap and
+        /// viscous losses (Abbott & von Doenhoff); a 30 % flap gives ≈ 0.56.</summary>
+        public static double FlapEffectiveness(double cf) { double th = Math.Acos(2 * cf - 1); return 0.85 * (1 - (th - Math.Sin(th)) / Math.PI); }
 
         /// <summary>foils.js classFoil: a class's appendages in segment form, with the cant and ride-control defaults filled in.</summary>
         public static ClassFoil BuildClassFoil(ClassFoilSpec F)
@@ -200,13 +212,20 @@ namespace FoilLab.Sim
                         F.Chords[li][i], kind, flap: kind == FoilKind.Wing) { Line = li });
                 }
             }
+            if (F.ArFromGeometry)
+                for (int li = 0; li < F.Main.Length; li++)
+                {   // one wing per polyline: AR = span² / area over its wing segments
+                    double span = 0, area = 0;
+                    foreach (var g in main.Segments) if (g.Line == li && g.Kind == FoilKind.Wing) { double l = (g.B - g.A).Length; span += l; area += l * g.Chord; }
+                    if (area > 0) foreach (var g in main.Segments) if (g.Line == li && g.Kind == FoilKind.Wing) g.Ar = span * span / area;
+                }
             var rud = new FoilDef { Id = "rudder", Centre = F.RudderZ == 0 };
             rud.Segments.Add(new FoilSegDef(new V3(F.RudderX, F.RudderYTop, F.RudderZ), new V3(F.RudderX, F.RudderTipY, F.RudderZ), F.RudderChord, FoilKind.Strut));
             if (F.ElevSpan > 0)
             {
                 double h = F.ElevSpan / 2;
-                rud.Segments.Add(new FoilSegDef(new V3(F.RudderX, F.RudderTipY, F.RudderZ - h), new V3(F.RudderX, F.RudderTipY, F.RudderZ), F.ElevChord, FoilKind.Wing, elevator: true));
-                rud.Segments.Add(new FoilSegDef(new V3(F.RudderX, F.RudderTipY, F.RudderZ), new V3(F.RudderX, F.RudderTipY, F.RudderZ + h), F.ElevChord, FoilKind.Wing, elevator: true));
+                rud.Segments.Add(new FoilSegDef(new V3(F.RudderX, F.RudderTipY, F.RudderZ - h), new V3(F.RudderX, F.RudderTipY, F.RudderZ), F.ElevChord, FoilKind.Wing, elevator: true) { Ar = F.ArFromGeometry ? F.ElevSpan / F.ElevChord : 0 });
+                rud.Segments.Add(new FoilSegDef(new V3(F.RudderX, F.RudderTipY, F.RudderZ), new V3(F.RudderX, F.RudderTipY, F.RudderZ + h), F.ElevChord, FoilKind.Wing, elevator: true) { Ar = F.ArFromGeometry ? F.ElevSpan / F.ElevChord : 0 });
             }
             CantParams cant = null;
             if (F.Cant != null)

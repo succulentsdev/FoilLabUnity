@@ -178,7 +178,7 @@ namespace FoilLab
         {
             ("dinghy", "Dinghies & Skiffs", "Light, quick and sailed on the edge of control.", new Color(0.18f, 0.42f, 0.55f), new[] { "ilca", "49er", "skiff18" }),
             ("cats", "Beach & Cruising Multihulls", "Wide, stable and fast on a reach.", new Color(0.62f, 0.40f, 0.16f), new[] { "hobie", "hobie16", "corsairF27" }),
-            ("onedesign", "Foiling One-Design & Circuit", "Olympic, SailGP and one-design boats that fly.", new Color(0.22f, 0.52f, 0.36f), new[] { "nacra17", "persico69f", "f50" }),
+            ("onedesign", "Foiling One-Design & Circuit", "Olympic, SailGP and one-design boats that fly.", new Color(0.22f, 0.52f, 0.36f), new[] { "moth", "nacra17", "persico69f", "f50" }),
             ("ac", "America's Cup", "Wing sails and foils: the fastest boats in the sport.", new Color(0.50f, 0.30f, 0.66f), new[] { "ac40", "ac50", "ac72", "ac75" }),
             ("offshore", "Offshore & Classic", "Ocean racers and a 40 m legend.", new Color(0.20f, 0.30f, 0.60f), new[] { "imoca", "gitana17", "jclass" }),
         };

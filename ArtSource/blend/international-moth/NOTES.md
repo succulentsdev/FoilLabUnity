@@ -90,3 +90,73 @@ Gate FAIL only on pre-existing detached_parts + drawing IoU/coverage
 (waivers above). Pre-PBR master preserved as
 InternationalMoth_master.blend1. No builder rerun, register, commit,
 or push.
+
+Pass 1-3 (2026-12-16, `edit_hull_wings.py`, run on `InternationalMoth_master.prev.blend`):
+- Hull relofted (96 stations): slab sides, flat sheer z 0.30-0.33, keel
+  -0.08 at 60 % from transom rising to +0.07 at the transom and into a spoon
+  bow; hard transom. Bow_Pod removed. LOA/beam/depth unchanged (3.355 / 0.35 / 0.41).
+- Stations from the bow: mast 0.95 m (was 1.23), main foil 1.50 m (was 1.57).
+  Basis: Grant's 4 photos + a Mach2 owner's forum figures (mast stump ~0.90 m,
+  main foil ~1.60 m; boatdesign.net "International Moth Design"). Not class data.
+- Wings: straight bars, root x +0.48 .. -1.00, outer tube x +0.15 .. -0.72,
+  tip 0.67 m above deck (~36 deg). Tramps, straps, shrouds, forestay (now to
+  the hull bow), wand linkage, control lines, bridle rebuilt to suit.
+- Wand now trails aft-down (Pivot_Wand rot Y 76 deg); still too short (~0.6 m vs ~1.1 m).
+- Open: no profile gate / pipeline lint run; under-wing struts unverified and
+  omitted; foils still dark (photos show white); spec pivots updated to match.
+  Side-by-sides: ArtSource/captures/international-moth/pass3_*.png. Awaiting
+  Grant sign-off before export.
+
+Pass 4-7 (2026-12-16, camera-matched to photo 4; Grant: "stop using grids, not side-on shots"):
+- Method: fit a pinhole camera to photo 4 (hull silhouette, then 5 hull keypoints:
+  forefoot, stem top, transom top/bottom, bowsprit tip; 5.6 px rms) and overlay model
+  silhouettes and per-plane outlines (side / bottom / deck / ends, by face normal).
+  Scripts were scratch-only; boards in ArtSource/captures/international-moth/pass7_*.
+- Hull type: photos 1+4 (deep white hull). Photos 2/3 are shallower boats, not matched.
+- Hull: dreadnought stem (forefoot forward-most, deck edge set back 0.11 m), keel
+  -0.134 (deepest ~45 % from bow) to -0.105 at transom, flat deck edge 0.43-0.44,
+  foredeck crown up to 0.115 at centreline ~0.5 m from bow, rounder bilge.
+- Stations from bow: mast 0.96, main foil 1.48 (at hull bottom), rudder stock
+  0.52 m aft of transom (x -2.20). Main + rudder struts raked 12 deg tips-forward
+  about the hull bottom / gantry head; horizontal foils kept level.
+- Wings: forward-swept trapezoid, root x +0.86 .. -1.00, outer tube x +1.08 .. 0.00,
+  tip 1.32 (~43 deg). Wand 1.52 m, -5 deg. Foils/board/rudder white (all photos).
+- Open: mast rake (photo 4 suggests far more than the reference rig), hull beam
+  and deadrise unverified (volume 0.56 m3 looks high), far-wing visibility suggests
+  the photo-4 camera height is still uncertain. No export/commit; awaiting sign-off.
+- Pass 8 (photos 6 + 7, Grant): strut rake reverted to 0 - the apparent strut lean is
+  tips-forward in photos 2/3/4 but tips-aft in photos 6/7, so it is viewpoint/heel, not
+  geometry. Wand rest pose 25 deg trailing (driven node). Photos 2/3/6/7 show shallower
+  hulls with a near-plumb stem and the bottom sweeping up to a shallow bow; only
+  photos 1/4 show the deep dreadnought hull now modelled. Design choice pending Grant.
+- Pass 9 (2026-12-16): Grant ruled "shallow plumb bow" (photos 2/3/6/7). Hull rebuilt:
+  flat deck 0.33 with light camber, max depth 0.43 near mid-length, keel rising from
+  ~70 % to a ~0.21 m near-plumb stem with 3 cm top-forward overhang (photo 7 Swift).
+  Wings/appendages kept. Open: wing station (photos 6/7 hint it sits further aft),
+  hull beam. Boards: captures/international-moth/pass9_*; older passes in old/.
+- Pass 10 (2026-12-16): Grant: wings aft, keep fixing the bow chine against photo 7.
+  Sections rebuilt with an explicit deck-edge bevel (chine) that grows from 2 cm aft
+  to 6 cm at the stem, sharp edges at chine and deck edge. Keel/stem fitted to the
+  Swift via a camera match on the red topsides (IoU 0.90): stem ~0.27 m deep, forefoot
+  1.5 cm ahead of the deck edge, keel rising from ~45 % LOA. Wings now start just aft
+  of the mast (root x +0.08, swept aft) and run to near the transom (photo 6).
+- Pass 11 (2026-12-16): Grant: hull signed off as "in a good place"; wings from photo 8 (AUS boats).
+  Wing root now x -0.20..-1.14 (~56-84 % LOA from the bow), tip -0.63..-1.50: near-constant ~0.9 m
+  chord, swept aft ~0.4 m. Shroud lands on the front outer corner (lime line in photo 8); no forward
+  brace visible, none modelled. Dihedral (~40 deg, tip 0.82 m above deck) unchanged - consistent with
+  photo 8 at ~20 deg heel, not camera-fitted.
+- Pass 12 (2026-12-16): Grant: "forward dip" not on the real boat. Cause: the deck-edge bevel grew
+  2->6 cm toward the bow, pulling the sheer down. Bevel now a constant 2 cm; keel/stem lines unchanged.
+  Wing dihedral: no published figure (IMCA class rules 2024 only cap overall beam at 2250 mm; Mach2,
+  WASZP, class sites give none). Measured from photos: photo 3 (side-on, long lens) ~41 deg (tip 0.82 m
+  over deck at 0.93 m reach), photo 4 camera fit ~45 deg (heel poorly constrained). Set 41 deg.
+- Pass 13 (2026-12-16): Grant: divot in the bottom. Cause: keel table had a knuckle at ~70 % LOA
+  (slope 0.07 -> 0.30) and a flat at the stem. Keel is now one fair cubic through the photo-7
+  camera-matched points (max deviation 0.8 cm; photo-7 residual still <= ~1 cm on the better fit).
+- Pass 14 (2026-12-16): rudder gantry rebuilt from photos 4/8. Per side a closed triangle in profile:
+  upper arm aft at deck level, lower arm rising from just above the transom bottom, both landing on a
+  vertical rudder-head cheek (Gantry_Head_Port/Stbd, either side of the blade) plus a small cross
+  bridge aft of the blade (Gantry_Head_Cross). Arms converge in plan. Rudder stock station unchanged
+  (x -2.20). Photo 8's gantry looks shorter (~0.35 m vs our 0.52 m) - left as is pending Grant.
+- Pass 15 (2026-12-16): Grant: shorten the gantry. Rudder stock now 0.35 m aft of the transom
+  (x -2.027, photo 8); gantry, rudder blade/foil and tiller follow. Spec pivots updated.

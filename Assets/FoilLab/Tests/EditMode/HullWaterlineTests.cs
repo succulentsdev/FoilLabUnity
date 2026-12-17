@@ -7,7 +7,7 @@ namespace FoilLab.Tests
 {
     public class HullWaterlineTests
     {
-        static readonly string[] Baked = { "hobie", "ilca", "49er", "hobie16", "nacra17", "skiff18", "persico69f", "corsairF27", "ac40", "ac50", "f50", "imoca" };
+        static readonly string[] Baked = { "hobie", "ilca", "49er", "hobie16", "nacra17", "skiff18", "persico69f", "corsairF27", "ac40", "ac50", "f50", "imoca", "moth" };
         static readonly string[] NotBaked = { "gitana17", "ac75", "ac72", "jclass" };
 
         [Test] public void EveryClassUpToTheImocaHasAModelTable()

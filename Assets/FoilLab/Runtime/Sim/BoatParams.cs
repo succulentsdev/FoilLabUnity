@@ -3,6 +3,7 @@
 // A BoatParams instance is always complete: BoatClasses builds the Hobie values and applies a class's overrides on top,
 // exactly as physics.setBoatClass does with its snapshot of the Hobie keys.
 using System;
+using System.Collections.Generic;
 
 namespace FoilLab.Sim
 {
@@ -43,6 +44,7 @@ namespace FoilLab.Sim
         public double[] SpringPointsX = { 1.5, 0.0, -1.5 };
         public double[] SpringPointsZ = null;      // monohulls: lateral buoyancy points (null: the two hull centrelines)
         public double[] SpringPointsY = null;      // trimarans: per lateral point, the keel line's height above the main hull's (the floats)
+        public FloatPoint[] Floats = null;         // sealed tubes off the hull (Moth wing frames, mast): buoyant points, both physics models
         public double[] SpringWeightsZ = null;     // share of the stiffness per lateral point (null: equal)
     }
 
@@ -75,6 +77,8 @@ namespace FoilLab.Sim
     public sealed class AutoHikeParams
     {
         public double UpwindDeg, ReachDeg, Rate, Min;
+        public double? FlyDeg;   // heel target once foiling (negative: heeled to windward, the Moth way); null: UpwindDeg/ReachDeg
+        public double? FlyMin;   // Min once foiling (null: Min)
     }
 
     [Serializable]
@@ -102,6 +106,21 @@ namespace FoilLab.Sim
         public double? PitchBias, TrimEq;          // null: 0 / 0.07
     }
 
+    /// <summary>A sealed tube's share of buoyancy at one point (class frame, keel line y = 0): it lifts ρ g Vol once under, ramping in over
+    /// ±R about the surface. Mirror: also at -z (a wing).</summary>
+    [Serializable]
+    public sealed class FloatPoint
+    {
+        public V3 P; public double Vol, R = 0.03; public bool Mirror;
+        public FloatPoint(double x, double y, double z, double vol, bool mirror) { P = new V3(x, y, z); Vol = vol; Mirror = mirror; }
+        /// <summary>A straight tube of outer diameter d from a to b as n points (its volume shared equally).</summary>
+        public static IEnumerable<FloatPoint> Tube(V3 a, V3 b, double d, int n, bool mirror)
+        {
+            double vol = Math.PI * d * d / 4 * (b - a).Length / n;
+            for (int i = 0; i < n; i++) { var p = a + (b - a) * ((i + 0.5) / n); yield return new FloatPoint(p.x, p.y, p.z, vol, mirror) { R = d / 2 }; }
+        }
+    }
+
     [Serializable]
     public sealed class HydroParams
     {
@@ -123,6 +142,7 @@ namespace FoilLab.Sim
         public double AutoEaseStartDeg = 8.5;
         public double? AutoEaseDispDeg = null;     // easer start while hull-down (null: AutoEaseStartDeg)
         public double TwistCE = 0.3, EaseRateK = 1.5;
+        public double FlapEff = 1;                 // dα/dδ of the main-foil ride flap (1: the flap angle is all incidence)
         public double HullClrFwd = 0.8, HullLatK = 0.2, HullGripRefU = 4.0, HullGripMin = 0.25;
         public double RudderMaxDeg = 30, RudderRateDeg = 120, RudderRateKt = 12, RudderStallCd = 1.8;
         public double HelmKpsi = 1.5, HelmWc = 3.0, HelmWi = 1.2;

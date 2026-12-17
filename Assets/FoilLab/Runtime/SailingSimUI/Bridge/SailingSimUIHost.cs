@@ -50,6 +50,7 @@ namespace SailingSim.UI.Bridge
             ["ilca"]       = new BoatInfo { kt = 11, crew = 1, agility = 6.5f, stability = 6.5f, difficulty = 3.0f, foils = false, blurb = "The honest single-hander. Hike hard and learn what trim really feels like." },
             ["49er"]       = new BoatInfo { kt = 22, crew = 2, agility = 7.5f, stability = 3.5f, difficulty = 7.0f, foils = false, blurb = "Twin-trapeze skiff. Fast, wet and unforgiving - every gust is a decision." },
             ["skiff18"]    = new BoatInfo { kt = 24, crew = 3, agility = 7.0f, stability = 3.0f, difficulty = 8.0f, foils = false, blurb = "Enormous sail area on a tiny hull. Pure adrenaline." },
+            ["moth"] = new BoatInfo { kt = 35, crew = 1, agility = 9.0f, stability = 2.5f, difficulty = 9.5f, foils = true,  blurb = "A 3.4 m singlehanded foiler: a bow wand flies the main foil; twitchy, fast, unforgiving." },
             ["persico69f"] = new BoatInfo { kt = 38, crew = 5, agility = 5.0f, stability = 5.0f, difficulty = 8.5f, foils = true,  blurb = "A foiling monohull-style racer: huge loads, huge rewards." },
             ["imoca"]      = new BoatInfo { kt = 35, crew = 1, agility = 3.0f, stability = 6.5f, difficulty = 8.0f, foils = true,  blurb = "The ocean-racing foiler: powerful, heavy and built to go the distance." },
             ["gitana17"]   = new BoatInfo { kt = 45, crew = 5, agility = 3.5f, stability = 5.5f, difficulty = 9.0f, foils = true,  blurb = "A flying Ultim trimaran that treats wind like a launch ramp." },
