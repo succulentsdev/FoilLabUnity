@@ -1,5 +1,5 @@
 // GhostSkipper.cs — the unseen second sailor of a two-up boat sailed by one player (Mass.Ghost kg; Hobie 16). The ghost sits
-// aft by the tiller (Crew.GhostX) on the player's side and mirrors the player's stance: on the tramp while the player is, hiking
+// by the tiller (Crew.GhostX, back to Crew.GhostXAft at speed) on the player's side and mirrors the player's stance: on the tramp while the player is, hiking
 // off the windward hull while the player hikes or trapezes, and out on the second wire when she is overpowered (the windward
 // hull well up). It is real mass at its own position: the CG, the righting moment and the inertia all see it.
 using System;
@@ -29,15 +29,23 @@ namespace FoilLab.Sim
 
         /// <summary>Where the ghost wants to be. side: +1 starboard, -1 port (the player's side); trap: 0 hiking .. 1 on the wire;
         /// heelWwDeg: heel to windward of that side (the ghost comes in with the crew when she heels onto them).</summary>
-        public static CrewPos Target(BoatParams b, int side, CrewMode playerMode, double trap, double heelWwDeg, double crewInDeg)
+        public static CrewPos Target(BoatParams b, int side, CrewMode playerMode, double trap, double heelWwDeg, double crewInDeg, double u = 0, double pitch = 0)
         {
             var c = b.Crew;
+            double x = c.GhostX;
+            if (c.GhostXAft.HasValue)
+            {   // light air: forward on the tiller extension, lifting the transom clear; as she gets over the hump (Fr 0.5 → 1.2 on
+                // the hull length) and whenever the bow drops, back to the rear corner casting (one foot on the hull, one on the casting)
+                double fr = Math.Abs(u) / Math.Sqrt(9.81 * b.Hull.Length);
+                double t = Clamp((fr - 0.5) / 0.7, 0, 1) + Clamp(-pitch * 180 / Math.PI / 5, 0, 1);
+                x += (c.GhostXAft.Value - c.GhostX) * Clamp(t, 0, 1);
+            }
             double lever = playerMode == CrewMode.Tramp ? c.LeverTramp
                 : playerMode == CrewMode.Hike ? c.LeverHike
                 : c.LeverHike + (c.LeverTrapeze - c.LeverHike) * Clamp(trap, 0, 1);
             lever *= Clamp(1 - (heelWwDeg - crewInDeg) / 15, 0.15, 1);
             int s = side < 0 ? -1 : 1;
-            return new CrewPos { x = c.GhostX, y = b.Hull.TramY + SeatAboveTramp, z = s * lever, lever = lever };
+            return new CrewPos { x = x, y = b.Hull.TramY + SeatAboveTramp, z = s * lever, lever = lever };
         }
 
         /// <summary>The wire share: out while the player is on the wire and she heels to leeward past TrapOnDeg, in below

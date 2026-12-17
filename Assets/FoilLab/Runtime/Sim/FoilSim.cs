@@ -280,10 +280,12 @@ namespace FoilLab.Sim
 
         public void SyncSmallCatConfig() => SyncSmallCatConfigInternal(true);
 
+        bool WantSmallCatRealistic() => Ctl.SmallCatRealistic || SmallCatBuoyancy.AlwaysRealistic(Boat.Id);
+
         void SyncSmallCatConfigInternal(bool rebuildHullIfDirty)
         {
             if (!SmallCatBuoyancy.IsSmallCat(Boat.Id)) return;
-            bool ctlWanted = Ctl.SmallCatRealistic;
+            bool ctlWanted = WantSmallCatRealistic();
             if (ctlWanted && !Boat.Realism.SmallCatRealistic)
             {
                 SmallCatBuoyancy.ApplyTo(Boat, null, Ctl.CrewMassOverride);
@@ -354,7 +356,7 @@ namespace FoilLab.Sim
             int side = GhostSide();
             var mode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
             double crewIn = _rz ? Boat.Realism.CrewInDeg : 90;
-            return GhostSkipper.Target(Boat, side, mode, St.GhostTrap, St.Ph * side * R2D, crewIn);
+            return GhostSkipper.Target(Boat, side, mode, St.GhostTrap, St.Ph * side * R2D, crewIn, St.U, St.Th);
         }
 
         V3 CgBoat()
@@ -483,7 +485,7 @@ namespace FoilLab.Sim
         public SimOutput Step(double dt)
         {
             if (SmallCatBuoyancy.IsSmallCat(Boat.Id) &&
-                (Ctl.SmallCatRealistic != _lastCtlSmallCatRealistic
+                (WantSmallCatRealistic() != _lastCtlSmallCatRealistic
                 || (Ctl.CrewMassOverride.HasValue && Math.Abs(Ctl.CrewMassOverride.Value - Boat.Mass.Crew) > 1e-6)
                 || HullParamsDirty()))
             {
@@ -845,7 +847,7 @@ namespace FoilLab.Sim
             }
             // windage of platform / crew along the apparent wind
             {
-                double Fw = qa * H.PlatformCdA;
+                double Fw = qa * (H.PlatformCdA + (mass.GhostMax > 0 ? H.GhostCdA * mass.Ghost / mass.GhostMax : 0));
                 ApplyAt(ToLevel(new V3(0, 1.0, 0)), new V3(-Fw * Math.Cos(awa), 0, -Fw * Math.Sin(awa)));
             }
 

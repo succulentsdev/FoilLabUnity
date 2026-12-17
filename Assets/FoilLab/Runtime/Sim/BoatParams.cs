@@ -90,6 +90,7 @@ namespace FoilLab.Sim
         public double XMin = -1.3, XMax = 0.4;     // fore/aft slider range on the tramp
         public double CgBoatX = -0.10, CgBoatY = 0.60;
         public double GhostX = -1.0;               // where the ghost skipper sits fore/aft (by the tiller), when Mass.Ghost > 0
+        public double? GhostXAft = null;           // fast / bow-down: how far back the ghost goes (null: stays at GhostX)
         public AutoHikeParams AutoHike = null;     // dinghy assist (the sailor hikes only as far as needed)
         public double Lever(CrewMode m) => m == CrewMode.Tramp ? LeverTramp : m == CrewMode.Hike ? LeverHike : LeverTrapeze;
     }
@@ -148,6 +149,7 @@ namespace FoilLab.Sim
         public double BuoyFrK = 0.7, BuoyDamp = 330;
         public double? BuoyZeta = null;            // per-class derived heave damping (null: keep BuoyDamp)
         public double PlatformCdA = 1.1, RefDraft = 0.10;
+        public double GhostCdA = 0;                // windage of the ghost skipper's body (m²) at its full weight (Mass.GhostMax)
         public double YawRateMax = 0.35, TurnHeelGain = 0;
         public PlaningParams Planing = null;
         public double AutoEaseStartDeg = 8.5;
@@ -226,6 +228,7 @@ namespace FoilLab.Sim
         // resistance (Phase 3)
         public double FormK = 0.15;           // ITTC-57 form factor k: friction = (1 + k)·C_f·½ρV²S
         public double ResidK = 1.0;           // scale on the residuary (wave-making) wall
+        public double ResidRise = 0;          // residuary past the hump: the wall grows by 1 + this·(Fr_L − 0.6) (to Fr_L 1.8) instead of levelling off
         public bool PerHullWave = false;      // cats: wave drag per hull at its own live load (Rr ∝ Δ^1.5), so flying a hull costs drag
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
         public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)

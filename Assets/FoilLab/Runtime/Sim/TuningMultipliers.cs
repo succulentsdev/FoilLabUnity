@@ -90,7 +90,7 @@ namespace FoilLab.Sim
             R.RigLeadX = bR.RigLeadX + RigLeadOffset;
             R.CrewTau = bR.CrewTau * CrewReaction;
 
-            if (SmallCatRealisticMode && SmallCatBuoyancy.IsSmallCat(boat.Id))
+            if ((SmallCatRealisticMode || SmallCatBuoyancy.AlwaysRealistic(boat.Id)) && SmallCatBuoyancy.IsSmallCat(boat.Id))
             {
                 double? dryOv = DryBoatMassOverride > 0 ? DryBoatMassOverride * TotalMass : (double?)null;
                 double? crewOv = CrewMassOverride > 0 ? CrewMassOverride * TotalMass : (double?)null;

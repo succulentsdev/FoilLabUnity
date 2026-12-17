@@ -394,7 +394,11 @@ namespace FoilLab.Sim
                             double w2 = 2 * _hullScale * _stB[i];
                             double tArea = Math.Min(a * 0.35, w2 * aftDepth * 0.35);
                             double washFactor = 1.0 + 1.2 * Math.Max(0, _kd[i] - pmax) / Math.Max(0.1, _stDs[i]);
-                            double fTrans = 0.5 * RHO_WATER * R.TransomDragCd * tArea * v.x * Math.Abs(v.x) * washFactor;
+                            // a wetted transom drags its dead water (base drag, ∝ V²); past a transom depth Froude number of ~2–4.5 the
+                            // flow leaves it clean and it runs dry, losing only its hydrostatic push (½ρg·T·A, not growing with speed)
+                            double fnT = Math.Abs(v.x) / Math.Sqrt(G * aftDepth), dry = Clamp((fnT - 2.0) / 2.5, 0, 1);
+                            double fTrans = (1 - dry) * 0.5 * RHO_WATER * R.TransomDragCd * tArea * v.x * Math.Abs(v.x) * washFactor
+                                + dry * 0.5 * RHO_WATER * G * aftDepth * tArea * Math.Sign(v.x);
                             double aftWash = _kd[i] > pmax ? -0.18 * RHO_WATER * G * Math.Min(_kd[i] - pmax, _stDs[i]) * w2 * dx : 0;
                             ApplyAt(cL, new V3(-fTrans, aftWash, 0));
                             _fricDrag += Math.Abs(fTrans);
@@ -425,6 +429,7 @@ namespace FoilLab.Sim
         {
             double s = fr / 0.45, s2 = s * s, s6 = s2 * s2 * s2;
             double g = s6 / (1 + s6);
+            if (Boat.Realism.ResidRise > 0) g *= 1 + Boat.Realism.ResidRise * Clamp(fr - 0.6, 0, 1.2);
             var pl = Boat.Hydro.Planing;   // a planing hull breaks through the hump: the wave system falls behind her
             if (pl != null) g *= 1 - Boat.Realism.PlaneBreak * Clamp((fr - pl.FrStart) / Math.Max(1e-3, pl.FrFull - pl.FrStart), 0, 1);
             double k = Boat.Realism.ResidK * _gMax * g, sgn = Sign(St.U);

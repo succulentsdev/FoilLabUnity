@@ -14,6 +14,7 @@ namespace FoilLab.Sim
         public double HeaveZeta, HeaveCv, SurfK;
         public double SquatK, TransomDragCd, DeckCd;
         public double DynLift, DynLiftFwd = 0.3;   // dynamic hull lift past the hump (Realism.DynLift / DynLiftFwd)
+        public bool AlwaysRealistic;               // the class's only hull: realistic whatever SimControls.SmallCatRealistic says
         public double TrampHalfZ, RailZ, MinCrewMass, MaxCrewMass;
     }
 
@@ -85,6 +86,7 @@ namespace FoilLab.Sim
             RailZ = 1.08,
             DynLift = 0.6,
             DynLiftFwd = 1.0,
+            AlwaysRealistic = true,   // Grant 2026-12-17: the realistic hull is the Hobie 16 (the standard one flew a hull at 12 kt on half the wetted area)
             MinCrewMass = 0.0,
             MaxCrewMass = 260.0,
         };
@@ -118,6 +120,9 @@ namespace FoilLab.Sim
             MinCrewMass = 0.0,
             MaxCrewMass = 240.0,
         };
+
+        /// <summary>True for a class whose realistic hull is its only hull (Hobie 16).</summary>
+        public static bool AlwaysRealistic(string id) => ProfileFor(id)?.AlwaysRealistic ?? false;
 
         public static SmallCatProfile ProfileFor(string id)
         {

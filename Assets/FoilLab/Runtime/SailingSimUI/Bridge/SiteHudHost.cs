@@ -177,7 +177,7 @@ namespace SailingSim.UI.Bridge
             var twoUp = h.Seg(new[] { "Solo weight", "Two-up: auto", "Two-up weight" }, () => C != null ? Array.IndexOf(twoUps, C.TwoUp) : -1, i => { if (C != null) C.TwoUp = twoUps[i]; });
             h.When(twoUp, () => _runner != null && _runner.Sim != null && _runner.Sim.Boat.Mass.GhostMax > 0);
             var real = h.Seg(new[] { "Standard cat", "Realistic cat" }, () => _runner == null ? -1 : _runner.Settings.smallCatRealisticMode ? 1 : 0, i => SetRealistic(i == 1));
-            h.When(real, SmallCat);
+            h.When(real, () => SmallCat() && !SmallCatBuoyancy.AlwaysRealistic(_runner.Sim.Boat.Id));
 
             h.Section("Foil rake");
             h.Range("Foil rake", -2, 6, 0.25f, 0f, () => C != null ? (float)C.Rake : 2, v =>
