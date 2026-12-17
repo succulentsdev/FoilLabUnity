@@ -181,7 +181,7 @@ namespace FoilLab
             Add("oaks", OakMesh.Build(q, -5000, 5000, -5000, 5000, 20251210, 2200), mat, 0.003f);   // Marin, Angel Island, SF hills: sparse grass-and-oak country
         }
 
-        // Lake Garda (frame bearing 200: the long axis runs along +x, Riva / Torbole at the west end). Real lat / lon through GeoFrame, checked against the DEM.
+        // Lake Garda (frame bearing 100, so the sim wind blows from 190: the Ora up the lake). Real lat / lon through GeoFrame, checked against the DEM.
         void Garda(TerrainQueries q, GeoFrame g, Material mat)
         {
             var towns = new List<TownMesh.Town>();
@@ -196,8 +196,9 @@ namespace FoilLab
             var olives = new List<TownMesh.Town>();
             foreach (var t in towns) olives.Add(new TownMesh.Town { Centre = t.Centre, Radius = t.Radius * 2.6f, Count = 220, Seed = t.Seed + 20 });
             Add("garda olives", TownMesh.Olives(q, olives), mat);
-            Add("garda cypress", TownMesh.Cypresses(q, groves), mat);
-            Add("scaliger castle", TownMesh.Castle(q, g.ToWeb(45.7647, 10.8085), Mathf.Atan2(g.Dir(60).y, g.Dir(60).x)), mat, 0.002f);   // 6.7 km out: keep it drawn
+            Add("garda cypress far", TownMesh.Cypresses(q, groves), mat);
+            Add("scaliger castle", TownMesh.Castle(q, g.ToWeb(45.7647, 10.8085), Mathf.Atan2(g.Dir(60).y, g.Dir(60).x)), mat, 0.0003f);   // Malcesine: ~19 km from the mid-lake spawn, keep it drawn (cheap: ~20 boxes)
+            GardaProps.Build(q, g, (n, m, lod) => Add(n, m, mat, lod));   // towns near the spawn, campanili, cypress, Isola del Garda, Torri castle, limonaie, forest belt
         }
 
         // Per-lake terrain look driven through shader globals (TerrainGround.shader): snow above a line, pale limestone cliffs, murky silt bed and matte ground.
@@ -210,6 +211,7 @@ namespace FoilLab
             Shader.SetGlobalFloat("_FlCoastal", lake == "sandiego" ? 1f : 0f);       // San Diego: sandstone bedding on the bluffs, scrub breakup, smoothness 0.16 (colours: bake_venue_ground.py coastal_land)
             Shader.SetGlobalFloat("_FlRippleCut", lake == "cda" || lake == "sandiego" ? 0.85f : 0f);   // CdA: fine lake sand and gravel; San Diego: clean beaches. Not 1.5 m dune ripples
             Shader.SetGlobalFloat("_FlShoreFoamCut", lake == "cda" ? 0.85f : 0f);   // Tubbs basalt reads at the waterline: a thin, faint shore break
+            TerrainMacro.Apply(lake);   // Garda's per-pixel normal / curvature / AO textures and pre-Alpine look; cleared for every other lake
         }
 
         HDAdditionalReflectionData _harborProbe;

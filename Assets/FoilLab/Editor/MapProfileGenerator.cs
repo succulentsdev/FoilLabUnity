@@ -43,7 +43,8 @@ namespace FoilLab
             P("Mediterranean_Garda", MapArchetype.WarmInlandSea, new[] { "garda" }, p =>
             { p.shallowTint = C(.05f, .62f, .72f); p.deepTint = C(.003f, .06f, .20f); p.clarity = 16; p.absorbRGB = new Vector3(1.7f, .30f, .12f);
               p.sssColor = C(.02f, .50f, .70f); p.sssIntensity = 1.3f; p.glintIntensity = 1.8f; p.glintSharpness = .9f; p.foamAmount = .9f;
-              p.waveAmplitude = .8f; p.fogDensityScale = 1f; p.fogTint = C(.85f, .82f, .72f); p.fogTintAmount = .15f; });
+              p.waveAmplitude = .8f; p.fogDensityScale = 1f; p.fogTint = C(.85f, .82f, .72f); p.fogTintAmount = .15f;
+              p.startHour = 17.75f; });   // clear summer evening: sun ~32 deg up from the W (az ~271), full on Monte Baldo's west face; HDRP haze is VenueAtmosphere "garda"
             P("RiverGorge_HoodRiver", MapArchetype.RiverGorge, new[] { "hoodriver" }, p =>
             { p.shallowTint = C(.25f, .45f, .38f); p.deepTint = C(.04f, .09f, .09f); p.clarity = 3f; p.absorbRGB = new Vector3(1.7f, .7f, .6f);
               p.sssColor = C(.15f, .40f, .30f); p.sssIntensity = .7f; p.glintIntensity = 1.2f; p.foamAmount = 1.3f; p.waveAmplitude = 1.2f; p.fogDensityScale = .7f; });

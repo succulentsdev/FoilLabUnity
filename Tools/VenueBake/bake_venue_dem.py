@@ -11,6 +11,11 @@ surface and the low shore alike as 0 m, EU-DEM puts the Solent at +1.5 m. Land =
 water), at least 0.3 m. Water depth = the DEM's bathymetry where it has any (< -2 m), else a shelf from the distance to shore
 (-1 m at the edge to -16 m offshore), clamped to [-60, shallow]: shoals and channel edges register in HeightAt.
 
+Alpine lakes (venues.json "lake": true, Garda): the DEM reads the lake surface at its real altitude (65 m), so the datum is the median DEM over the
+near level's open water, applied to every level, instead of the clipped sea datum above; the bed falls to -60 m within about a kilometre of the
+shore (the lake is 350 m deep) instead of the 16 m harbour shelf. "levels": {"mid": [px, demZoom, waterZoom, waterRes]} overrides a level's
+pixel count and tile zooms for that venue only (Garda: mid 2048 px from z14 tiles, far 2048 px from z12 tiles); other venues bake byte-identically.
+
 Source: AWS Terrain Tiles (Mapzen terrarium, public, no key): USGS 3DEP in the US, SRTM / EU-DEM / LINZ elsewhere, bathymetry at sea.
 Tiles are cached in Tools/VenueBake/cache/<z>/<x>/<y>.png (git-ignored). --preview writes Tools/VenueBake/preview/<id>-<level>.png.
 """
@@ -110,14 +115,16 @@ def water_mask(lat, lon, z, res):
 def bake(vid, preview):
     a = VENUES[vid]
     OUT.mkdir(parents=True, exist_ok=True)
+    lake = bool(a.get("lake")); lake_datum = None
     for name, (half, n, z, shallow) in LEVELS.items():
+        wz, wres = WATER_Z[name]
+        if name in a.get("levels", {}): n, z, wz, wres = a["levels"][name]
         px = 2 * half / n
         c = -half + (np.arange(n) + 0.5) * px
         gx, gz = np.meshgrid(c, c)  # rows run along +z
         lat, lon = geo_to_latlon(a, gx, gz)
         h = sample(lat, lon, z)
         ci = n // 2
-        wz, wres = WATER_Z[name]
         osm = water_mask(lat, lon, wz, wres)
         lab, _ = ndi.label(osm)
         if not lab[ci, ci]: raise SystemExit(f"{vid} {name}: origin is not on OSM water")
@@ -126,12 +133,16 @@ def bake(vid, preview):
             edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
             water |= np.isin(lab, [l for l in edge if (lab == l).sum() > 200])
         dw = ndi.distance_transform_edt(water) * px   # water: m to land
-        open_w = water & (dw > 60) & (np.abs(h) < 5)   # the sea surface, not bathymetry
-        datum = float(np.median(h[open_w])) if open_w.sum() > 100 else 0.0
-        datum = float(np.clip(datum, -1.0, 3.0))
+        if lake:   # alpine lake: the DEM's lake surface at altitude; the near level fixes the datum for all levels (no seams)
+            if lake_datum is None: lake_datum = float(np.median(h[water & (dw > 60)]))
+            datum = lake_datum
+        else:
+            open_w = water & (dw > 60) & (np.abs(h) < 5)   # the sea surface, not bathymetry
+            datum = float(np.median(h[open_w])) if open_w.sum() > 100 else 0.0
+            datum = float(np.clip(datum, -1.0, 3.0))
         h = h - datum
-        shelf = -(1.0 + 15.0 * (1 - np.exp(-dw / 180.0)))
-        depth = np.where(h < -2.0, np.minimum(h, shelf * 0.5), shelf)
+        shelf = -(1.0 + 59.0 * (1 - np.exp(-dw / 250.0))) if lake else -(1.0 + 15.0 * (1 - np.exp(-dw / 180.0)))
+        depth = shelf if lake else np.where(h < -2.0, np.minimum(h, shelf * 0.5), shelf)
         hh = np.where(water, np.clip(depth, -60.0, shallow), np.maximum(h, 0.3))
         v = np.clip(np.round((hh + 200.0) * 10.0), 0, 65535).astype(np.int64)
         rgb = np.stack([v >> 8, v & 255, np.where(water, 255, 0)], -1).astype(np.uint8)

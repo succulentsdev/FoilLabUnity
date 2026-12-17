@@ -12,7 +12,10 @@ Writes, per venue:
 Vertex colours are linear (three's convention): sand at the waterline, coastal scrub, rock on steep faces, grey where the venue's
 OSM building zones are (venues.json zones), sea bed from sand to dark silt with depth. COASTAL venues (San Diego) use coastal_land
 instead: Southern California sandstone / chaparral / golden grass by slope, aspect and height, plus OSM land cover (sand, lawns, built and
-military ground) from the OpenFreeMap tiles; their mid ring casts shadows (CAST_MID)."""
+military ground) from the OpenFreeMap tiles; their mid ring casts shadows (CAST_MID).
+ALPINE venues (Lake Garda) use alpine_land: pre-Alpine altitude / slope zoning (olive belt, dark broadleaf forest darker in gullies, pale limestone on
+faces steeper than ~35-40 deg, alpine meadow and bare rock above ~1500-1700 m a.s.l.; DEM heights are relative to the 65 m lake surface), with denser
+grids (GRIDS_BY_VENUE: mid 769, far 1025 verts per side; the far grid is 1.05 M vertices, written with 32-bit indices, which TerrainGroundView reads)."""
 import gzip
 import io
 import json
@@ -31,6 +34,7 @@ S = 0.7
 VENUES = {k: v for k, v in json.loads((HERE / "venues.json").read_text()).items() if not k.startswith("_")}
 # name: (geo half m, grid verts per side, FLTG flags: 1 cast, 2 receive)
 GRIDS = [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 383, 2), ("terrain.far", 40000, 323, 2)]
+GRIDS_BY_VENUE = {"garda": [("terrain.near", 1600, 385, 3), ("terrain.mid", 8000, 769, 2), ("terrain.far", 40000, 1025, 2)]}
 # per-venue land palette (linear): scrub, dry, rock
 PALETTE = {
     "sandiego": ((0.09, 0.10, 0.05), (0.16, 0.14, 0.08), (0.16, 0.13, 0.09)),     # sage-green chaparral, sandstone bluffs
@@ -38,6 +42,7 @@ PALETTE = {
     "newport": ((0.07, 0.10, 0.04), (0.10, 0.11, 0.05), (0.11, 0.10, 0.09)),      # New England woods, granite
     "solent": ((0.08, 0.11, 0.04), (0.11, 0.12, 0.05), (0.15, 0.13, 0.09)),       # downs and chalk
     "kiel": ((0.08, 0.12, 0.04), (0.12, 0.13, 0.05), (0.12, 0.11, 0.08)),         # Holstein farmland, glacial till
+    "garda": ((0.10, 0.11, 0.045), (0.17, 0.16, 0.08), (0.36, 0.33, 0.26)),       # unused (alpine_land); olive belt, dry grass, limestone
 }
 SAND, URBAN, BED_SHALLOW, BED_DEEP = np.array((0.33, 0.27, 0.16)), np.array((0.21, 0.20, 0.185)), np.array((0.26, 0.22, 0.13)), np.array((0.04, 0.05, 0.035))
 # per-venue overrides. San Diego Bay: the water is murky green-brown, so a clear-water look over a beach-sand bed reads as a second beach in front of
@@ -70,6 +75,17 @@ def _lin(hexs):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+ALPINE = {"garda"}
+LAKE_A_S_L = 65.0   # lake surface altitude, m: DEM heights are relative to it
+GARDA = {   # linear (sRGB swatches of photographs of the west shore, Monte Baldo and the Tremosine plateau)
+    "olive": (_lin("#4C5136"), _lin("#5C5F42")),        # olive groves, terraces, maquis on the low belt (grey-green, not game green)
+    "forest_dark": _lin("#20291D"), "forest_light": _lin("#3A4529"),   # holm oak / hop-hornbeam / beech: dark in gullies, lighter on convex spurs
+    "limestone": (_lin("#857F73"), _lin("#9A9385")),    # pale grey-cream Maiolica / Scaglia faces (Limone, Tremosine, Baldo's west flank)
+    "bare_rock": _lin("#7F7C75"),                       # crest rock above the tree line
+    "meadow": _lin("#7C8052"),                          # alpine pasture, pale yellow-green
+    "urban": _lin("#8A8070"), "pebble": _lin("#9A9486"),   # cream / ochre town ground; pale pebble shore
+    "bed_shallow": _lin("#8F8A78"), "bed_deep": np.array((0.004, 0.008, 0.009)),
+}
 COASTAL = {"sandiego"}
 CAST_MID = {"sandiego"}   # the mid ring casts too: Point Loma and the inland hills lie in it (SkyWeatherController's San Diego shadow range)
 SOCAL = {
@@ -187,6 +203,49 @@ def coastal_land(vid, level, X, Z, Y, W, nrm, slope, step, urban, hgt, px):
     return land
 
 
+def alpine_land(vid, level, X, Z, Y, W, step, urban, hgt, px):
+    """Linear land colours for the pre-Alpine lake (see GARDA): altitude zoning, slope-driven limestone, curvature-driven forest value."""
+    P = GARDA
+    alt = Y / S + LAKE_A_S_L   # m a.s.l. (Y is world m = geo m x S)
+    # slope and curvature at the DEM's own resolution (finer than the grid), so faces and gullies register on the coarse grids
+    hy, hx = np.gradient(hgt, px)
+    tan = np.hypot(hx, hy)
+    k = int(round(step / px)); tan = ndi.uniform_filter(tan, k) if k > 1 else tan   # the cell's mean slope: a lone steep pixel must not paint the whole vertex rock
+    sig = max(100.0 * S / px, 1.0)
+    curv = -ndi.laplace(ndi.gaussian_filter(hgt, sig)) / (px * px) * 100.0 * S
+    land_px = hgt > 0.2
+    cs = max(float(np.percentile(np.abs(curv[land_px]), 98)), 1e-6) if land_px.sum() > 100 else 1.0
+    res = hgt.shape[0]; half = res * px / 2
+    fi = np.clip((X + half) / px - 0.5, 0, res - 1.001); fj = np.clip((Z + half) / px - 0.5, 0, res - 1.001)
+    t = ndi.map_coordinates(tan, [fj, fi], order=1)
+    c = np.clip(ndi.map_coordinates(curv, [fj, fi], order=1) / cs, -1, 1)   # + convex spur, - gully
+    n_big, n_mid, n_fine = _fbm(X, Z, (3000, 1100), 51), _fbm(X, Z, (420, 160), 52), _fbm(X, Z, (70, 28), 53)
+    # low belt: olive grey-green, varied between grove and dry maquis
+    land = P["olive"][0] + (P["olive"][1] - P["olive"][0]) * np.clip(0.5 + 1.2 * (n_mid - 0.5) + 0.5 * (n_big - 0.5), 0, 1)[..., None]
+    # broadleaf forest 300-1400 m, darker in gullies, lighter on spurs; patchy at its lower edge
+    f = np.maximum(_ss(110, 280, alt + 80 * (n_big - 0.5)), _ss(0.30, 0.55, t)) * (1 - _ss(1350, 1650, alt + 100 * (n_mid - 0.5)))
+    forest = P["forest_dark"] + (P["forest_light"] - P["forest_dark"]) * np.clip(0.42 + 0.55 * c + 0.5 * (n_fine - 0.5), 0, 1)[..., None]
+    land = land + (forest - land) * f[..., None]
+    # alpine pasture above the tree line, on the gentler ground
+    m = _ss(1450, 1800, alt + 80 * (n_mid - 0.5)) * (1 - _ss(0.5, 0.8, t))
+    meadow = P["meadow"] * (0.85 + 0.3 * n_fine)[..., None]
+    land = land + (meadow - land) * m[..., None]
+    # limestone: steep faces at any height (~32 deg and over), bare rock crest above the meadows; gullies on the face stay a little darker
+    steep = _ss(0.90, 1.35, t)
+    crest = _ss(1750, 2050, alt) * _ss(0.45, 0.80, t)
+    rw = np.maximum(steep, crest)
+    bed = 0.95 + 0.06 * np.sin(alt / 22.0 + 6 * n_mid) * (0.6 + 0.4 * n_fine)   # horizontal bedding bands
+    rock = P["limestone"][0] + (P["limestone"][1] - P["limestone"][0]) * n_mid[..., None]
+    rock = rock + (P["bare_rock"] - rock) * _ss(1500, 2000, alt)[..., None]
+    rock = rock * (bed * (1 + 0.18 * np.minimum(c, 0)))[..., None]
+    land = land + (rock - land) * (0.93 * rw)[..., None]
+    # towns: cream / ochre ground on the flat low belt
+    land = land + (P["urban"] * (0.9 + 0.2 * n_fine)[..., None] - land) * (urban * (1 - rw))[..., None] * 0.8
+    shore = ndi.distance_transform_edt(~W) * step
+    beach = np.clip(1 - Y / 2.0, 0, 1) * np.clip(1 - shore / 25.0, 0, 1) * (1 - np.clip(t / 0.4, 0, 1))
+    return land + (P["pebble"] - land) * beach[..., None]
+
+
 _CENTRES = {}
 
 
@@ -226,6 +285,7 @@ def sandiego_relief(Y, X, Z, level):
 
 
 def grid(vid, name, half, n, inner):
+    print(f"   grid {name} {n}x{n}")
     level = name.split(".")[1]
     hgt, water = decode(vid, level)
     res = hgt.shape[0]; px = 2 * half * S / res
@@ -259,10 +319,13 @@ def grid(vid, name, half, n, inner):
     shore = ndi.distance_transform_edt(~W) * step                     # world m to the nearest water
     beach = np.clip(1 - Y / 2.5, 0, 1) * np.clip(1 - shore / 30.0, 0, 1) * (1 - urban) * (slope < 0.25)
     land = land + (SAND - land) * (beach * BEACH_BY_VENUE.get(vid, 1.0))[..., None]
+    if vid in ALPINE:
+        land = alpine_land(vid, level, X, Z, Y, W, step, urban, hgt, px)
     if vid in COASTAL:
         land = coastal_land(vid, level, X, Z, Y, W, nrm, slope, step, urban, hgt, px)
     t = np.clip(-Y / 12.0, 0, 1)[..., None]
-    bs_, bd_ = BED_BY_VENUE.get(vid, (BED_SHALLOW, BED_DEEP))
+    bs_, bd_ = (GARDA["bed_shallow"], GARDA["bed_deep"]) if vid in ALPINE else BED_BY_VENUE.get(vid, (BED_SHALLOW, BED_DEEP))
+    if vid in ALPINE: t = np.clip(-Y / 25.0, 0, 1)[..., None] ** 0.6   # deep alpine water: the bed is gone within ~25 world m of depth
     bed = bs_ + (bd_ - bs_) * t
     col = np.where(W[..., None], bed, land).astype(np.float32)
     if inner is not None:                                       # sink under the finer grid's skirt
@@ -281,9 +344,9 @@ def grid(vid, name, half, n, inner):
 
 
 def bake(vid):
-    out = io.BytesIO(); out.write(b"FLTG"); out.write(struct.pack("<II", 1, len(GRIDS)))
+    out = io.BytesIO(); out.write(b"FLTG"); out.write(struct.pack("<II", 1, len(GRIDS_BY_VENUE.get(vid, GRIDS))))
     prev = None
-    for name, half, n, flags in GRIDS:
+    for name, half, n, flags in GRIDS_BY_VENUE.get(vid, GRIDS):
         pos, nrm, col, tri = grid(vid, name, half, n, prev)
         prev = half * S
         if name == "terrain.mid" and vid in CAST_MID: flags |= 1

@@ -816,7 +816,10 @@ namespace FoilLab
             bool shafts = volumetricLighting && !_hdriWas;
             float mfp = (float)System.Math.Min(1.0 / ext, 400000.0);
             if (shafts) mfp = Mathf.Min(mfp, Mathf.Lerp(lightShaftMeanFreePathM, Mathf.Max(lightShaftMeanFreePathHighSunM, lightShaftMeanFreePathM), Smooth01(15f, 35f, (float)w.Sun.ElevationDeg)));   // enough haze for the sun to show its shafts
+            if (va.TargetMfpM > 0f && a.Mist < 0.05 && a.MarineLayer < 0.05 && a.Rain < 0.05) mfp = va.TargetMfpM;   // far-range venue (Garda): the stated haze, not the sim's / shaft cap
             SetOverride(_fog.meanFreePath, mfp / Mathf.Max(look.fogMul * va.HazeMul, 0.01f), 0.1f);
+            SetOverride(_fog.maxFogDistance, va.MaxFogDistM > 0f ? va.MaxFogDistM : 20000f);
+            SetOverride(_fog.tint, va.FogTint);
             double baseH = a.Mist > 0.05 ? a.MistTopM * 0.5 : 0.0;
             double top = baseH + System.Math.Max(System.Math.Max(a.HazeScaleHeightM, 150.0), va.MinHazeTop);
             if (a.MarineLayer > 0.05) top = System.Math.Max(top, a.MarineLayerTopM);

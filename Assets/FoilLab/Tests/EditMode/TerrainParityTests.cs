@@ -182,8 +182,9 @@ namespace FoilLab.Tests
             Assert.AreEqual(b.Textures.Count, texs, "texture count");
         }
 
+        // Garda is no longer here: it is a Unity-baked venue (Tools/VenueBake, GardaBakeTests), not a web bake.
         // ?lake=<id>: the area's own DEMs, no shore field (areas.js non-CdA), same arithmetic as terrain.js
-        [TestCase("tahoe")] [TestCase("sfbay")] [TestCase("garda")] [TestCase("hoodriver")] [TestCase("ocean")] [TestCase("sydney")] [TestCase("goldengate")] [TestCase("r2ak")]
+        [TestCase("tahoe")] [TestCase("sfbay")] [TestCase("hoodriver")] [TestCase("ocean")] [TestCase("sydney")] [TestCase("goldengate")] [TestCase("r2ak")]
         public void LakeQueriesMatchTerrainJs(string lake)
         {
             int Dem(string n, out byte[] rgba) { rgba = EnvironmentView.DecodeShorePng(File.ReadAllBytes(Baked(Path.Combine("areas", $"{lake}-{n}.png.bytes")))); return (int)Math.Round(Math.Sqrt(rgba.Length / 4)); }

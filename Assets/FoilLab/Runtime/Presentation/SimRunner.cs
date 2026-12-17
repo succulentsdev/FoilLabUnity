@@ -81,7 +81,9 @@ namespace FoilLab
             Sim.Reset(new ResetOptions
             {
                 Controls = ControlPatch.From(s.controls), U0 = px.HasValue ? 2.0 : s.startSpeed, Model = s.physicsModel,
-                Px = px ?? start?.x, Pz = pz ?? start?.y, TackSide = tackSide,
+                // Garda: the frame (bearing 100) puts the sim wind from 190, the Ora up the lake. Start on the tack whose beam reach heads east
+                // (bearing GeoFrame(garda).Bearing = 100): Monte Baldo ahead to port, Torri del Benaco's castle ahead to starboard.
+                Px = px ?? start?.x, Pz = pz ?? start?.y, TackSide = tackSide ?? (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "garda" ? 1 : (int?)null),
             });
             _appliedControls = s.controls.Clone();
             if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }

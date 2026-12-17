@@ -19,7 +19,7 @@ namespace FoilLab
                 case "cda": return new GeoFrame(47.67251, -116.80418, 100);
                 case "tahoe": return new GeoFrame(39.17, -120.12, 100);
                 case "sfbay": return new GeoFrame(37.86, -122.345, 100);
-                case "garda": return new GeoFrame(45.845, 10.855, 200);
+                case "garda": return new GeoFrame(45.630, 10.655, 100);   // mid-lake off Toscolano-Maderno / Torri del Benaco, Tools/VenueBake/venues.json (bake_venue_dem.py)
                 case "hoodriver": return new GeoFrame(45.6760, -121.8960, 60);   // Cascade Locks / Bridge of the Gods
                 case "ocean": return new GeoFrame(36.0, -125.0, 0);
                 case "sydney": return new GeoFrame(-33.8545, 151.2340, 265);

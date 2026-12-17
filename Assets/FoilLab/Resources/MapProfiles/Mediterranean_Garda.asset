@@ -63,5 +63,5 @@ MonoBehaviour:
   climate: 0
   utcOffsetHours: 2
   dayOfYear: 196
-  startHour: 10
+  startHour: 17.75
   elevationM: 65

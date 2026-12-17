@@ -60,6 +60,7 @@ Shader "FoilLab/TerrainGround"
                     #include "Generated/TerrainGroundFS.hlsl"
                 #endif
                 #include "Generated/FwFlatGround.hlsl"   // flattenTerrain 'ground': fw_flat(fwAlb)
+                #include "Include/FoilLabTerrainMacro.hlsl"   // Garda pre-Alpine look: macro normal / curvature / AO (_FlMacroOn, _FlPrealpine)
             #endif
 
             // terrain.js GLSL_CURVATURE: EARTH_RADIUS_WORLD = 6371000 × WORLD_SCALE (0.7)
@@ -110,6 +111,18 @@ Shader "FoilLab/TerrainGround"
                 float roughnessFactor = fw ? 1.0 : _Roughness;         // flattenTerrain: mat.roughness = 1
                 float3x3 V3 = (float3x3)viewMatrix;
                 float3 nWS = normalize(i.normalWS);
+                // Garda macro textures: per-pixel normal (web frame, so the z mirror is FL_ToWeb), curvature and AO from the DEM bake
+                bool macro = _FlMacroOn > 0.5 && _FlPrealpine > 0.0;
+                float mCover = 0.0, mCurv = 0.0, mAo = 1.0; float3 mN = float3(0, 1, 0);
+                if (macro)
+                {
+                    mCover = FL_MacroFetch(vTerLocal, mN, mCurv, mAo);
+                    float3 nvW = FL_ToWeb(nWS);
+                    float nw = FL_MacroNormalWeight(mCover, vTerFogDepth, vTerH) * _FlPrealpine;
+                    mN = normalize(lerp(nvW, mN, nw));
+                    nWS = normalize(FL_ToWeb(mN));
+                    vTerSlope = lerp(vTerSlope, 1.0 - mN.y, saturate(nw * 1.5));   // the grid's facet slope -> the per-pixel one, for ter_surface's cliff layers
+                }
                 float3 normal = normalize(mul(V3, FL_ToWeb(nWS)));   // three's view-space normal
                 float terWet;
                 ter_surface(diffuseColor, roughnessFactor, normal, terWet);
@@ -118,7 +131,8 @@ Shader "FoilLab/TerrainGround"
                     float sn = smoothstep(_FlSnowLine, _FlSnowLine + 90.0, vTerH + 25.0 * sin(vTerLocal.x * 0.013) * sin(vTerLocal.y * 0.017)) * (1.0 - smoothstep(0.30, 0.55, vTerSlope));
                     diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.62, 0.66, 0.72), sn);
                 }
-                if (_FlCliffTint > 0.0)   // limestone: steep, high faces go pale grey-cream
+                if (macro) FL_PrealpineLook(diffuseColor.rgb, roughnessFactor, mN, mCurv, mAo, mCover, vTerLocal, vTerH, vTerFogDepth);
+                if (_FlCliffTint > 0.0 && !(macro && mCover > 0.0))   // limestone: steep, high faces go pale grey-cream (the pre-Alpine look replaces it where the macro textures cover)
                 {
                     float cl = smoothstep(0.28, 0.5, vTerSlope) * smoothstep(8.0, 30.0, vTerH) * _FlCliffTint;
                     diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.36, 0.33, 0.27), cl);
