@@ -227,6 +227,7 @@ Shader "FoilLab/Terrain"
                 TEXTURECUBE(_FlHarborCube);
                 SAMPLER(sampler_FlHarborCube);
                 float _FlHarborActive;
+                float4 _FlCityNight;   // SkyWeatherController: x dusk (sun < 12 deg), y deep night (sun < -1 .. -8 deg), z 1 = set (else the main light's height decides)
                 // Rooms are FL_BAY wide x FL_FLOOR tall x FL_BAY deep (real 4.5 m x 3.8 m, world = real x 0.7), panes half a bay wide.
                 #define FL_BAY 3.15
                 #define FL_FLOOR 2.66
@@ -235,8 +236,8 @@ Shader "FoilLab/Terrain"
 
                 // wall = (u along the wall, height) world m; vT = surface -> eye in the wall frame (x along u, y up, z out of the wall).
                 // Returns the room's radiance in the frame's units (HDRP pre-exposed in physical mode): daylight fill from amb, plus the
-                // room's own lamps when its random light state is on (more rooms, and warmer, at dusk).
-                float3 FL_Interior(float2 wall, float3 vT, float3 amb, float litK, float lampL)
+                // room's own lamps when its random light state is on (a few clusters at dusk, most of the tower by full night).
+                float3 FL_Interior(float2 wall, float3 vT, float3 amb, float litK, float deepK, float lampL)
                 {
                     float2 cellF = wall / float2(FL_BAY, FL_FLOOR), id = floor(cellF);
                     float3 o = float3(frac(cellF), 0.0);
@@ -252,10 +253,13 @@ Shader "FoilLab/Terrain"
                     else                { col = float3(0.26, 0.25, 0.24) * (0.8 + 0.4 * r2); lit = 0.6; }                     // side walls
                     float depth = lerp(1.0, 0.45, h.z);
                     if (r2 < 0.22) { col = float3(0.42, 0.41, 0.38); lit = 0.8; depth = 1.0; }                                 // blinds down
-                    // lit offices come in clusters (3 bays x 2 storeys share a state), ~28 % of clusters x ~55 % of their rooms = ~15 % of the bays; none by day.
-                    // The lamp is amber #FFB86C (linear 1 / 0.48 / 0.15), a touch warmer or paler per room, never the cold white that read as speckle
-                    bool on = litK > 0.02 && FL_Hash21(floor(id / float2(3.0, 2.0)) + 11.3) < 0.28 && r0 < 0.55;
-                    float3 lamp = lerp(float3(1.0, 0.48, 0.15), float3(1.0, 0.62, 0.30), r1);
+                    // lit rooms come in clusters (3 bays x 2 storeys share a state): at dusk ~28 % of clusters x ~55 % of their rooms = ~15 % of the bays,
+                    // by full night ~72 % x ~85 % = ~60 % (the San Diego night skyline: towers mostly lit); none by day.
+                    // Lamps: mostly warm white (#FFC88A .. #FFE0B8), some amber, ~1 in 6 a cool office white; the night refs read warm overall
+                    bool on = litK > 0.02 && FL_Hash21(floor(id / float2(3.0, 2.0)) + 11.3) < lerp(0.28, 0.72, deepK) && r0 < lerp(0.55, 0.85, deepK);
+                    float3 lamp = r1 < 0.16 ? float3(0.78, 0.88, 1.0)
+                                : r1 > 0.86 ? float3(1.0, 0.48, 0.15)
+                                : lerp(float3(1.0, 0.60, 0.27), float3(1.0, 0.75, 0.47), (r1 - 0.16) / 0.70);
                     return col * depth * (amb * 0.07 + (on ? lamp * lampL * lit * litK : 0.0));
                 }
             #endif
@@ -465,10 +469,13 @@ Shader "FoilLab/Terrain"
                     float sheen = pow(gNH, 10.0) * gSun * gFres * 0.9 * gDf;
                     float3 sun = gL.color * gL.shadowAttenuation * (glint + sheen);
                     // interior: rooms lit by a share of the sky fill by day; at low sun (< 12 deg) clusters of warm lit offices
-                    float litK = 1.0 - smoothstep(0.10, 0.208, gL.direction.y);
+                    // From the sun when the weather drives it (the main light is the moon at night, which must not switch the city off), else the main light
+                    bool cityN = _FlCityNight.z > 0.5;
+                    float litK = cityN ? _FlCityNight.x : 1.0 - smoothstep(0.10, 0.208, gL.direction.y);
+                    float deepK = cityN ? _FlCityNight.y : saturate(-gL.direction.y * 8.0);
                     float lampL = FL_IsPhysical() ? (_FlHarborActive > 0.5 ? 550.0 : 70.0) * FL_Exposure() : 0.04 * (1.0 + 4.0 * litK);
                     float3 vT = float3(dot(gV, facadeTU), gV.y, dot(gV, facadeNGeo));
-                    float3 room = FL_Interior(float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y), vT, SampleSH(facadeNGeo), litK, lampL);
+                    float3 room = FL_Interior(float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y), vT, SampleSH(facadeNGeo), litK, deepK, lampL);
                     float3 tintN = _FacadeGlassTint.rgb / max(max(_FacadeGlassTint.r, max(_FacadeGlassTint.g, _FacadeGlassTint.b)), 1e-4);
                     // floor-slab bands: spandrel vs vision glass, a dark band every storey (a heavier one every sixth), filtered out where a storey is under ~2 px
                     float2 bw = float2(dot(i.posWS.xz, facadeTU.xz), i.posWS.y);
@@ -479,7 +486,7 @@ Shader "FoilLab/Terrain"
                     // sun vs shadow: a face turned from the sun is deeper and cool sky-blue, the lit face crisp and warm
                     float sunLit = saturate(dot(facadeNGeo, gL.direction) * 2.0) * gL.shadowAttenuation;
                     float3 faceT = lerp(1.0, lerp(float3(0.76, 0.87, 1.10), float3(1.05, 1.0, 0.92), sunLit), shadeK) * lerp(1.0, lerp(0.72, 1.0, sunLit), shadeK);
-                    float3 glassC = (env * gF * saturate(_GlassRefl + 0.2) + room * (1.0 - gF) * lerp(1.0, tintN, 0.6) * 0.55 + SampleSH(facadeNGeo) * tintN * (_FacadeGlassRemap.w * (1.0 - gF))) * bandK * faceT + sun;
+                    float3 glassC = (env * gF * saturate(_GlassRefl + 0.2) + room * (1.0 - gF) * lerp(1.0, tintN, 0.6 - 0.4 * deepK) * 0.55 + SampleSH(facadeNGeo) * tintN * (_FacadeGlassRemap.w * (1.0 - gF))) * bandK * faceT + sun;
                     if (_FlHarborActive > 0.5)
                     {
                         float2 cell = pnl / float2(0.5 * FL_BAY, FL_FLOOR);

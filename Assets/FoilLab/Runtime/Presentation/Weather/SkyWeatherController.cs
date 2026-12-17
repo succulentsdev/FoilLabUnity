@@ -518,6 +518,7 @@ namespace FoilLab
             FoilLabPipelineGlobals.OverrideSunDir = new Vector4(d.x, d.y, d.z, 0f);
             FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r * f, k.g * f, k.b * f, 0f);
             EnvironmentView.ExternalSunWeb = new Vector3(d.x, d.y, -d.z);
+            Shader.SetGlobalVector(CityNightId, Vector4.zero);   // HDRI: the main light is the picture's sun, so its height decides
 
             // exposure: auto histogram centred on the preset's EV100
             float comp = exposureCompensation + look.exposureBias;
@@ -566,6 +567,7 @@ namespace FoilLab
             FoilLabPipelineGlobals.CaptureExposure = 0f;
             Shader.SetGlobalFloat(PhysicalId, 0f);
             Shader.SetGlobalVector(CloudShadowParamsId, Vector4.zero);
+            Shader.SetGlobalVector(CityNightId, Vector4.zero);
         }
 
         void FindCamera()
@@ -717,7 +719,23 @@ namespace FoilLab
             FoilLabPipelineGlobals.OverrideSunDir = new Vector4(d.x, d.y, d.z, 0f);
             FoilLabPipelineGlobals.OverrideSunColor = new Vector4(k.r, k.g, k.b, 0f);
             EnvironmentView.ExternalSunWeb = new Vector3(d.x, d.y, -d.z);
+            Shader.SetGlobalVector(CityNightId, CityNight(w.Sun.TrueElevationDeg));
         }
+
+        static readonly int CityNightId = Shader.PropertyToID("_FlCityNight");
+
+        /// <summary>The city's lights from the sun's true elevation (deg): x dusk (0 above 12 deg, 1 under ~5.7 deg, the facade's old main-light ramp),
+        /// y deep night (0 above -1 deg, 1 under -8 deg: most of the towers' windows lit), z 1 = set. Unset (z 0), the shaders fall back to the
+        /// main light's height, which by night is the moon's.</summary>
+        public static Vector4 CityNight(double sunElevDeg)
+        {
+            float e = (float)sunElevDeg;
+            float dusk = 1f - Smooth((Mathf.Sin(e * Mathf.Deg2Rad) - 0.10f) / 0.108f);
+            float deep = Smooth((-1f - e) / 7f);
+            return new Vector4(dusk, deep, 1f, 0f);
+        }
+
+        static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
 
         static float Luma(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 

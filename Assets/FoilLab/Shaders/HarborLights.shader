@@ -21,6 +21,7 @@ Shader "FoilLab/HarborLights"
             CBUFFER_START(UnityPerMaterial)
                 float _Gain;
             CBUFFER_END
+            float4 _FlCityNight;
             struct Attr { float3 positionOS : POSITION; float4 color : COLOR; };
             struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; };
             Varyings Vert(Attr i)
@@ -30,7 +31,8 @@ Shader "FoilLab/HarborLights"
             float4 Frag(Varyings i) : SV_Target
             {
                 Light L = GetMainLight();
-                float low = 1.0 - smoothstep(0.10, 0.208, L.direction.y);   // sun elevation < 12 degrees
+                // sun elevation < 12 degrees: from SkyWeatherController's _FlCityNight when set (by night the main light is the moon)
+                float low = _FlCityNight.z > 0.5 ? _FlCityNight.x : 1.0 - smoothstep(0.10, 0.208, L.direction.y);
                 float a = i.color.a * low; return float4(i.color.rgb * (_Gain * a), a);   // premultiplied: a solid light, not an additive wash that pales to pink on a bright sky
             }
             ENDHLSL
