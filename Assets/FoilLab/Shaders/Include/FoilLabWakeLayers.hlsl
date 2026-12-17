@@ -35,7 +35,7 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
                                       // above a 15 kt wind sea (Cox-Munk: sigma^2 ~0.021 a side)
 #define FLWL_ROUGH_AGIT_LO     0.15   // agitation where the stirred water starts to roughen ...
 #define FLWL_ROUGH_AGIT_HI     0.70   // ... and is fully rough (9 kt: full to ~5 m behind the stern, gone by ~26 m)
-#define FLWL_PHYS_FOAM_GAIN    1.6    // field foam to cover: 1 - exp(-1.6 f): f 1 -> 0.80, 2 -> 0.96, 0.47 (transom, 9 kt) -> 0.53
+#define FLWL_PHYS_FOAM_GAIN    0.9    // field foam to cover: 1 - exp(-0.9 f): f 1 -> 0.59, 2 -> 0.83, 0.47 (transom, 9 kt) -> 0.35 (refs: narrow streaks, not a sheet)
 #define FLWL_PHYS_AIR_GAIN     0.9    // field bubbles to cover: 1 - exp(-0.9 b): b 0.86 (hull wake, 9 kt) -> 0.54, 2 -> 0.83
 #define FLWL_PHYS_ERO          0.5    // the lace's age erosion, halved: the field's foam already decays with FoamLife
 #define FLWL_PHYS_CLUMP        0.5    // the lace's clumping into ~11 m patches, halved: it cut 0.4 m trails into pieces
@@ -58,7 +58,7 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
 #define FLWL_WEB_WARP_M        1.70   // m: scale of the warp that bends the straight Voronoi edges into veins
 #define FLWL_WEB_WARP          0.35   // warp amplitude, in web cells
 #define FLWL_WEB_DENS_LO       0.12   // below this density there are no veins, only specks
-#define FLWL_WEB_W_MAX         0.90   // vein half-width in F2-F1 cell units at dens 1: only small holes at the cell centres
+#define FLWL_WEB_W_MAX         0.45   // vein half-width in F2-F1 cell units at dens 1: veins with open holes, never a solid sheet
 #define FLWL_WEB_PORE          0.50   // micro-bubble pores punched into the web by the speck pattern
 #define FLWL_SPECK_M           0.07   // m: micro-bubble speckle cells (centimetre bubbles and clusters)
 #define FLWL_SPECK_R           0.30   // speck radius, in speck cells
