@@ -59,6 +59,10 @@ namespace FoilLab.Sim
             var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75;
             var u = p.Rudder; u.X = -2.59; u.Z = 1.005; u.TipY = -0.45; u.ElevatorSpan = 0; u.ElevatorChord = 0.095; u.ElevatorRake = 0;
             p.Hydro.HullWetAreaPt = 0.62; p.Hydro.PlatformCdA = 1.3;
+            // Asymmetric hulls, curved outboard and flat inboard: the model's waterline mean line bows ~25 mm outboard (0.6 % of
+            // LWL), a thin-airfoil zero-lift angle of 0.4–1.1° over drafts 0.10–0.22 m. So the loaded leeward hull lifts slightly to
+            // leeward at zero leeway (Grant 2026-12-17: follow the physics, not the "lifts to windward" folklore).
+            p.Hydro.HullCamberDeg = 0.7;
             p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
             {
                 X = 0.49, Main = new[] { ZY(P(0.83, 0.20), P(0.83, -0.22)) }, Chords = new[] { new[] { 1.3 } }, Kinds = new[] { new[] { S } },

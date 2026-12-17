@@ -995,7 +995,9 @@ namespace FoilLab.Sim
             }
             double wn = -V3.Dot(vB, s.N);   // water velocity along the normal
             double incidence;
-            if (!s.Rudder) incidence = _rakeRad * s.N.y + (s.Flap ? H.FlapEff * (st.Flap + st.FlapRoll * s.RollSgn) : 0);
+            if (!s.Rudder) incidence = _rakeRad * s.N.y + (s.Flap ? H.FlapEff * (st.Flap + st.FlapRoll * s.RollSgn) : 0)
+                // asymmetric hull: the strut standing in for it is cambered, lifting toward its curved outboard side
+                + (!s.IsWing ? H.HullCamberDeg * D2R * Math.Sign(s.A.z) * s.N.z : 0);
             else if (s.Elevator) incidence = Boat.Rudder.ElevatorRake + st.Elev;
             else incidence = st.Delta * s.N.z;   // rudder blade: the tiller angle
             double alpha = incidence + Math.Atan2(wn, ux);
