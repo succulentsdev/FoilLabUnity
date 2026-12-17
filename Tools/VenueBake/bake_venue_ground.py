@@ -230,15 +230,13 @@ def alpine_land(vid, level, X, Z, Y, W, step, urban, hgt, px):
     m = _ss(1450, 1800, alt + 80 * (n_mid - 0.5)) * (1 - _ss(0.5, 0.8, t))
     meadow = P["meadow"] * (0.85 + 0.3 * n_fine)[..., None]
     land = land + (meadow - land) * m[..., None]
-    # limestone: steep faces at any height (~32 deg and over), bare rock crest above the meadows; gullies on the face stay a little darker
-    steep = _ss(0.90, 1.35, t)
-    crest = _ss(1750, 2050, alt) * _ss(0.45, 0.80, t)
-    rw = np.maximum(steep, crest)
-    bed = 0.95 + 0.06 * np.sin(alt / 22.0 + 6 * n_mid) * (0.6 + 0.4 * n_fine)   # horizontal bedding bands
-    rock = P["limestone"][0] + (P["limestone"][1] - P["limestone"][0]) * n_mid[..., None]
-    rock = rock + (P["bare_rock"] - rock) * _ss(1500, 2000, alt)[..., None]
-    rock = rock * (bed * (1 + 0.18 * np.minimum(c, 0)))[..., None]
-    land = land + (rock - land) * (0.93 * rw)[..., None]
+    # rock: the per-pixel rock maps (bake_venue_rock.py, FoilLabTerrainMacro.hlsl) draw the cliffs, tiers, scars and scree; the vertex colour keeps the
+    # vegetated base and only a SOFT weathered grey where rock covers most of a cell (a 21-62 m cell cannot hold ledges, so no pale blobs here)
+    steep = _ss(1.15, 1.60, t)
+    crest = _ss(1800, 2100, alt) * _ss(0.55, 0.9, t)
+    rw = np.maximum(steep, crest) * 0.35
+    rock = P["limestone"][0] * 0.62 + (P["bare_rock"] * 0.7 - P["limestone"][0] * 0.62) * _ss(1500, 2000, alt)[..., None]
+    land = land + (rock * (n_mid[..., None] * 0.2 + 0.9) - land) * rw[..., None]
     # towns: cream / ochre ground on the flat low belt
     land = land + (P["urban"] * (0.9 + 0.2 * n_fine)[..., None] - land) * (urban * (1 - rw))[..., None] * 0.8
     shore = ndi.distance_transform_edt(~W) * step

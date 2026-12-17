@@ -15,6 +15,8 @@
 
 TEXTURE2D(_FlMacroMid); SAMPLER(sampler_FlMacroMid);
 TEXTURE2D(_FlMacroFar); SAMPLER(sampler_FlMacroFar);
+TEXTURE2D(_FlRockMid); SAMPLER(sampler_FlRockMid);   // rock material maps (bake_venue_rock.py): R rock, G scree, B tone, A streaks
+TEXTURE2D(_FlRockFar); SAMPLER(sampler_FlRockFar);
 float _FlMacroOn, _FlPrealpine;
 
 static const float FL_MACRO_MID_HALF = 5600.0;    // 8000 geo m * 0.7
@@ -22,7 +24,7 @@ static const float FL_MACRO_FAR_HALF = 28000.0;   // 40000 geo m * 0.7
 
 // Macro fetch at a web-frame world position: returns the coverage weight (0 outside both levels). nWeb = web-frame unit normal,
 // curv: -1 gully .. +1 spur, ao: 0..1 (1 open). Both levels are sampled unconditionally (uniform control flow for the derivatives).
-float FL_MacroFetch(float2 local, out float3 nWeb, out float curv, out float ao)
+float FL_MacroFetch(float2 local, out float3 nWeb, out float curv, out float ao, out float4 rock)
 {
     float2 uvM = (local + FL_MACRO_MID_HALF) / (2.0 * FL_MACRO_MID_HALF);
     float2 uvF = (local + FL_MACRO_FAR_HALF) / (2.0 * FL_MACRO_FAR_HALF);
@@ -32,6 +34,7 @@ float FL_MacroFetch(float2 local, out float3 nWeb, out float curv, out float ao)
     float wM = 1.0 - smoothstep(0.80, 0.97, max(em.x, em.y));              // mid inside its extent, blended out near the edge
     float wF = 1.0 - smoothstep(0.88, 0.99, max(ef.x, ef.y));              // far covers the rest, fades off at its own edge
     float4 s = lerp(f, m, wM);
+    rock = lerp(SAMPLE_TEXTURE2D(_FlRockFar, sampler_FlRockFar, uvF), SAMPLE_TEXTURE2D(_FlRockMid, sampler_FlRockMid, uvM), wM);
     float2 nxz = s.rg * 2.0 - 1.0;
     float nl = dot(nxz, nxz); if (nl > 0.9801) nxz *= 0.99 * rsqrt(nl);
     nWeb = float3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0001)), nxz.y);
@@ -47,10 +50,41 @@ float FL_MacroNormalWeight(float cover, float viewDepth, float h)
     return cover * land * lerp(0.7, 1.0, smoothstep(400.0, 5000.0, viewDepth));
 }
 
-// Pre-Alpine colour: biome zoning by altitude and slope, curvature and AO. albedo / rough are in and out; the vertex colour (the bake's
-// biome) is the base, this adds what the grid cannot. All high-frequency terms fade out by pixel footprint (no shimmer at 5-35 km).
+// Rock mask from the baked texture (R): sharpened to a crisp edge, with the edge broken up by world-anchored noise only while a pixel is
+// under ~6 m (so nothing shimmers at distance).
+float FL_RockMask(float4 rk, float2 local, float fp)
+{
+    float det = 1.0 - smoothstep(1.0, 6.0, fp);
+    float n = terNoise(local * (1.0 / 5.5) + 11.3) * 0.6 + terNoise(local * (1.0 / 1.9) - 4.1) * 0.4;
+    float r = rk.r + (n - 0.5) * 0.42 * det;
+    return smoothstep(0.36, 0.64, r);
+}
+
+// Bedding steps (horizontal, 5 m and 17 m in height) and vertical jointing (9 m across the fall line) on rock only. nW web-frame unit normal.
+// Anchored to world height and position, each term faded out by its own pixel footprint.
+void FL_RockNormal(inout float3 nW, float4 rk, float2 local, float h, float cover)
+{
+    float2 fp2 = fwidth(local); float fp = max(fp2.x, fp2.y) + 0.001;
+    float hw = fwidth(h) + 0.001;
+    float m = FL_RockMask(rk, local, fp) * smoothstep(0.15, 0.30, 1.0 - nW.y) * cover;
+    float2 sd = normalize(nW.xz + 1e-5), tg = float2(-sd.y, sd.x);
+    float n1 = terNoise(local * (1.0 / 37.0) + 2.7);
+    float hb = h + 2.0 * sin(h * 0.21 + n1) + 1.2 * sin(h * 0.57 + 2.0);   // warped height: bed spacing varies ~3-35 m instead of a ruled 5 m (monotonic: |d/dh| of the warp < 1.1)
+    float p1 = hb * 1.25 + (n1 - 0.5) * 6.0, p2 = hb * 0.37 + n1 * 4.0;
+    float ba = 0.35 + 1.3 * terNoise(float2(h * 0.11, dot(local, sd) * 0.017) + 8.0);   // irregular: some beds step hard, some not at all
+    float bed = ((sin(p1) + 0.45 * sin(2.0 * p1 + 1.3)) * 0.05 * (1.0 - smoothstep(0.15, 0.6, hw * 1.25))
+              + sin(p2) * 0.04 * (1.0 - smoothstep(0.15, 0.6, hw * 0.37))) * ba;
+    // jointing: columns that vary across the face but not with height (isotropic in the ground plane, so no swirl where the face turns)
+    float joint = (terNoise(local * (1.0 / 8.0) + 5.0) * 0.6 + terNoise(local * (1.0 / 3.0) - 5.0) * 0.4 - 0.5) * 0.26 * ba * (1.0 - smoothstep(0.15, 0.6, fp / 3.0));
+    float2 nxz = nW.xz + (sd * bed + tg * joint) * m;
+    float nl = dot(nxz, nxz); if (nl > 0.9801) nxz *= 0.99 * rsqrt(nl);
+    nW = float3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0001)), nxz.y);
+}
+
+// Pre-Alpine colour: biome zoning by altitude and slope, curvature and AO, and the baked rock material (rk: R rock, G scree, B tone, A streaks).
+// albedo / rough are in and out; the vertex colour (the bake's biome) is the vegetated base. High-frequency terms fade out by pixel footprint.
 void FL_PrealpineLook(inout float3 albedo, inout float rough, float3 nW, float curv, float ao, float cover,
-                      float2 local, float h, float viewDepth)
+                      float2 local, float h, float viewDepth, float4 rk)
 {
     float2 fp2 = fwidth(local);                                             // derivatives first: this must run in uniform control flow
     float fp = max(fp2.x, fp2.y) + 0.001;                                   // world m per pixel on the ground
@@ -58,52 +92,66 @@ void FL_PrealpineLook(inout float3 albedo, inout float rough, float3 nW, float c
     float on = cover * _FlPrealpine * smoothstep(0.3, 2.5, h);
 
     float elev = h / 0.7 + 65.0;                                            // m a.s.l. (lake 65 m)
-    float steepAng = 1.0 - nW.y;                                            // 0.234 = 40 degrees; rock from ~42 (0.26) to ~53 (0.40), as bake_venue_ground.py alpine_land
+    float steepAng = 1.0 - nW.y;                                            // 0.234 = 40 degrees
     float concave = saturate(-curv), convex = saturate(curv);
 
-    // low-frequency patchiness (~400 m and ~1.5 km) so slopes are not uniform; gone only when a patch is under a few pixels
     float n1 = terNoise(local * (1.0 / 420.0) + 3.1), n2 = terNoise(local * (1.0 / 1500.0) - 7.7);
     float patch = (n1 - 0.5) * 0.6 + (n2 - 0.5) * 0.8;
 
-    // zoning: rock above the treeline, meadow below it, forest density from altitude and gullies
     float rockZone = smoothstep(1850.0, 2150.0, elev + patch * 120.0);
     float meadowZone = smoothstep(1450.0, 1750.0, elev + patch * 140.0) * (1.0 - rockZone);
 
-    // steep faces at any height go limestone; forest fills the ravines, spurs and ledges show more rock
-    float steep = smoothstep(0.26, 0.42, steepAng + (convex - concave * 1.2) * 0.04 + patch * 0.02);
-    float rock = saturate(steep * (1.0 - 0.55 * concave) * (0.75 + 0.5 * convex) + rockZone * smoothstep(0.05, 0.18, steepAng));
-    rock = saturate(rock + rockZone * 0.5);
+    float rock = FL_RockMask(rk, local, fp);
+    float scree = smoothstep(0.05, 0.55, rk.g * (0.6 + 0.8 * lerp(terNoise(local * (1.0 / 55.0) + 7.0), 0.5, smoothstep(0.5, 2.0, fp / 55.0)))) * (1.0 - rock);
 
-    // bedding (horizontal bands in height, three scales) and dark water streaks running down the fall line
-    float bed1 = sin(h * 0.9 + (n1 - 0.5) * 5.0) * (1.0 - smoothstep(0.4, 1.2, hw * 0.9));
-    float bed2 = sin(h * 0.26 + (n2 - 0.5) * 4.0) * (1.0 - smoothstep(0.4, 1.2, hw * 0.26));
-    float bed3 = sin(h * 0.075 + n1 * 3.0) * (1.0 - smoothstep(0.4, 1.2, hw * 0.075));
-    float bedding = 0.06 * bed1 + 0.08 * bed2 + 0.07 * bed3;
-    float2 slopeDir = normalize(nW.xz + 1e-5);
-    float2 tang = float2(-slopeDir.y, slopeDir.x);
-    float sc = dot(local, tang);
-    float streakFade = 1.0 - smoothstep(0.12, 0.45, fp / 11.0);
-    float streakN = terNoise(float2(sc * (1.0 / 11.0), h * (1.0 / 140.0)) + 9.0) * 0.65 + terNoise(float2(sc * (1.0 / 4.0), h * (1.0 / 60.0)) - 2.0) * 0.35;
-    float streak = smoothstep(0.58, 0.82, streakN) * streakFade;
+    // rock tone: weathered grey .. normal .. warm fresh scar (B); each stratigraphic tier (~45 m) a touch lighter or darker; fine bedding
+    float3 cWeath = float3(0.120, 0.113, 0.100), cNorm = float3(0.190, 0.180, 0.155), cScar = float3(0.340, 0.270, 0.185);
+    float3 cStreak = float3(0.050, 0.048, 0.043), cScree = float3(0.172, 0.172, 0.162);
+    float3 rockCol = rk.b < 0.5 ? lerp(cWeath, cNorm, rk.b * 2.0) : lerp(cNorm, cScar, smoothstep(0.55, 0.85, rk.b));
+    float tier = elev / 46.0 + (n1 - 0.5) * 1.5;
+    float th = frac(sin(floor(tier) * 12.9898) * 43758.5453);
+    rockCol *= 1.0 + (th - 0.5) * 0.22 * (1.0 - smoothstep(0.3, 1.0, hw / 32.2));
+    float hbc = h + 2.0 * sin(h * 0.21 + n1) + 1.2 * sin(h * 0.57 + 2.0);   // same irregular bed spacing as FL_RockNormal
+    float bed1 = sin(hbc * 0.9 + (n1 - 0.5) * 5.0) * (1.0 - smoothstep(0.4, 1.2, hw * 0.9));
+    float bed2 = sin(hbc * 0.26 + (n2 - 0.5) * 4.0) * (1.0 - smoothstep(0.4, 1.2, hw * 0.26));
+    rockCol *= 1.0 + 0.05 * bed1 + 0.07 * bed2;
+    rockCol = lerp(rockCol, rockCol * float3(0.9, 0.9, 0.88), rockZone * 0.5);
 
-    float3 limestone = float3(0.30, 0.285, 0.25);                           // pale grey-cream, linear
-    float3 rockHigh = float3(0.27, 0.26, 0.235);
-    float3 meadow = float3(0.26, 0.27, 0.095);                              // pale yellow-green
-    float3 baseLime = lerp(limestone, rockHigh, rockZone);
-    baseLime *= 1.0 + bedding * smoothstep(0.1, 0.25, steepAng);
-    baseLime = lerp(baseLime, baseLime * float3(0.42, 0.42, 0.40), streak * smoothstep(0.17, 0.3, steepAng) * (1.0 - rockZone * 0.5));
+    // dark water streaks: thin vertical lines (3 m wide, ~40 m long, anchored to the fall line) whose density follows the baked potential A;
+    // when a pixel spans several lines they average to a soft darkening of A (no shimmer)
+    // streak coordinate: across the fall line (phase measured inside a 256 m cell so the turning fall line cannot scramble it) and down it (height)
+    float2 slopeDir = normalize(nW.xz + 1e-5), tang = float2(-slopeDir.y, slopeDir.x);
+    float2 lc = local - 256.0 * floor(local * (1.0 / 256.0) + 0.5);
+    float sc = dot(lc, tang);
+    float sN = terNoise(float2(sc * (1.0 / 3.0), h * (1.0 / 40.0)) + 9.0) * 0.6 + terNoise(float2(sc * (1.0 / 1.1), h * (1.0 / 14.0)) - 2.0) * 0.4;
+    float seg = 1.0;
+    float thin = smoothstep(0.50, 0.72, sN * (0.45 + 1.0 * rk.a)) * seg;
+    float streak = lerp(thin, rk.a * 0.35, smoothstep(0.6, 2.0, fp / 3.0));
+    // grain: lithology patches and cracks at 23 / 7 / 2.3 m, each fading out when a pixel spans it
+    float grain = (terNoise(local * (1.0 / 23.0) + 4.4) - 0.5) * 0.26 * (1.0 - smoothstep(0.3, 1.0, fp / 23.0))
+                + (terNoise(local * (1.0 / 7.0) - 1.7) - 0.5) * 0.22 * (1.0 - smoothstep(0.3, 1.0, fp / 7.0))
+                + (terNoise(local * (1.0 / 2.3) + 6.2) - 0.5) * 0.16 * (1.0 - smoothstep(0.3, 1.0, fp / 2.3));
+    rockCol *= 1.0 + grain;
+    rockCol = lerp(rockCol, cStreak, streak * 0.85);
+
+    // scree: paler, cooler, rougher, grained (clasts 1-6 m); blotchy where it grades into forest
+    float3 screeCol = cScree * (0.85 + 0.3 * terNoise(local * (1.0 / 9.0) + 1.1) + (terNoise(local * (1.0 / 2.2) + 3.3) - 0.5) * 0.28 * (1.0 - smoothstep(0.3, 1.0, fp / 2.2)));
 
     // vegetated ground: the bake's colour, darker and greener in gullies, a little lighter and drier on convex spurs
     float3 veg = albedo;
     veg *= lerp(1.0, 0.68, concave);
     veg = lerp(veg, veg * float3(0.80, 1.06, 0.78), concave * 0.6 * (1.0 - meadowZone));
     veg = lerp(veg, veg * float3(1.14, 1.08, 0.88), convex * 0.5);
-    veg = lerp(veg, meadow * (0.9 + patch * 0.25), meadowZone * (1.0 - concave * 0.6));
+    veg = lerp(veg, float3(0.26, 0.27, 0.095) * (0.9 + patch * 0.25), meadowZone * (1.0 - concave * 0.6));
+    // steep ground the texture does not call rock is tree-covered ledge: the vertex colour's soft grey gives way to dark forest
+    float3 ledgeForest = float3(0.020, 0.027, 0.014) * (0.8 + 0.5 * n1);
+    veg = lerp(veg, ledgeForest, 0.75 * smoothstep(0.17, 0.27, steepAng) * (1.0 - meadowZone) * (1.0 - rockZone));
 
-    float3 outC = lerp(veg, baseLime, saturate(rock));
+    float3 outC = lerp(veg, rockCol, rock);
+    outC = lerp(outC, screeCol, scree * 0.92);
     outC *= lerp(0.62, 1.0, ao);                                            // sky-view AO reads as shadowed gully floors at distance
     albedo = lerp(albedo, outC, on);
-    rough = lerp(rough, 0.92, on * rock);                                   // matte rock
+    rough = lerp(rough, lerp(0.90, 0.95, scree), on * saturate(rock + scree));   // matte, no sheen
 }
 
 #endif

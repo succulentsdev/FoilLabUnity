@@ -31,3 +31,11 @@ Goal: from the boat, mid-lake, it should feel like the real Lake Garda. The towe
 - B: curvature, 0.5 = planar, > 0.5 convex ridge, < 0.5 concave gully (normalised over about a 60-120 m kernel, clamped).
 - A: sky-view ambient occlusion 0..1 (1 = open).
 Water pixels: flat normal, B = 0.5, A = 1.
+
+## Rock texture contract (F writes via Tools/VenueBake/bake_venue_rock.py, FoilLabTerrainMacro.hlsl reads)
+`Resources/TerrainMacro/garda-mid-rock.bytes` and `garda-far-rock.bytes` (TextAssets, bound as `_FlRockMid` / `_FlRockFar` by TerrainMacro.cs; same extent, size, pixel convention and sampling as the macro maps). RGBA8 PNG:
+- R: exposed-rock mask 0..1 (soft; the shader sharpens it). From DEM slope with tier ledges (altitude phase, period 35-95 m, gently dipping; ledge band ~10-24 % of a tier where the threshold rises ~10 deg) and wall-relaxation breaks, so tree-covered ledge stripes cross the walls. Bare crest above ~1700 m.
+- G: scree / talus 0..1, deposited along the steepest descent from rock for ~90-310 m (longer under big walls), on 14-40 deg ground, patchy, suppressed on ledge bands.
+- B: rock tone, 0 weathered grey .. 0.5 normal .. 1 fresh warm scar (scars ~3.5 % of rock, clustered, fall-line elongated, favoured on big walls).
+- A: streak potential 0..1, log-scaled D8 flow accumulation on steep rock (the dark water streaks follow the fall line).
+Water: all zero. The vertex colour (bake_venue_ground.py alpine_land) now carries only the vegetated base plus a soft weathered grey where rock covers most of a cell; steep pixels the texture does not call rock render as dark ledge forest.
