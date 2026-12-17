@@ -73,6 +73,41 @@ namespace FoilLab
             _mesh.vertices = _v; _mesh.normals = _n; _mesh.bounds = bounds;
         }
 
+        public Renderer Renderer => _go.GetComponent<MeshRenderer>();
+
+        /// <summary>A hem for a sail the shader moves (FoilLabSailLoad.hlsl, mode 3): built once round the cloth at rest, each tube vertex
+        /// carrying its cloth vertex's uv and the sail's own normal there (UV1), so the shader moves it exactly as it moves the cloth.</summary>
+        public void BakeOnMesh(Vector3[] verts, IList<Vector3> normals, Vector2[] uv, float sailNormalSign, Bounds bounds)
+        {
+            Update(verts, normals, bounds);
+            int n = _loop.Length; var uvs = new List<Vector2>(n * Sides); var aux = new List<Vector4>(n * Sides);
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 sn = normals != null && normals.Count > _loop[k] ? normals[_loop[k]] * sailNormalSign : Vector3.forward;
+                for (int s = 0; s < Sides; s++) { uvs.Add(uv[_loop[k]]); aux.Add(new Vector4(sn.x, sn.y, sn.z, 0f)); }
+            }
+            _mesh.SetUVs(0, uvs); _mesh.SetUVs(1, aux);
+        }
+
+        /// <summary>A hem for a control-grid sail (mode 4): the shader finds the cloth's edge from the uv and builds the tube round it from
+        /// UV1 = (offset along the sail normal, offset across it, the edge's direction in uv).</summary>
+        public void BakeOnGrid(Vector2[] uv, Bounds bounds)
+        {
+            int n = _loop.Length; var uvs = new List<Vector2>(n * Sides); var aux = new List<Vector4>(n * Sides);
+            for (int k = 0; k < n; k++)
+            {
+                Vector2 p = uv[_loop[k]], dir = uv[_loop[(k + 1) % n]] - uv[_loop[(k + n - 1) % n]];
+                dir = dir.sqrMagnitude > 1e-12f ? dir.normalized : Vector2.up; float r = _radius[k];
+                for (int s = 0; s < Sides; s++)
+                {
+                    float a = s * (Mathf.PI * 2f / Sides);
+                    _v[k * Sides + s] = new Vector3(p.x, p.y, 0f); _n[k * Sides + s] = Vector3.forward;
+                    uvs.Add(p); aux.Add(new Vector4(Mathf.Cos(a) * r, Mathf.Sin(a) * r, dir.x, dir.y));
+                }
+            }
+            _mesh.vertices = _v; _mesh.normals = _n; _mesh.SetUVs(0, uvs); _mesh.SetUVs(1, aux); _mesh.bounds = bounds;
+        }
+
         public void Dispose()
         {
             if (_mesh != null) Object.Destroy(_mesh); if (_mat != null) Object.Destroy(_mat); if (_go != null) Object.Destroy(_go);

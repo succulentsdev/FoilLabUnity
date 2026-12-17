@@ -28,6 +28,40 @@ namespace FoilLab
         [SerializeField] Vector3 sailCloth = new Vector3(90f, 0.6f, 0.25f);
         [Tooltip("Batten pockets drawn across the tallest sail of each boat (0 = none).")]
         [SerializeField] int mainBattens = 5;
+        [Header("Hobie 16 sail load (GPU: FoilLabSailLoad.hlsl)")]
+        [Tooltip("Off: the Hobie 16's sails go back to the CPU cloth the other classes use.")]
+        [SerializeField] bool hobie16SailLoad = true;
+        [SerializeField] SailLoadTuning hobie16Main = SailLoadTuning.Main();
+        [SerializeField] SailLoadTuning hobie16Jib = SailLoadTuning.Jib();
+        [Tooltip("Tuning aid: load the Hobie 16's sails as if in the wind below, whatever the sim is doing. Captures set the same through "
+            + "FOILLAB_SAIL_PREVIEW=<apparent wind kt>,<luff 0..1>,<sheet angle deg>; FOILLAB_SAILLOAD=0 puts the CPU cloth back for a before shot.")]
+        [SerializeField] bool previewSailLoad;
+        [Range(0f, 40f)] [SerializeField] float previewAwsKt = 20f;
+        [Range(0f, 1f)] [SerializeField] float previewLuff;
+        [Range(0f, 80f)] [SerializeField] float previewSheetDeg = 12f;
+        bool _sailEnvRead, _sailEnvOff, _sailEnvPreview; Vector3 _sailEnv;
+
+        bool SailLoadOn()
+        {
+            if (!_sailEnvRead)
+            {
+                _sailEnvRead = true;
+                _sailEnvOff = Environment.GetEnvironmentVariable("FOILLAB_SAILLOAD") == "0";
+                var pv = Environment.GetEnvironmentVariable("FOILLAB_SAIL_PREVIEW"); var parts = string.IsNullOrEmpty(pv) ? null : pv.Split(',');
+                var inv = System.Globalization.CultureInfo.InvariantCulture; var num = System.Globalization.NumberStyles.Float;
+                if (parts != null && parts.Length == 3 && float.TryParse(parts[0], num, inv, out float a) && float.TryParse(parts[1], num, inv, out float l) && float.TryParse(parts[2], num, inv, out float d))
+                { _sailEnvPreview = true; _sailEnv = new Vector3(a, l, d); }
+            }
+            return hobie16SailLoad && !_sailEnvOff;
+        }
+
+        SailLoadDriver.Preview SailPreview()
+        {
+            SailLoadOn();
+            if (!previewSailLoad && !_sailEnvPreview) return default;
+            Vector3 v = _sailEnvPreview ? _sailEnv : new Vector3(previewAwsKt, previewLuff, previewSheetDeg);
+            return new SailLoadDriver.Preview { On = true, Aws = v.x * 0.514444, Luff = v.y, Load = 0.9 * (1 - v.y), Angle = v.z * Math.PI / 180 };
+        }
 
         [Serializable] sealed class NodeInfo { public string name; public int parent; public float[] rest; }
         [Serializable] sealed class TrackInfo { public int node; public string driver; public float[] xs; public float[][] ms; }
@@ -485,15 +519,16 @@ namespace FoilLab
                     }
                 }
                 Put(m.Nodes[node], x);
-                if (t.Driver == 'J' && m.JibState == 0) InitJib(m, node, t);   // the first J track is the jib's group
+                if (t.Driver == 'J' && m.JibState == 0) InitJib(m, node, t, SailLoadOn() ? hobie16Jib : null);   // the first J track is the jib's group
             }
-            m.Jib?.Update(o, dt);
-            if (!m.ClothTried) InitCloth(m);
-            for (int i = 0; i < m.Cloth.Count; i++) m.Cloth[i].Update(o, dt);
+            var preview = SailPreview();
+            if (m.Jib != null) { if (m.Jib.Load != null) m.Jib.Load.Override = preview; m.Jib.Update(o, dt); }
+            if (!m.ClothTried) InitCloth(m, SailLoadOn() ? hobie16Main : null);
+            for (int i = 0; i < m.Cloth.Count; i++) { if (m.Cloth[i].Load != null) m.Cloth[i].Load.Override = preview; m.Cloth[i].Update(o, dt); }
         }
 
         /// <summary>Fabric simulation for every baked fabric sail the procedural jib did not replace (wings stay rigid).</summary>
-        static void InitCloth(Model m)
+        static void InitCloth(Model m, SailLoadTuning gpu)
         {
             m.ClothTried = true;
             var jNodes = new List<Transform>();
@@ -502,13 +537,13 @@ namespace FoilLab
             {
                 var node = m.Nodes[sf.Node]; bool jib = false;
                 foreach (var j in jNodes) if (node == j || node.IsChildOf(j)) { jib = true; break; }
-                var c = ClassSailCloth.Create(node, sf.Rs, jib, m.Root.name);
+                var c = ClassSailCloth.Create(node, sf.Rs, jib, m.Root.name, jib ? null : gpu);
                 if (c != null) m.Cloth.Add(c);
             }
         }
 
         /// <summary>Swap the baked jib for the procedural furling jib (ClassJib): its corners come from the baked jib mesh, its group's origin is the tack.</summary>
-        static void InitJib(Model m, int groupNode, Track t)
+        static void InitJib(Model m, int groupNode, Track t, SailLoadTuning gpu)
         {
             m.JibState = 2; int meshIdx = -1;
             foreach (var (n, tr) in m.Tracks) if (tr.Driver == 'J' && n != groupNode) { meshIdx = n; break; }
@@ -516,7 +551,7 @@ namespace FoilLab
             foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // a copy's twin of another model's jib
             var baked = m.Nodes[meshIdx].GetComponentsInChildren<MeshRenderer>(true); var mf = m.Nodes[meshIdx].GetComponentInChildren<MeshFilter>(true);
             if (baked.Length == 0 || mf == null || mf.sharedMesh == null || t.S.Length == 0) return;
-            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, false, m.Root.name == "hobie16");   // the Hobie 16 competition jib has a clear telltale window
+            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, false, m.Root.name == "hobie16", m.Root.name == "hobie16" ? gpu : null);   // the Hobie 16 competition jib has a clear telltale window
             if (m.Jib != null) m.JibState = 1;
         }
 

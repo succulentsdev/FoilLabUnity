@@ -62,12 +62,14 @@ Shader "FoilLab/BoatLit"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #define FL_SAILLOAD_FRAGMENT
             #include "Include/FoilLabSun.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
             #include "Include/FoilLabBoatPatch.hlsl"
             #include "Include/FoilLabClothTex.hlsl"
             #include "Include/FoilLabSailWindow.hlsl"
+            #include "Include/FoilLabSailLoad.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
@@ -80,7 +82,7 @@ Shader "FoilLab/BoatLit"
             TEXTURE2D(_PeelMap); TEXTURE2D(_PrintMap);   // sampled with the detail map's sampler
             float3 _FlHemiSky, _FlHemiGround;
 
-            struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
+            struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; float4 color : COLOR; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 vcol : TEXCOORD3; float3 positionOS : TEXCOORD4; float3 normalOS : TEXCOORD5; };
 
             float ClothHash(float2 p) { float3 p3 = frac(float3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
@@ -111,6 +113,7 @@ Shader "FoilLab/BoatLit"
             Varyings Vert(Attributes IN)
             {
                 Varyings o;
+                FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);   // wind load on a sail (SailLoadDriver); nothing on any other surface
                 o.positionWS = TransformObjectToWorld(IN.positionOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
@@ -154,6 +157,7 @@ Shader "FoilLab/BoatLit"
                     rod = nb > 0.5 ? exp(-12.0 * offset * offset) * (0.012 / width) : 0.0;      // the batten itself: an opaque rod in the middle of its pocket
                     float crease = smoothstep(0.55, 0.95, ClothNoise(i.positionOS.xy * float2(0.45, 1.3) + 7.1)) * _ClothB.y;
                     float h = weave * 0.0008 + pocket * 0.006 + rod * 0.004 + crease * 0.003;                            // relief (m)
+                    h += FL_SailLoadRelief(winP, front);   // the wind-loaded shape the vertex stage drew: camber, pillow and ripple light as they move
                     float3 dpdx = ddx(i.positionWS), dpdy = ddy(i.positionWS);
                     float3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
                     float det = dot(dpdx, r1);
@@ -398,18 +402,20 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabSailWindow.hlsl"
+            #include "Include/FoilLabSailLoad.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
 
-            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; };
             struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; };
 
             DepthVaryings VertDepth(DepthAttributes IN)
             {
                 DepthVaryings o;
+                FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);
                 o.positionCS = TransformWorldToHClip(TransformObjectToWorld(IN.positionOS));
                 o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
@@ -433,18 +439,20 @@ Shader "FoilLab/BoatLit"
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabBoatSurface.hlsl"
             #include "Include/FoilLabSailWindow.hlsl"
+            #include "Include/FoilLabSailLoad.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
 
-            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct DepthAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; };
             struct DepthVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; };
 
             DepthVaryings VertDepth(DepthAttributes IN)
             {
                 DepthVaryings o;
+                FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);
                 o.positionCS = TransformWorldToHClip(TransformObjectToWorld(IN.positionOS));
                 o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
@@ -474,12 +482,18 @@ Shader "FoilLab/BoatLit"
             #pragma fragment FragMV
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabMotionVectors.hlsl"
+            #include "Include/FoilLabSailLoad.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
-            struct MVAttributes { float3 positionOS : POSITION; };
-            FL_MVVaryings VertMV(MVAttributes IN) { return FL_MVVertex(IN.positionOS); }
+            struct MVAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; };
+            FL_MVVaryings VertMV(MVAttributes IN)
+            {
+                float3 previousOS = FL_SailLoadPrevious(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);   // the flutter's own motion, so TAA does not smear it
+                FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);
+                return FL_MVVertexMoved(IN.positionOS, previousOS);
+            }
             float4 FragMV(FL_MVVaryings i) : SV_Target0 { return FL_MVEncode(i); }
             ENDHLSL
         }

@@ -24,6 +24,10 @@ namespace FoilLab
         readonly List<Material> _mats = new List<Material>(); readonly List<(Material copy, Material src)> _links = new List<(Material, Material)>(); /* private cloth copies follow their baked material's map: ClassBoatView.SetTack swaps it per tack */ readonly List<Face> _faces = new List<Face>(); readonly List<GameObject> _gos = new List<GameObject>();
         readonly Vector3 _dir; readonly float _bulge, _size, _freq; readonly bool _jib;
         double _awsS = -1, _gust;
+        // GPU sails (the Hobie 16): a dense copy made once, moved by FoilLabSailLoad.hlsl; this class only seats the foot and feeds the driver
+        SailLoadDriver _drv; float _chord; Matrix4x4 _seatM; bool _seated, _hemAdded;
+        /// <summary>The GPU load driver, or null on a CPU cloth.</summary>
+        public SailLoadDriver Load => _drv;
 
         /// <summary>How a class's cloth behaves (educated guesses from the real sail): Stiff 0 soft Dacron .. 1 membrane laminate (tauter: smaller, quicker ripples and
         /// a firmer shape when deflated); Luff how freely the luff flutters (a sleeved or taped luff on a flexible mast hugs; a stay or track-loose luff flaps);
@@ -55,18 +59,18 @@ namespace FoilLab
 
         readonly float _stiff, _luffK, _leechK, _aspect, _vK;
 
-        public static ClassSailCloth Create(Transform node, List<MeshRenderer> renderers, bool jib, string classId)
+        public static ClassSailCloth Create(Transform node, List<MeshRenderer> renderers, bool jib, string classId, SailLoadTuning gpu = null)
         {
             var prof = Profile.For(classId);
             if (jib ? prof.RigidJib : prof.RigidMain) return null;
             // The Hobie 16's telltale window is painted on its sail livery (SailLivery): the see-through pane drew as loose translucent panels.
             // Its cloth gets a hemmed edge and a little thickness instead, so it does not read as a sheet of paper edge-on.
-            var c = Create(node, renderers, jib, prof, false);
+            var c = Create(node, renderers, jib, prof, false, classId == "hobie16" ? gpu : null);
             if (c != null && classId == "hobie16") { if (!jib) c.SeatFootOnBoom(node); c.AddHem(jib ? 0.006f : 0.011f, 0.007f); }
             return c;
         }
 
-        static ClassSailCloth Create(Transform node, List<MeshRenderer> renderers, bool jib, Profile prof, bool window)
+        static ClassSailCloth Create(Transform node, List<MeshRenderer> renderers, bool jib, Profile prof, bool window, SailLoadTuning gpu)
         {
             var faces = new List<(MeshRenderer r, Mesh m)>();
             foreach (var r in renderers)
@@ -77,10 +81,38 @@ namespace FoilLab
                 faces.Add((r, m));
             }
             if (faces.Count == 0) return null;
-            return new ClassSailCloth(node, faces, jib, prof, window);
+            return new ClassSailCloth(node, faces, jib, prof, window, gpu);
         }
 
-        ClassSailCloth(Transform node, List<(MeshRenderer r, Mesh m)> src, bool jib, Profile prof, bool window)
+        /// <summary>The mesh with every triangle split in four, <paramref name="levels"/> times over (positions, normals and uv at the edge
+        /// midpoints): enough vertices for the shader to bend the cloth between the battens. Made once.</summary>
+        static Mesh Subdivide(Mesh src, int levels)
+        {
+            var v = new List<Vector3>(src.vertices); var n = new List<Vector3>(src.normals); var uv = new List<Vector2>(src.uv); var tri = src.triangles;
+            for (int l = 0; l < levels; l++)
+            {
+                var mid = new Dictionary<long, int>(); var nt = new int[tri.Length * 4]; int o = 0;
+                int Mid(int a, int b)
+                {
+                    long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+                    if (mid.TryGetValue(key, out int i)) return i;
+                    i = v.Count; v.Add((v[a] + v[b]) * 0.5f); n.Add((n[a] + n[b]).normalized); uv.Add((uv[a] + uv[b]) * 0.5f); mid[key] = i; return i;
+                }
+                for (int t = 0; t + 2 < tri.Length; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2], ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
+                    nt[o++] = a; nt[o++] = ab; nt[o++] = ca; nt[o++] = ab; nt[o++] = b; nt[o++] = bc;
+                    nt[o++] = ca; nt[o++] = bc; nt[o++] = c; nt[o++] = ab; nt[o++] = bc; nt[o++] = ca;
+                }
+                tri = nt;
+            }
+            var m = new Mesh { name = src.name };
+            if (v.Count > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(tri, 0, true);
+            return m;
+        }
+
+        ClassSailCloth(Transform node, List<(MeshRenderer r, Mesh m)> src, bool jib, Profile prof, bool window, SailLoadTuning gpu)
         {
             _jib = jib; _stiff = prof.Stiff; _luffK = prof.Luff; _leechK = prof.Leech;
             var m0 = src[0].m; var n0 = m0.normals; Vector3 avg = Vector3.zero; foreach (var n in n0) avg += n;
@@ -107,9 +139,9 @@ namespace FoilLab
             _cornerR = 0.2f * Mathf.Min(bs.y, chord);
             foreach (var (r, m) in src)
             {
-                var c = Object.Instantiate(m); c.name = m.name + "_cloth"; c.MarkDynamic();
+                var c = gpu != null ? Subdivide(m, 2) : Object.Instantiate(m); c.name = m.name + "_cloth"; if (gpu == null) c.MarkDynamic();
                 var b = c.bounds; b.Expand(_size * 0.4f); c.bounds = b;
-                var rest = m.vertices; var uv = m.uv; float y0 = m.bounds.min.y, hh = Mathf.Max(0.01f, m.bounds.size.y);
+                var rest = c.vertices; var uv = c.uv; float y0 = m.bounds.min.y, hh = Mathf.Max(0.01f, m.bounds.size.y);
                 var fc = new Face { M = c, Rest = rest, V = new Vector3[rest.Length], F = new float[rest.Length], H = new float[rest.Length] };
                 fc.Cw = new float[rest.Length]; fc.Cd = new float[rest.Length];
                 for (int i = 0; i < rest.Length; i++)
@@ -123,6 +155,13 @@ namespace FoilLab
                 go.layer = r.gameObject.layer;
                 go.AddComponent<MeshFilter>().sharedMesh = c; var nr = go.AddComponent<MeshRenderer>();
                 nr.sharedMaterial = r.sharedMaterial; nr.shadowCastingMode = r.shadowCastingMode; nr.receiveShadows = r.receiveShadows;
+                if (gpu != null)
+                {   // this face's normals against the sail's own (face 0's): the shader moves both faces the same way
+                    var mat = r.sharedMaterial; float battens = mat != null && mat.HasProperty("_ClothB") ? mat.GetVector("_ClothB").x : 0f;
+                    if (_drv == null) { _drv = new SailLoadDriver(gpu, jib, battens); _chord = chord; }
+                    Vector3 fa = Vector3.zero; foreach (var nn in c.normals) fa += nn;
+                    _drv.Add(nr, Vector3.Dot(fa, _dir) >= 0f ? 1f : -1f, SailLoadDriver.ModeMesh);
+                }
                 if (window)
                 {   // private cloth material with the window cut (the menu copies keep the shared one); one clear pane over the first face's mesh
                     float H = Mathf.Max(0.5f, bs.y), fw = 0.025f / H, rad = 0f, asp = chord * 0.9f / H;
@@ -209,8 +248,62 @@ namespace FoilLab
         static double Smooth01(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
         static double LuffPin(double f) { double t = f / 0.15; t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
+        /// <summary>GPU sail: the cloth at rest with its foot run along the boom's track, written once (and again only if the boom moves
+        /// against the sail), then the frame's load to the shader.</summary>
+        void UpdateGpu(in SimOutput o, float dt)
+        {
+            bool onBoom = _boom != null && _gos.Count > 0 && _gos[0] != null;
+            var toCloth = onBoom ? _gos[0].transform.worldToLocalMatrix * _boom.localToWorldMatrix : Matrix4x4.identity;
+            if (!_seated || (onBoom && Moved(toCloth, _seatM))) { _seatM = toCloth; _seated = true; BakeRest(onBoom, toCloth); }
+            _drv.Update(o, dt, _chord, _bulge, null);
+        }
+
+        // more than 3 mm or about 0.1 degree: beyond what the two world matrices lose to rounding far from the origin
+        static bool Moved(in Matrix4x4 a, in Matrix4x4 b)
+        {
+            for (int r = 0; r < 3; r++)
+            {
+                for (int c = 0; c < 3; c++) if (Mathf.Abs(a[r, c] - b[r, c]) > 0.002f) return true;
+                if (Mathf.Abs(a[r, 3] - b[r, 3]) > 0.003f) return true;
+            }
+            return false;
+        }
+
+        void BakeRest(bool onBoom, Matrix4x4 toCloth)
+        {
+            Vector3 trackA = Vector3.zero, trackDir = Vector3.right; float trackT0 = 0f, trackLen = 0f;
+            if (onBoom)
+            {
+                Vector3 a = toCloth.MultiplyPoint3x4(_boomA), b = toCloth.MultiplyPoint3x4(_boomB), tack = _faces[0].FootRef != null ? FootAt(_faces[0], true) : a;
+                if ((b - tack).sqrMagnitude < (a - tack).sqrMagnitude) { var sw = a; a = b; b = sw; }
+                float bl = (b - a).magnitude; trackDir = bl > 1e-4f ? (b - a) / bl : Vector3.right; trackA = a;
+                trackT0 = Mathf.Clamp(Vector3.Dot(tack - a, trackDir), 0f, bl); trackLen = Mathf.Min(_footLen, bl - trackT0);
+            }
+            foreach (var fc in _faces)
+            {
+                var rest = fc.Rest; var v = fc.V; bool seat = onBoom && fc.FootRef != null && fc.Vv != null;
+                for (int i = 0; i < rest.Length; i++)
+                {
+                    v[i] = rest[i];
+                    if (seat)
+                    {
+                        float k = Mathf.Clamp01(fc.Vv[i] / FootBand), free = k * k * (3f - 2f * k);
+                        if (free < 1f) v[i] += (trackA + trackDir * (trackT0 + fc.F[i] * trackLen) - fc.FootRef[i]) * (1f - free);
+                    }
+                    if (_hem != null && fc.N != null) v[i] += fc.N[i] * HalfThickness;
+                }
+                fc.M.vertices = v;
+            }
+            if (_hem != null)
+            {
+                var f0 = _faces[0]; f0.M.GetNormals(_hemN); _hem.BakeOnMesh(f0.V, _hemN, f0.M.uv, 1f, f0.M.bounds);
+                if (!_hemAdded) { _hemAdded = true; _drv.Add(_hem.Renderer, 1f, SailLoadDriver.ModeMeshHem); }
+            }
+        }
+
         public void Update(in SimOutput o, float dt)
         {
+            if (_drv != null) { UpdateGpu(o, dt); return; }
             for (int li = 0; li < _links.Count; li++) { var bm = _links[li].src != null ? _links[li].src.GetTexture("_BaseMap") : null; if (bm != null && _links[li].copy.GetTexture("_BaseMap") != bm) _links[li].copy.SetTexture("_BaseMap", bm); }   // lettering reads the right way round on both tacks
             double t = o.T, aws = o.Aws > 0 ? o.Aws : o.Tws;
             if (_awsS < 0 || !(dt > 0)) _awsS = aws; else _awsS += (aws - _awsS) * (1 - System.Math.Exp(-dt / 2.5));

@@ -87,6 +87,21 @@ namespace FoilLab.EditorTools
         [MenuItem("FoilLab/LookDev/Capture overcast cloud-shadow check (calm)")]
         public static void CaptureOvercast() => Menu("Overcast Grey", "calm", "13", true);
 
+        // Hobie 16 sail load: the same boat, views and seas with the GPU load, with the CPU cloth it replaced (the "before"), and luffing
+        [MenuItem("FoilLab/LookDev/Hobie 16 sails - GPU load (6 and 20 kt)")]
+        public static void CaptureSails() => Sails(null, null);
+        [MenuItem("FoilLab/LookDev/Hobie 16 sails - CPU cloth, before (6 and 20 kt)")]
+        public static void CaptureSailsBefore() => Sails("0", null);
+        [MenuItem("FoilLab/LookDev/Hobie 16 sails - GPU load, luffing at 20 kt")]
+        public static void CaptureSailsLuffing() => Sails(null, "20,0.85,6");
+
+        static void Sails(string load, string preview)
+        {
+            System.Environment.SetEnvironmentVariable("FOILLAB_SAILLOAD", load);
+            System.Environment.SetEnvironmentVariable("FOILLAB_SAIL_PREVIEW", preview);
+            Menu(null, preview != null ? "heavy" : "calm,heavy", null, false, "hobie16", "2_bow,3_helm,4_macro");
+        }
+
         // menu runs set the rig's env vars in this editor process (they outlive the play-mode domain reload); null clears one
         static void Menu(string look, string presets, string ev, bool cloudShadowAb, string boat = null, string views = null, string speed = null)
         {
@@ -127,6 +142,7 @@ namespace FoilLab.EditorTools
         {
             if (!EditorApplication.isPlaying || !LookDevSailingRig.Done) return;
             SessionState.SetBool(Key, false); EditorApplication.update -= Tick;
+            System.Environment.SetEnvironmentVariable("FOILLAB_SAILLOAD", null); System.Environment.SetEnvironmentVariable("FOILLAB_SAIL_PREVIEW", null);   // a capture's sail settings must not outlive it in this editor
             Debug.Log("LookDevSailingCapture: done -> " + LookDevSailingRig.OutDir);
             if (SessionState.GetBool(ExitKey, false)) CaptureExit.Done("LookDevSailingCapture", 0);   // quits only a -batchmode run
             else { EditorApplication.ExitPlaymode(); EditorUtility.RevealInFinder(LookDevSailingRig.OutDir); }
