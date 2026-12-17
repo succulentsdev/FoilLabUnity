@@ -91,5 +91,18 @@ namespace FoilLab.Tests
             Assert.AreEqual(72, eased, 0.5, "fully eased, the main stops on the leeward shroud");
             Assert.Less(part, 68, "with some sheet on, the sheet holds it short of the shroud");
         }
+
+        [TestCase(15.0, 135.0, 40.0, 12.0)]
+        [TestCase(10.0, 120.0, 55.0, 8.5)]
+        public void BroadReach_MakesChartSpeed(double tws, double twa, double main, double minKt)
+        {   // empirical H16 chart (2-up, flat water): broad reach 10 kt → 8.5–10.5, 15 kt → 12–14
+            var c = new SimControls { Tws = tws, Twa = twa, MainSheet = main, JibSheet = twa > 125 ? 40 : 70, CrewMode = CrewMode.Hike, CrewX = 0.8, SmallCatRealistic = true, CrewMassOverride = 80, TwoUp = TwoUp.Auto };
+            var s = new FoilSim("hobie16", c, null, new ResetOptions { Controls = ControlPatch.From(c), U0 = 4, Model = PhysicsModel.Realism });
+            double kt = 0; int n = 0;
+            for (int i = 0; i < 45 * 120; i++) { s.Step(1.0 / 120); if (i > 25 * 120) { kt += s.Out.SpeedKt; n++; } }
+            Console.WriteLine($"{tws} kt / {twa}°: {kt / n:0.0} kt");
+            Assert.IsFalse(s.Out.Capsized);
+            Assert.Greater(kt / n, minKt);
+        }
     }
 }
