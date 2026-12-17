@@ -11,7 +11,7 @@ float4 main(float4 sv : SV_Position) : SV_Target
     float2 p = sv.xy * 0.05;
     FLKelvin k = FL_Kelvin(p, float2(0.1, 0.0), 3.0, 0.02);
     FLWakeLayers w = FL_WakeEvalDir(p, k.foam, k.air, k.air, 3.0, 10.0, 0.02, -1.0, true, k.track);
-    FLWakeLayers w2 = FL_WakeEvalDirO(p, k.foam, k.air, 0.0, 3.0, 10.0, 0.02, 0.6, false, k.track, float2(0.3, -0.2), 0.01);
+    FLWakeLayers w2 = FL_WakeEvalDirO(p, k.foam, k.air, 0.0, 3.0, 10.0, 0.02, 0.6, false, k.track, float2(0.3, -0.2), 0.01, 0.02);
     w.foam += w2.foam + w2.air + w2.airDepth + w2.foamTexture + FLW_Cell(p).x;
     float2 f = FL_HullFroth(p, k.foam, k.track, 3.0, 0.02);
     float keep = FL_WakeLayerKeep(3) + (FL_PhysicalWake() ? 1.0 : 0.0) + FL_KelvinWhiteWater();

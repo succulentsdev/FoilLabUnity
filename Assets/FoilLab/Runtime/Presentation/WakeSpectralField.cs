@@ -32,6 +32,8 @@ namespace FoilLab
             /// <summary>The boat's move this frame, texels (WakeSpectralReference.Step's lead: the waves are forced by the
             /// footprint half that far back). 0 on the first frame and after a teleport.</summary>
             public double LeadX, LeadZ;
+            /// <summary>Boat speed over the water, m/s (gates the high-speed foam; 0 keeps the slow-speed clear wake).</summary>
+            public double BoatSpeed;
             /// <summary>The footprint at the END of the frame, in texels from the window corner (OriginX, OriginZ).</summary>
             public WakeFootprintSegment[] Segments;
             public int SegmentCount;
@@ -275,14 +277,14 @@ namespace FoilLab
                 BreakingLoss ? (float)(WakeWhiteWater.BreakFull * g) : 0f,
                 (float)(0.5 * WakeWhiteWater.BreakingLossPerPeriod * dt / twoPi), (float)omegaMax));
             cmd.SetComputeVectorParam(cs, IdDecay, new Vector4(
-                (float)Math.Exp(-dt / WakeWhiteWater.FoamLife), (float)Math.Exp(-dt / WakeWhiteWater.BubbleLife),
+                (float)Math.Exp(-dt / WakeWhiteWater.FoamLifeAt(f.BoatSpeed)), (float)Math.Exp(-dt / WakeWhiteWater.BubbleLife),
                 (float)Math.Exp(-dt / WakeWhiteWater.YouthLife), (float)Math.Exp(-dt / WakeWhiteWater.AgitationLife)));
             cmd.SetComputeVectorParam(cs, IdRates, new Vector4((float)WakeWhiteWater.FoamPerJoule, (float)WakeWhiteWater.BubblesPerJoule,
                 (float)WakeWhiteWater.AgitationPerJoule, (float)(WakeWhiteWater.SpreadDiffusivity * dt / (Dx * Dx))));
             cmd.SetComputeVectorParam(cs, IdBreak, new Vector4((float)(WakeWhiteWater.BreakOnset * g), (float)(WakeWhiteWater.BreakFull * g),
                 (float)(WakeWhiteWater.BreakingLossPerPeriod * WakeWhiteWater.Rho * g / twoPi), (float)WakeWhiteWater.MaxDiffusionNumber));
             cmd.SetComputeFloatParam(cs, IdYouthRate, (float)WakeWhiteWater.YouthRate);
-            cmd.SetComputeFloatParam(cs, IdLocalHandoff, (float)WakeWhiteWater.LocalHandoff);
+            cmd.SetComputeFloatParam(cs, IdLocalHandoff, (float)WakeWhiteWater.LocalHandoffAt(f.BoatSpeed));
             cmd.SetComputeVectorParam(cs, IdOrigin, new Vector4((float)(OriginX * Dx), (float)(OriginZ * Dx), 0, 0));
             // the near-hull solver's state, read only (zero grid and a black texture when it is not running)
             Texture local = Shader.GetGlobalTexture(IdFLLocalState);

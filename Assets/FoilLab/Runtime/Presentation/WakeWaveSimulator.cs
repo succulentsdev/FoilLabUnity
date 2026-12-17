@@ -417,6 +417,7 @@ namespace FoilLab
             }
             var f = new WakeSpectralField.Frame { Dt = WakeSpectralField.ClampDt(d.Dt), Segments = _segs, Points = _pts, Blobs = _blobs };
             _field.Place(ref f, d.WakeCentreX, d.WakeCentreZ, d.CurrentX, d.CurrentZ);
+            for (int i = 0; i < d.HullFxCount && i < d.Hulls.Length; i++) if (d.Hulls[i].Speed > f.BoatSpeed) f.BoatSpeed = d.Hulls[i].Speed;
             double dx = _field.Dx;
             if (sim != null)
             {

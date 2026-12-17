@@ -788,6 +788,21 @@ Shader "FoilLab/WaterRealistic"
                     wg += kSlope;
                     wgR += 0.8 * kSlope;
                 }
+                // churned water carries small ripples fixed in the WORLD (not the boat): two value-noise octaves, drifting slowly,
+                // so the stirred wake reads as moving water, not a standing pattern
+                [branch] if (FL_PhysicalWake() && wakeAgit > 0.0)
+                {
+                    float2 rq = wakeWebXZ + float2(0.8, 0.6) * (0.4 * uTime);
+                    float2 r1 = rq / 0.35, r2 = rq / 0.13 + 17.3;
+                    const float2 e = float2(0.05, 0.0);
+                    float n1 = FLW_VNoise(r1), n2 = FLW_VNoise(r2);
+                    float2 g1 = float2(FLW_VNoise(r1 + e.xy) - n1, FLW_VNoise(r1 + e.yx) - n1) / e.x;   // slope in noise-cell units
+                    float2 g2 = float2(FLW_VNoise(r2 + e.xy) - n2, FLW_VNoise(r2 + e.yx) - n2) / e.x;
+                    float2 rip = (g1 + 0.6 * g2) * (FLWL_RIPPLE_SLOPE * smoothstep(0.1, 0.7, wakeAgit))
+                               * (1.0 - smoothstep(0.08, 0.4, footprint));
+                    wg += rip;
+                    wgR += 0.8 * rip;
+                }
                 if (!fft) nRes = nWeb;
                 // reflection normal: resolved waves + footprint-filtered ripples (a quarter: the mirror cannot resolve them) + the wake
                 float3 nReflWeb = normalize(nRes + float3(-(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.x + capSlope.x) - wgR.x, 0, -(0.38 + 0.2*saturate(uWindSpeed/18.0)) * (slope.y + capSlope.y) - wgR.y));
@@ -1072,7 +1087,7 @@ Shader "FoilLab/WaterRealistic"
                 }
                 float steepA = smoothstep(_WVCapThr - 0.6, _WVCapThr + 0.4, foldN + (fn - 0.5) * 0.4);
                 float maskSrc = max(steepA, saturate(pfoam.x) * 0.85);
-                float windGate = smoothstep(_WhitecapOnsetKt - 4.0, _WhitecapOnsetKt + 2.0, uWindSpeed);
+                float windGate = smoothstep(_WhitecapOnsetKt, _WhitecapOnsetKt + 5.0, uWindSpeed);
                 float maskA = sea ? maskSrc * breakMask * windGate : 0.0;
                 if (_WVCapDebug > 0.5)
                 {   // 1 = sigma-normalised compression heatmap (white above the threshold); 2 = the final whitecap mask. Raw colour: no fog, no tone-map.
@@ -1173,7 +1188,7 @@ Shader "FoilLab/WaterRealistic"
                 FLWakeLayers wl = (FLWakeLayers)0;
                 if (_WakeDebug != 1.0)
                     wl = FL_WakeEvalDirO(wakePos, wk.b, wk.a, fieldOnly ? 0.0 : aeration,
-                        uTime, dist, footprint, wakeYouth, !fieldOnly, kelvin.track, wakePos - i.p.xy, footLace);
+                        uTime, dist, footprint, wakeYouth, !fieldOnly, kelvin.track, wakePos - i.p.xy, footLace, footprint);
                 float wakeFoam = wl.foam * saturate(_WakeFoam);
                 float wakeAir = wl.air * saturate(_WakeFoam);
                 // the froth at the hull's own waterline: the near-hull foam as centimetre bubbles, a raft that opens into streaks

@@ -197,12 +197,12 @@ float FLSG_Whitecaps(float2 w, float comp, float2 pfoam, float footprint, float 
     float breakN = FLSG_Noise(bq) * 0.6 + FLSG_Noise(bq * 2.3 + 4.4) * 0.4;
     float covLo = lerp(0.7, 0.2, saturate(cov));
     float breakMask = smoothstep(covLo, covLo + 0.15, breakN);
-    float windGate = smoothstep(onset - 4.0, onset + 2.0, _FLWindKt);
+    float windGate = smoothstep(onset, onset + 5.0, _FLWindKt);
     float jitter = FLSG_Noise(w * 0.8 + time * 0.15) - 0.5;
     float onCrest = smoothstep(0.05, 0.45, crestH);
     float active = smoothstep(thr - 0.3, thr + 0.6, foldN + jitter * 0.5) * breakMask * windGate * lerp(0.3, 1.0, front) * onCrest;
     float age = saturate(pfoam.x);
-    float residual = max(smoothstep(thr - 1.0, thr, foldN) * breakMask * 0.6 * onCrest, age) * windGate;
+    float residual = max(smoothstep(thr - 0.3, thr + 0.3, foldN) * breakMask * 0.25 * onCrest, age) * windGate;
     fresh = 0.0;
     if (_FLCapDebug > 1.5) return max(active, residual * 0.5);
     if (_FLCapDebug > 0.5) return saturate(foldN / (2.0 * thr)) * (foldN > thr ? 1.0 : 0.5);

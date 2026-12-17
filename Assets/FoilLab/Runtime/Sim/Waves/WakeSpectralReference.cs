@@ -159,18 +159,30 @@ namespace FoilLab.Sim
                 if (sections[k].Area > 1e-7 && sections[k].HalfBeam > 0) { if (first < 0) first = k; last = k; }
             if (first < 0) return 0;
             int a = Math.Max(first - 1, 0), b = Math.Min(last + 1, sections.Length - 1);
+            // hump relief near hull speed: the footprint's peak falls to 45 % by Froude 0.6 (U from the wet sections' Surge, L their span)
+            double uHull = 0, xLo = double.MaxValue, xHi = double.MinValue;
+            for (int k = first; k <= last; k++)
+            {
+                if (!(sections[k].Area > 1e-7) || !(sections[k].HalfBeam > 0)) continue;
+                uHull = Math.Max(uHull, Math.Abs(sections[k].Surge));
+                xLo = Math.Min(xLo, sections[k].X); xHi = Math.Max(xHi, sections[k].X);
+            }
+            double wetLen = Math.Max(xHi - xLo, 0.5);
+            float peakScale = (float)WakeWhiteWater.HumpScale(uHull, wetLen);
+            float minCap = (float)Math.Max(1.0 / dx, 3.0);   // texels: max(1 m, 3 dx) so the stern ramps down
             for (int k = a; k < b && n < output.Length; k++)
             {
                 var s0 = sections[k]; var s1 = sections[k + 1];
                 Station(s0, dx, out float w0, out float p0);
                 Station(s1, dx, out float w1, out float p1);
+                p0 *= peakScale; p1 *= peakScale;
                 if (p0 <= 0 && p1 <= 0) continue;
                 output[n++] = new WakeFootprintSegment
                 {
                     X0 = (float)(s0.X / dx - originX), Z0 = (float)(s0.Z / dx - originZ),
                     X1 = (float)(s1.X / dx - originX), Z1 = (float)(s1.Z / dx - originZ),
                     Peak0 = p0, Peak1 = p1, HalfWidth0 = w0, HalfWidth1 = w1,
-                    Cap0 = k == a && p0 > 0 ? w0 : 0, Cap1 = k + 1 == b && p1 > 0 ? w1 : 0,
+                    Cap0 = k == a && p0 > 0 ? w0 : 0, Cap1 = k + 1 == b && p1 > 0 ? Math.Max(w1, minCap) : 0,
                 };
             }
             return n;
@@ -452,6 +464,15 @@ namespace FoilLab.Sim
         public const double KinematicViscosity = 1.19e-6;
 
         static double Smooth(double a, double b, double x) { double t = Math.Max(0, Math.Min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+        /// <summary>Hull length for the foam speed gate, m (Hobie 16 waterline).</summary>
+        public const double HullLength = 5.0;
+        /// <summary>0 below hull Froude 0.5 (~6 kt), 1 above 0.9 (~13 kt): slow speed keeps the clear wake, fast gets churn.</summary>
+        public static double SpeedGate(double u) => Smooth(0.5, 0.9, u / Math.Sqrt(G * HullLength));
+        /// <summary>Footprint peak scale, 1 -> 0.45 over hull Froude 0.35..0.6 (the hump's amplitude near hull speed).</summary>
+        public static double HumpScale(double u, double wetLength) => 1 - 0.55 * Smooth(0.35, 0.6, u / Math.Sqrt(G * wetLength));
+        public static double LocalHandoffAt(double u) => LocalHandoff + (1 - LocalHandoff) * SpeedGate(u);   // 0.3 -> 1.0
+        public static double FoamLifeAt(double u) => FoamLife * (1 + SpeedGate(u));                         // 2 s -> 4 s
 
         /// <summary>0..1: how hard the surface is breaking, from its vertical acceleration (m/s^2, negative at a crest)
         /// and compensated height (only a raised surface breaks).</summary>

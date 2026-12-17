@@ -31,7 +31,8 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
 
 #define FLWL_CREST_STEEP_LO    0.22   // crest steepness kH where the lit crest starts (breaking onset is 0.30, WakeWhiteWater.BreakOnset)
 #define FLWL_CREST_STEEP_HI    0.40   // ... and where it is full (Stokes limit 0.44)
-#define FLWL_WAKE_ALPHA2       0.06   // GGX alpha^2 of a fully agitated wake: rms slope ~0.17 a side (alpha^2 = 2 sigma^2), a little
+#define FLWL_RIPPLE_SLOPE      0.18   // world-fixed ripple slope on churned water (WaterRealistic: two value-noise octaves, 0.35 m and 0.13 m)
+#define FLWL_WAKE_ALPHA2       0.09   // (was 0.06) // GGX alpha^2 of a fully agitated wake: rms slope ~0.17 a side (alpha^2 = 2 sigma^2), a little
                                       // above a 15 kt wind sea (Cox-Munk: sigma^2 ~0.021 a side)
 #define FLWL_ROUGH_AGIT_LO     0.15   // agitation where the stirred water starts to roughen ...
 #define FLWL_ROUGH_AGIT_HI     0.70   // ... and is fully rough (9 kt: full to ~5 m behind the stern, gone by ~26 m)
