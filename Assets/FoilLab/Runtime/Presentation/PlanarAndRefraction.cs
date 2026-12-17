@@ -50,7 +50,7 @@ namespace FoilLab
                 _refl.enabled = false;
                 _refl.clearFlags = CameraClearFlags.SolidColor;
                 _refl.backgroundColor = new Color(0, 0, 0, 0);
-                _refl.allowHDR = true; _refl.allowMSAA = false;
+                _refl.allowHDR = true; _refl.allowMSAA = true;   // MSAA on the mirror: aliased building edges were the flicker source
                 var data = go.AddComponent<UniversalAdditionalCameraData>();
                 data.renderShadows = false;                     // env.js: shadow maps are not redrawn for the mirror
                 data.requiresColorOption = CameraOverrideOption.Off;
@@ -76,13 +76,16 @@ namespace FoilLab
         {
             if (_rendering || cam != _main || _refl == null) return;
             var eye = cam.transform.position;
-            if (eye.y <= 0.02f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
+            // the chop / helm cams ride the wave surface a few cm up, so eye.y dips below 0.02 in every trough; switching the mirror off
+            // there made the reflection blink many times a second. Clamp the mirrored eye instead and only give up when really under.
+            if (eye.y < -1f) { _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 0); return; }
+            eye.y = Mathf.Max(eye.y, 0.05f);
 
             int w = Mathf.Max(1, cam.pixelWidth / 2), h = Mathf.Max(1, cam.pixelHeight / 2);
             if (_rt == null || _rt.width != w || _rt.height != h)
             {
                 if (_rt != null) _rt.Release();
-                _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "FoilLab Planar", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
+                _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "FoilLab Planar", useMipMap = true, autoGenerateMips = false, antiAliasing = 4, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
                 _rt.Create();
             }
             // env.js: mirror the eye, the look target and the up vector in y = 0 (Unity's frame keeps y)
@@ -112,6 +115,7 @@ namespace FoilLab
                 if (RenderPipeline.SupportsRenderRequest(_refl, req)) RenderPipeline.SubmitRenderRequest(_refl, req);
             }
             finally { _rendering = false; }
+            if (_rt.useMipMap && !_rt.autoGenerateMips) _rt.GenerateMips();   // render requests don't reliably trigger auto-mips: stale mips = reflection a frame behind
             _water.SetTexture(PlanarAndRefractionIds.uPlanarTex, _rt);
             _water.SetFloat(PlanarAndRefractionIds.uPlanarOn, 1);
         }

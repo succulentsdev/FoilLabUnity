@@ -49,7 +49,7 @@ namespace FoilLab
         [Tooltip("The GPU wake field (displaces the surface around the hull, follows the boat).")]
         public bool wakeField = true;
         [Tooltip("Scales only the wake's VERTICAL displacement of the surface (the sim clamps it at +-0.35 m, enough to bury a low hull). Foam and ripples are unaffected. 1 = shipped.")]
-        [Range(0f, 1f)] public float wakeHeight = 0.2f;
+        [Range(0f, 1f)] public float wakeHeight = 0.5f;
         [Tooltip("The half-res planar mirror (depends on where the camera looks).")]
         public bool planarReflection = true;
         [Tooltip("Screen-space refraction / depth water (samples the opaque texture, depends on where the camera looks).")]

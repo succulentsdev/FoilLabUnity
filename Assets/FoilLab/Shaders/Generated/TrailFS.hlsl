@@ -88,8 +88,12 @@ void trail_fs_main() {
   float2 wq = vW * 2.500 - float2(uTime * 0.35, -uTime * 0.22) + seed * 3.7;
   float2 wrp = 0.65 * (float2(vnoise(wq), vnoise(wq + 7.7)) - 0.5) + 0.35 * (float2(vnoise(wq * 2.13 + 3.3), vnoise(wq * 2.13 - 5.1)) - 0.5);
   lp += wrp * 1.150 * 2.0;
-  float web = max(wkLace(lp, uTime * 0.5 + seed, lw), 0.7 * wkLace(lp * 2.35 + 5.3 + wrp, uTime * 0.7, lw * 0.8));
-  web = web * web * (3.0 - 2.0 * web);   
+  // no Voronoi: domain-warped broken mask x bubbly micro noise, sparse
+  float2 dp = vW * 1.7 + wrp * 3.2 + float2(seed * 31.0, -seed * 13.0);
+  float medN = vnoise(dp) * 0.6 + vnoise(dp * 2.3 + 9.1) * 0.4;
+  float bubN = vnoise(dp * 8.0 + wrp * 4.0 - uTime * 0.3) * 0.55 + vnoise(dp * 17.0 - 4.7) * 0.45;
+  float thr = lerp(0.50, 0.72, t);
+  float web = smoothstep(thr, thr + 0.14, medN) * lerp(0.45, 1.0, smoothstep(0.3, 0.72, bubN));
 
   float turb = vnoise(float2(q.x * 9.00, q.y * 3.20) + seed * 9.0 - float2(0.0, uTime * 0.8)) * 0.55
              + vnoise(float2(q.x * 19.80, q.y * 7.04) - seed * 4.0 + float2(uTime * 0.5, 0.0)) * 0.45;

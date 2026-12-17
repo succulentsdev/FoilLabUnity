@@ -337,9 +337,12 @@ namespace FoilLab
                 double dep = SimMath.Clamp(c.Depth * 4, 0, 1);
                 bool stern = loc.x < -1.0, bow = loc.x > 1.0;
                 int len = HullId(id, i + 1);
-                AddWakeSource((2 << 24) | (i + 1), WakeFieldStepper.PhaseOf(id.Slice(0, len)), w.x, w.z, 0.34, 16 * dep * SimMath.Clamp(speed / 3, 0.15, 1.2),
+                // Osc = -1 marks a displacement-constraint source: push carries the draft (m) / DT^2 (WakeFieldStepper scales by DT^2),
+                // so the sample holds the water down by the hull's draft and the void refills when the hull moves on.
+                double draft = Math.Min(c.Depth * 0.6, 0.3);
+                AddWakeSource((2 << 24) | (i + 1), WakeFieldStepper.PhaseOf(id.Slice(0, len)), w.x, w.z, 0.2, draft / (WakeFieldStepper.DT * WakeFieldStepper.DT),
                     FIELD_FOAM * (stern ? 14 : bow ? 7 : 2) * dep * SimMath.Clamp((speed - 0.6) / 6, 0, 1.2),
-                    (stern ? 8 : 2) * dep * SimMath.Clamp(speed / 6, 0, 1.2), 0.25);
+                    (stern ? 8 : 2) * dep * SimMath.Clamp(speed / 6, 0, 1.2), -1);
             }
             for (int i = 0; i < 2; i++)
             {

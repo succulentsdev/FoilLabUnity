@@ -45,9 +45,15 @@ void wake_fs_main() {
     if(r2 > 9.0) continue;
     float g = exp(-r2);
     
-    float ph = uTime * 22.0 + B.w + 1.3 * sin(uTime * 3.1 + B.w * 2.0);
-    float osc = (1.0 - B.z) + B.z * 2.2 * sin(ph);
-    vn -= A.w * g * osc;
+    if(B.z < -0.5) {
+      // hull displacement constraint: the water under this hull sample is held down by the draft (A.w, metres).
+      // When the hull moves on, the constraint is gone and the water refills the void, shedding the wake.
+      vn += 0.35 * g * (-A.w - h);
+    } else {
+      float ph = uTime * 22.0 + B.w + 1.3 * sin(uTime * 3.1 + B.w * 2.0);
+      float osc = (1.0 - B.z) + B.z * 2.2 * sin(ph);
+      vn -= A.w * g * osc;
+    }
     frate += B.x * g;
     brate += B.y * g;
   }

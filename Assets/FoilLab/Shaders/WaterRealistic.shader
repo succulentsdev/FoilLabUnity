@@ -108,7 +108,7 @@ Shader "FoilLab/WaterRealistic"
             uniform float4 uLkRefl2;     // (.x,.y) planar fade distances
             uniform float uShoreOn;
             uniform float4 uShoreXf;
-            uniform float uWakeOn, uWakeSize, uWakeHeight;
+            uniform float uWakeOn, uWakeSize, uWakeHeight, uWakeTexel;
             uniform float2 uWakeOrigin;
             TEXTURE2D(uShore); SAMPLER(sampler_uShore);
             TEXTURE2D(uWake); SAMPLER(sampler_uWake);
@@ -177,6 +177,7 @@ Shader "FoilLab/WaterRealistic"
                     float2 wuv = (w.xz - uWakeOrigin) / uWakeSize;
                     float wh = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, clamp(wuv, 0.0, 1.0), 0.0).r;
                     float2 e = min(wuv, 1.0 - wuv);
+                    wh = wh < 0.0 ? wh * 0.45 : wh;   // soft floor: the hull-pressure dip must not carve a flat-bottomed pit
                     w.y += wh * uWakeHeight * uWakeOn * smoothstep(0.0, 0.15, min(e.x, e.y)) * (1.0 - smoothstep(0.25, 0.8, v.uv.x));
                 #endif
                 float height = w.y;
@@ -237,6 +238,39 @@ Shader "FoilLab/WaterRealistic"
                 return g.x * dir + g.y * perp;
             }
 
+            // wind ripples: 8 directional octaves, no lattice. Directions are spread inside an asymmetric wind cone (max spread < 90 deg, no
+            // mirrored pair), wavelengths shrink by the irrational 1.37, slope amplitude decays 0.72 per octave, every octave has its own
+            // phase and a speed tied to its wavelength, and each octave samples a domain that the previous octaves have bent (plus a
+            // low-frequency noise warp) so crests curve instead of forming straight intersecting lines. Octaves fade out by cycles per pixel
+            // and the energy they drop is returned as extra variance, which the caller turns into roughness.
+            float2 rippleSlope(float2 p, float2 wd, float footprint, out float lostVar)
+            {
+                float2 q = p + 3.0 * (float2(noised(p * 0.043 + 3.7).x, noised(p * 0.043 - 8.1).x) - 0.5);
+                float2 g = 0;
+                lostVar = 0;
+                float lam = 6.0 / max(_DetailScale, 0.05);
+                float amp = 0.05;
+                [loop] for (int o = 0; o < 8; o++)
+                {
+                    float fo = (float)o;
+                    float ang = (frac(0.13 + 0.618034 * fo) - 0.5) * 3.4;          // +-1.7 rad max, irregular
+                    float sa, ca; sincos(ang, sa, ca);
+                    float2 d = float2(wd.x * ca - wd.y * sa, wd.x * sa + wd.y * ca);
+                    float k = 6.2831853 / lam;
+                    float w = sqrt(9.81 * k) * 0.55;                                // speed tied to wavelength
+                    float ph = 6.2831853 * frac(sin(fo * 12.9898 + 4.1) * 43758.5453);
+                    float th = k * dot(d, q) - w * _Time.y + ph;
+                    float s, c; sincos(th, s, c);
+                    float fade = 1.0 - smoothstep(0.25, 0.6, footprint / lam);
+                    g += d * (amp * c * fade);
+                    lostVar += 0.5 * amp * amp * (1.0 - fade);
+                    q += float2(-d.y, d.x) * (s * lam * 0.09) + d * (c * lam * 0.03);   // bend the next octave's domain
+                    lam /= 1.37;
+                    amp *= 0.72;
+                }
+                return g;
+            }
+
             // ---- tone map (same curves as WaterFS atmTone) ---------------------------------------------------------
             float3 ToneMap(float3 e)
             {
@@ -288,10 +322,32 @@ Shader "FoilLab/WaterRealistic"
                 float2 wd = dot(uWindDir, uWindDir) > 1e-4 ? normalize(uWindDir) : float2(0.707, 0.707);
                 float windK = lerp(0.35, 1.0, saturate(uWindSpeed / 16.0));
                 float detailFade = 1.0 - smoothstep(0.35 * _DetailFadeDist, _DetailFadeDist, dist);
-                float2 slope = detailLayer(p, wd, 0.9 * _DetailScale, 0.45, 0.075, footprint)
-                             + detailLayer(p, float2(-wd.y, wd.x) * 0.7 + wd * 0.7, 3.1 * _DetailScale, 0.8, 0.032, footprint);
+                float lostVar;
+                float2 slope = rippleSlope(p, wd, footprint, lostVar);
                 slope *= _DetailStrength * windK * detailFade * i.shoreAndFog.x;
                 nWeb = normalize(nWeb + float3(-slope.x, 0, -slope.y));
+                // ---- wake: height-field gradient bends the normal, foam channel + crest steepness drive foam -----
+                float4 wk = 0; float wcr = 0;
+                #if defined(_FL_WAKE)
+                {
+                    float2 wuv = (p - uWakeOrigin) / uWakeSize;
+                    float2 cuv = clamp(wuv, 0.0, 1.0);
+                    float tx = uWakeTexel;
+                    float2 we = min(wuv, 1.0 - wuv);
+                    float wm = uWakeOn * smoothstep(0.0, 0.15, min(we.x, we.y));
+                    wk = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv, 0.0);
+                    float hE = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(tx, 0), 0.0).r;
+                    float hW = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(tx, 0), 0.0).r;
+                    float hN = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv + float2(0, tx), 0.0).r;
+                    float hS = SAMPLE_TEXTURE2D_LOD(uWake, sampler_uWake, cuv - float2(0, tx), 0.0).r;
+                    float texM = tx * uWakeSize;
+                    float wf = 1.0 - smoothstep(1.5 * texM, 6.0 * texM, footprint);
+                    float2 wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * 3.5 * wf;
+                    nWeb = normalize(nWeb + float3(-wg.x, 0, -wg.y));
+                    wcr = saturate(-(hE + hW + hN + hS - 4.0 * wk.r) * 40.0) * wm;
+                    wk *= wm;
+                }
+                #endif
                 float3 N = float3(nWeb.x, nWeb.y, -nWeb.z);          // to Unity world
                 if (uCamUnder > 0.5) N = -N;
 
@@ -336,7 +392,7 @@ Shader "FoilLab/WaterRealistic"
                 inscatter += _SSSColor.rgb * sunCol * sss * _SSSIntensity;
 
                 // ---- Fresnel reflection -----
-                float rough = clamp(sqrt(0.0009 + footprint * footprint * 0.5 + (1.0 - detailFade) * 0.02), 0.03, 0.55);
+                float rough = clamp(sqrt(0.0009 + footprint * footprint * 0.5 + (1.0 - detailFade) * 0.02 + lostVar * _DetailStrength * _DetailStrength * windK * windK), 0.03, 0.55);
                 float F = _FresnelF0 + (1.0 - _FresnelF0) * pow(1.0 - NdotV, _FresnelPower);
                 F *= lerp(1.0, 0.65, saturate(rough * 1.5));
                 float3 R = reflect(-V, N);
@@ -356,7 +412,7 @@ Shader "FoilLab/WaterRealistic"
                     uv += float2(nv.x, nv.y * 2.2) * uPlanarStr * 0.35 * saturate(1.0 - dist / 200.0);
                     float2 e = min(uv, 1.0 - uv);
                     float edge = smoothstep(0.0, 0.03, min(e.x, e.y));
-                    float4 r = SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv, 0.002, 0.998), rough * 6.0);
+                    float4 r = SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv, 0.002, 0.998), max(rough * 6.0, lerp(1.0, 3.0, saturate(dist / 300.0))));   // LOD floor: thin building edges in the half-res mirror shimmer as the ripple normals move
                     float fade = 1.0 - smoothstep(uLkRefl2.x, max(uLkRefl2.y, uLkRefl2.x + 1.0), dist);
                     reflTone = lerp(reflTone, r.rgb / max(r.a, 1e-3), saturate(r.a) * edge * fade * 0.85);
                 }
@@ -384,6 +440,22 @@ Shader "FoilLab/WaterRealistic"
                     inter *= smoothstep(0.30, 0.75, fn + (1.0 - saturate(thick / _FoamDepth)) * 0.45) * _FoamAmount;
                 #endif
                 float foam = saturate(max(cap, inter)) * (1.0 - smoothstep(300.0, 1200.0, dist));
+                float wAir = 0;
+                if (wk.b + wk.a > 0.004)
+                {
+                    // sparse, domain-warped, physics-gated wake foam (no Voronoi)
+                    float amt = saturate(wk.b * 0.4);
+                    float2 wq = p * 2.5 - float2(_Time.y * 0.35, -_Time.y * 0.22);
+                    float2 wrp = 0.65 * (float2(noised(wq).x, noised(wq + 7.7).x) - 0.5) + 0.35 * (float2(noised(wq * 2.13 + 3.3).x, noised(wq * 2.13 - 5.1).x) - 0.5);
+                    float2 lpw = p * 1.7 + wrp * 3.2;
+                    float medN = noised(lpw).x * 0.6 + noised(lpw * 2.3 + 9.1).x * 0.4;
+                    float bubN = noised(lpw * 8.0 + wrp * 4.0 - _Time.y * 0.3).x * 0.55 + noised(lpw * 17.0 - 4.7).x * 0.45;
+                    float drive = saturate(amt * (0.5 + 1.5 * wcr));
+                    float thr = lerp(0.78, 0.42, drive);
+                    float web = smoothstep(thr, thr + 0.14, medN + 0.3 * wcr) * lerp(0.45, 1.0, smoothstep(0.3, 0.72, bubN));
+                    foam = max(foam, min(web * smoothstep(0.0, 0.06, amt), 0.6));
+                    wAir = saturate(0.3 * wk.a + 0.1 * wk.b);
+                }
 
                 // ---- composite (display space, like the rest of this project) -----
                 // the opaque texture already holds display-referred colour, so the bed is blended in display space
@@ -392,6 +464,7 @@ Shader "FoilLab/WaterRealistic"
                 float3 col = lerp(bodyTone, reflTone, saturate(F * _ReflStrength));
                 col += saturate(ToneMap(glint + 1e-5)) * step(0.0001, spec);
                 float3 foamLit = _FoamColor.rgb * (amb * 0.9 + sunCol * NdotL * 0.55 + 0.12);
+                col = lerp(col, ToneMap(_ShallowColor.rgb * 1.4 + 0.08), wAir * (1.0 - foam));   // turquoise aerated water
                 col = lerp(col, ToneMap(foamLit), foam * 0.92);
 
                 if (uCamUnder > 0.5)    // below the surface: attenuate toward the deep tint (cheap, no mirror)

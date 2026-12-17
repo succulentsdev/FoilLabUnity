@@ -640,8 +640,13 @@ float4 planarRefl(float3 Nd, float dist) {
   float4 r = 0.5 * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, u0, lod)
          + 0.25 * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv + sv, ((float2)(0.002)), ((float2)(0.998))), lod)
          + 0.25 * SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, clamp(uv - sv, ((float2)(0.002)), ((float2)(0.998))), lod);
-  float3 rgb = r.rgb / max(r.a, 1e-3);
-  { 
+  // gap fill (Unity-side): thin / partly covered mirror texels let the bright sky through the dark tower reflections and they flash as
+  // the ripple normals move. Colour falls back to a coarse mip where the fine alpha is low, and coverage is boosted.
+  float4 rc = SAMPLE_TEXTURE2D_LOD(uPlanarTex, sampler_uPlanarTex, u0, lod + 2.5);
+  float fillW = saturate(r.a * 2.0);
+  float3 rgb = lerp(rc.rgb / max(rc.a, 1e-3), r.rgb / max(r.a, 1e-3), fillW);
+  r.a = saturate(max(r.a * 1.6, rc.a * 0.85));
+  {
     float ly = dot(rgb, float3(0.2126, 0.7152, 0.0722));
     rgb = lerp(rgb, ((float3)(ly)), PL_DESAT);
     rgb += PL_LIFT * (1.0 - smoothstep(0.0, 0.35, ly));
@@ -807,6 +812,8 @@ void water_fs_main() {
   float4 wk = ((float4)(0.0));
   float2 wg = ((float2)(0.0));
   float wm = 0.0;
+  float wcr = 0.0;
+  #define WK_NGAIN 3.5
   #ifdef USE_WAKE
   {
     float2 wuv = wakeUV(vWorld.xz);
@@ -821,7 +828,9 @@ void water_fs_main() {
     float texM = tx * uWakeSize;
     
     float wf = 1.0 - smoothstep(1.5 * texM, 6.0 * texM, foot);
-    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm;
+    // wave height is tiny in sim units; amplify the gradient so crests/troughs bend sun and planar reflections
+    wg = float2(hE - hW, hN - hS) / (2.0 * texM) * wm * WK_NGAIN;
+    wcr = clamp(-(hE + hW + hN + hS - 4.0 * wk.r) * 40.0, 0.0, 1.0) * wm;   // crest steepness (negative laplacian)
     microVar += (1.0 - wf) * 0.5 * dot(wg, wg);
     wg *= wf;
     wk *= wm;
@@ -1368,24 +1377,22 @@ void water_fs_main() {
     float air = 0.0;
     if(wk.b + wk.a > 0.004) {
       
-      float amt = clamp(wk.b, 0.0, 1.6);
-
-      float fr = clamp(amt, 0.0, 1.0);
-      float lw = lerp(FL_W1, FL_W0, fr * fr);
+      // Foam is ~65% sparser than before and physics-gated: the deposited foam channel (hull entry turbulence)
+      // plus crest steepness (negative laplacian of the wave height). No Voronoi: domain-warped value-noise FBM only.
+      float amt = clamp(wk.b * 0.4, 0.0, 1.0);
+      float fr = amt;
 
       float2 wq = vWorld.xz * FL_WFREQ - float2(uTime * 0.35, -uTime * 0.22);
       float2 wrp = 0.65 * (float2(vnoise(wq), vnoise(wq + 7.7)) - 0.5) + 0.35 * (float2(vnoise(wq * 2.13 + 3.3), vnoise(wq * 2.13 - 5.1)) - 0.5);
-      float2 lpw = vWorld.xz * FL_SCALE + wrp * FL_WARP * 2.0;
-      float web = max(laceW(lpw, uTime * 0.5, lw), 0.7 * laceW(mul(ROT1, lpw) * (FL_FINE / FL_SCALE) + 3.1 + wrp, uTime * 0.7, lw * 0.8));
-      web = web * web * (3.0 - 2.0 * web);
-      float2 bq = float2(dot(vWorld.xz, float2(-uBoatFwd.y, uBoatFwd.x)), dot(vWorld.xz, uBoatFwd));   
-      float turb = vnoise(bq * FL_TURB - float2(0.0, uTime * 0.8)) * 0.55 + vnoise(bq * FL_TURB * 2.2 + float2(uTime * 0.5, 3.1)) * 0.45;
-      web *= lerp(0.2, 1.15, smoothstep(0.28 + 0.25 * (1.0 - fr), 0.78 + 0.12 * (1.0 - fr), turb + 0.08 * wrp.x));
-      web = max(web, 0.350 * smoothstep(0.7, 1.3, amt) * (0.5 + 0.5 * turb));   
-      web = lerp(web, 0.25 * fr, smoothstep(0.06, 0.25, foot));
-      float cov = lerp(web, 1.0, 0.000 * smoothstep(0.85, 1.4, amt));   
-      foam = max(foam, min(cov * smoothstep(0.0, 0.08, amt) * lerp(0.5, 1.0, fr), 0.750));   
-      air = clamp(0.45 * wk.a + 0.2 * wk.b, 0.0, 0.7);
+      float2 lpw = vWorld.xz * 1.7 + wrp * 3.2;
+      float medN = vnoise(lpw) * 0.6 + vnoise(lpw * 2.3 + 9.1) * 0.4;                                  // broken-foam mask
+      float bubN = vnoise(lpw * 8.0 + wrp * 4.0 - uTime * 0.3) * 0.55 + vnoise(lpw * 17.0 - 4.7) * 0.45;  // bubbly micro layer
+      float drive = clamp(amt * (0.5 + 1.5 * wcr), 0.0, 1.0);
+      float thr = lerp(0.78, 0.42, drive);
+      float web = smoothstep(thr, thr + 0.14, medN + 0.3 * wcr) * lerp(0.45, 1.0, smoothstep(0.3, 0.72, bubN));
+      web = lerp(web, 0.2 * fr, smoothstep(0.06, 0.25, foot));
+      foam = max(foam, min(web * smoothstep(0.0, 0.06, amt), 0.6));
+      air = clamp(0.3 * wk.a + 0.1 * wk.b, 0.0, 0.5);
     }
     
     col = lerp(col, srgb2lin(uAirCol), air * (1.0 - foam));

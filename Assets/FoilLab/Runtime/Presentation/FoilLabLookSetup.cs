@@ -35,6 +35,10 @@ namespace FoilLab
                 _probe.transform.SetParent(transform, false);
                 _probe.mode = ReflectionProbeMode.Realtime; _probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
                 _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+                // sky only: the probe re-renders every 0.5 s face by face from a moving point, so any building / terrain / boat in it
+                // pops and swivels in the water's reflection. The planar mirror already reflects the real scene.
+                var env = FindFirstObjectByType<EnvironmentView>();
+                _probe.cullingMask = 1 << (env != null ? env.NoReflectLayer : 4);
                 _probe.resolution = probeResolution; _probe.size = new Vector3(400, 120, 400); _probe.boxProjection = false;
             }
         }
