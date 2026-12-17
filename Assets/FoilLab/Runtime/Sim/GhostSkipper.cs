@@ -13,6 +13,19 @@ namespace FoilLab.Sim
         public const double TrapTau = 1.2;    // s, getting out on / in off the wire
         public const double MoveTau = 0.6;    // s, moving across the boat (tacks, stance changes)
         const double SeatAboveTramp = 0.3;    // body CG above the tramp / deck when seated or hiking
+        public const double FadeFromKt = 8;   // TwoUp.Auto: no ghost weight up to this wind,
+        public const double FadeToKt = 14;    // all of it from this wind (smoothstep between)
+        public const double WindTau = 10;     // s, the wind average that sets it (a gust does not)
+        public const double MassTau = 3;      // s, the weight coming on / off (she settles, she does not drop)
+
+        /// <summary>The ghost's weight for a wind (kt, already averaged).</summary>
+        public static double MassTarget(double max, TwoUp mode, double windKt)
+        {
+            if (max <= 0 || mode == TwoUp.Off) return 0;
+            if (mode == TwoUp.Always) return max;
+            double t = Clamp((windKt - FadeFromKt) / (FadeToKt - FadeFromKt), 0, 1);
+            return max * t * t * (3 - 2 * t);
+        }
 
         /// <summary>Where the ghost wants to be. side: +1 starboard, -1 port (the player's side); trap: 0 hiking .. 1 on the wire;
         /// heelWwDeg: heel to windward of that side (the ghost comes in with the crew when she heels onto them).</summary>

@@ -35,6 +35,7 @@ namespace FoilLab.Sim
         public bool SmallCatRealistic = false;        // opt-in realistic displacement & squat for small beach cats
         public double? CrewMassOverride = null;       // optional live crew mass (kg) for small beach cats
         public CantHold CantHold = CantHold.Auto;     // deck crew's foil cant hold (classes with Foil.Cant only)
+        public TwoUp TwoUp = TwoUp.Auto;              // two-up boats (Mass.GhostMax > 0): the ghost skipper's weight
 
         public SimControls Clone() => (SimControls)MemberwiseClone();
 
@@ -42,7 +43,7 @@ namespace FoilLab.Sim
             o != null && Tws == o.Tws && Twa == o.Twa && MainSheet == o.MainSheet && JibSheet == o.JibSheet && JibFurl == o.JibFurl && CrewX == o.CrewX
             && CrewMode == o.CrewMode && Rake == o.Rake && Foil == o.Foil && Yaw == o.Yaw && Helm == o.Helm && Rudder == o.Rudder && AutoEase == o.AutoEase
             && Gust == o.Gust && Shift == o.Shift && WindSeed == o.WindSeed && AutoRake == o.AutoRake && JibHold == o.JibHold && HullLatK == o.HullLatK
-            && SmallCatRealistic == o.SmallCatRealistic && CrewMassOverride == o.CrewMassOverride && CantHold == o.CantHold;
+            && SmallCatRealistic == o.SmallCatRealistic && CrewMassOverride == o.CrewMassOverride && CantHold == o.CantHold && TwoUp == o.TwoUp;
     }
 
     /// <summary>A partial control update (physics.js setControls({...})): only the non-null fields are applied.</summary>
@@ -56,6 +57,7 @@ namespace FoilLab.Sim
         public AutoEase? AutoEase;
         public bool? AutoRake, SmallCatRealistic;
         public CantHold? CantHold;
+        public TwoUp? TwoUp;
 
         /// <summary>Every field of a full control set (createSim's initial controls, demo start).</summary>
         public static ControlPatch From(SimControls c) => new ControlPatch
@@ -63,7 +65,7 @@ namespace FoilLab.Sim
             Tws = c.Tws, Twa = c.Twa, MainSheet = c.MainSheet, JibSheet = c.JibSheet, JibFurl = c.JibFurl, CrewX = c.CrewX, Rake = c.Rake,
             Rudder = c.Rudder, Gust = c.Gust, Shift = c.Shift, WindSeed = c.WindSeed, JibHold = c.JibHold, HullLatK = c.HullLatK,
             CrewMassOverride = c.CrewMassOverride, CrewMode = c.CrewMode, Foil = c.Foil, Yaw = c.Yaw, Helm = c.Helm,
-            AutoEase = c.AutoEase, AutoRake = c.AutoRake, SmallCatRealistic = c.SmallCatRealistic, CantHold = c.CantHold,
+            AutoEase = c.AutoEase, AutoRake = c.AutoRake, SmallCatRealistic = c.SmallCatRealistic, CantHold = c.CantHold, TwoUp = c.TwoUp,
         };
 
         public void ApplyTo(SimControls c)
@@ -78,6 +80,7 @@ namespace FoilLab.Sim
             if (Helm.HasValue) c.Helm = Helm.Value; if (AutoEase.HasValue) c.AutoEase = AutoEase.Value; if (AutoRake.HasValue) c.AutoRake = AutoRake.Value;
             if (SmallCatRealistic.HasValue) c.SmallCatRealistic = SmallCatRealistic.Value;
             if (CantHold.HasValue) c.CantHold = CantHold.Value;
+            if (TwoUp.HasValue) c.TwoUp = TwoUp.Value;
         }
     }
 
@@ -96,6 +99,10 @@ namespace FoilLab.Sim
     {
         public bool On; public double T, K, Alpha; public VentKind Kind;
     }
+
+    /// <summary>A two-up boat sailed by one player (Mass.GhostMax > 0): the ghost skipper's weight. Auto fades it in with the
+    /// wind (GhostSkipper.FadeFromKt .. FadeToKt), so she floats light in light air and has two-up righting moment in a breeze.</summary>
+    public enum TwoUp { Off, Auto, Always }
 
     public struct CrewPos { public double x, y, z, lever; }
 
@@ -121,6 +128,7 @@ namespace FoilLab.Sim
         public double Ease, EaseI, Hike = 1;
         public CrewPos Crew;
         public CrewPos Ghost; public double GhostTrap;   // the ghost skipper (Mass.Ghost > 0): its position, its wire share 0..1
+        public double GhostKg, GhostWindKt;              // its live weight, and the slow-averaged wind that sets it (TwoUp.Auto)
         public V3 CgB;
         public bool Capsized;
         public double ReT; public bool WasWet, WasVent;
@@ -186,7 +194,7 @@ namespace FoilLab.Sim
         public Contact[] Contacts = Array.Empty<Contact>();
         public readonly List<Piercing> Piercings = new List<Piercing>(16);
         public double Flight, HullDepthMax;
-        public double GhostX, GhostY, GhostZ, GhostTrap;   // the ghost skipper (Mass.Ghost > 0), boat-local; for a future second sailor model
+        public double GhostX, GhostY, GhostZ, GhostTrap, GhostKg;   // the ghost skipper (Mass.Ghost > 0), boat-local; for a future second sailor model
         public double CrewX, CrewY, CrewLever; public int CrewSide; public CrewMode CrewMode;
         public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension, CrewCrouch;
         public int CrewStance; public bool TrapezeHooked, CanHookTrapeze, SmallCatRealisticActive;

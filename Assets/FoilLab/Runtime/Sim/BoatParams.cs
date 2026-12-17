@@ -14,7 +14,8 @@ namespace FoilLab.Sim
     {
         public double Total = 395 * SimMath.LB;   // 179.2 kg, boat + crew
         public double Crew = 68;                   // the player's sailor
-        public double Ghost = 0;                   // the unseen second sailor of a two-up boat (GhostSkipper); part of Total
+        public double Ghost = 0;                   // the unseen second sailor of a two-up boat (GhostSkipper), live kg; part of Total
+        public double GhostMax = 0;                // the class's second sailor, kg (the sim fades Ghost between 0 and this: SimControls.TwoUp)
         public double Ipitch = 330;                // kg·m² about the CG
         public double Iroll = 200;                 // boat alone; the sim adds the crew's share
         public double? Iyaw = null;                // null: Ipitch + Iroll

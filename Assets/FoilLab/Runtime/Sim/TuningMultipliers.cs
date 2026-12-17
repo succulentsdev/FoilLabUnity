@@ -40,6 +40,7 @@ namespace FoilLab.Sim
             boat.Mass.Total = b.Mass.Total * TotalMass;
             boat.Mass.Crew = b.Mass.Crew * TotalMass;
             boat.Mass.Ghost = b.Mass.Ghost * TotalMass;
+            boat.Mass.GhostMax = b.Mass.GhostMax * TotalMass;
             boat.Mass.Iroll = b.Mass.Iroll * TotalMass;
             boat.Mass.Ipitch = b.Mass.Ipitch * TotalMass;
             if (b.Mass.Iyaw.HasValue) boat.Mass.Iyaw = b.Mass.Iyaw.Value * TotalMass;

@@ -172,6 +172,10 @@ namespace SailingSim.UI.Bridge
             var mass = h.Range("Crew mass", 50, 190, 5, null, () => C != null && C.CrewMassOverride.HasValue ? (float)C.CrewMassOverride.Value : _runner != null && _runner.Sim != null ? (float)_runner.Sim.Boat.Mass.Crew : 140f,
                 v => { if (C != null) C.CrewMassOverride = Snap(v, 5); }, v => Mathf.RoundToInt(v) + " kg", "50 kg", "190 kg");
             h.When(mass, SmallCat);
+            // a two-up boat sailed solo (Hobie 16): the unseen skipper's weight. Auto fades it in from 8 to 14 kt of wind
+            var twoUps = (TwoUp[])Enum.GetValues(typeof(TwoUp));
+            var twoUp = h.Seg(new[] { "Solo weight", "Two-up: auto", "Two-up weight" }, () => C != null ? Array.IndexOf(twoUps, C.TwoUp) : -1, i => { if (C != null) C.TwoUp = twoUps[i]; });
+            h.When(twoUp, () => _runner != null && _runner.Sim != null && _runner.Sim.Boat.Mass.GhostMax > 0);
             var real = h.Seg(new[] { "Standard cat", "Realistic cat" }, () => _runner == null ? -1 : _runner.Settings.smallCatRealisticMode ? 1 : 0, i => SetRealistic(i == 1));
             h.When(real, SmallCat);
 

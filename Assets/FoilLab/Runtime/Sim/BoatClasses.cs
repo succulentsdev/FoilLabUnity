@@ -54,7 +54,7 @@ namespace FoilLab.Sim
             var p = new BoatParams { Id = "hobie16", Name = "Hobie 16", Short = "H16", Sub = "Beach cat, no foils", Mode = "displacement" };
             // two-up with one player: a 70 kg ghost skipper (GhostSkipper) rides aft on the player's side, so she has a two-up
             // boat's weight and righting moment (class crews ~130–150 kg)
-            p.Mass.Total = 213 + 70; p.Mass.Crew = 68; p.Mass.Ghost = 70; p.Mass.Ipitch = 550; p.Mass.Iroll = 285;
+            p.Mass.Total = 213 + 70; p.Mass.Crew = 68; p.Mass.Ghost = 70; p.Mass.GhostMax = 70; p.Mass.Ipitch = 550; p.Mass.Iroll = 285;
             var h = p.Hull; h.Count = 2; h.Length = 5.04; h.HalfLength = 2.52; h.CentreZ = 1.005; h.BeamOverall = 2.41; h.Depth = 0.57; h.DeckY = 0.57; h.TramY = 0.85;
             h.RockerBow = 0.18; h.RockerStern = 0.185; h.WaterplaneStiffness = 19000; h.SpringPointsX = new[] { 1.6, 0.0, -1.6 }; h.CrossbarX = new[] { 0.49, -1.52 };
             var r = p.Rig; r.Type = "soft"; r.MainArea = 13.94; r.JibArea = 5.12; r.MainCE = new V3(-0.36, 3.97, 0); r.JibCE = new V3(1.24, 3.1, 0); r.MastX = 0.49; r.MastBaseY = 0.90; r.MastTopY = 8.96; r.CeAftX = 0;

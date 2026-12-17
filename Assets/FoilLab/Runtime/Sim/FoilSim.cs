@@ -336,6 +336,16 @@ namespace FoilLab.Sim
             return new CrewPos { x = x, y = y, z = side * lever, lever = lever };
         }
 
+        /// <summary>The ghost skipper's live weight (TwoUp): eased toward its target, written into Mass.Ghost / Total so the
+        /// dry boat and the player's weight stay as they are (and anything that resets Mass.Ghost is put right here).</summary>
+        void StepGhostMass(double dt)
+        {
+            var M = Boat.Mass; var st = St;
+            double target = GhostSkipper.MassTarget(M.GhostMax, Ctl.TwoUp, st.GhostWindKt);
+            st.GhostKg = dt > 0 ? st.GhostKg + (target - st.GhostKg) * (1 - Math.Exp(-dt / GhostSkipper.MassTau)) : target;
+            M.Total += st.GhostKg - M.Ghost; M.Ghost = st.GhostKg;
+        }
+
         /// <summary>The player's side (+1 starboard): where the ghost skipper sits.</summary>
         int GhostSide() => DirectCrew.Active && DirectCrew.Side != 0 ? DirectCrew.Side : St.TackSide;
 
@@ -418,7 +428,7 @@ namespace FoilLab.Sim
             st.VentRud = new[] { new VentState(), new VentState() };
             st.Hike = Boat.Crew.AutoHike != null ? Math.Max(0, Boat.Crew.AutoHike.Min) : 1;   // Min < 0 (may cross to leeward): start on centreline
             st.Crew = CrewGeom();
-            st.GhostTrap = 0; st.Ghost = GhostTarget();
+            st.GhostTrap = 0; st.GhostWindKt = Ctl.Tws; StepGhostMass(0); st.Ghost = GhostTarget();
             st.CgB = CgBoat();
             st.Capsized = false;
             st.ReT = 0; st.WasWet = true; st.WasVent = false;
@@ -486,6 +496,7 @@ namespace FoilLab.Sim
         SimOutput StepCore(double dt)
         {
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var mass = Boat.Mass;
+            StepGhostMass(dt);
             double m = mass.Total;
             _dtStep = dt;
             UpdateCant(dt);
@@ -743,6 +754,7 @@ namespace FoilLab.Sim
                 tws *= 1 + Ctl.Gust * wn; shiftR = Ctl.Shift * D2R * wsh;
                 st.WindN = wn;
             }
+            if (dt > 0) st.GhostWindKt += (tws / KT - st.GhostWindKt) * (1 - Math.Exp(-dt / GhostSkipper.WindTau));
             else st.WindN = 0;
             if (Model == PhysicsModel.Realism && (WeatherGust != 1.0 || WeatherVeer != 0.0))
             {
@@ -900,7 +912,7 @@ namespace FoilLab.Sim
             o.Contacts = contacts;
             o.Flight = Clamp(-minHullDepth / (0.02 * hull.Length), 0, 1); o.HullDepthMax = minHullDepth;
             o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewZ = st.Crew.z; o.CrewLever = st.Crew.lever;
-            o.GhostX = st.Ghost.x; o.GhostY = st.Ghost.y; o.GhostZ = st.Ghost.z; o.GhostTrap = st.GhostTrap;
+            o.GhostX = st.Ghost.x; o.GhostY = st.Ghost.y; o.GhostZ = st.Ghost.z; o.GhostTrap = st.GhostTrap; o.GhostKg = Boat.Mass.Ghost;
             o.CrewSide = DirectCrew.Active && DirectCrew.Side != 0 ? DirectCrew.Side : st.TackSide;
             o.CrewMode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
             o.CrewForeAftNorm = DirectCrew.Active ? DirectCrew.ForeAftNorm : Ctl.CrewX;
