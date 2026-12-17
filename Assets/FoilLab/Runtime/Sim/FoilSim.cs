@@ -51,6 +51,9 @@ namespace FoilLab.Sim
         double _liftVert, _liftMain, _liftRudder, _foilDrag, _drive, _sideF, _rakeRad, _lee, _fx, _fz;
         readonly double[] _liftSide = new double[2], _wetSide = new double[2];
         readonly bool[] _ventNow = new bool[2];
+        // plain rudder blades: tiller hinge load (Rudder.TillerArm) and ventilation bookkeeping, per step
+        double _hingeQ, _trailNum, _trailDen;
+        readonly bool[] _rudWet = new bool[2]; readonly double[] _rudDepthN = new double[2];   // blade in the water; top depth / chord
 
         public FoilSim(string boatClass = "hobie", SimControls initial = null, IWaveField waves = null, ResetOptions reset = null)
         {
@@ -433,6 +436,7 @@ namespace FoilLab.Sim
             st.Crew = CrewGeom();
             st.GhostTrap = 0; st.GhostWindKt = Ctl.Tws; StepGhostMass(0); st.Ghost = GhostTarget();
             st.CgB = CgBoat();
+            ResetCrewReaction();
             st.Capsized = false;
             st.ReT = 0; st.WasWet = true; st.WasVent = false;
             st.RakeTrim = 0;
@@ -528,6 +532,7 @@ namespace FoilLab.Sim
                 double kg = dt > 0 ? 1 - Math.Exp(-dt / GhostSkipper.MoveTau) : 1;
                 st.Ghost = new CrewPos { x = Lerp(st.Ghost.x, gT.x, kg), y = Lerp(st.Ghost.y, gT.y, kg), z = Lerp(st.Ghost.z, gT.z, kg), lever = gT.lever };
             }
+            StepCrewReaction(dt);
             st.CgB = CgBoat();
             st.Yc = originY + V3.Rot(st.CgB, c0, s0, c1, s1).y;
 
@@ -576,6 +581,7 @@ namespace FoilLab.Sim
             _ob = sync ? (_rz ? H.RealismOrbitalBlend : H.OrbitalBlend) : 1;
             _F = new V3(0, -m * G, 0);
             _M = V3.Zero;
+            ApplyCrewReaction();   // crew pushing off / diving across shoves the hull back (FoilSim.CrewReaction.cs)
 
             // ---- hull buoyancy + hull drag ----
             if (_rz) BeginAccumulate();
@@ -660,7 +666,9 @@ namespace FoilLab.Sim
             // ---- foils ----
             _liftVert = 0; _liftMain = 0; _liftRudder = 0; _foilDrag = 0;
             _liftSide[0] = _liftSide[1] = 0; _wetSide[0] = _wetSide[1] = 0;
+            if (_rz && Boat.Hydro.HullPlaneLiftK > 0 && Ctl.Yaw != YawMode.Classic) for (int hs = 0; hs < 2; hs++) { _liftSide[hs] = _hlLift[hs]; _wetSide[hs] = _hlWet[hs]; }   // the hull stations' lateral plane stands for the strut
             _ventNow[0] = _ventNow[1] = false;
+            _hingeQ = 0; _trailNum = 0; _trailDen = 0; _rudWet[0] = _rudWet[1] = false; _rudDepthN[0] = _rudDepthN[1] = double.PositiveInfinity;
             Out.Piercings.Clear();
             var cf = Boat.Foil; var rc = cf?.RideCtl;
             double flightPrev = _outValid ? Out.Flight : 0, ridePrev = _outValid ? Out.Ride : 0;
@@ -732,9 +740,18 @@ namespace FoilLab.Sim
                 if (r.On)
                 {
                     r.T += dt;
+                    if (Boat.Rudder.VentAlphaDeg > 0 && Boat.Rudder.ElevatorSpan <= 0)
+                    {   // plain blade: out of the water, or low alpha for a moment (alpha tracked in DoSeg), or the top well under
+                        if (!_rudWet[side]) r.On = false;
+                        else if (r.T > H.VentExitTime && (r.Alpha < Boat.Rudder.ReattachDeg * D2R || _rudDepthN[side] > H.VentExitDepth)) r.On = false;
+                        r.Alpha = 0;
+                    }
+                    else
+                    {
                     var rL = ToLevel(new V3(Boat.Rudder.X, Boat.Rudder.TipY, (side != 0 ? 1 : -1) * Boat.Rudder.Z));
                     double d = Surf(rL) - rL.y;
                     if (r.T > H.VentExitTime && d > H.VentExitDepth * Boat.Rudder.ElevatorChord) r.On = false;
+                    }
                 }
             }
 
@@ -915,6 +932,13 @@ namespace FoilLab.Sim
             o.JibFurl = furl;
             o.Ventilating[0] = st.Vent[0].On; o.Ventilating[1] = st.Vent[1].On;
             o.VentRudder[0] = st.VentRud[0].On; o.VentRudder[1] = st.VentRud[1].On;
+            o.HasTillerModel = Boat.Rudder.TillerArm > 0;
+            if (Boat.Rudder.TillerArm > 0)
+            {   // tiller load: positive pushes the tiller toward larger RudderDeg (the helmsman's holding force is the opposite)
+                o.RudderHingeNm = _hingeQ; o.TillerForceN = _hingeQ / (Boat.Rudder.TillerArm * Math.Max(0.1, Boat.Rudder.TillerRatio));
+                o.RudderTrailDeg = _trailDen > 1e-6 ? _trailNum / _trailDen * R2D : double.NaN;
+            }
+            else { o.RudderHingeNm = 0; o.TillerForceN = 0; o.RudderTrailDeg = double.NaN; }
             o.Contacts = contacts;
             o.Flight = Clamp(-minHullDepth / (0.02 * hull.Length), 0, 1); o.HullDepthMax = minHullDepth;
             o.CrewX = st.Crew.x; o.CrewY = st.Crew.y; o.CrewZ = st.Crew.z; o.CrewLever = st.Crew.lever;
@@ -928,6 +952,7 @@ namespace FoilLab.Sim
             o.CrewStance = DirectCrew.Active ? DirectCrew.Stance : (int)Ctl.CrewMode;
             o.CrewCrouch = DirectCrew.Active ? DirectCrew.Crouch : 0.0;
             o.CanHookTrapeze = DirectCrew.Active && DirectCrew.CanHookTrapeze;
+            o.CrewReactX = _crFx; o.CrewReactY = _crFy; o.CrewReactZ = _crFz;
             o.SmallCatRealisticActive = Boat.Realism.SmallCatRealistic;
             o.BowImmersion = _bowImm; o.SternImmersion = _sternImm;
             FillBowTelemetry(o, dt);
@@ -1013,6 +1038,7 @@ namespace FoilLab.Sim
             double sa = Surf(aL), sb = Surf(bL);
             double ya = aL.y - sa, yb = bL.y - sb;   // heights above the local wave surface
             if (ya >= 0 && yb >= 0) { s.ClLag = 0; return; }   // dry: lift rebuilds from nothing on re-entry (Wagner)
+            if (s.Rudder && !s.Elevator) _rudWet[s.Side] = true;
             if (ya < 0 && yb >= 0) { tb = ya / (ya - yb); Out.Piercings.Add(new Piercing { Local = s.A + (s.B - s.A) * tb, Seg = s }); }
             else if (ya >= 0 && yb < 0) { ta = ya / (ya - yb); Out.Piercings.Add(new Piercing { Local = s.A + (s.B - s.A) * ta, Seg = s }); }
             var pa = s.A + (s.B - s.A) * ta; var pb = s.A + (s.B - s.A) * tb;
@@ -1020,6 +1046,9 @@ namespace FoilLab.Sim
             var midL = ToLevel(mid);
             double area = (pb - pa).Length * s.Chord;
             if (area < 1e-5) { s.ClLag = 0; return; }
+            // the hulls' lateral plane lives on the Realism hull stations (HullPlaneLiftK): the stand-in strut then makes no force,
+            // adds no mass, and only still marks where it pierces the surface
+            if (_rz && H.HullPlaneLiftK > 0 && Ctl.Yaw != YawMode.Classic && H.HullStrutArK > 0 && !s.IsWing && !s.Rudder) { s.ClLag = 0; return; }
             if (_rz) AccSegment(s, (pb - pa).Length, midL);
             var vB = V3.RotT(RelVel(midL), _cth, _sth, _cph, _sph);   // boat-frame velocity of the section through the water
             double ux = vB.x;
@@ -1093,6 +1122,16 @@ namespace FoilLab.Sim
                 if (depthTop < H.VentEnterDepth * s.Chord) { if (!v.On) { v.On = true; v.T = 0; } }
                 fac *= 1 - (1 - H.VentLiftFactor) * v.K;
             }
+            if (s.Rudder && !s.Elevator && Boat.Rudder.VentAlphaDeg > 0)
+            {   // a plain blade near the surface at high incidence draws air down its suction side (like a wing's Pierce branch); it reattaches
+                // (FoilSim.cs ventilation recovery) once alpha falls under ReattachDeg or the top is well under
+                var v = st.VentRud[s.Side];
+                _rudDepthN[s.Side] = Math.Min(_rudDepthN[s.Side], depthTop / s.Chord);
+                if (depthTop < H.VentEnterDepth * s.Chord && Math.Abs(alpha) > Boat.Rudder.VentAlphaDeg * D2R) { if (!v.On) { v.On = true; v.T = 0; } }
+                if (v.On) v.Alpha = Math.Max(v.Alpha, Math.Abs(alpha));
+                ventK = v.K;
+                fac *= 1 - 0.5 * v.K;
+            }
             CL *= fac;
             if (_rz)
             {
@@ -1117,6 +1156,16 @@ namespace FoilLab.Sim
             var fB = liftDir * (q * area * CL) + flowDir * (q * area * CD);
             var fL = V3.Rot(fB, _cth, _sth, _cph, _sph);
             ApplyAt(midL, fL);
+            if (s.Rudder && !s.Elevator && Boat.Rudder.TillerArm > 0)
+            {   // hinge moment about the stock: normal force × (CP − pivot), CP aft of the pivot restores the blade toward its flow (weathervane)
+                var RP = Boat.Rudder;
+                double cpK = Math.Max(Clamp((Math.Abs(alpha) - 0.7 * stall) / (0.6 * stall), 0, 1), ventK);   // stalled or ventilated: CP aft
+                double cp = RP.CpAttached + (RP.CpStalled - RP.CpAttached) * cpK;
+                double arm = (cp - RP.PivotFrac) * s.Chord + Math.Max(0, Math.Max(s.A.y, s.B.y) - mid.y) * Math.Tan(RP.RakeDeg * D2R);
+                _hingeQ -= V3.Dot(fB, s.N) * s.N.z * arm;   // generalised force on delta (alpha = delta·N.z + flow angle)
+                double w = q * area;
+                _trailNum += w * (st.Delta - alpha * s.N.z); _trailDen += w;   // delta at which this blade's alpha is zero
+            }
             if (s.IsWing) { _liftVert += fL.y; if (s.Rudder) _liftRudder += fL.y; else _liftMain += fL.y; }
             if (!s.Rudder) { _liftSide[s.Side] += fL.y; _wetSide[s.Side] += area; }
             _foilDrag += -fL.x;

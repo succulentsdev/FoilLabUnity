@@ -28,7 +28,7 @@ namespace FoilLab.Tests
         {
             var c = new SimControls { Tws = tws, Twa = 100, MainSheet = 75, JibSheet = 75, CrewMode = CrewMode.Trapeze, CrewX = -0.8, SmallCatRealistic = true, CrewMassOverride = crewKg };
             var s = new FoilSim("hobie16", c, null, new ResetOptions { Controls = ControlPatch.From(c), U0 = 4, Model = PhysicsModel.Realism });
-            s.Boat.Realism.PerHullWave = perHull;
+            s.Boat.Realism.PerHullWave = perHull; s.Boat.Realism.HullInterference = 0;   // interference has its own tests (CatInterferenceTests)
             var cm = new CatamaranCrewModel();
             cm.Reset(s.Boat, 1, CrewMode.Trapeze, -0.85);
             var a = new Avg(); int nAvg = 0, n = (int)(40 / H);

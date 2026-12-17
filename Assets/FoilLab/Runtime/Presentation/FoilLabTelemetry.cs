@@ -82,6 +82,7 @@ namespace FoilLab
                 string pf = o.Puff > 0.35 ? "puff" : o.Puff < -0.25 ? "lull" : "";
                 string sh = System.Math.Abs(o.WindShiftDeg) >= 1 ? $"shift {Signed(o.WindShiftDeg, 0)}°" : "";
                 _windSub.text = pf.Length > 0 && sh.Length > 0 ? pf + " · " + sh : pf + sh;
+                if (o.HasTillerModel) _windSub.text += (_windSub.text.Length > 0 ? " · " : "") + $"tiller {System.Math.Abs(o.TillerForceN) / 9.81:0.0} kg";
                 // ride chip from out.flight: < 0.05 in water, up to 0.99 skimming, above that flying
                 string chip = o.Flight < 0.05 ? "in water" : o.Flight > 0.99 ? "flying" : "skimming";
                 _chip.text = chip; _chip.style.display = DisplayStyle.Flex;

@@ -197,6 +197,7 @@ namespace FoilLab.Sim
         public double GhostX, GhostY, GhostZ, GhostTrap, GhostKg;   // the ghost skipper (Mass.Ghost > 0), boat-local; for a future second sailor model
         public double CrewX, CrewY, CrewLever; public int CrewSide; public CrewMode CrewMode;
         public double CrewZ, CrewForeAftNorm, CrewLateralNorm, TrapezeExtension, CrewCrouch;
+        public double CrewReactX, CrewReactY, CrewReactZ;   // N, boat frame (+x bow, +y up, +z starboard): the crew's reaction on the hull when moving (FoilSim.CrewReaction.cs)
         public int CrewStance; public bool TrapezeHooked, CanHookTrapeze, SmallCatRealisticActive;
         public double BowImmersion, SternImmersion;
         /// <summary>Bow/stern immersion plus water-deflection inputs. Zero while the hulls are clear of the water.</summary>
@@ -214,6 +215,11 @@ namespace FoilLab.Sim
         public readonly HullEmitter[] Hulls = new HullEmitter[FoilSim.MaxHullEmitters];
         public int HullCount;
         public double WindKt, WindShiftDeg, Puff, RudderDeg, YawRate, TwaTrue, Myaw;
+        /// <summary>Water's hinge moment about the rudder stocks (Nm, both blades; + = pushes the tiller toward larger RudderDeg), the same as a force
+        /// at the tiller extension (N, TillerForceN; the helmsman holds it with the opposite push), and the tiller angle (deg) at which the wet blades
+        /// would sit aligned with their local flow (zero hinge moment; NaN: no blade in the water or no tiller model).</summary>
+        public double RudderHingeNm, TillerForceN, RudderTrailDeg = double.NaN;
+        public bool HasTillerModel;   // the class models tiller load (Rudder.TillerArm > 0)
         public bool Capsized;
         public FoilType Foil; public string BoatClass;
         public double Flap, CantUp, Fr, Rake; public bool AutoRake;

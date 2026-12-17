@@ -96,6 +96,7 @@ namespace FoilLab.Sim
         public double? GhostXAft = null;           // fast / bow-down: how far back the ghost goes (null: stays at GhostX)
         public double? GhostXFwd = null;           // light air: the ghost crews forward by the shrouds (null: stays at GhostX)
         public double GhostZLee = 0.6;             // light air: how far to leeward of the centreline the ghost sits
+        public double ReactionK = 0;               // crew reaction on the hull (FoilSim.CrewReaction.cs): 1 = full −m·a_rel push-back when a crew member moves; 0 off
         public AutoHikeParams AutoHike = null;     // dinghy assist (the sailor hikes only as far as needed)
         public double Lever(CrewMode m) => m == CrewMode.Tramp ? LeverTramp : m == CrewMode.Hike ? LeverHike : LeverTrapeze;
     }
@@ -106,6 +107,14 @@ namespace FoilLab.Sim
         public double X = -2.195, Z = 0.92, TipY = -0.85;
         public double ElevatorSpan = 0.54, ElevatorChord = 0.095;
         public double ElevatorRake = -0.5 * Math.PI / 180;
+        // Tiller load (plain rudder blades only; TillerArm 0 = off, nothing is computed). The blade turns about a vertical-ish stock axis at
+        // PivotFrac of the chord from the leading edge; the centre of pressure sits at CpAttached·c and slides to CpStalled·c as the blade
+        // stalls or ventilates. RakeDeg: the stock axis leans so the blade's lower part trails aft of it, moving the CP aft by depth·tan(rake).
+        // TillerArm: the stock-to-crossbar link (m); TillerRatio: handle travel / crossbar travel (1 = tiller extension drives the crossbar 1:1).
+        public double PivotFrac = 0.25, CpAttached = 0.25, CpStalled = 0.45, RakeDeg = 0, TillerArm = 0, TillerRatio = 1;
+        // Plain-blade ventilation: a blade whose top is within VentEnterDepth·chord of the surface at |alpha| above VentAlphaDeg draws air
+        // down and loses lift until alpha falls under ReattachDeg (0 = blades never ventilate, as before).
+        public double VentAlphaDeg = 0, ReattachDeg = 6;
     }
 
     [Serializable]
@@ -143,6 +152,12 @@ namespace FoilLab.Sim
         /// their friction, so no profile drag).</summary>
         public double HullStrutArK = 0;
         public double HullCrossflowCd = 1.0;
+        /// <summary>> 0 (with HullStrutArK > 0): the hulls' lateral plane is distributed over the Realism hull stations instead of
+        /// the one strut per hull (FoilSim.Hull.cs, HullRealism): slender-body lift U·v·d(a22)/dx from each station's live immersed
+        /// draft (heel-aware), carried to the transom past the max section (viscous separation keeps it; no negative aft lift), plus
+        /// crossflow drag ½ρCd·T·dx·v|v|. This is the one overall lift factor on Jones' ½ρU²·πT²·α (calibrated to the strut model's
+        /// upwind leeway); the fitted HullLatK / HullClrFwd damper is then off for the class. 0: the strut and damper as before.</summary>
+        public double HullPlaneLiftK = 0;
         public double VentEnterDepth = 0.25, VentExitDepth = 0.60, VentExitTime = 0.40, VentLiftFactor = 0.12, PierceVentAlphaDeg = 10;
         public double HullCf = 0.0065, HullWetAreaPt = 0.55;
         public double WaveHump = 0.02, WaveHumpFr = 0.64, WaveHumpW = 0.16, WaveBase = 0.0;
@@ -237,6 +252,7 @@ namespace FoilLab.Sim
         public double DownwindFullK = 0;      // downwind sail shape: mast fully rotated, outhaul and downhaul eased, so the leeward
         public double DownwindFromDeg = 60, DownwindSpanDeg = 30;   // sails carry this much more lift and drag from this AWA (full over the span)
         public bool PerHullWave = false;      // cats: wave drag per hull at its own live load (Rr ∝ Δ^1.5), so flying a hull costs drag
+        public double HullInterference = 0;   // cats (PerHullWave): scale on the Insel/Molland hull-to-hull wave interference τ(Fn, s/L); 0 = off
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
         public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)
         // small-cat realistic mode (all defaults neutral so existing classes stay untouched)

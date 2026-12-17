@@ -2,8 +2,10 @@
 //   Full  — the crew trims (Shift / Ctrl = power up / down), moves the weight, sets the rake, dumps the main in a gust
 //   Sport — you trim (Shift / Ctrl = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
 //   Sim   — Shift / Ctrl sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
-// A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed, eases back to the [ / ] helm trim when
-// let go), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up = sheets out,
+// A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed; let go, it eases back to the [ / ] helm trim, or on
+// a boat with a rudder hinge model (SimOutput.RudderTrailDeg, the small cats) it trails: it drifts to the angle where the blades sit in their
+// flow, at a rate set by the tiller load (light load slow, heavy fast), so she rounds up when you let go; [ / ] then sets an offset from that
+// trail angle (a lightly held tiller), and steering against a heavy load is a little slower; with the hull flown (no blade wet) it stays put), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up = sheets out,
 // sheets in) while you sit on the rail, trapeze or hold the tiller; Ctrl is the crew's there, never a sheet key. Off the rail, walking
 // the trampoline (CatamaranCrewController.PlayerWalking), the keys are off and the helmsman holds the TWA. While you walk the deck (DeckWalkController) InputBlocked holds the
 // keys off: the tiller eases back to the helm trim and the trimmers and the crew carry on. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
@@ -33,6 +35,7 @@ namespace FoilLab
 
         const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5, WHEEL_SHEET = 8, WHEEL_POWER = 0.08, WHEEL_POWER_MAX = 1.6;
         const double TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
+        const double TRAIL_RATE_MIN = 1.5, TRAIL_RATE_MAX = 12, TRAIL_LOAD_N = 80, STEER_LOAD_N = 120;   // trailing tiller: deg/s at light / heavy load (N at the extension); steering against the load slows by 1/(1+F/STEER_LOAD_N)
         static readonly double[][] MANUAL_TRIM = { new[] { 40.0, 92, 92 }, new[] { 60.0, 86, 86 }, new[] { 75.0, 84, 84 }, new[] { 90.0, 80, 80 }, new[] { 105.0, 74, 74 },
             new[] { 120.0, 64, 62 }, new[] { 140.0, 50, 46 }, new[] { 160.0, 38, 34 }, new[] { 180.0, 28, 24 } };
 
@@ -112,8 +115,20 @@ namespace FoilLab
                 int tr = ((Down(kb, Key.LeftBracket) || (pad != null && pad.leftShoulder.isPressed)) ? 1 : 0)
                        - ((Down(kb, Key.RightBracket) || (pad != null && pad.rightShoulder.isPressed)) ? 1 : 0);
                 if (tr != 0) _trim = Clamp(_trim + tr * TRIM_RATE * dt, -lim / 2, lim / 2);
-                if (steer != 0) _tiller += steer * TILLER_RATE / (1 + kt / 15) * dt;
-                else _tiller += Clamp(_trim - _tiller, -TILLER_RETURN * dt, TILLER_RETURN * dt);
+                bool hingeBoat = _o != null && _o.HasTillerModel;   // a boat with a hinge model
+                bool hinge = hingeBoat && !double.IsNaN(_o.RudderTrailDeg);   // ... and a blade in the water
+                double load = _o != null ? System.Math.Abs(_o.TillerForceN) : 0;
+                if (steer != 0)
+                {
+                    double slow = hinge && steer * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
+                    _tiller += steer * TILLER_RATE / (1 + kt / 15) / slow * dt;
+                }
+                else if (hinge)
+                {   // released / lightly held: drifts to the blades' zero-moment angle (plus the [ / ] offset), faster the heavier the load
+                    double rate = TRAIL_RATE_MIN + (TRAIL_RATE_MAX - TRAIL_RATE_MIN) * Clamp(load / TRAIL_LOAD_N, 0, 1);
+                    _tiller += Clamp(_o.RudderTrailDeg + _trim - _tiller, -rate * dt, rate * dt);
+                }
+                else if (!hingeBoat) _tiller += Clamp(_trim - _tiller, -TILLER_RETURN * dt, TILLER_RETURN * dt);
                 _tiller = Clamp(_tiller, -lim, lim);
                 c.Rudder = _tiller;
                 _twa = _o != null ? _o.TwaTrue : c.Twa;

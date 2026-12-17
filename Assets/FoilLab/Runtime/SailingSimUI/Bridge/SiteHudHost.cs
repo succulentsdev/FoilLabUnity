@@ -65,6 +65,7 @@ namespace SailingSim.UI.Bridge
             t.RakeDeg = (float)o.Rake;
             t.AutoRake = o.AutoRake && Math.Abs(o.Rake - sim.Ctl.Rake) > 0.05;
             t.RudderDeg = (float)o.RudderDeg;
+            t.HasTiller = o.HasTillerModel; t.TillerN = (float)o.TillerForceN;
             t.WindKt = (float)o.WindKt;
             t.Puff = (float)o.Puff;
             t.ShiftDeg = (float)o.WindShiftDeg;

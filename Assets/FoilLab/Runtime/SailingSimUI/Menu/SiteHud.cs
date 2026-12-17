@@ -18,6 +18,8 @@ namespace SailingSim.UI
     {
         public float SpeedKt, RideCm, PitchDeg, RollDeg, LiftPct, RakeDeg, RudderDeg, WindKt, Puff, ShiftDeg, Flight;
         public bool Vent, AutoRake;
+        /// <summary>Tiller load at the extension (N, + pushes toward larger RudderDeg); HasTiller false: the class has no tiller model, no bar.</summary>
+        public float TillerN; public bool HasTiller;
     }
 
     /// <summary>What SiteHud needs from the game. Called from Update; keep the getters cheap.</summary>

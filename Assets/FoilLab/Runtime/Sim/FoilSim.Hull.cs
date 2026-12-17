@@ -27,6 +27,14 @@ namespace FoilLab.Sim
         double _residDrag, _fricDrag, _bowImm, _sternImm, _wetLen;
         double _buoyDesign;                                               // design buoyancy per hull, N (the load _gMax is set for)
         readonly double[] _buoyH = new double[2], _buoyHz = new double[2];   // per hull, this step: buoyancy, N; Σ buoyancy·z (level frame)
+        double[] _hpEnv = Array.Empty<double>();                          // HullPlaneLiftK: per station, running max of ρπT²/2 from the bow aft (n + 1 entries)
+        readonly double[] _hpSide = new double[2];                         // HullPlaneLiftK, per hull: lateral (boat z) force of its plane, N
+        /// <summary>Lateral force of one hull's distributed lateral plane this step (HullPlaneLiftK; boat z, N; 0 when the class has none). Hull 0 is the port one.</summary>
+        public double HullPlaneSideForce(int hull) => _hpSide[hull & 1];
+        double _hpMx;
+        /// <summary>Centre of the distributed lateral plane's force, m forward of the CG (HullPlaneLiftK classes; 0 with no force).</summary>
+        public double HullPlaneClrX => Math.Abs(_hpSide[0] + _hpSide[1]) > 1 ? _hpMx / (_hpSide[0] + _hpSide[1]) : 0;
+        readonly double[] _hlLift = new double[2], _hlWet = new double[2];   // HullPlaneLiftK, per hull: vertical part of the lateral force, N; ρ-free wetted plane area T·dx, m² (feed Out.LiftSide / WetSide)
         bool _hullBuiltSmallCat;
         HullWaterline _hullModel;   // Realism.HullFromModel: the sections are the boat model's own (HullWaterlines), not the section law
         double _hullBuiltRestDraft = double.NaN, _hullBuiltHalfBeam = double.NaN, _hullBuiltDesignMass = double.NaN;
@@ -50,6 +58,7 @@ namespace FoilLab.Sim
                 _tPmin = new double[n * NPhi]; _tPmax = new double[n * NPhi];
             }
             if (_contactsR.Length != n * _nHulls) _contactsR = new Contact[n * _nHulls];
+            if (_hpEnv.Length != n + 1) _hpEnv = new double[n + 1];
             double halfBeam = R.HalfBeam ?? (_nHulls == 2 ? 0.06 * h.Length : 0.45 * h.BeamOverall);
             _hullScale = halfBeam;
             double need = (R.DesignMass ?? Boat.Mass.Total) / RHO_WATER;
@@ -309,6 +318,7 @@ namespace FoilLab.Sim
             var st = St; var H = Boat.Hydro; var hull = Boat.Hull; var R = Boat.Realism;
             double m = Boat.Mass.Total;
             buoy = 0; wetArea = 0; nWet = 0; _fricDrag = 0; _gzM = 0; _clrM = 0; _clrF = 0; _rudStall = false;
+            _hlLift[0] = _hlLift[1] = 0; _hlWet[0] = _hlWet[1] = 0; _hpSide[0] = _hpSide[1] = 0; _hpMx = 0;
             _bowImm = 0; _sternImm = 0; _wetLen = 0;
             _buoyH[0] = _buoyH[1] = 0; _buoyHz[0] = _buoyHz[1] = 0;
             int n = _nSt; double dx = hull.Length / n, cth = Math.Max(0.3, _cth), cph = Math.Cos(st.Ph);
@@ -316,6 +326,8 @@ namespace FoilLab.Sim
             double cf = 0.075 / (lg * lg) * (1 + R.FormK);
             double grip = dyn ? Clamp(Hypot(st.U, st.W) / H.HullGripRefU, H.HullGripMin, 1.5) : 1;
             double latK = dyn ? (Ctl.HullLatK ?? H.HullLatK) : 1;
+            // distributed lateral plane (Hobie 16): the stations carry the grip, so the fitted damper below is off
+            bool plane = dyn && H.HullPlaneLiftK > 0 && n > 2;
             double mShare = (m + st.MaHeave) / (n * _nHulls);
             double fr = Math.Abs(st.U) / Math.Sqrt(G * hull.Length);
             double frLift = Clamp(fr - 0.35, 0, 1.2);
@@ -338,6 +350,19 @@ namespace FoilLab.Sim
                     if (imm > 0.003) wl += dx;
                 }
                 if (wl > _wetLen) _wetLen = wl;
+                if (plane)
+                {
+                    // sectional added mass ρπT²/2 on the live heel-aware draft, as a running maximum from the bow aft: the lift builds
+                    // where it grows going aft and is kept (never turned negative) once past the max section: the flow separates
+                    // off the run and transom, the Kutta-like practice for ship hulls, so total lift = U·v·(max section's a22)
+                    double env = 0; _hpEnv[n] = 0;
+                    for (int j = n - 1; j >= 0; j--)
+                    {
+                        double Tj = Clamp(_kd[j] * Math.Abs(cph), 0, _stDs[j]);
+                        env = Math.Max(env, 0.5 * RHO_WATER * Math.PI * Tj * Tj);
+                        _hpEnv[j] = env;
+                    }
+                }
                 for (int i = 0; i < n; i++)
                 {
                     Lookup(i, st.Ph, _kd[i], out double a, out double cy, out double cz, out double g, out double bwl, out double pmax);
@@ -374,15 +399,33 @@ namespace FoilLab.Sim
                     double T = Clamp(_kd[i] * Math.Abs(cph), 0, _stDs[i]);
                     double gw = dyn ? latK * Math.Max(0.1, 1 + H.HullClrFwd * _stU[i]) * grip : 1;
                     double tGrip = Math.Max(0, (_kd[i] + _stY0[i] - _stKeel[i]) * Math.Abs(cph));   // lateral plane: hull plus its class keel line
-                    double cLat = _latDmp * 2.5 * gw * Math.Min(1, tGrip / H.RefDraft);
+                    double cLat = plane ? 0 : _latDmp * 2.5 * gw * Math.Min(1, tGrip / H.RefDraft);
+                    V3 fLat = new V3(0, 0, -cLat * v.z);
+                    if (plane)
+                    {
+                        // slender-body lateral plane at this station, in the boat frame (heel and pitch projected out of the flow)
+                        var vb = V3.RotT(v, _cth, _sth, _cph, _sph);
+                        double ux = vb.x, vz = vb.z, vv = ux * ux + vz * vz;
+                        double dm = _hpEnv[i] - _hpEnv[i + 1];   // ≥ 0 by construction
+                        double lf = Clamp((ux - 0.2) / 0.6, 0, 1); lf = lf * lf * (3 - 2 * lf);   // no lift below ~0.2 m/s: crossflow drag only
+                        // incidence = flow angle + the asymmetric hull's camber, lifting toward each hull's curved outboard side
+                        double alpha = Math.Atan2(-vz, Math.Max(ux, 1e-3)) + H.HullCamberDeg * D2R * (hIdx == 0 ? -1 : 1);
+                        double lift = H.HullPlaneLiftK * lf * vv * dm * Math.Sin(alpha) * Math.Cos(alpha);   // = K·U·v·Δa22 at small angles
+                        double crossCd = 0.5 * RHO_WATER * H.HullCrossflowCd * T * dx;
+                        double fn = lift - crossCd * vz * Math.Abs(vz);
+                        fLat = V3.Rot(new V3(0, 0, fn), _cth, _sth, _cph, _sph);
+                        // linearised for the implicit sway / yaw / roll damping: dFn/dvz
+                        cLat = (H.HullPlaneLiftK * lf * Math.Max(ux, 0) * dm + 2 * crossCd * Math.Abs(vz)) * cph * cph;
+                        _hlLift[hIdx] += fLat.y; _hlWet[hIdx] += T * dx; _hpSide[hIdx] += fn; _hpMx += fn * (cL.x - _cgPos.x);
+                    }
                     double fyMin = -0.7 * m * G / (n * _nHulls);
                     double vertical = fb + fd + fSquat - cI * v.y;
                     double fy = Math.Max(vertical, fyMin);
                     if (hullPressure)
                         fy += HullPressureAt(pressureIndex, cL, v.y, bwl * dx, cI, m * G / (n * _nHulls), vertical - fyMin);
-                    ApplyAt(cL, new V3(surfX, fy, surfZ - cLat * v.z));
+                    ApplyAt(cL, new V3(surfX + fLat.x, fy + fLat.y, surfZ + fLat.z));
                     buoy += fb; _buoyH[hIdx] += fb; _buoyHz[hIdx] += fb * cL.z;
-                    _gzM += fb * (cL.z - _cgPos.z); double fz = -cLat * v.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR
+                    _gzM += fb * (cL.z - _cgPos.z); double fz = fLat.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR
                     double sw = g * dx; wetArea += sw;
                     double ff = 0.5 * RHO_WATER * v.x * Math.Abs(v.x) * sw * cf;
                     ApplyAt(cL, new V3(-ff, 0, 0)); _fricDrag += ff;
@@ -424,7 +467,8 @@ namespace FoilLab.Sim
         /// Realism.PerHullWave (cats): each hull pays for its own load. The wall's slenderness law, Rr/Δ ∝ (L/∇^⅓)^-1.5, read per
         /// hull at its live displacement gives Rr ∝ Δ^1.5: a lee hull carrying the whole boat (windward hull flying) makes about
         /// 1.4× the wave drag the two hulls made between them, and each hull's share acts on its own side (a yaw moment).
-        /// Hull-to-hull wave interference is not modelled.</summary>
+        /// Realism.HullInterference: both hulls in the water add the Insel/Molland catamaran interference factor (InterferenceFactor, Fn on
+        /// hull length, s/L from the hull spacing and Hull.Length), faded out as one hull flies (InterferenceWeight).</summary>
         double ResidualDrag(double buoy, double fr, double originY)
         {
             double s = fr / 0.45, s2 = s * s, s6 = s2 * s2 * s2;
@@ -442,12 +486,14 @@ namespace FoilLab.Sim
             // each hull's load: its share of the buoyancy times the boat's weight (squat suction is part of the wave system the
             // wall already prices, so it does not count as load). Both hulls down at design mass: exactly the old wall.
             _residDrag = 0;
+            double tau = Boat.Realism.HullInterference > 0
+                ? Boat.Realism.HullInterference * InterferenceFactor(fr, 2 * Boat.Hull.CentreZ / Math.Max(1e-6, Boat.Hull.Length)) * InterferenceWeight(_buoyH[0], _buoyH[1]) : 0;
             double wK = Boat.Mass.Total * G / Math.Max(1e-6, buoy * _buoyDesign);
             for (int h = 0; h < 2; h++)
             {
                 double b = _buoyH[h];
                 if (b <= 0) continue;
-                double r = HullWaveLoad(b * wK), d = b * k * r;
+                double r = HullWaveLoad(b * wK), d = b * k * r * (1 + tau);
                 _residDrag += d;
                 ApplyAt(new V3(_cgPos.x, originY, _buoyHz[h] / b), new V3(-d * sgn, 0, 0));
             }

@@ -16,7 +16,7 @@ namespace SailingSim.UI
     public sealed partial class SiteHud
     {
         static readonly (string id, string label)[] Cams = { ("follow", "Follow"), ("bow", "Foil"), ("fpv", "Helm"), ("orbit", "Orbit") };
-        const float TeleH = 96f, LiftBarW = 118f, LiftBarMax = 150f;
+        const float TeleH = 96f, LiftBarW = 118f, LiftBarMax = 150f, TillBarW = 200f, TillBarN = 120f;
 
         sealed class CamBtn { public string Id; public Image Box, Border; public RectTransform IconOff, IconOn; public TMP_Text Label; public bool Hover; public int State = -1; }
         readonly List<CamBtn> _camBtns = new List<CamBtn>();
@@ -26,6 +26,7 @@ namespace SailingSim.UI
         // live numbers
         HelmNumber _nSpeed, _nRide, _nPitch, _nRoll, _nLift, _nRake, _nRud, _nWind, _nShift;
         TMP_Text _tSpeedTxt, _tChip, _tVent, _tAuto, _tPuff, _tShift;
+        Image _tTillTrack, _tTillFill, _tTillTick; int _tillPx = int.MinValue; float _tillCx; bool _tillOn;   // tiller load bar (centre = no load, + one side to the other)
         Image _tChipBox, _tLiftFill; RectTransform _liftFillRt;
         SparkGraphic _spark; Canvas _sparkCanvas;
         SiteTelemetry _tel; float _sparkClock = -1f;
@@ -162,6 +163,12 @@ namespace SailingSim.UI
             _tPuff = Tag(c4 + 16, 74, 44, "PUFF", th.Good); _tPuff.gameObject.SetActive(false);
             _tShift = HelmKit.Text(live, "", HelmTextRole.Label, th); _tShift.fontSize = 10.5f; _tShift.richText = true;
             SiteKit.At(_tShift.rectTransform, c4 + 62, 74, 120, 16); _tShift.gameObject.SetActive(false);
+            // tiller load: a centre-zero bar under the helm number, full scale TillBarN (the helmsman's push is the opposite of the water's)
+            _tillCx = c4 + 16 + TillBarW / 2;
+            _tTillTrack = HelmKit.Fill(_tele, "TillTrack", HelmTheme.A(th.Text, 0.14f)); SiteKit.At(_tTillTrack.rectTransform, c4 + 16, 90, TillBarW, 3);
+            _tTillFill = HelmKit.Fill(live, "TillFill", th.Accent); SiteKit.At(_tTillFill.rectTransform, c4 + 16 + TillBarW / 2, 90, 0, 3);
+            _tTillTick = HelmKit.Fill(_tele, "TillTick", th.Text); SiteKit.At(_tTillTick.rectTransform, c4 + 16 + TillBarW / 2, 87, 1, 9);
+            _tTillTrack.gameObject.SetActive(false); _tTillFill.gameObject.SetActive(false); _tTillTick.gameObject.SetActive(false);
 
             // 10 s ride sparkline, on its own canvas
             float c5 = Cell("Ride · 10 s", 124);
@@ -226,6 +233,17 @@ namespace SailingSim.UI
             _nRake.Set(t.RakeDeg);
             bool auto = t.AutoRake; if (auto != _autoOn) { _autoOn = auto; _tAuto.gameObject.SetActive(auto); }
             _nRud.Set(t.RudderDeg);
+            if (t.HasTiller != _tillOn) { _tillOn = t.HasTiller; _tTillTrack.gameObject.SetActive(_tillOn); _tTillFill.gameObject.SetActive(_tillOn); _tTillTick.gameObject.SetActive(_tillOn); _tillPx = int.MinValue; }
+            if (_tillOn)
+            {
+                int tp = Mathf.RoundToInt(Mathf.Clamp(t.TillerN / TillBarN, -1, 1) * TillBarW / 2);
+                if (tp != _tillPx)
+                {
+                    _tillPx = tp;
+                    var rt = _tTillFill.rectTransform; SiteKit.At(rt, _tillCx + Mathf.Min(0, tp), 90, Mathf.Abs(tp), 3);
+                    float f = Mathf.Clamp01(Mathf.Abs(t.TillerN) / TillBarN); _tTillFill.color = f > 0.65f ? _th.Danger : f > 0.35f ? _th.Good : _th.Accent;
+                }
+            }
             _nWind.Set(t.WindKt);
 
             // ride state (out.flight: < 0.05 in water, up to 0.99 skimming, above that flying): colours change on a state change only

@@ -59,8 +59,12 @@ namespace FoilLab.Sim
             h.RockerBow = 0.18; h.RockerStern = 0.185; h.WaterplaneStiffness = 19000; h.SpringPointsX = new[] { 1.6, 0.0, -1.6 }; h.CrossbarX = new[] { 0.49, -1.52 };
             var r = p.Rig; r.Type = "soft"; r.MainArea = 13.94; r.JibArea = 5.12; r.MainStopDeg = 72;   // the leeward shroud: chainplate ~0.3 m aft of the mast, ~1.0 m out
             r.MainCE = new V3(-0.36, 3.97, 0); r.JibCE = new V3(1.24, 3.1, 0); r.MastX = 0.49; r.MastBaseY = 0.90; r.MastTopY = 8.96; r.CeAftX = 0;
-            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75; c.GhostX = -0.7; c.GhostXAft = -1.75; c.GhostXFwd = 0.2; c.GhostZLee = 0.6; c.XMinFast = -1.75;   // 10 kt+: one foot on the corner casting, one on the hull
+            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75; c.GhostX = -0.7; c.GhostXAft = -1.75; c.GhostXFwd = 0.2; c.GhostZLee = 0.6; c.XMinFast = -1.75; c.ReactionK = 1;   // 10 kt+: one foot on the corner casting, one on the hull
             var u = p.Rudder; u.X = -2.59; u.Z = 1.005; u.TipY = -0.45; u.ElevatorSpan = 0; u.ElevatorChord = 0.095; u.ElevatorRake = 0;
+            // Tiller load. Assumptions (no published drawings, tuned so helm loads read as the class's light 2-8 kgf): cassette blade pinned
+            // ahead of its quarter chord (pivot 0.20 c), 2 deg of rake, 0.20 m tiller arm on each stock to the crossbar, extension drives it 1:1.
+            // The blade ventilates above ~10 deg when its top is at the surface.
+            u.PivotFrac = 0.20; u.RakeDeg = 2; u.TillerArm = 0.20; u.TillerRatio = 1; u.VentAlphaDeg = 10;
             p.Hydro.HullWetAreaPt = 0.62; p.Hydro.PlatformCdA = 1.3; p.Hydro.GhostCdA = 0.5;
             // Asymmetric hulls, curved outboard and flat inboard: the model's waterline mean line bows ~25 mm outboard (0.6 % of
             // LWL), a thin-airfoil zero-lift angle of 0.4–1.1° over drafts 0.10–0.22 m. So the loaded leeward hull lifts slightly to
@@ -69,16 +73,21 @@ namespace FoilLab.Sim
             // the struts are the hulls' lateral plane (no boards): immersed span ~0.4 m on a 1.3 m chord is aspect ratio ~0.3; the
             // hull's sides and the surface lift it to ~1.5× that. Slope ~0.7/rad (not a board's 3.6), crossflow Cd 1 (round-bilge V)
             p.Hydro.HullStrutArK = 1.5; p.Hydro.HullCrossflowCd = 1.0;
+            // ...but the grip is spread over the 15 hull stations (slender-body lift from each station's live draft), the strut then
+            // only marking its piercing point. HullPlaneLiftK is one overall factor on Jones' ½ρU²·πT²·α at the max section's draft
+            // (the model's ~0.2 m deep, rockered hulls grip like the old strut model at 1.6: a sharp-keeled hull's sides and the
+            // surface give more than a double-body of the same draft); calibrated so 12 / 15 kt TWA 50 keep the strut model's leeway
+            p.Hydro.HullPlaneLiftK = 1.6;
             p.Foil = Foils.BuildClassFoil(new ClassFoilSpec
             {
                 X = 0.49, Main = new[] { ZY(P(0.83, 0.20), P(0.83, -0.22)) }, Chords = new[] { new[] { 1.3 } }, Kinds = new[] { new[] { S } },
                 RudderX = -2.59, RudderZ = 1.005, RudderYTop = 0.25, RudderTipY = -0.45, RudderChord = 0.22, ElevSpan = 0, ElevChord = 0,
             });
-            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.13, FMast = 0.09, FSail = 0.07, FAppend = 0.09, HeaveCv = 0.7, SwayCh = 0, HalfBeam = 0.19, RestDraft = 0.17,
+            p.Realism = new RealismParams { FHull = 0.62, FPlatform = 0.13, FMast = 0.09, FSail = 0.07, FAppend = 0.09, HeaveCv = 0.7, SwayCh = 0.9, MunkK = 0.2, HalfBeam = 0.19, RestDraft = 0.17,
                 // Buoyancy is the model hull's own (hobie-16/Hull waterlines, 15 stations): LWL 4.6 m, fine bow and full transom, banana
                 // rocker. The empty boat's LCB is x -0.15 (= CgBoatX: she floats level); with crew she trims stern-down. 0.17 m: the model's
                 // level draft at 213 kg. The section-law values below only feed what still reads them (emitters, hull look)
-                HullFromModel = true, Stations = 15, PerHullWave = true,
+                HullFromModel = true, Stations = 15, PerHullWave = true, HullInterference = 1,
                 // speed calibration 2026-12-17 (no published H16 polar; anchors: ~22.5 kt advertised top speed, 20–22 kt GPS reports):
                 // sails at 1.15 of the VPP lift, and wave drag that keeps climbing past the hump
                 SailClK = 1.15, ResidRise = 1.0, DownwindFullK = 0.4,
@@ -86,7 +95,9 @@ namespace FoilLab.Sim
                 // trims a little bow-up beyond, as slender semi-displacement hulls do. Without it she trimmed bow-down with speed and
                 // pitchpoled broad reaching in 20 kt
                 DynLift = 0.6, DynLiftFwd = 1.0,
-                RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0: the lateral-plane struts already stand in for the hulls
+                RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0.9: each station's own sway added mass (ρπT²/2 per metre) on its live draft; the lift is built on it too (HullPlaneLiftK).
+                // MunkK 0.2 (was 0.3): the distributed lift is bow-weighted where the draft grows and already turns the bow across the
+                // flow, which is most of what the ideal-fluid Munk moment does to a hull; the explicit term keeps the remainder
             return p;
         }
 
