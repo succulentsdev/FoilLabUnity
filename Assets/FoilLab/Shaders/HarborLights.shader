@@ -1,6 +1,7 @@
 // HarborLights.shader — the harbour's tiny lights (Embarcadero lamp posts, red rooftop aviation lights): vertex-coloured additive points that
 // fade in when the sun is under ~12 degrees (the main light's elevation, so no script drives it). Depth-tested, no depth write, kept well under
-// the 1.2 bloom threshold: they read as lights without haloing. Built by HarborLights.Emit.
+// the 1.2 bloom threshold: they read as lights without haloing. Built by HarborLights.Emit. Crown outline strips (CrownLights) share the mesh: vertex rgb is
+// pre-multiplied by CrownLights.Glow (1.5), so peak = rgb(<=1) x 1.5 x _Gain 0.6 x a 0.92 ~ 0.83, still under bloom; Glow ~2.5 would tip them just over for a soft halo.
 Shader "FoilLab/HarborLights"
 {
     Properties { _Gain ("Gain (frame units)", Float) = 0.6 }

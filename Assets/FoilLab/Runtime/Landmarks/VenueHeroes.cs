@@ -216,6 +216,11 @@ namespace FoilLab
         // Hyatt #B8AE9E sandstone and navy bands; Marriott mirrored blue; Emerald Plaza teal glass over grey-green spandrels.
         static (string set, Color glass, Color stone, float refl, Vector4 remap) Look(string hero, string group)
         {
+            if (group == "window")   // Manchester Grand Hyatt glazing: the all-glass scan (every texel a pane, so every bay gets FL_Interior's rooms and the night lamps) tinted warm dark brown so the day look stays the old
+            {                        // flat "window" colour (~#3A2F29); refl 0.05 + Fresnel floor 0.03 + no sky fill = a matte dark pane that mirrors little sky; stone tint = the same brown for any unmasked texel
+                bool scan = CityFacades.Library.IndexOf(CityFacades.Glass1) >= 0;
+                return (scan ? CityFacades.Glass1 : CityFacades.BlueGlass, new Color(.030f, .020f, .014f, 1f), new Color(.030f, .020f, .014f, 1f), 0.05f, new Vector4(0f, 1f, .03f, 0f));
+            }
             if (group == "precast") return (CityFacades.Office, new Color(.016f, .031f, .056f, .95f), new Color(.68f, .61f, .50f, 1f), 0.7f, new Vector4(0f, 1f, .12f, .22f));
             if (hero.StartsWith("Emerald")) return (CityFacades.BlueGlass, new Color(.014f, .056f, .042f, 1f), new Color(.22f, .26f, .24f, .85f), 0.9f, new Vector4(0f, 1f, .18f, .30f));
             if (hero.StartsWith("Marriott"))   // mirrored blue curtain wall: the all-glass scan when it is packed, else the navy-slate set with dark blue-grey spandrels between the panes
@@ -227,14 +232,15 @@ namespace FoilLab
         }
 
         static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
-        static Material FacadeMat(Material baseMat, (string set, Color glass, Color stone, float refl, Vector4 remap) look)
+        static Material FacadeMat(Material baseMat, (string set, Color glass, Color stone, float refl, Vector4 remap) look, Vector4 flood = default)
         {
-            string key = look.set + look.glass + look.stone + look.refl + look.remap;
+            string key = look.set + look.glass + look.stone + look.refl + look.remap + "|f" + flood;
             if (Mats.TryGetValue(key, out var m) && m != null) return m;
             int idx = CityFacades.Library.IndexOf(look.set); if (idx < 0) return null;
             m = new Material(CityFacades.Material(baseMat, idx)) { name = "hero facade " + look.set };
             m.SetColor("_FacadeGlassTint", look.glass); m.SetColor("_FacadeStoneTint", look.stone); m.SetFloat("_GlassRefl", look.refl); m.SetVector("_FacadeGlassRemap", look.remap);
             m.SetVector("_FacadePbr", new Vector4(.20f, .87f, .16f, 1));   // matte stone 0.20, glass smoothness 0.87 / metallic 0.16
+            m.SetVector("_FacadeFlood", flood);   // night floodlight wash (Terrain.shader): rgb warm, a strength, 0 = off
             return Mats[key] = m;
         }
 
@@ -280,17 +286,18 @@ namespace FoilLab
                 if (ht != null) tint *= ht.WallMul;
                 foreach (var gr in h.Groups)
                 {
-                    bool fac = facades && (gr.Name == "glass" || gr.Name == "precast");
+                    bool hyWin = gr.Name == "window" && h.Name.StartsWith("Manchester Grand Hyatt");   // the Hyatt's glazing strips go through the facade shader (lit rooms at night); other heroes' "window" stays flat
+                    bool fac = facades && (gr.Name == "glass" || gr.Name == "precast" || hyWin);
                     Buf buf = flat; Color col = Flat.TryGetValue(gr.Name, out var fc) ? fc : Flat["concrete"]; Color flatCol = col;
                     var wallMat = !fac && facades && WallPbrHero(h.Name) ? WallMaterial(baseMat, gr.Name) : null;
                     if (wallMat != null) { if (!bufs.TryGetValue(wallMat, out buf)) bufs[wallMat] = buf = new Buf { Mat = wallMat, Name = "heroes " + gr.Name + " pbr" }; col = tint; }
                     if (fac)
                     {
                         var look = Look(h.Name, gr.Name);
-                        if (ht != null) look = (look.set, ht.HasGlass ? ht.Glass : look.glass, ht.HasStone ? ht.Stone : look.stone, ht.Refl >= 0f ? ht.Refl : look.refl, look.remap);
-                        var m = FacadeMat(baseMat, look);
+                        if (ht != null && !hyWin) look = (look.set, ht.HasGlass ? ht.Glass : look.glass, ht.HasStone ? ht.Stone : look.stone, ht.Refl >= 0f ? ht.Refl : look.refl, look.remap);
+                        var m = FacadeMat(baseMat, look, h.Name.StartsWith("Marriott Marquis") && !h.Name.Contains("Meeting") ? new Vector4(1f, .72f, .36f, .5f) : default);   // the twin towers glow gold by night (a .5: about the lit rooms' own average; raise for more glow)
                         if (m != null) { if (!bufs.TryGetValue(m, out buf)) bufs[m] = buf = new Buf { Mat = m, Name = "heroes " + m.name }; col = tint; }
-                        else buf = flat;
+                        else { buf = flat; if (hyWin) fac = false; }   // no facade set packed: the Hyatt glazing falls back to its plain HDRP/Lit group below
                     }
                     if (!fac && wallMat == null && lit != null)
                     {
@@ -315,13 +322,14 @@ namespace FoilLab
                         buf.C.Add(wallMat != null && n.z >= 0.5f ? flatCol : col);   // wall PBR: roofs, coping and slab tops keep the group's flat colour
                     }
                     for (int i = 0; i < gr.I.Length; i += 3) { buf.I.Add(v0 + gr.I[i]); buf.I.Add(v0 + gr.I[i + 2]); buf.I.Add(v0 + gr.I[i + 1]); }   // and the winding flipped
-                    if (fac && lit != null) FrameWalls(frames, buf.V, v0, gr, h.Name.StartsWith("Marriott"));
+                    if (fac && lit != null && !hyWin) FrameWalls(frames, buf.V, v0, gr, h.Name.StartsWith("Marriott"));
                     tris += gr.I.Length / 3;
                 }
                 {   // red aviation obstacle light on the roof of each crown tower (HarborLights fades it in at low sun)
                     float top = 0f; foreach (var gr in h.Groups) foreach (var pp in gr.P) top = Mathf.Max(top, pp.z);
                     foreach (var (lat, lon) in HarborLights.Crowns)
                         if (Vector2.Distance(c, g.ToWeb(lat, lon)) < HarborLights.CrownRadius) { HarborLights.Crown(new Vector3(c.x, baseY + top * S + 1.4f, c.y)); Debug.Log($"HarborLights: crown light on {h.Name} at {baseY + top * S:0} m"); break; }
+                    CrownLights.Add(h, c, u, v, baseY, S);   // lit crown outlines (Marriott towers, Hyatt): fade in with the harbor lights
                 }
             }
             foreach (var b in bufs.Values) Emit(b, add);

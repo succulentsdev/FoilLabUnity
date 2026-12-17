@@ -93,12 +93,18 @@ namespace FoilLab
                 if (water == f.Length) bot = Mathf.Min(bot, -1.5f);   // pier pilings reach into the water
                 if (!(top > bot + 0.5f) || float.IsNaN(top) || float.IsNaN(bot)) continue;
                 uint fh = CityFacades.Hash(cen.x, cen.y, bi);
-                int fac = facades ? CityFacades.Pick(b.Height, fh) : -1;
+                // sandiego with facades: a downtown / shore box takes a punched-window or glass set by its palette (DowntownPalette.Tower, same threshold as the detail skin) instead of
+                // CityFacades.Pick's flat wall_* / brick low-rise sets, which have no panes and so no lit rooms at night; shorter or OSM-coloured boxes keep Pick
+                bool twr = false, twrGlass = false; Color twrPal = default;
+                if (facades && venue == "sandiego" && g.HasValue && b.Colour.r + b.Colour.g + b.Colour.b == 0)
+                    twr = DowntownPalette.Tower(g.Value, cen, b.Height, (uint)bi, out twrPal, out twrGlass, out _, out _);
+                int fac = !facades ? -1 : twr ? CityFacades.PickTower(twrGlass, b.Height, fh) : CityFacades.Pick(b.Height, fh);
                 var key = (Mathf.FloorToInt(cen.x / Chunk), Mathf.FloorToInt(cen.y / Chunk), fac);
                 if (!chunks.TryGetValue(key, out var buf)) chunks[key] = buf = new Buf();
                 var col = Pick(venue, b, bi); var roof = col * 0.72f; roof.a = 1; var foot = col * 0.55f; foot.a = 1;
                 if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac); }
-                if (venue == "sandiego" && g.HasValue && b.Colour.r + b.Colour.g + b.Colour.b == 0 && DowntownPalette.Box(g.Value, cen, b.Height, bi, out var pal))
+                if (twr && fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac) * DowntownPalette.Mul(twrPal); col.a = foot.a = roof.a = 1f; }
+                else if (venue == "sandiego" && g.HasValue && b.Colour.r + b.Colour.g + b.Colour.b == 0 && DowntownPalette.Box(g.Value, cen, b.Height, bi, out var pal))
                 {   // downtown towers: mixed white / glass / dark palette (facade tint multiplier, or the plain colour without a library)
                     if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac) * DowntownPalette.Mul(pal); col.a = foot.a = roof.a = 1f; }
                     else { col = pal; roof = pal * 0.8f; foot = pal * 0.55f; roof.a = foot.a = 1f; }

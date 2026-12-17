@@ -65,6 +65,7 @@ Shader "FoilLab/Terrain"
         _GlassRefl ("Facade glass sky reflection", Float) = 0.8
         _FacadePbr ("Facade PBR override (x stone smoothness, y glass smoothness, z glass metallic, w 1 = on)", Vector) = (0, 0, 0, 0)
         _FacadeGlassRemap ("Facade glass mask remap (x mask value = stone, y = glass, z Fresnel floor, w sky fill on the pane); default is the packed mask as is", Vector) = (0, 1, 0.05, 0)
+        _FacadeFlood ("Facade night floodlight (rgb warm colour, a strength; 0 = off)", Vector) = (1, 0.72, 0.36, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (three FrontSide = Back)", Float) = 2
         [Toggle(_FL_INSTANCED)] _Instanced ("Instanced", Float) = 0
         [Toggle(_FL_FLAT)] _Flat ("Flat shading", Float) = 0
@@ -80,7 +81,7 @@ Shader "FoilLab/Terrain"
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
         float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
         float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw, _AlphaClip, _FacadeSize, _GlassRefl, _FoliageOn;
-        float4 _FacadeGlassTint, _FacadeStoneTint, _FacadePbr, _FacadeGlassRemap;
+        float4 _FacadeGlassTint, _FacadeStoneTint, _FacadePbr, _FacadeGlassRemap, _FacadeFlood;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
@@ -498,6 +499,21 @@ Shader "FoilLab/Terrain"
                     }
                     glassC = max(glassC, 0.0);   // preserve HDR reflections for camera tonemapping
                     c = lerp(c, c * 0.5 + glassC, facadeGlass);
+                }
+                // night floodlight wash (_FacadeFlood: rgb warm colour, a strength; 0 = off, the default): towers uplit from below glow gold over the whole facade, stone and glass alike,
+                // brighter toward the top. Additive and emissive-like (a floodlit wall is its own light source as far as the camera cares), in the same units as the lit rooms
+                // (lampL: 550 x exposure in the harbour, a = 1 is ~35% of one lit room). Gated by the same city-night clock as FL_Interior: deep night full, dusk half, 0 by day
+                // (then no sun-facing term needed). Height ramp uses world y (no per-building wall base here): 0.55 at the waterline up to 1.0 at ~160 m, ie the Marriott crown.
+                if (_FacadeFlood.a > 0.0 && n.y < 0.5 && !fw)
+                {
+                    float fMy = GetMainLight(d.shadowCoord).direction.y;
+                    bool fcN = _FlCityNight.z > 0.5;
+                    float fLit = fcN ? _FlCityNight.x : 1.0 - smoothstep(0.10, 0.208, fMy);
+                    float fDeep = fcN ? _FlCityNight.y : saturate(-fMy * 8.0);
+                    float fK = max(fDeep, 0.5 * fLit);
+                    float fL = FL_IsPhysical() ? (_FlHarborActive > 0.5 ? 550.0 : 70.0) * FL_Exposure() : 0.04 * (1.0 + 4.0 * fLit);
+                    float fH = lerp(0.55, 1.0, saturate(i.posWS.y / 160.0));
+                    c += _FacadeFlood.rgb * (_FacadeFlood.a * fK * fH * fL * 0.35);
                 }
                 #endif
                 #if defined(_FL_TREE)

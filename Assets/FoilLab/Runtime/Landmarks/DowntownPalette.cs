@@ -74,14 +74,27 @@ namespace FoilLab
             return new Color(c.r * v, c.g * v, c.b * v, 1f);
         }
 
-        /// <summary>Real height (m) from which a downtown detail tower takes the window-grid facade skin (VenueDetail.SplitFacades).</summary>
-        public const float TowerMinHeight = 40f;
+        /// <summary>Real height (m) from which a downtown detail building takes the window-grid facade skin (VenueDetail.SplitFacades). Was 40 m; the skin is also what draws
+        /// FL_Interior's lit rooms, and every building left on OSM2World plaster + window decals stays a dark gap at night (the refs: nearly every downtown block is speckled with
+        /// warm windows). 12 m = about 3 storeys: mid- and low-rise take the punched-window sets (Concrete / Office; glass only above 40 m, see Albedo). Raise to bring
+        /// the daytime plaster look back for shorter blocks (at the cost of dark gaps at night).</summary>
+        public const float TowerMinHeight = 12f;
+        /// <summary>Shoreline mid-rises outside the downtown box (Coronado, Harbor/Shelter Island, Barrio Logan, Chula Vista...) of this height take the facade skin too.</summary>
+        public const float ShoreMinHeight = 14f;
+        const double ShLatS = 32.560, ShLatN = 32.790, ShLonW = -117.260, ShLonE = -117.090;
+        static bool InShore(GeoFrame g, Vector2 web)
+        {
+            var a = g.ToWeb(ShLatS, ShLonW); var b = g.ToWeb(ShLatN, ShLonE);
+            return web.x >= Mathf.Min(a.x, b.x) && web.x <= Mathf.Max(a.x, b.x) && web.y >= Mathf.Min(a.y, b.y) && web.y <= Mathf.Max(a.y, b.y);
+        }
 
         /// <summary>A downtown detail tower (>= TowerMinHeight, inside the downtown box): its palette albedo, glass flag, bucket and base colour. Same salt as Recolor so the colours agree.</summary>
         public static bool Tower(GeoFrame g, Vector2 web, float realHeight, uint salt, out Color albedo, out bool isGlass, out int bucket, out Color baseColor)
         {
             albedo = baseColor = default; isGlass = false; bucket = 0;
-            if (!Enabled || realHeight < TowerMinHeight || !InBox(g, web)) return false;
+            if (!Enabled) return false;
+            bool dt = InBox(g, web);
+            if (dt ? realHeight < TowerMinHeight : realHeight < ShoreMinHeight || !InShore(g, web)) return false;
             albedo = Albedo(g, web, realHeight, salt, out isGlass, out bucket, out baseColor); return true;
         }
 

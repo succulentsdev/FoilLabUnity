@@ -93,6 +93,10 @@ namespace FoilLab
                     k.BoxYaw(new Vector3(post.x, top * 0.46f, post.y), yaw, new Vector3(0.18f, top * 0.62f, 0.2f), Trunk);
                     k.BoxYaw(new Vector3(post.x, top * 1.08f, post.y), yaw, new Vector3(0.21f, 0.08f, 0.23f), Seawall);
                 }
+                if (i % 4 == 2 && !(keep != null && VenueHeroes.Inside(keep, land)))
+                {   // a second, staggered row of promenade lamps ~6 m inland (every 20 m, offset from the rail row): the dense warm string seen from the water
+                    var lp2 = land - bay0 * 6f; if (!q.IsWater(lp2.x, lp2.y) && !occ.Hit(lp2, 1f)) HarborLights.Lamp(new Vector3(lp2.x, top + 3.4f, lp2.y));
+                }
                 if (i > parkStart)
                 {
                     var walk = mid - bay0 * 2.8f;
@@ -162,6 +166,7 @@ namespace FoilLab
                 }
             }
 
+            WaterlineWindows(edge, bs);
             BeachRocks(q, g, keep, occ);
             BreakwaterCoast(q, g, keep, occ, edge);
             int c = 0, tris = 0;
@@ -171,6 +176,45 @@ namespace FoilLab
             foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
             if (riprap != null && !riprap.Empty) add("sd riprap", riprap.ToMesh("sd riprap"), 0.004f, ripMat);
             Debug.Log($"SanDiegoWaterfront: seawall + riprap {tris} tris in {c} draws ({Rocks} rocks), {Palms} palms {pt} tris in {pc} draws");
+        }
+
+        const float WindowReach = 140f;   // web m: low buildings within this of the water edge get lit storefront / window points
+        const int WindowCap = 1800;       // total warm points (HarborLights is one additive quad-box each: cheap, but bound it)
+
+        /// <summary>A scatter of warm lit-window / storefront points on the low buildings behind the seawall (ground floor to ~4 floors), so the waterline
+        /// reads at night as a dense continuous band of lights. HarborLights only has Lamp (amber), so these are amber points; mixed warm white and a few
+        /// cool ones need a coloured-point API (see report).</summary>
+        static void WaterlineWindows(List<(Vector2 p, Vector2 bay, bool ok)> edge, List<VenueSkyline.Building> bs)
+        {
+            if (bs == null) return;
+            const float Cell = 150f;
+            var near = new HashSet<(int, int)>();   // 150 m cells touched by the water edge, dilated by one cell
+            foreach (var (p, _, ok) in edge) { if (!ok) continue; int cx = Mathf.FloorToInt(p.x / Cell), cz = Mathf.FloorToInt(p.y / Cell); for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) near.Add((cx + dx, cz + dz)); }
+            var edgePts = new List<Vector2>(); for (int i = 0; i < edge.Count; i += 4) if (edge[i].ok) edgePts.Add(edge[i].p);
+            var rng = new System.Random(9031); int n = 0;
+            foreach (var b in bs)
+            {
+                if (n >= WindowCap) break;
+                if (b.Foot == null || b.Foot.Length < 3 || b.Height > 45f || b.Height < 4f) continue;   // towers get their own lit facade; this is the podium / low-rise string
+                var c = Vector2.zero; foreach (var f in b.Foot) c += f; c /= b.Foot.Length;
+                if (!near.Contains((Mathf.FloorToInt(c.x / Cell), Mathf.FloorToInt(c.y / Cell)))) continue;
+                float dmin = 1e9f; foreach (var e in edgePts) dmin = Mathf.Min(dmin, (e - c).sqrMagnitude); if (dmin > WindowReach * WindowReach) continue;
+                float fade = 1f - 0.5f * Mathf.Sqrt(dmin) / WindowReach;   // nearer the water = denser
+                float top = Mathf.Min(b.Height - 1.2f, 15f);
+                for (int i = 0; i < b.Foot.Length && n < WindowCap; i++)
+                {
+                    var p0 = b.Foot[i]; var p1 = b.Foot[(i + 1) % b.Foot.Length]; float L = Vector2.Distance(p0, p1); if (L < 4f) continue;
+                    var nrm = new Vector2(p1.y - p0.y, p0.x - p1.x).normalized; if (Vector2.Dot(nrm, c - (p0 + p1) * 0.5f) > 0) nrm = -nrm;   // outward
+                    for (float t = 3f; t < L - 1.5f; t += 6f + 4f * (float)rng.NextDouble())   // a point every ~8 m of wall
+                    {
+                        if (rng.NextDouble() > 0.65 * fade) continue;
+                        float y = 2.6f + (float)rng.NextDouble() * Mathf.Max(top - 2.6f, 0.5f) * (rng.NextDouble() < 0.55 ? 0.35f : 1f);   // mostly the storefront / first floors
+                        var pp = Vector2.Lerp(p0, p1, t / L) + nrm * 0.35f;
+                        double pick = rng.NextDouble();   // storefronts and windows: mostly warm white, some amber, a few cool
+                        HarborLights.Point(new Vector3(pp.x, y, pp.y), 0.45f, pick < 0.6 ? HarborLights.WarmWhite : pick < 0.88 ? HarborLights.Amber : HarborLights.Cool); n++;
+                    }
+                }
+            }
         }
 
         public static int RockPatches { get; private set; }

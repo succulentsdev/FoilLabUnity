@@ -1,10 +1,11 @@
-// VisualPresets.cs — twenty realistic whole-scene looks for the HDRP build, switched with F7 in play mode. Every look runs
+// VisualPresets.cs — twenty-two realistic whole-scene looks for the HDRP build, switched with F7 in play mode. Every look runs
 // on SkyWeatherController's physical sky (HDRP physically based sky, volumetric clouds, fog, lux sun, EV exposure, ACES):
 //    1 Clear Midday           6 Sunset Afterglow        11 Squall Line             16 Broken Cloud, Soft Light
 //    2 Cumulus Afternoon      7 High Summer Noon        12 Marine Layer Morning    17 Coastal Daytime Haze
 //    3 Golden Hour            8 Hazy Summer Afternoon   13 Clearing After Rain     18 Hazy Coastal Sunset
 //    4 Morning Glass          9 Building Cumulus        14 Bright Overcast         19 Silver Afternoon
 //    5 Sunrise               10 Overcast Grey           15 Thin High Cloud         20 June Gloom Burn-off
+//   21 Blue Hour Dusk        22 City Night
 // F7 next look, Shift+F7 previous, Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs, by name).
 //
 // Each look sets every piece of state that decides the picture, so nothing left over from the map or the F2 / F3 / F8 panels
@@ -159,6 +160,18 @@ namespace FoilLab
                 ShadowTint = new Color(0.44f, 0.51f, 0.56f), HighlightTint = new Color(0.55f, 0.55f, 0.53f), SplitBalance = -5,
                 LiftTint = new Color(0.98f, 1f, 1f),
                 Blurb = "Late-morning marine layer starting to thin: a bright white sky, soft shadows, hazy headlands, pale green-blue water." },
+            // the San Diego night pair (Coronado refs): sun under the horizon, so the volumetric sky (the HDRI is switched off: its sun is the photo's); the city's
+            // lights come from _FlCityNight (SkyWeatherController): blue hour ~40 % of the tower bays lit, full night ~60 %, crowns and the waterline band on
+            new Look { Name = "Blue Hour Dusk", Weather = WeatherKind.Clear, SunElevationDeg = -5, ExposureComp = 0.6f,
+                AerosolMul = 1.2f, AnisotropyCap = 0.8f, HazeM = 14000,
+                Contrast = 10, Saturation = 10, Temperature = -10, Tint = 12, Vignette = 0.15f,
+                ShadowTint = new Color(0.50f, 0.46f, 0.60f), HighlightTint = new Color(0.58f, 0.52f, 0.48f), SplitBalance = -10,
+                Blurb = "Twenty minutes after sunset: a violet sky, the bay a soft lavender mirror, the towers lighting up floor by floor." },
+            new Look { Name = "City Night", Weather = WeatherKind.Clear, SunElevationDeg = -18, ExposureComp = 0.4f,
+                AerosolMul = 0.8f, AnisotropyCap = 0.8f, HazeM = 24000,
+                Contrast = 18, Saturation = 14, Temperature = -6, Vignette = 0.22f,
+                ShadowTint = new Color(0.44f, 0.48f, 0.60f), HighlightTint = new Color(0.60f, 0.54f, 0.46f), SplitBalance = -15,
+                Blurb = "Full night: a deep navy starry sky, the skyline ablaze with warm windows, long gold and red streaks across black water." },
         };
 
         const string PrefKey = "FoilLab.VisualLook";   // the look's name (the old index key held the Firewatch looks at 0 and 1)
@@ -361,6 +374,7 @@ namespace FoilLab
             w.CoverageOverride = look.Coverage;
             w.DensityOverride = look.Density;
             SetSunElevation(w, look.SunElevationDeg, look.Morning);
+            if (look.SunElevationDeg < 0 && _sky != null) _sky.useHdriSky = false;   // dusk / night: the HDRI's sun is pinned to its photo, so the physical sky
             w.Clock.Paused = false; w.Clock.TimeScale = 1.0;   // real time: the light holds for minutes and the clouds still drift
 
             if (_water != null && _water.style == WaterStyleControls.Style.OriginalFoilLab)
