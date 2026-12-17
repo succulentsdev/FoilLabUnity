@@ -42,6 +42,16 @@ for (x, y, w, h), c, n, a, r, rc in sets:
         aim = chan(a[1], "R", sz) if isinstance(a, tuple) else chan(a, "R", sz)
         ao.paste(aim, (x, y))
     rough = chan(r, rc, sz); smo.paste(ImageOps.invert(rough), (x, y))
+# PFD albedo has painted wrinkle blotches (they read as lumps on the smoothed foam): damp the mid band, keep print/fine detail
+import numpy as np
+from PIL import ImageFilter
+PFD_BLOTCH = float(os.environ.get("PFD_BLOTCH", "0.3"))   # 1 = as painted, 0 = blotches gone
+for (x, y, w, h) in (R_OR, R_BL):
+    a = np.asarray(col.crop((x, y, x + w, y + h)), dtype=np.float32) / 255.0
+    def blur(r): return np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), dtype=np.float32) / 255.0
+    lo, vlo = blur(3), blur(48)
+    out = np.clip(vlo + PFD_BLOTCH * (lo - vlo) + (a - lo), 0, 1)
+    col.paste(Image.fromarray((out * 255 + 0.5).astype(np.uint8)), (x, y))
 # solid swatches (128 px, bottom strip of the shoe quadrant): albedo sRGB, metal, smoothness
 SW = [((70, 72, 76), 0, 0.30),    # tape / webbing
       ((14, 14, 15), 0, 0.50),    # buckle plastic

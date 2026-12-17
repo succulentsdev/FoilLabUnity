@@ -38,6 +38,17 @@ def decimate(o, target, vgroup=None, factor=0.0):
     if vgroup: m.vertex_group = vgroup; m.vertex_group_factor = factor; m.invert_vertex_group = True
     apply_mods(o)
 
+def smooth_pinned(o, factor, iterations):
+    """Smooth out sculpted wrinkles; open boundaries (hems, arm holes) are pinned so they neither shrink nor spike."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+    pin = {v.index for v in bm.verts if v.is_boundary}
+    ring = {e.other_vert(bm.verts[i]).index for i in pin for e in bm.verts[i].link_edges} - pin
+    bm.free()
+    g = o.vertex_groups.new(name="smooth_free")
+    g.add([i for i in range(len(o.data.vertices)) if i not in pin], 1.0, 'REPLACE'); g.add(list(ring), 0.5, 'REPLACE')
+    m = o.modifiers.new("smooth", 'SMOOTH'); m.factor = factor; m.iterations = iterations; m.vertex_group = g.name
+    apply_mods(o); o.vertex_groups.remove(o.vertex_groups["smooth_free"])
+
 def world_bounds(objs):
     lo = Vector((1e9,) * 3); hi = -lo
     for o in objs:
@@ -204,15 +215,18 @@ with bpy.data.libraries.load(G + "/jacket/source/LIFE JACKET sketchfab.blend", l
     dst.objects = [n for n in src.objects]
 jk = [o for o in dst.objects if o is not None and o.type == 'MESH']
 for o in jk: scene.collection.objects.link(o)
+PFD_LEVEL = int(os.environ.get("PFD_LEVEL", "2"))   # multires level 0 is the lumpy sculpt cage; 2 is the smooth surface
 for o in jk:
     o.data = o.data.copy()
     for m in o.modifiers:
-        if m.type == 'MULTIRES': m.levels = 0; m.render_levels = 0
+        if m.type == 'MULTIRES': m.levels = m.render_levels = m.sculpt_levels = PFD_LEVEL
         if m.type == 'SUBSURF': m.levels = 0; m.render_levels = 0
     apply_mods(o)
     print("PFD part", o.name, tris(o), "uv", uv_range(o))
 buckles = [o for o in jk if o.name.startswith("19mm")]
 for b in buckles: decimate(b, 220)
+for o in jk:
+    if o.name.startswith("Plane"): decimate(o, tris(o) // 2)   # flat solidified straps
 apply_xform(jk)
 lo, hi_ = world_bounds(jk); c = (lo + hi_) / 2
 print("PFD bounds", tuple(round(x, 3) for x in lo), tuple(round(x, 3) for x in hi_))
@@ -222,6 +236,25 @@ PFD_POS = Vector((0.0, float(os.environ.get("PFD_Y", "-0.035")), float(os.enviro
 M = Matrix.Translation(PFD_POS) @ Matrix.Diagonal(PFD_SCALE.to_4d()) @ Matrix.Rotation(math.radians(90), 4, 'Z') @ Matrix.Translation(-c)
 for o in jk:
     o.data.transform(M); o.data.update()
+# smooth after the fit stretch (it exaggerates the sculpt's fabric wrinkles): foam panels read flat
+shells = [o for o in jk if o.name in ("ORANGE", "BLACK")]
+shell_tris = sum(tris(o) for o in shells); PFD_TRIS = int(os.environ.get("PFD_TRIS", "9000"))   # foam shells only
+for o in shells:
+    smooth_pinned(o, 0.5, int(os.environ.get("PFD_SMOOTH", "50")))
+    decimate(o, PFD_TRIS * tris(o) // shell_tris)
+# inner liner: keep it under the orange shell (its rolled hem otherwise pokes through as dark specks)
+from mathutils.bvhtree import BVHTree
+orange = next(o for o in shells if o.name == "ORANGE"); liner = next(o for o in shells if o.name == "BLACK")
+bvh_or = BVHTree.FromPolygons([v.co.copy() for v in orange.data.vertices], [p.vertices[:] for p in orange.data.polygons])
+LINER_GAP = float(os.environ.get("PFD_LINER_GAP", "0.003"))
+tucked = 0
+for v in liner.data.vertices:
+    loc, nrm, _, d = bvh_or.find_nearest(v.co)
+    if loc is None or d > 0.02: continue
+    if nrm.dot(Vector((v.co.x - PFD_POS.x, v.co.y - PFD_POS.y, 0))) < 0: nrm = -nrm   # orient shell normal outward
+    side = (v.co - loc).dot(nrm)
+    if side > -LINER_GAP: v.co = loc - nrm * LINER_GAP + (v.co - loc - nrm * side); tucked += 1
+liner.data.update(); print("PFD liner tucked", tucked)
 for o in jk:
     n = o.name
     if n == "ORANGE": gear_uv_to(o, AT_ORANGE)
@@ -229,9 +262,10 @@ for o in jk:
     elif n.startswith("19mm"): uv_point(o, PATCH["buckle"])
     else: uv_point(o, PATCH["tape"])
     o.data.materials.clear(); o.data.materials.append(mat_gear)
+# clear the body; the orange shell sits a few mm outside the liner so the two never collapse onto one surface at the hem
+pushed = sum(push_out(o, 0.016 if o.name == "ORANGE" else 0.012) for o in jk)
 pfd = join(jk, "PFD")
-decimate(pfd, int(os.environ.get("PFD_TRIS", "8000")))
-print("PFD pushed", push_out(pfd, 0.012), "tris", tris(pfd))
+print("PFD pushed", pushed, "tris", tris(pfd))
 skin_to(pfd, {"pelvis", "spine01", "spine02", "spine03", "clavicle_L", "clavicle_R"})
 gear_parts.append(pfd)
 
