@@ -217,6 +217,7 @@ namespace FoilLab.Sim
         // resistance (Phase 3)
         public double FormK = 0.15;           // ITTC-57 form factor k: friction = (1 + k)·C_f·½ρV²S
         public double ResidK = 1.0;           // scale on the residuary (wave-making) wall
+        public bool PerHullWave = false;      // cats: wave drag per hull at its own live load (Rr ∝ Δ^1.5), so flying a hull costs drag
         public double DeckCd = 1.0;           // drag of water over a buried bow deck
         public double CrewTau = 0.45;         // s, crew reaction to a heel change (hike / trapeze moves)
         // small-cat realistic mode (all defaults neutral so existing classes stay untouched)

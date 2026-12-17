@@ -605,8 +605,8 @@ namespace FoilLab.Sim
             // wave-making: scales with the weight the hulls still carry
             double hq = (Fr - H.WaveHumpFr) / H.WaveHumpW;
             double cw = H.WaveBase * Clamp(Fr / 0.3, 0, 1) + H.WaveHump * Math.Exp(-(hq * hq));
-            double waveDrag = _rz ? ResidualDrag(buoy, Fr) : buoy * cw * Sign(st.U);
-            ApplyAt(new V3(_cgPos.x, originY, 0), new V3(-waveDrag, 0, 0));
+            double waveDrag = _rz ? ResidualDrag(buoy, Fr, originY) : buoy * cw * Sign(st.U);   // Realism applies its own force (per hull for PerHullWave cats)
+            if (!_rz) ApplyAt(new V3(_cgPos.x, originY, 0), new V3(-waveDrag, 0, 0));
             // planing lift (ILCA, skiffs, IMOCA)
             double planeLift = 0;
             var PL = H.Planing;

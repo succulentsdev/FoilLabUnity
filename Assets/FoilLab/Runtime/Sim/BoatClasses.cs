@@ -72,7 +72,7 @@ namespace FoilLab.Sim
                 // Buoyancy is the model hull's own (hobie-16/Hull waterlines, 15 stations): LWL 4.6 m, fine bow and full transom, banana
                 // rocker. The empty boat's LCB is x -0.15 (= CgBoatX: she floats level); with crew she trims stern-down. 0.17 m: the model's
                 // level draft at 213 kg. The section-law values below only feed what still reads them (emitters, hull look)
-                HullFromModel = true, Stations = 15,
+                HullFromModel = true, Stations = 15, PerHullWave = true,
                 RockerK = 0.4, BreadthPow = 4, TransomK = 0.7, ChineK = 0.4, Flare = 1.5 };   // SwayCh 0: the lateral-plane struts already stand in for the hulls
             return p;
         }

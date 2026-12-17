@@ -25,6 +25,8 @@ namespace FoilLab.Sim
         Contact[] _contactsR = Array.Empty<Contact>();
         double _wetRest = 1, _gMax, _latDmp, _hullScale, _canoeDepth, _stShift;
         double _residDrag, _fricDrag, _bowImm, _sternImm, _wetLen;
+        double _buoyDesign;                                               // design buoyancy per hull, N (the load _gMax is set for)
+        readonly double[] _buoyH = new double[2], _buoyHz = new double[2];   // per hull, this step: buoyancy, N; Σ buoyancy·z (level frame)
         bool _hullBuiltSmallCat;
         HullWaterline _hullModel;   // Realism.HullFromModel: the sections are the boat model's own (HullWaterlines), not the section law
         double _hullBuiltRestDraft = double.NaN, _hullBuiltHalfBeam = double.NaN, _hullBuiltDesignMass = double.NaN;
@@ -100,6 +102,7 @@ namespace FoilLab.Sim
             double bwlMax = 0;
             for (int i = 0; i < _nSt; i++) { Lookup(i, 0, R.RestDraft - _stY0[i], out _, out _, out _, out _, out double bw, out _); bwlMax = Math.Max(bwlMax, bw); }
             _gMax = 0.25 * Math.Pow(5 / sr, 1.5) * Clamp(bwlMax / h.Length / 0.25, 0.05, 2);
+            _buoyDesign = need * RHO_WATER * G / _nHulls;   // the load _gMax is set for
             int nLegacy = h.SpringPointsX.Length * (h.SpringPointsZ != null ? h.SpringPointsZ.Length : 2);
             _latDmp = Boat.Hydro.BuoyDamp * nLegacy / (double)(n * _nHulls);
             _hullBuiltSmallCat = R.SmallCatRealistic;
@@ -307,6 +310,7 @@ namespace FoilLab.Sim
             double m = Boat.Mass.Total;
             buoy = 0; wetArea = 0; nWet = 0; _fricDrag = 0; _gzM = 0; _clrM = 0; _clrF = 0; _rudStall = false;
             _bowImm = 0; _sternImm = 0; _wetLen = 0;
+            _buoyH[0] = _buoyH[1] = 0; _buoyHz[0] = _buoyHz[1] = 0;
             int n = _nSt; double dx = hull.Length / n, cth = Math.Max(0.3, _cth), cph = Math.Cos(st.Ph);
             double re = Math.Max(1e5, Math.Abs(st.U) * hull.Length / NuWater), lg = Math.Log10(re) - 2;
             double cf = 0.075 / (lg * lg) * (1 + R.FormK);
@@ -377,7 +381,7 @@ namespace FoilLab.Sim
                     if (hullPressure)
                         fy += HullPressureAt(pressureIndex, cL, v.y, bwl * dx, cI, m * G / (n * _nHulls), vertical - fyMin);
                     ApplyAt(cL, new V3(surfX, fy, surfZ - cLat * v.z));
-                    buoy += fb;
+                    buoy += fb; _buoyH[hIdx] += fb; _buoyHz[hIdx] += fb * cL.z;
                     _gzM += fb * (cL.z - _cgPos.z); double fz = -cLat * v.z; _clrM += fz * (cL.x - _cgPos.x); _clrF += fz;   // HUD: righting arm, CLR
                     double sw = g * dx; wetArea += sw;
                     double ff = 0.5 * RHO_WATER * v.x * Math.Abs(v.x) * sw * cf;
@@ -412,16 +416,42 @@ namespace FoilLab.Sim
             }
         }
 
-        /// <summary>Residuary (wave-making) resistance: buoyant weight × a wall in Froude number, softened by slenderness.</summary>
-        double ResidualDrag(double buoy, double fr)
+        /// <summary>Residuary (wave-making) resistance: buoyant weight × a wall in Froude number, softened by slenderness.
+        /// Realism.PerHullWave (cats): each hull pays for its own load. The wall's slenderness law, Rr/Δ ∝ (L/∇^⅓)^-1.5, read per
+        /// hull at its live displacement gives Rr ∝ Δ^1.5: a lee hull carrying the whole boat (windward hull flying) makes about
+        /// 1.4× the wave drag the two hulls made between them, and each hull's share acts on its own side (a yaw moment).
+        /// Hull-to-hull wave interference is not modelled.</summary>
+        double ResidualDrag(double buoy, double fr, double originY)
         {
             double s = fr / 0.45, s2 = s * s, s6 = s2 * s2 * s2;
             double g = s6 / (1 + s6);
             var pl = Boat.Hydro.Planing;   // a planing hull breaks through the hump: the wave system falls behind her
             if (pl != null) g *= 1 - Boat.Realism.PlaneBreak * Clamp((fr - pl.FrStart) / Math.Max(1e-3, pl.FrFull - pl.FrStart), 0, 1);
-            _residDrag = buoy * Boat.Realism.ResidK * _gMax * g;
-            return _residDrag * Sign(St.U);
+            double k = Boat.Realism.ResidK * _gMax * g, sgn = Sign(St.U);
+            if (!Boat.Realism.PerHullWave || _nHulls != 2 || _buoyDesign <= 0)
+            {
+                _residDrag = buoy * k;
+                ApplyAt(new V3(_cgPos.x, originY, 0), new V3(-_residDrag * sgn, 0, 0));
+                return _residDrag * sgn;
+            }
+            // each hull's load: its share of the buoyancy times the boat's weight (squat suction is part of the wave system the
+            // wall already prices, so it does not count as load). Both hulls down at design mass: exactly the old wall.
+            _residDrag = 0;
+            double wK = Boat.Mass.Total * G / Math.Max(1e-6, buoy * _buoyDesign);
+            for (int h = 0; h < 2; h++)
+            {
+                double b = _buoyH[h];
+                if (b <= 0) continue;
+                double r = HullWaveLoad(b * wK), d = b * k * r;
+                _residDrag += d;
+                ApplyAt(new V3(_cgPos.x, originY, _buoyHz[h] / b), new V3(-d * sgn, 0, 0));
+            }
+            return _residDrag * sgn;
         }
+
+        /// <summary>Per-hull wave-drag factor on Rr/Δ for a hull carrying `load` × its design displacement: √load (the wall's
+        /// (L/∇^⅓)^-1.5 slenderness law), capped at 3× design so a wave slam cannot spike it.</summary>
+        public static double HullWaveLoad(double load) => Math.Sqrt(Clamp(load, 0, 3));
 
         /// <summary>A heeled-over rig dragging through the water (knock-down / capsize).</summary>
         void RigImmersion()
