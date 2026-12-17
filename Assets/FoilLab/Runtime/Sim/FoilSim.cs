@@ -802,7 +802,9 @@ namespace FoilLab.Sim
             }
             else
             {
-                dMain = Math.Min(SheetToAngle(mSheet) + st.Ease, 82 * D2R);
+                // eased right off, the main swings out until it fetches up on the leeward shroud (the wind has to be pushing it there:
+                // past the shroud angle, a sheet eased further only lets it luff, which SailCoeffs already makes forceless)
+                dMain = Math.Min(SheetToAngle(mSheet) + st.Ease, Boat.Rig.MainStopDeg * D2R);
                 dJib = Math.Min(SheetToAngle(jSheet) + 3 * D2R + st.Ease * 0.4, 80 * D2R);
             }
             SailCoeffs(awaAbs - dMain, SP, out double mainCL, out _, out double mainLuff);

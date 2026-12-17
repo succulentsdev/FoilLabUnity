@@ -75,5 +75,21 @@ namespace FoilLab.Tests
                 Assert.Greater(minP * SimMath.R2D, tws < 18 ? -12 : -18, $"{tws} kt / {twa}°: bow down");
             }
         }
+
+        [Test]
+        public void MainFetchesUpOnTheShroud_WhenFullyEasedDownwind()
+        {
+            double Main(double sheet)
+            {
+                var c = new SimControls { Tws = 18, Twa = 150, MainSheet = sheet, JibSheet = sheet, CrewMode = CrewMode.Trapeze, SmallCatRealistic = true, CrewMassOverride = 80, TwoUp = TwoUp.Auto };
+                var s = new FoilSim("hobie16", c, null, new ResetOptions { Controls = ControlPatch.From(c), U0 = 4, Model = PhysicsModel.Realism });
+                for (int i = 0; i < 20 / (1.0 / 120); i++) s.Step(1.0 / 120);
+                return Math.Abs(s.Out.MainAngle) * SimMath.R2D;
+            }
+            double eased = Main(0), part = Main(25);
+            Console.WriteLine($"18 kt / 150°: main at sheet 0 % {eased:0.0}°, 25 % {part:0.0}°");
+            Assert.AreEqual(72, eased, 0.5, "fully eased, the main stops on the leeward shroud");
+            Assert.Less(part, 68, "with some sheet on, the sheet holds it short of the shroud");
+        }
     }
 }

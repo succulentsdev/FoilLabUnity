@@ -67,6 +67,7 @@ namespace FoilLab.Sim
         public SailPolar Polar = null;             // null: soft Dacron
         public double? CdK = null;                 // sail drag factor (null: 1)
         public double? DepowerDeg = null;          // wing depower range (null: 35)
+        public double MainStopDeg = 82;            // furthest the main can swing out: where the boom and sail fetch up on the leeward shroud
         public double MastX = 0.55, MastBaseY = 0.58, MastTopY = 7.36, HoundsY = 5.88;
         public double MainArea = 112 * SimMath.FT2;   // 10.41 m²
         public double JibArea = 34.44 * SimMath.FT2;  // 3.20 m²
