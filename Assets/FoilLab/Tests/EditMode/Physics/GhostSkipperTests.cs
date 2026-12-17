@@ -93,6 +93,37 @@ namespace FoilLab.Tests
         }
     
         [Test]
+        public void LightAir_GhostCrewsForwardAndToLeeward()
+        {
+            var b = BoatClasses.Create("hobie16");
+            var drift = GhostSkipper.Target(b, 1, CrewMode.Tramp, 0, 0, 5, 1, 0, 5, 1, 0);
+            Assert.AreEqual(b.Crew.GhostXFwd.Value, drift.x, 1e-9, "a drifter: forward by the shrouds");
+            Assert.Less(drift.z, 0, "and on the leeward side (starboard tack's windward is +z)");
+            var heeled = GhostSkipper.Target(b, 1, CrewMode.Tramp, 0, 0, 5, 1, 0, 5, 1, 6);
+            Assert.Greater(heeled.z, drift.z + 0.3, "once she has her lee heel, back up toward windward");
+            var breeze = GhostSkipper.Target(b, 1, CrewMode.Tramp, 0, 0, 5, 1, 0, 13, 1, 0);
+            Assert.AreEqual(b.Crew.GhostX, breeze.x, 1e-9, "13 kt: no light-air crew work");
+            Assert.Greater(breeze.z, 0);
+            Assert.AreEqual(0, GhostSkipper.LightShare(BoatClasses.Create("nacra17").Crew, 3), 1e-9, "no ghost crew work on other classes");
+
+            // sailing it: two-up in 6 kt on a reach she floats her transoms and is no slower than with the ghost aft to windward
+            double Kt(bool light, out double stern)
+            {
+                var c = new SimControls { Tws = 6, Twa = 90, MainSheet = 55, JibSheet = 55, CrewMode = CrewMode.Tramp, CrewX = 0, SmallCatRealistic = true, CrewMassOverride = 80, TwoUp = TwoUp.Always };
+                var s = new FoilSim("hobie16", c, null, new ResetOptions { Model = PhysicsModel.Realism });
+                if (!light) s.Boat.Crew.GhostXFwd = null;
+                s.Reset(new ResetOptions { Controls = ControlPatch.From(c), U0 = 2 });
+                double kt = 0, st = 0; int n = 0;
+                for (int i = 0; i < 60 / H; i++) { s.Step(H); if (i * H > 30) { kt += s.Out.SpeedKt; st += s.Out.SternImmersion; n++; } }
+                stern = st / n; return kt / n;
+            }
+            double fwd = Kt(true, out double sFwd), aft = Kt(false, out double sAft);
+            Console.WriteLine($"6 kt reach two-up: ghost forward/leeward {fwd:0.00} kt stern {sFwd:0.00} m | aft/windward {aft:0.00} kt stern {sAft:0.00} m");
+            Assert.Less(sFwd, sAft, "the transoms come up");
+            Assert.GreaterOrEqual(fwd, aft, "and she is no slower");
+        }
+
+        [Test]
         public void MassTarget_FadesWithWind()
         {
             Assert.AreEqual(0, GhostSkipper.MassTarget(70, TwoUp.Auto, 6), 1e-9);

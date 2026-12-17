@@ -356,7 +356,8 @@ namespace FoilLab.Sim
             int side = GhostSide();
             var mode = DirectCrew.Active ? DirectCrew.Mode : Ctl.CrewMode;
             double crewIn = _rz ? Boat.Realism.CrewInDeg : 90;
-            return GhostSkipper.Target(Boat, side, mode, St.GhostTrap, St.Ph * side * R2D, crewIn, St.U, St.Th);
+            return GhostSkipper.Target(Boat, side, mode, St.GhostTrap, St.Ph * side * R2D, crewIn, St.U, St.Th,
+                St.GhostWindKt, St.TackSide, -St.Ph * St.TackSide * R2D);
         }
 
         V3 CgBoat()

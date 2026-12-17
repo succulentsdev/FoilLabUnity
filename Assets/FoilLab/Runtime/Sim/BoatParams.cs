@@ -93,6 +93,8 @@ namespace FoilLab.Sim
         public double CgBoatX = -0.10, CgBoatY = 0.60;
         public double GhostX = -1.0;               // where the ghost skipper sits fore/aft (by the tiller), when Mass.Ghost > 0
         public double? GhostXAft = null;           // fast / bow-down: how far back the ghost goes (null: stays at GhostX)
+        public double? GhostXFwd = null;           // light air: the ghost crews forward by the shrouds (null: stays at GhostX)
+        public double GhostZLee = 0.6;             // light air: how far to leeward of the centreline the ghost sits
         public AutoHikeParams AutoHike = null;     // dinghy assist (the sailor hikes only as far as needed)
         public double Lever(CrewMode m) => m == CrewMode.Tramp ? LeverTramp : m == CrewMode.Hike ? LeverHike : LeverTrapeze;
     }

@@ -58,7 +58,7 @@ namespace FoilLab.Sim
             var h = p.Hull; h.Count = 2; h.Length = 5.04; h.HalfLength = 2.52; h.CentreZ = 1.005; h.BeamOverall = 2.41; h.Depth = 0.57; h.DeckY = 0.57; h.TramY = 0.85;
             h.RockerBow = 0.18; h.RockerStern = 0.185; h.WaterplaneStiffness = 19000; h.SpringPointsX = new[] { 1.6, 0.0, -1.6 }; h.CrossbarX = new[] { 0.49, -1.52 };
             var r = p.Rig; r.Type = "soft"; r.MainArea = 13.94; r.JibArea = 5.12; r.MainCE = new V3(-0.36, 3.97, 0); r.JibCE = new V3(1.24, 3.1, 0); r.MastX = 0.49; r.MastBaseY = 0.90; r.MastTopY = 8.96; r.CeAftX = 0;
-            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75; c.GhostX = -0.7; c.GhostXAft = -1.75; c.XMinFast = -1.75;   // 10 kt+: one foot on the corner casting, one on the hull
+            var c = p.Crew; c.LeverTramp = 0.7; c.LeverHike = 1.5; c.LeverTrapeze = 2.3; c.XMin = -1.5; c.XMax = 0.3; c.CgBoatX = -0.15; c.CgBoatY = 0.75; c.GhostX = -0.7; c.GhostXAft = -1.75; c.GhostXFwd = 0.2; c.GhostZLee = 0.6; c.XMinFast = -1.75;   // 10 kt+: one foot on the corner casting, one on the hull
             var u = p.Rudder; u.X = -2.59; u.Z = 1.005; u.TipY = -0.45; u.ElevatorSpan = 0; u.ElevatorChord = 0.095; u.ElevatorRake = 0;
             p.Hydro.HullWetAreaPt = 0.62; p.Hydro.PlatformCdA = 1.3; p.Hydro.GhostCdA = 0.5;
             // Asymmetric hulls, curved outboard and flat inboard: the model's waterline mean line bows ~25 mm outboard (0.6 % of
