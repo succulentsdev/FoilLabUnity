@@ -52,6 +52,7 @@ namespace FoilLab
         double SailFov(double f) => PromoShot ? promoVerticalFov : Clamp(f, 45, 55);
         // the Chase lens is the player's (Options, default 32 deg ~ 38 mm: the skyline reads big); chaseVerticalFov is the inspector's fallback
         double ChaseFov => PromoShot ? promoVerticalFov : (FoilLabSettings.ChaseFov > 1 ? FoilLabSettings.ChaseFov : chaseVerticalFov);
+        const double FShoulderAz = 30;   // deg off the stern, toward the crew's side (Chase)
         const double ChasePullBack = 1.15;   // a touch further back than the lens alone asks, so the whole boat (bows to rudders, masthead) stays in frame
         [Tooltip("Play cameras.js's opening shot on start (app.js plays it on load)")] [SerializeField] bool introOnLoad = true;
         [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
@@ -856,8 +857,10 @@ namespace FoilLab
             double lensScale = manageFov && realisticLenses
                 ? Math.Tan(27 * D2R) / Math.Tan(ChaseFov * 0.5 * D2R) : 1;
             double d = Math.Max(FDist * s * lensScale * (realisticLenses ? ChasePullBack : 1), (FFitW * s) / (2 * tanH * FFitFrac));
-            // locked dead astern: the old windward-quarter swing (WindSide(h) x FAz) follows cos(heading), so it orbited the boat as she turned
-            double az = 0;
+            // over the crew's shoulder: a fixed FShoulderAz off the stern on the crew's (windward) side. It moves only when the crew
+            // crosses (_sideS eases over ~1 s on a tack or gybe), never with the heading: the old WindSide(h) x FAz followed cos(heading),
+            // so it orbited the boat as she turned.
+            double az = Clamp(_sideS, -1, 1) * FShoulderAz * D2R;
             if (_haveEta) flying = _flyAbove;   // live: foil height over the water; the wave heave goes to the base instead
             double baseY = _haveEta ? _camBaseY : 0;
             relCam = new Vector3((float)(-d * Math.Cos(az)), (float)(baseY + FCamY * s + flying * FFlyY), (float)(d * Math.Sin(az)));
