@@ -459,15 +459,18 @@ Shader "FoilLab/Terrain"
                     }
                     env *= facadeSpec;
                     float3 gH = normalize(gL.direction + gV);
-                    float gNH = saturate(dot(gn, gH)), gSun = saturate(dot(gn, gL.direction));
+                    // the sun glint sees a stronger per-pane tilt (~+-8 %) than the sky reflection: real curtain-wall panes are set and bowed a little off true, so
+                    // a wall that is not quite at the mirror angle still catches the sun on scattered panes instead of only the one tower that lines up
+                    float3 gnS = normalize(gn + ((pHash.x - 0.5) * facadeTU + (pHash.y - 0.5) * float3(0, 1, 0)) * 0.16);
+                    float gNH = saturate(dot(gnS, gH)), gSun = saturate(dot(gnS, gL.direction));
                     float gFres = 0.05 + 0.95 * pow(1.0 - saturate(dot(gL.direction, gH)), 5.0);
-                    // direct sun: a GGX lobe (D / D at the mirror direction, so the peak is a fixed gain), tight up close and a little wider across the bay so the per-pane
-                    // warble breaks it into scattered glints; the sun's own colour makes it gold at golden hour.
-                    float gAl = lerp(0.16, 0.30, gDf); gAl *= gAl; float gAl2 = gAl * gAl;
+                    // direct sun: a GGX lobe (D / D at the mirror direction, so the peak is a fixed gain), wide enough that more of the skyline glows at golden hour
+                    // and a little wider across the bay; the sun's own colour makes it gold at golden hour.
+                    float gAl = lerp(0.26, 0.40, gDf); gAl *= gAl; float gAl2 = gAl * gAl;
                     float gDen = gNH * gNH * (gAl2 - 1.0) + 1.0;
-                    float glint = (gAl2 * gAl2) / (gDen * gDen) * lerp(22.0, 11.0, gDf) * gSun * gFres;
-                    // broad sheen on the sun-facing side: the sun's colour (warm gold low, near white at noon), shadowed
-                    float sheen = pow(gNH, 10.0) * gSun * gFres * 0.9 * gDf;
+                    float glint = (gAl2 * gAl2) / (gDen * gDen) * lerp(16.0, 9.0, gDf) * gSun * gFres;
+                    // broad sheen on the sun-facing side: the sun's colour (warm gold low, near white at noon), shadowed; from mid range out, not only across the bay
+                    float sheen = pow(gNH, 5.0) * gSun * gFres * 0.9 * lerp(0.4, 1.0, gDf);
                     float3 sun = gL.color * gL.shadowAttenuation * (glint + sheen);
                     // interior: rooms lit by a share of the sky fill by day; at low sun (< 12 deg) clusters of warm lit offices
                     // From the sun when the weather drives it (the main light is the moon at night, which must not switch the city off), else the main light
