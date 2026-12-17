@@ -280,7 +280,7 @@ namespace FoilLab
             }
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
-            if (FoilLabLaunch.Lake == "cda" && GeoFrame.For("cda") is GeoFrame cdaFrame) CdaProps.Build(q, cdaFrame, mat, (n, m, lod, mt, cast) => Add(n, m, mt ?? mat, lod, cast));   // OSM waterfront (CdaCity)
+            if (FoilLabLaunch.Lake == "cda" && GeoFrame.For("cda") is GeoFrame cdaFrame) { CdaProps.Build(q, cdaFrame, mat, (n, m, lod, mt, cast) => Add(n, m, mt ?? mat, lod, cast)); CdaAstra.Start(transform, q); }   // OSM waterfront (CdaCity), then Astra's authored structures and trees over it
             if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue)
             {
                 bool harbor = venue.Id == "sandiego";

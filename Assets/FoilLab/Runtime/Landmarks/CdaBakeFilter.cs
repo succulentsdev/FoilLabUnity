@@ -58,6 +58,7 @@ namespace FoilLab
                 else if (e.Kind == TerrainBake.Kind.Instanced && IsTree(e.Name))
                 {
                     int before = e.InstanceCount;
+                    if (CdaAstra.Enabled) { KeepInstances(e, p => false); TreesRemoved += before - e.InstanceCount; continue; }   // every bake tree goes: Astra's trees replace them
                     KeepInstances(e, p => !city.Occupied(p.x, p.y) && !(e.Name.StartsWith("landmarks") && ResortZone.Contains(p)));
                     TreesRemoved += before - e.InstanceCount;
                     for (int i = 0; i < e.InstanceCount; i++) { var p = InstancePos(e, i); _trees.Add(Key(p.x, p.y)); }

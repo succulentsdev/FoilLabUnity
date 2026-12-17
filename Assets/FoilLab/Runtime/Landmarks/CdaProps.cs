@@ -147,7 +147,7 @@ namespace FoilLab
             if (_planks != null && !_planks.Empty) add("cda finger decks", _planks.ToMesh("cda finger decks"), 0.003f, plankMat, false);
             _planks = null;
             var mounds = Islets(q, city, add);
-            Conifers(q, city, mounds, baseMat, add);
+            if (!CdaAstra.Enabled) Conifers(q, city, mounds, baseMat, add);   // Astra's Quiet Pine scatter (CdaAstra.Start) replaces the pines / firs when its export is in
             Shoreline(q, city, add);
             Debug.Log($"CdaProps: {BuildingCount} buildings ({StorefrontCount} storefronts), {DockCount} OSM docks + {PrivateDockCount} private docks, {SlipCount} finger slips ({CoverCount} covered), " +
                       $"{BoatCount} moored boats, {KioskCount} kiosks, {TourBoatCount} tour boats, " +

@@ -34,7 +34,7 @@ namespace FoilLab
             _tried = true;
             var b = FoilLabBakedStream.LoadSync(Path);
             if (b == null) { Debug.LogWarning("CdaCity: no " + Path + " (run Tools/VenueBake/bake_cda_city.py)"); return null; }
-            try { _cached = Read(b); } catch (InvalidDataException ex) { Debug.LogWarning("CdaCity: " + ex.Message); }
+            try { _cached = Read(b); CdaAstra.ApplyToCity(_cached); } catch (InvalidDataException ex) { Debug.LogWarning("CdaCity: " + ex.Message); }   // Astra's authored structures replace the OSM buildings / piers under them
             return _cached;
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { _cached = null; _tried = false; }
@@ -88,6 +88,9 @@ namespace FoilLab
         // ---- occupancy: footprints (+1.5 m) and dock decks (+1 m) on a 2 m grid over the waterfront -------------------------------------
         public const float Cell = 2f; public static readonly Rect MaskRect = Rect.MinMaxRect(-3200, -2400, 5200, 2600);
         byte[] _occ; int _mw, _mh;
+
+        /// <summary>Rebuilds the occupancy grid from the (since filtered) buildings and piers.</summary>
+        public void RebuildMask() => BuildMask();
 
         void BuildMask()
         {
