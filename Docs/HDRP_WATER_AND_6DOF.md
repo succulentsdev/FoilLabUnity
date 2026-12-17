@@ -92,9 +92,9 @@ Added here:
 
 ## Play defaults (Dec 11 2026)
 - `SimSettings.asset` saves `physicsModel: Realism`, so every class runs the station-strip hull, surf-along-slope, slam and
-  foil events (Legacy stays selectable; its golden traces are unchanged). Realism sees 0.55 of the wave orbital velocity
-  (`HydroParams.RealismOrbitalBlend`; Legacy keeps 0.42). Full orbital velocity trips the small cats' impulse clamp in a
-  steep sea and over-ventilates the H14 J-foil in chop (gate tests), so it waits on a better slam / ventilation model.
+  foil events (Legacy stays selectable; its golden traces are unchanged). Realism sees the full wave orbital velocity
+  (`HydroParams.RealismOrbitalBlend = 1`, Dec 17 2026; Legacy keeps 0.42). Accepted cost: the small cats trip the impulse
+  clamp more in a steep sea and the H14 J-foil ventilates more in chop, so those gate tests may fail.
 - `FoilSim.Events` is read by `WaterUniformDriver.SprayFromEvents` (slam: a sheet off the bow; splash: round the hull; foil
   breach: a plume on that side) and by `CameraRig.KickFromEvents` (shake trauma plus a damped impact heave, ≤ 12 cm, under
   the existing camera-shake setting). The ring is cleared on reset; readers keep their own time cursor.
