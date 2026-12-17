@@ -140,6 +140,8 @@ FLWakeLayers FLW_PhysLayers(float2 qL, float fieldC, float fieldBubbles, float y
         }
     }
     o.foam = saturate(max(web, FLWL_SPECK_GAIN * speck)) * smoothstep(0.0, 0.08, dens);
+    // only fresh, dense foam is opaque white; aged lace is a thin film the turquoise bubble water shows through
+    o.foam *= lerp(FLWL_LACE_OPACITY_OLD, 1.0, saturate(youth * FLWL_LACE_FRESH_K) * smoothstep(0.2, 0.9, dens));
     return o;
 }
 

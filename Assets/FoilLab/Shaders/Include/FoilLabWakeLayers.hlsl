@@ -57,7 +57,9 @@ uniform float4 _FLWakeBoat;              // xy: the boat's web-frame xz (WakeWav
 #define FLWL_WEB_M             0.60   // m: web cells (photos: foam webs 0.3..1 m between the hulls of a Hobie 16 at 8 kt)
 #define FLWL_WEB_WARP_M        1.70   // m: scale of the warp that bends the straight Voronoi edges into veins
 #define FLWL_WEB_WARP          0.65   // warp amplitude, in web cells: enough that the cells stop reading as a honeycomb
-#define FLWL_CLUMP_M           2.2    // m: patches of thick churn vs open water (refs: clumps 1..3 m, not an even net)
+#define FLWL_LACE_OPACITY_OLD  0.35   // aged lace opacity: a translucent film, the water's greens and blues come through (ref: yacht wake interior)
+#define FLWL_LACE_FRESH_K      1.6    // youth to "fresh": youth above ~0.6 and dense foam read fully white (crest edges, transom churn)
+#define FLWL_CLUMP_M          2.2    // m: patches of thick churn vs open water (refs: clumps 1..3 m, not an even net)
 #define FLWL_CLUMP_LO          0.05   // density multiplier in the open patches: almost bare water
 #define FLWL_CLUMP_HI          1.80   // ... and in the thick patches: dense white with small holes
 #define FLWL_WEB_DENS_LO       0.12   // below this density there are no veins, only specks

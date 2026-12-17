@@ -419,7 +419,7 @@ namespace FoilLab.Sim
         /// <summary>Agitation (drives the trail's spreading) per J/m^2.</summary>
         public const double AgitationPerJoule = 0.02;
         /// <summary>Lifetimes, s (time to 37 %): surface foam, bubbles, youth, agitation.</summary>
-        public const double FoamLife = 4.0, BubbleLife = 2.5, YouthLife = 4.0, AgitationLife = 5.0;   // agitation lasts longer so trails keep fanning outward astern
+        public const double FoamLife = 4.0, BubbleLife = 6.0, YouthLife = 4.0, AgitationLife = 5.0;   // agitation lasts longer so trails keep fanning outward astern
         /// <summary>Foam diffusivity at full agitation, m^2/s: two Hobie trails 2.3 m apart merge about 15 m back at 9 kt.</summary>
         public const double SpreadDiffusivity = 0.25;   // was 0.08: a trail starts hull-narrow and widens with age (refs: fans out over a few boat lengths)
         /// <summary>Share of a breaking wave's energy lost per period. 0.75 is Duncan's steady spilling breaker (loss
