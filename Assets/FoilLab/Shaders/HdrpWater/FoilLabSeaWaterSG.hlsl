@@ -17,6 +17,7 @@
 #include "Assets/FoilLab/Shaders/Include/FoilLabFft.hlsl"
 #include "Assets/FoilLab/Shaders/Include/FoilLabBow.hlsl"
 #include "Assets/FoilLab/Shaders/Include/FoilLabWake.hlsl"
+#include "Assets/FoilLab/Shaders/Include/FoilLabHullFoam.hlsl"
 #undef NW
 #undef NS
 
@@ -351,9 +352,18 @@ void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out flo
         foamSlope = clamp(foamSlope * relief, -1.5, 1.5);
     }
     // a breaking crest is turbulent: rough, churned slopes under fresh foam (a coarse noise gradient, faded with the pixel size)
+    // whitewater against the hull and trailing aft with the flow (FoilLabHullFoam.hlsl); neutral when the texture is missing
+    FLHullFoam hullFoam = FL_HullFoam(w, footprint);
+    {
+        float hx = ddx(hullFoam.height), hy = ddy(hullFoam.height);
+        float det = dpx.x * dpy.y - dpx.y * dpy.x;
+        if (abs(det) > 1e-10)
+            foamSlope += clamp(float2(dpy.y * hx - dpx.y * hy, -dpy.x * hx + dpx.x * hy) / det * 0.05 * (1.0 - smoothstep(0.03, 0.15, footprint)), -1.5, 1.5);
+    }
     float2 tq = w * 3.0 + float2(uTime * 1.3, 0.0);
     float2 turb = (FLSG_NoiseD(tq).yz + 0.5 * FLSG_NoiseD(tq * 2.2 + 5.0).yz) * 0.22 * fresh * (1.0 - smoothstep(0.1, 0.4, footprint * 3.0));
     nWeb = FLSG_Tilt(nWeb, g + rip * (1.0 - saturate(caps)) + turb + foamSlope);
+    caps = max(caps, hullFoam.cover);   // the hull foam also flattens the ripples under it
     NormalWS = float3(nWeb.x, nWeb.y, -nWeb.z);
     LowFrequencyNormalWS = float3(lWeb.x, lWeb.y, -lWeb.z);
 
@@ -363,10 +373,13 @@ void FoilLabSeaNormal_float(float4 UV0, float4 UV1, out float3 NormalWS, out flo
     // HDRP keeps foam in its GBuffer as saturate(foam * 2) and reads it back * 0.5 (Water.hlsl CompressGBuffer2): everything above 0.5
     // is the same full foam. The whitecaps' 0..1 coverage is mapped onto that 0..0.5 range, so their bubbles and gaps survive.
     float capCover = caps * far;
-    Foam = max(layers.foam * wakeOpacity * far, 0.5 * capCover);
+    // hull foam: brightness from the bubble walls and a touch of fine sparkle, packed into HDRP's 0..0.5 foam range
+    float hullCover = hullFoam.cover * far;
+    float hullFoamV = 0.5 * hullCover * saturate(0.72 + 0.28 * hullFoam.albedo + 0.12 * hullFoam.sparkle);
+    Foam = max(max(layers.foam * wakeOpacity * far, 0.5 * capCover), hullFoamV);
     bool smoothSet = _FLSmoothMax > 0.0;
     float waterSmooth = smoothSet ? lerp(_FLSmoothMax, _FLSmoothMin, gust) : _WaterSmoothness;
-    Smoothness = lerp(waterSmooth, smoothSet ? _FLFoamSmooth : _WaterFoamSmoothness, saturate(max(capCover, Foam * 2.0)));
+    Smoothness = lerp(waterSmooth, smoothSet ? _FLFoamSmooth : _WaterFoamSmoothness, saturate(max(max(capCover, hullCover), Foam * 2.0)));
     // a small, faint bubble plume right under fresh foam only (not a halo)
     DeepFoam = max(layers.air * exp(-3.0 * layers.airDepth), fresh * 0.18 * seaK) * (1.0 - smoothstep(160.0, 520.0, dist));
 #endif
