@@ -275,7 +275,7 @@ namespace FoilLab.Sim
             // Offshore & big-boat helm wheels (more enclosed/sheltered sightlines behind coachroof / cuddy / coamings)
             ["imoca"]      = new HelmSpec { Pose = CameraPoseMode.Stand, Wire = false, X = -7.95, RailZ = 1.15,  DeckY = 1.65, EyeH = 1.45, HFov = 86,  Dip = 5.0, Lee = 7.0,  RollShare = 0.35, PitchShare = 0.58 },
             ["gitana17"]   = new HelmSpec { Pose = CameraPoseMode.Stand, Wire = false, X = -6.80, RailZ = 0.90,  DeckY = 3.07, EyeH = 1.65, HFov = 88,  Dip = 4.5, Lee = 6.0,  RollShare = 0.26, PitchShare = 0.50 },
-            ["jclass"]     = new HelmSpec { Pose = CameraPoseMode.Stand, Wire = false, X = -15.4, RailZ = 0.72,  DeckY = 2.24, EyeH = 1.62, HFov = 88,  Dip = 5.0, Lee = 6.0,  RollShare = 0.32, PitchShare = 0.52 },
+            ["jclass"]     = new HelmSpec { Pose = CameraPoseMode.Stand, Wire = false, X = -8.5, RailZ = 0.0,  DeckY = 2.91, EyeH = 1.62, HFov = 88,  Dip = 5.0, Lee = 6.0,  RollShare = 0.32, PitchShare = 0.52 },
             // America's Cup / SailGP cockpit pods & aft helm pedestals
             ["ac40"]       = new HelmSpec { Pose = CameraPoseMode.Pod,   Wire = false, X = -4.10, RailZ = 0.95,  DeckY = 0.73, EyeH = 0.82, HFov = 90,  Dip = 5.5, Lee = 7.0,  RollShare = 0.28, PitchShare = 0.55 },
             ["ac75"]       = new HelmSpec { Pose = CameraPoseMode.Pod,   Wire = false, X = -8.30, RailZ = 1.31,  DeckY = 0.98, EyeH = 1.25, HFov = 90,  Dip = 5.0, Lee = 7.0,  RollShare = 0.28, PitchShare = 0.55 },

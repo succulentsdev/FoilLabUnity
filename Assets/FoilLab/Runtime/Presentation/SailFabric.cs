@@ -24,7 +24,7 @@ namespace FoilLab
             if (n.Contains("spin") || n.Contains("genn") || n.Contains("asym") || n.Contains("code")) return Kind.Nylon;
             switch (id)
             {
-                case "hobie": case "hobie16": case "corsairF27": case "jclass": return Kind.Polyester;
+                case "hobie": case "hobie16": case "corsairF27": return Kind.Polyester;
                 case "ilca": return Kind.Twill;
                 default: return Kind.Laminate;   // 49er, skiff18, nacra17, imoca, persico69f, the wing boats' soft jibs
             }

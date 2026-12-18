@@ -1,0 +1,50 @@
+# TOPAZ photo/drawing comparison vs our Blender model
+
+Written 2026-12-18. Reference only, never ship these images. Our renders: ArtSource/blend/j-class/renders/*.png. Frame: x=0 mid-LOA, +x bow, y=0 keel bottom, waterline y=4.65 (params.py).
+
+Method: the Hoek Design J8 profile + plan drawing (P1 below) is the only orthographic source. I scaled it to LOA 42.7 m (930 px stem-to-stern = 21.8 px/m) and measured by eye in pixel space (about +/-0.3 m). Photos are perspective/heeled, used only for qualitative shape and colour. Our render numbers come from side.png (18.67 px/m). No offsets exist, so "fix" values are measured-from-drawing, confidence M unless noted.
+
+## Ranked error table
+
+| # | Item | Photo / drawing shows | Our model | Error | Suggested fix |
+|---|---|---|---|---|---|
+| 1 | Keel / underbody | Drawing: one continuous deep lateral plane. Deepest (4.7 m) flat foot at x = -9.9..-5.3, trailing edge near-vertical at x ~ -10.4, leading edge a straight ramp from (-5.3, y=0) up to the stem at WL (~x +15, y=4.65), slope ~13 deg. No bulb, no gap. Yard hull photo P8: deep V-ish rounded hull, the keel is the hull; Newport P6 shows a big round turquoise underbody | Shallow canoe (about 1.7 m below WL), narrow separate fin ~4 m chord at x -1.4..+2.6 with a torpedo bulb at x ~ +0.4 | Looks like Velsheda/Nicholson, not Topaz. Fin is ~8 m too far forward and ~20 m too short in chord; bulb should not exist | hull.py: replace fin_keel + keel_bulb with a long-chord keel: foot x -9.9..-5.3 at y=0, trailing edge x -10.4, LE ramp to (+15, 4.65), tc ~0.12 thickness, rounded foot. Lower canoe-bottom table (hull.py line ~16) so centreline at x=0 is ~1.2 m above keel bottom (not ~2.9). Delete keel_bulb. |
+| 2 | Rudder | Skeg-less rudder hangs directly off the keel trailing edge (P8 shows rudder port in the aft deadwood about 8.5 m forward of the stern tip, x ~ -12.8); no visible gap in drawing | Separate spade at x -12.6..-10.3, ~8.8 m aft of our fin | Gap disappears once keel moves aft (#1). Rudder should abut the keel at x ~ -10.4 | hull.py rudder(): stock x -10.8 is fine, make chord start at keel TE (-10.4) and depth ~3.6 m so it reads as one plane. Keep Pivot_Rudder -10.8. |
+| 3 | House/cockpit layout | Drawing profile+plan: small aft house x -12.4..-9.4 (~3 m, ~0.7 m high); tall thin compass/helm post at x ~ -8.5; one long coaming/house x -7.1..0.0 (7 m) whose forward half (-3.7..0.0) is the windowed house (~1.0 m high); nothing between 0.0 and the mast (+3.2) except winches. Forward of mast: foredeck hatch, tender cradle at x ~ +4.6..+10 | AFT_HOUSE -10.8..-5.9 (4.9 m), FWD_HOUSE 0.0..2.5 (2.5 m, 0.62 m high), HELM_X -4.7 | Aft house 2 m too long and ~1.4 m too far fwd; forward house sits where the drawing has open deck and is 7 m too short; helm 3.8 m too far fwd | deck.py: AFT_HOUSE=(-12.4,-9.4,1.3,0.70); main house FWD_HOUSE=(-7.1,0.0,1.3,1.0) (windows on x -3.7..0.0 only); HELM_X=-8.5; CK_MID ~(-9.4,-7.1). Hw is a guess (plan crop cut off); check vs drawing width ~2.4 m total. |
+| 4 | Boom | Drawing: boom from mast gooseneck (x +3.2) aft to x ~ -16.3 = 19.5 m, roughly horizontal, gooseneck ~2.9 m above deck, aft end ~2.2 m. Overhead photo P7 agrees (boom reaches near the stern), Newport P6 boom is head-height over crew | BOOM_LENGTH 14.5, gooseneck 1.6 m above deck, aft end 2.05 m (rises aft) | 5 m too short, 1.3 m too low, wrong slope | params.py: BOOM_LENGTH=19.5, BOOM_Y=DECK_Y_MID+2.9; rig.py ez=gz-0.5 (slopes down aft slightly) |
+| 5 | House / rail colours | All photos: houses and coamings are varnished mahogany/teak with green-tinted glass (P1 drawing, P2 photo of teak house, P4 shows varnished rail/transom coaming). Gold cove line along topsides (thin, ~0.4-0.5 m below deck edge) | White/grey painted houses (deck.py white/grey mats); cap rail 0.10 m wide gold ribbon | Biggest colour miss on deck. Cap rail should be broad varnished teak | deck.py: houses mat -> varnish (0.30,0.13,0.05) rough 0.3, glass green-tinted; roof same varnish. Bulwark cap width 0.22 m teak instead of 0.10 gold; keep thin gold cove line on hull. |
+| 6 | Hull colours | Navy is deep (reads roughly rgb 0.03,0.08,0.22 in shade, 0.10,0.18,0.38 in sun). Antifoul is saturated turquoise/aqua-green ~ rgb (0.10,0.72,0.62). Boot-top white ~0.15-0.2 m | Navy lighter and greyer, antifoul pale cyan-teal (0.35,0.75,0.78 in render) | Navy too grey/light, antifoul too blue/pale | hull.py materials(): navy base (0.04,0.09,0.24) rough 0.2; antifoul (0.08,0.68,0.58) rough 0.4 (note the key "keel" mat is (0.03,0.30,0.34), only used on the bulb; it goes away with #1) |
+| 7 | Overhangs (bow/stern) | Drawing: boot-top/WL contact at x ~ +15.8 (bow overhang ~6 m) and x ~ -15.2 (stern overhang ~6.2 m): near symmetric; stem is steeper (forefoot-to-tip drop 49 px over 123 px) than ours. P4 stern view: very narrow oval transom, strongly raked counter | Both overhangs 7.45 m (LWL 27.8); our stem reaches WL ~7.8 m back from tip (35 px drop over 145 px) | Our bow is too raked/long by ~1.5 m; this implies LWL ~30 m in the drawing which conflicts with published 27.8. Unresolved (could be drawing heel/scale) | Low confidence. Option: params.py WL_FWD=14.8/WL_AFT=-14.8 (LWL 29.6) only if the sim wants drawing fidelity; safer: keep LWL 27.8 but steepen stem (hull.py bow table) so WL crossing is ~6.5 m from tip, stern 7.2 m. |
+| 8 | Aft deck planform | Drawing plan: deck half-breadth ~1.6 m at x=-16.7 and ~2.3 m at x=-12.2, ending in a ~1 m oval transom | deck_half_beam gives 2.0 m at -16.8 and 2.7 m at -12.2, ~2 m wide transom | ~0.4 m too full aft | params.py deck_half_beam aft branch: BEAM/2*(1-0.95*u**2.0) |
+| 9 | Spreaders | Carbon mast with several swept spreader pairs plus runner levels (P7/P10 show at least 3 pairs; exact count not countable, no clean mast-on photo). Mast section is a deep-chord white/light carbon oval | 3 pairs at 13.5/26.5/39 m, mast dark grey | Count plausible (3, maybe 4); mast colour wrong: photos show white/light-grey carbon (white-painted) mast and boom, not dark grey | rig.py: mast+boom material white/very light grey (0.85,0.86,0.88). Keep 3 pairs unless more evidence. |
+| 10 | Mast position / height | Drawing: mast at x ~ +3.2 (57% of LOA from stern); height ~51.6 m above deck (ratio 1.21 LOA); sheer-to-WL ~1.7 m | MAST_X 3.5, MAST_HEIGHT_ABOVE_DECK 52, DECK_Y_MID freeboard ~1.6-1.9 | Matches within measurement error. No change | None. (MAST_X 3.2 optional) |
+| 11 | Sheer / freeboard / bulwark | Drawing sheer almost flat: bow ~0.7 m above low point, stern ~0.3 m; navy topside depth ~1.8 m; bulwark ~0.4 m | deck_y rise 0.72 bow / 0.35 stern; bulwark 0.40 | Matches | None |
+| 12 | Headsails | Photos P5, P7, P9: big genoa (tack at stem) plus a smaller inner staysail at ~65% of mast height, both black 3Di when racing; main black too. P5 shows white sails (cruise) | Main + one headsail visible, all white-grey | Colour only. Staysail presence per rig.py exists (hound 28 m) but not visible in side/top renders | Add dark-grey/black racing sail material option; ensure staysail rendered. Low priority. |
+| 13 | Stem top | Gold/yellow cap plate on stem tip (P7, P11 overhead) | None visible in bow.png | Small | deck.py/hull.py: 0.3 m gold stem-head cap |
+
+## What matches well (do not touch)
+LOA/beam/draft, flush teak deck with bulwark, sheer shape, mast position and height, single central helm concept, spoon-ish bow plan shape, boot-top stripe.
+
+## Uncertainty
+- Drawing is a designer's rendering (profile, plan) not offsets: +/-0.3 m. Its WL conflicts with published LWL (see #7).
+- Houses' beam and the main house split (cockpit vs windowed section) read from a cropped plan at ~22 px/m.
+- Heeled photos distort overhang/keel visibility; I used them only for colour and keel concept. The yard photo (P8) is the strongest evidence for #1 and #2.
+- SB63151 (P3 below) shows three Js; I could not verify which is Topaz, used for rig impression only.
+
+## Photos used (local folder: C:\Users\Grant\AppData\Local\Temp\claude\s\285162231332\scratchpad\topaz_photos)
+
+| ID | Shows | URL | Local file |
+|---|---|---|---|
+| P1 | Hoek Design J8 profile + plan + interior drawing (primary measurements) | https://www.hoekdesign.com/uploads/hoek-design-j8-aquarell-pri.jpg (Hoek Design/HJB) | hoek_hoek-design-j8-aquarell-pri.jpg |
+| P2 | HJB yard, bare bow view with teak house | https://www.hollandjachtbouw.nl/app/uploads/2021/02/DSC00584-1024x768.jpg | DSC00584-1024x768.jpg |
+| P3 | Antigua regatta, three Js (Topaz unverified), rig layout | https://www.hollandjachtbouw.nl/app/uploads/2021/02/SB63151.jpg | SB63151.jpg |
+| P4 | Stern/three-quarter, "TOPAZ" on transom, varnished rail, turquoise heel (verified Topaz) | https://www.hollandjachtbouw.nl/app/uploads/2021/05/SB64488.jpg | SB64488.jpg |
+| P5 | Aerial side, red ensign, heeled, upwind (HJB hero) | https://www.hollandjachtbouw.nl/app/uploads/2015/02/Topaz.jpeg | Topaz.jpeg |
+| P6 | Newport 2017 close side, navy/turquoise/boot-top | https://www.hoekdesign.com/uploads/jclassnewport17cb_60181.jpg | hoek_jclassnewport17cb_60181.jpg |
+| P7 | Overhead aerial (houses, boom, deck layout) | https://www.hoekdesign.com/uploads/ac35_17cb_051051-copy-edit_web.jpg | hoek_ac35_17cb_051051-copy-edit_web.jpg |
+| P8 | Bare aluminium hull at yard (underbody, rudder port) | https://www.hoekdesign.com/uploads/_mg_8165_retouch_v2.jpg | hoek__mg_8165_retouch_v2.jpg |
+| P9 | Fleet start, J8 upwind, black sails | https://www.hoekdesign.com/uploads/ac35_17cb_050913_copy.jpg | hoek_ac35_17cb_050913_copy.jpg |
+| P10 | Racing, J8 heeled | https://www.hoekdesign.com/uploads/ac35_17cb_050984.jpg | hoek_ac35_17cb_050984.jpg |
+| P11 | Overhead foredeck, sail handling | https://www.hoekdesign.com/uploads/ac35_17cb_050625.jpg | hoek_ac35_17cb_050625.jpg |
+
+Also downloaded but not useful for shape: hoek_img_3768_edit_2_small1.jpg (interior), hoek_img_2208.jpg (frame construction), other hoek_* and j83537f16cebfdab.jpg (unviewed). Source: Hoek Design (hoekdesign.com) and Holland Jachtbouw (hollandjachtbouw.nl) press images, copyright their owners/photographers.

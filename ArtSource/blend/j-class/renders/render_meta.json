@@ -1,0 +1,84 @@
+{
+  "quality": "high",
+  "res_x": 1600,
+  "res_y": 1200,
+  "clay": false,
+  "fixed_ortho_scale": null,
+  "fixed_px_per_m": null,
+  "transparent": false,
+  "hull_center": [
+    0.5947,
+    0.0,
+    -0.5592
+  ],
+  "hull_size": [
+    43.8306,
+    6.834,
+    8.1816
+  ],
+  "full_center": [
+    0.6534,
+    0.0,
+    24.675
+  ],
+  "full_size": [
+    43.948,
+    6.834,
+    58.65
+  ],
+  "views": {
+    "side": {
+      "file": "side.png",
+      "type": "ORTHO",
+      "framing": "hull_appendages",
+      "center": [
+        0.59469,
+        0.0,
+        -0.55921
+      ],
+      "right": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "up": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "forward": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "ortho_scale": 50.84352,
+      "px_per_m": 31.4691
+    },
+    "iso_bow": {
+      "file": "iso_bow.png",
+      "type": "PERSP",
+      "framing": "hull_appendages",
+      "center": [
+        0.59469,
+        0.0,
+        -0.55921
+      ],
+      "right": [
+        0.615662,
+        0.788011,
+        -0.0
+      ],
+      "up": [
+        -0.217205,
+        0.169699,
+        0.961262
+      ],
+      "forward": [
+        -0.757484,
+        0.591812,
+        -0.275637
+      ],
+      "lens_mm": 42.0
+    }
+  }
+}

@@ -43,15 +43,32 @@ namespace FoilLab.Sim
                     if (cant) { Add(L, DeckStationKind.FoilCant, "Port foil", fx, -2.3, 0.5, 0.4, -1); Add(L, DeckStationKind.FoilCant, "Starboard foil", fx, 2.3, 0.5, 0.4, 1); }
                     break;
                 case "jclass":
-                    Mono(L, -18.0, 19.0, 3.2, h.DeckY, 0.01);
-                    L.Blockers.Add(new DeckBlocker("skylight", -3.0, 1.0, -0.8, 0.8, h.DeckY + 0.45));
+                    // Topaz (2015), flush teak deck; final numbers from ArtSource/blend/j-class (deck.py, plan accuracy ~0.15 m).
+                    Mono(L, -20.5, 20.5, 3.4, h.DeckY, 0.01);
+                    L.Blockers.Add(new DeckBlocker("aft house", -12.1, -9.2, -1.16, 1.16, h.DeckY + 0.78));
+                    L.Blockers.Add(new DeckBlocker("main house", -3.7, 0.0, -1.42, 1.42, h.DeckY + 1.00));
+                    L.Blockers.Add(new DeckBlocker("main coaming", -7.3, -3.7, -1.42, 1.42, h.DeckY + 0.45));
+                    L.Blockers.Add(new DeckBlocker("aft coaming", -15.3, -12.1, -1.10, 1.10, h.DeckY + 0.35));
+                    L.Blockers.Add(new DeckBlocker("aft locker", -14.85, -14.15, -0.34, 0.34, h.DeckY + 0.33));
+                    L.Blockers.Add(new DeckBlocker("helm pedestal", -8.67, -8.33, -0.17, 0.17, h.DeckY + 1.0));
+                    L.Blockers.Add(new DeckBlocker("instrument tower", -7.98, -7.78, -0.1, 0.1, h.DeckY + 1.15));
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        L.Blockers.Add(new DeckBlocker("side box", -6.7, -3.5, sd * 1.42 - (sd < 0 ? 0.48 : 0), sd * 1.42 + (sd > 0 ? 0.48 : 0), h.DeckY + 0.42));
+                        // aft deck winches
+                        foreach (var w in new[] { (-16.0, 1.77), (-12.5, 1.52), (-11.65, 2.30), (-9.9, 1.66), (-8.7, 1.66), (-7.5, 1.77) })
+                            Add(L, DeckStationKind.JibSheet, "Deck winch", w.Item1, sd * w.Item2, 0.8, 0.3, sd);
+                        // abeam the mast
+                        foreach (double wx in new[] { 1.7, 2.3, 2.9, 3.5 })
+                            Add(L, DeckStationKind.JibSheet, "Mast winch", wx, sd * 1.5, 0.8, 0.28, sd);
+                        Add(L, DeckStationKind.MainSheet, "Grinder", -14.0, sd * 0.64, 1.0, 0.35, sd);
+                    }
                     Mast(L, b.Rig.MastX, 0, h.DeckY);
-                    Helms(L, prof, 1.0);
-                    Add(L, DeckStationKind.MainSheet, "Main sheet winch", -11.5, 0, 0.8, 0.4);
-                    Add(L, DeckStationKind.JibSheet, "Jib winch", -6.0, -2.2, 0.8, 0.35, -1);
-                    Add(L, DeckStationKind.JibSheet, "Jib winch", -6.0, 2.2, 0.8, 0.35, 1);
-                    Add(L, DeckStationKind.JibFurl, "Headsail furler", 17.8, 0, 0.6, 0.4);
-                    Add(L, DeckStationKind.Autopilot, "Autopilot", -13.6, 0, 1.0, 0.3);
+                    Helms(L, prof, 1.0);   // single central wheel (prof.HelmRailZ 0), pedestal x -8.5
+                    Add(L, DeckStationKind.MainSheet, "Traveller", -15.7, 0, 0.5, 0.5);
+                    Add(L, DeckStationKind.JibSheet, "Halyard bank", 5.6, 0, 0.8, 0.8);
+                    Add(L, DeckStationKind.JibFurl, "Headsail furler", 22.0, 0, 0.6, 0.4);   // bowsprit tip (~22.6)
+                    Add(L, DeckStationKind.Autopilot, "Autopilot", -7.88, 0, 1.0, 0.3);     // instrument tower behind the wheel
                     break;
                 case "ac75":
                     Mono(L, -10.4, 10.4, 2.5, h.DeckY, 0.0);
@@ -238,8 +255,11 @@ namespace FoilLab.Sim
         // stationZK / standZK: share of the helm's z for the wheel and the stand-up spot (cockpit boats inboard, pod boats in the pod).
         static void Helms(DeckLayout L, BoatCameraProfile prof, double height, double stationZK = 0.85, double standZK = 0.7)
         {
+            bool centre = prof.HelmRailZ < 1e-6;   // a single central wheel (J-Class Topaz): one station, Side 0
             for (int s = -1; s <= 1; s += 2)
             {
+                if (centre && s > 0) break;
+                if (centre) s = 0;
                 double z = s * prof.HelmRailZ;
                 L.Stations.Add(new DeckStation
                 {

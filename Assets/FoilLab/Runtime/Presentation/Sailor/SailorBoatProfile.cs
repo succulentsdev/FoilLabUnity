@@ -78,7 +78,7 @@ namespace FoilLab
             { "ac50",       Seat("ac50",       -3.50f, -1.00f, 1.40f, 1.50f, 3.00f, 1.20f, 1.30f, 0.30f, new Vector3(-2.5f, 1.30f, 0f), new Vector3(7.0f, 3.0f, 0f), 0.5f) },
             { "f50",        Seat("f50",        -3.50f, -1.00f, 1.15f, 1.50f, 3.00f, 0.95f, 1.30f, 0.30f, new Vector3(-2.5f, 1.05f, 0f), new Vector3(7.0f, 3.0f, 0f), 0.5f) },
             { "gitana17",   Seat("gitana17",   -9.00f, -6.00f, 3.30f, 1.00f, 3.00f, 3.08f, 0.80f, 0.30f, new Vector3(-8.0f, 3.20f, 0f), new Vector3(12.0f, 5.0f, 0f), 0.3f) },
-            { "jclass",     Seat("jclass",     -17.0f, -15.0f, 3.30f, 0.60f, 1.40f, 2.90f, 0.30f, 0.30f, new Vector3(-15.5f, 3.30f, 0f), new Vector3(15.0f, 5.0f, 0f), 0.2f) },
+            { "jclass",     Seat("jclass",     -9.80f, -7.60f, 3.31f, 0.60f, 1.40f, 2.91f, 0.30f, 0.30f, new Vector3(-9.9f, 3.31f, 0f), new Vector3(15.0f, 5.0f, 0f), 0.2f) },
         };
 
         /// <summary>The profile for a boat class, or null (the boat keeps its existing crew drawing).</summary>
