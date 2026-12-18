@@ -1034,6 +1034,7 @@ namespace FoilLab
             double target = KelvinMatch > 0 && u > 0.5 ? Math.Max(1.0, u / 3) : 0;
             if (target <= 0) WakeWaveSpeed = 0;
             else WakeWaveSpeed = WakeWaveSpeed <= 0 ? target : WakeWaveSpeed + (target - WakeWaveSpeed) * (1 - Math.Exp(-Dt / 0.6));
+            HullFoamBinder.Update(u, Dt);
         }
 
         HullSideContact SolveSide(RenderHullContact geometry, int side, double bowX, double sternX, double x, double immersion, IWaveField waves)
