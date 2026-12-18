@@ -1,14 +1,22 @@
 {
   "slug": "nacra-17",
   "name": "Nacra 17",
-  "aliases": ["nacra 17", "nacra17", "nacra-17"],
+  "aliases": [
+    "nacra 17",
+    "nacra17",
+    "nacra-17"
+  ],
   "classId": "nacra17",
-  "replace": [],
+  "replace": [
+    "hull_nacra17",
+    "frame_nacra17",
+    "tramp_nacra17"
+  ],
   "type": "foiling_catamaran",
   "loa": 5.25,
   "beam": 2.59,
-  "hullDepth": 0.53,
-  "hullBeam": 0.36,
+  "hullDepth": 0.566,
+  "hullBeam": 0.49,
   "mastHeight": 9.1,
   "draft": 0.92,
   "waterlineOffsetY": 0.12,
@@ -18,12 +26,36 @@
   "sailType": "soft_main",
   "hasJib": true,
   "pivots": {
-    "Pivot_Mast": [0.03, 0.4832, 0.0],
-    "Pivot_Boom": [0.0147, 0.7026, 0.0],
-    "Pivot_Rudder_Port": [-2.685, 0.2, -1.115],
-    "Pivot_Rudder_Stbd": [-2.685, 0.2, 1.115],
-    "Daggerboard_Port": [-0.62, 0.412, -1.132],
-    "Daggerboard_Stbd": [-0.62, 0.412, 1.132]
+    "Pivot_Mast": [
+      0.03,
+      0.4817,
+      0.0
+    ],
+    "Pivot_Boom": [
+      0.0147,
+      0.7012,
+      0.0
+    ],
+    "Pivot_Rudder_Port": [
+      -2.655,
+      0.19,
+      -1.05
+    ],
+    "Pivot_Rudder_Stbd": [
+      -2.655,
+      0.19,
+      1.05
+    ],
+    "Daggerboard_Port": [
+      -0.62,
+      0.4363,
+      -1.132
+    ],
+    "Daggerboard_Stbd": [
+      -0.62,
+      0.4363,
+      1.132
+    ]
   },
   "tolerances": {
     "loa_pct": 3.0,
@@ -35,8 +67,8 @@
   },
   "designNotes": {
     "bow": "Wave-piercing plumb/slight-reverse catamaran bows.",
-    "sheerAndDeck": "Twin sleek asymmetric/curved hulls joined by two aluminum crossbeams and taut mesh trampoline.",
-    "appendages": "Curved C/Z-daggerboards with rounded leading edge facing forward (+X), transom-hung T-foil rudders.",
+    "sheerAndDeck": "Egg-section hulls ~0.49 m wide with domed decks rolling into the topsides; aero front beam, round rear beam, mesh trampoline (2026-12-18 rebuild, ArtSource/blend/nacra-17).",
+    "appendages": "Z/L daggerboards (1.70 m along foil, 0.20 chord) with leading edge +X; transom-hung T-foil rudders with cassette, bulb and 0.65 m elevator.",
     "rig": "9.1 m carbon mast, square-top mainsail, jib, carbon bowsprit."
   }
 }

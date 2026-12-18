@@ -424,46 +424,18 @@
       "name": "Nacra 17",
       "classId": "nacra17",
       "model": "models/boats/nacra-17/model.glb",
-      "replace": [],
+      "replace": [
+        "hull_nacra17",
+        "frame_nacra17",
+        "tramp_nacra17"
+      ],
       "waterlineY": 0.12,
       "pivots": [
-        {
-          "name": "Pivot_Mast",
-          "p": [
-            0.03,
-            0.4832,
-            0
-          ]
-        },
-        {
-          "name": "Pivot_Boom",
-          "p": [
-            0.0147,
-            0.7026,
-            0
-          ]
-        },
-        {
-          "name": "Pivot_Rudder_Port",
-          "p": [
-            -2.685,
-            0.2,
-            -1.115
-          ]
-        },
-        {
-          "name": "Pivot_Rudder_Stbd",
-          "p": [
-            -2.685,
-            0.2,
-            1.115
-          ]
-        },
         {
           "name": "Daggerboard_Port",
           "p": [
             -0.62,
-            0.412,
+            0.4363,
             -1.132
           ]
         },
@@ -471,8 +443,40 @@
           "name": "Daggerboard_Stbd",
           "p": [
             -0.62,
-            0.412,
+            0.4363,
             1.132
+          ]
+        },
+        {
+          "name": "Pivot_Mast",
+          "p": [
+            0.03,
+            0.4817,
+            -0.0
+          ]
+        },
+        {
+          "name": "Pivot_Boom",
+          "p": [
+            0.0147,
+            0.7012,
+            -0.0
+          ]
+        },
+        {
+          "name": "Pivot_Rudder_Port",
+          "p": [
+            -2.655,
+            0.19,
+            -1.05
+          ]
+        },
+        {
+          "name": "Pivot_Rudder_Stbd",
+          "p": [
+            -2.655,
+            0.19,
+            1.05
           ]
         }
       ]
