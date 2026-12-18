@@ -190,25 +190,14 @@ def _paint_island(facing_out, flip):
     # tiny gelcoat grain
     rng = np.random.default_rng(7)
     img *= (1.0 + 0.012 * rng.standard_normal((H, W, 1)))
-    ramp = smooth(-0.35, 0.55, X)                                # graphic grows toward the bow
-    start = smooth(-0.15, 0.35, X)                                # swoosh tapers to a point amidships
-    dn = (0.020 + 0.040 * ramp) * start                          # navy band depth
-    gap = 0.010
-    db = (0.006 + 0.014 * ramp) * start                          # mid-blue stripe depth
-    fwd = X > -0.25
-    navy = soft(dn - D, px) * soft(D + 0.03, px) * fwd           # includes a little above the gunwale (fillet)
-    blue = soft(D - (dn + gap), px) * soft((dn + gap + db) - D, px) * fwd
-    blue2 = soft(D - (dn + gap + db + 0.012), px) * soft((dn + gap + db + 0.012 + 0.005 + 0.005 * ramp) - D, px) * fwd * smooth(0.2, 0.9, X)
-    if not facing_out:
-        # inboard: thin navy rail only, full graphic only at the stem so the two sides meet at the bow
-        stem = smooth(2.15, 2.35, X)
-        navy = soft(0.014 + 0.030 * stem - D, px) * soft(D + 0.03, px) * smooth(0.0, 0.6, X)
-        blue = blue * stem
-        blue2 = blue2 * stem
-    img = mix(img, NAVY, np.clip(navy, 0, 1))
-    img = mix(img, BLUE, np.clip(blue, 0, 1))
-    img = mix(img, np.array([0.30, 0.55, 0.92]), np.clip(blue2, 0, 1) * 0.9)
-    # no hull numerals: Grant removed the "17" decal (2026-12-18); numerals() kept for a future sail number
+    # plain white gelcoat: Grant removed the navy/blue graphic (2026-12-18)
+    if facing_out:
+        # bold black "17" on the white topsides, forward quarter
+        Hn = 0.15
+        xc = 0.95
+        zc = float(C.interp(C.SHEER, xc)) - 0.26
+        m = numerals(R, Z, (-xc if flip else xc) - 0.5 * 1.85 * 0.6 * Hn, zc - 0.5 * Hn, Hn, px)
+        img = mix(img, BLACK, np.clip(m, 0, 1))
     # bottoms stay white; below the keel line is never visible
     return img
 

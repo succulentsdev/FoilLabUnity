@@ -36,7 +36,7 @@ Renders: Tools/BoatPipeline/workspace/nacra-17/renders/v7_baseline/{mat,clay}, c
 Rebuilt from v6 in three critique passes against Grant's 7 race photos (CRITIQUE_v7.md, CRITIQUE_v9.md; refs in the
 gitignored `Tools/BoatPipeline/workspace/nacra-17/refs/`). Egg-section hulls 0.49 m wide / 0.57 m deep (photo-scaled,
 no published figure), fair domed deck, crisp near-plumb stem; aero front beam, mesh tramp with lacing and straps,
-gennaker sock, traveller, foot straps; T-foil rudders with cassette/bulb/elevator; painted white + navy livery (no hull numerals; Grant removed the "17" decal).
+gennaker sock, traveller, foot straps; T-foil rudders with cassette/bulb/elevator; plain white hulls with black "17" (Grant removed the navy/blue graphic).
 Lint PASS. Export: 57,908 tris, Draco, ~10.7 MB (4k livery/deck PNGs), all round-trip checks pass. Manifest
 `replace` now hides the bake's hull_nacra17, frame_nacra17, tramp_nacra17. Pivot drift accepted: rudder stocks moved
 inboard to y ±1.05 (hull centreline moved with the wider hull), daggerboard/mast heights follow the new deck.
