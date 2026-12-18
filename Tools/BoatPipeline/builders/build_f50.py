@@ -72,7 +72,7 @@ BOARD_WING_Z = -2.55
 RUDDER_X = X_STERN - 0.20
 SPRIT_TIP_X = 6.75
 SPRIT_Z0, SPRIT_Z1 = 1.00, 1.12
-PODS = [(-7.07, 0.62), (-3.30, 5.10)]
+PODS = [(-7.07, 0.62), (-3.30, 5.10), (3.30, 0.90)]
 POD_HW, POD_DEPTH = 0.25, 0.68
 PEDESTAL_XS = [-4.35, -2.15]
 HELM_X = -7.07
@@ -751,7 +751,7 @@ def aero_section(chord, height, n=20):
     return [(a, b * height / (2 * mx)) for a, b in raw]
 
 
-def build_crossbeam(bx, centre_z, end_z, chord_c, h_c, chord_e, h_e, n_st=25, belly=None, arch=2.0):
+def build_crossbeam(bx, centre_z, end_z, chord_c, h_c, chord_e, h_e, n_st=25, belly=None, arch=2.0, fl=0.30):
     rings = []
     ye = HULL_Y - 0.08
     for k in range(n_st):
@@ -762,7 +762,7 @@ def build_crossbeam(bx, centre_z, end_z, chord_c, h_c, chord_e, h_e, n_st=25, be
         hh = h_c + (h_e - h_c) * t ** 1.5
         yin = HULL_Y - interp(W, bx) * 0.98
         dist = abs(abs(y) - yin)
-        flare = 1.0 + 0.30 * max(0.0, 1 - dist / 0.40) ** 2 if abs(y) <= yin + 0.05 else 1.30
+        flare = 1.0 + fl * max(0.0, 1 - dist / 0.40) ** 2 if abs(y) <= yin + 0.05 else 1.0 + fl
         bl = belly(y) if belly else 0.0
         q = max(0.0, (abs(y) - yin) / max(ye - yin, 1e-3))
         top = 1.0 - 0.70 * q ** 1.4
@@ -803,10 +803,10 @@ def spine_z(x):
 def build_frame(mats, parent):
     parts = []
     fz_end = deck_z(FRONT_BEAM_X) - 0.22
-    parts.append(build_crossbeam(FRONT_BEAM_X, 1.30, fz_end, 1.50, 0.62, 1.05, 0.42,
-                                 belly=lambda y: 0.55 * max(0.0, 1 - (y / 0.85) ** 2) ** 1.5, arch=1.6))
+    parts.append(build_crossbeam(FRONT_BEAM_X, 1.30, fz_end, 1.15, 0.46, 0.95, 0.36,
+                                 belly=lambda y: 0.55 * max(0.0, 1 - (y / 0.85) ** 2) ** 1.5, arch=1.6, fl=0.06))
     rz_end = deck_z(REAR_BEAM_X) - 0.16
-    parts.append(build_crossbeam(REAR_BEAM_X, rz_end + 0.10, rz_end, 0.75, 0.34, 0.62, 0.28))
+    parts.append(build_crossbeam(REAR_BEAM_X, rz_end + 0.05, rz_end, 1.60, 0.30, 1.40, 0.26, arch=1.4))
 
     dz = 1.585
     parts.append(beam_along((PIVOT_X, 0, dz - 0.03), (PIVOT_X, 0, dz + 0.05), oval(0.70, 0.56, 20), 3,
@@ -826,7 +826,7 @@ def build_frame(mats, parent):
 
     rings = []
     for x in np.linspace(REAR_BEAM_X, POD_X0 + 0.45, 12):
-        rings.append([(x, a, spine_z(x) + b) for a, b in rounded_rect(0.28, 0.17, 14, e=0.35)])
+        rings.append([(x, a, spine_z(x) + b) for a, b in rounded_rect(1.00, 0.26, 14, e=0.30)])
     sv, sf, suv, _ = loft(rings, cap_start="sym", cap_end="sym")
     parts.append((sv, sf, suv))
 
@@ -842,7 +842,7 @@ def build_frame(mats, parent):
 def tramp_inner_y(x):
     if POD_X0 + 0.45 < x:
         return 0.625 * nacelle_r(x) + 0.03
-    return 0.15
+    return 0.52
 
 
 def tramp_outer_y(x, drop):
