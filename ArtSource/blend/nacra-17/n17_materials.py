@@ -208,14 +208,7 @@ def _paint_island(facing_out, flip):
     img = mix(img, NAVY, np.clip(navy, 0, 1))
     img = mix(img, BLUE, np.clip(blue, 0, 1))
     img = mix(img, np.array([0.30, 0.55, 0.92]), np.clip(blue2, 0, 1) * 0.9)
-    if facing_out:
-        # bold black "17" on the white below the graphic, forward quarter
-        Hn = 0.15
-        xc = 0.95
-        zc = float(C.interp(C.SHEER, xc)) - 0.26
-        m = numerals(R, Z, (-xc if flip else xc) - 0.5 * 1.85 * 0.6 * Hn, zc - 0.5 * Hn, Hn, px)
-        img = mix(img, BLACK, np.clip(m, 0, 1))
-        # second sail-number-style "17" on the mid-blue near the bow is skipped on purpose (keeps the graphic clean)
+    # no hull numerals: Grant removed the "17" decal (2026-12-18); numerals() kept for a future sail number
     # bottoms stay white; below the keel line is never visible
     return img
 
