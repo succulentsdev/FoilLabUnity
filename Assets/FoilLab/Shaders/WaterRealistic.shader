@@ -1353,9 +1353,9 @@ Shader "FoilLab/WaterRealistic"
                     collar *= 1.0 - glassy; contact *= 1.0 - glassy;
                 }
                 // whitewater on the surface along each wet hull, streaming aft (FoilLabHullFoam.hlsl); zero when the texture is missing
-                FLHullFoam hullFoam = FL_HullFoam(wakeWebXZ, footprint);
-                if (_WakeDebug != 0.0) hullFoam.cover = 0.0;
-                float foam = saturate(max(max(max(cap, inter), max(streak, shoreFoam)), max(max(max(wakeFoam, contact), collar), hullFoam.cover)))
+                FLHullFoam hullTex = FL_HullFoam(wakeWebXZ, footprint);
+                if (_WakeDebug != 0.0) hullTex.cover = 0.0;
+                float foam = saturate(max(max(max(cap, inter), max(streak, shoreFoam)), max(max(max(wakeFoam, contact), collar), hullTex.cover)))
                            * (1.0 - smoothstep(300.0, 1200.0, dist));
 
                 // ---- composite (display space, like the rest of this project) -----
@@ -1413,11 +1413,11 @@ Shader "FoilLab/WaterRealistic"
                 foamLit *= lerp(1.0, foamDiffuse, wakeShare);
                 foamLit += sunCol * roughSun * 0.5 * wakeShare;
                 {   // hull foam: bright bubble walls, darker hollows, and fine specks catching the sun
-                    float hullShare = saturate(hullFoam.cover / max(foam, 1e-4));
-                    float hc = max(hullFoam.cover, 1e-4);
-                    float hullDiffuse = (0.70 + 0.45 * hullFoam.albedo / hc) * (0.80 + 0.35 * hullFoam.height / hc);
+                    float hullShare = saturate(hullTex.cover / max(foam, 1e-4));
+                    float hc = max(hullTex.cover, 1e-4);
+                    float hullDiffuse = (0.70 + 0.45 * hullTex.albedo / hc) * (0.80 + 0.35 * hullTex.height / hc);
                     foamLit *= lerp(1.0, hullDiffuse, hullShare);
-                    foamLit += sunCol * (roughSun * 0.5 + 0.25 * NdotL * hullFoam.sparkle / hc) * hullShare;
+                    foamLit += sunCol * (roughSun * 0.5 + 0.25 * NdotL * hullTex.sparkle / hc) * hullShare;
                 }
                 // Wet strands retain some water reflection. Newly churned clumps cover more of it.
                 float wakeOpacity = lerp(0.70, 0.94, saturate(0.65 * wl.youth + 0.35 * wl.foamTexture));
