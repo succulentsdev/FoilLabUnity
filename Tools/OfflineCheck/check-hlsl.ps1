@@ -14,13 +14,17 @@ param(
   [string]$Prelude,
   [switch]$O0,
   [string]$Unity = 'C:\Program Files\Unity\Hub\Editor\6000.3.30f1\Editor\Data',
-  [string]$Root
+  [string]$Root,
+  [switch]$Native,          # fxc's own preprocessor + Packages/ includes from Library\PackageCache (used by check-shader.ps1)
+  [string]$PackageRoot,     # project whose Library\PackageCache supplies Packages/ includes (default -Root)
+  [string[]]$IncludeDir = @()
 )
 $ErrorActionPreference = 'Stop'
+$Defines = @($Defines | %{ $_ -split ',' } | ?{ $_ })
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Prelude) { $Prelude = Join-Path $here 'unity_stubs.hlsl' }
 if (-not $Root) { $Root = (Resolve-Path (Join-Path $here '..\..')).Path }
-$bin = Join-Path $env:TEMP 'offlinecheck\hlsl'
+$bin = Join-Path $env:TEMP ('offlinecheck\' + ([BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($PSScriptRoot.ToLower()))) -replace '-','').Substring(0,8) + '\hlsl')
 $dll = Join-Path $bin 'HlslCheck.dll'
 $src = Join-Path $here 'HlslCheck.cs'
 $dotnet = Join-Path $Unity 'NetCoreRuntime\dotnet.exe'
@@ -57,6 +61,9 @@ foreach ($j in $jobs) {
   if (Test-Path $Prelude) { $a += @('-prelude', (Resolve-Path $Prelude).Path) }
   foreach ($d in @($Defines) + @($j[2])) { if ($d) { $a += @('-D', $d) } }
   if ($O0) { $a += '-O0' }
+  if ($Native) { $a += '-native' }
+  if ($PackageRoot) { $a += @('-pkgroot', $PackageRoot) }
+  foreach ($i in $IncludeDir) { $a += @('-I', $i) }
   & $dotnet @a
   if ($LASTEXITCODE -ne 0) { $fail++ }
 }

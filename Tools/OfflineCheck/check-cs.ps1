@@ -4,7 +4,7 @@
  -ExtraFiles: .cs files Unity has not put in a csproj yet (new files), each as <Project>=<path relative to the root>,
    e.g. -ExtraFiles FoilLab.Sim=Assets\FoilLab\Runtime\Sim\Waves\New.cs,FoilLab.Runtime=Assets\FoilLab\Runtime\Presentation\New2.cs
    They are added to that project wherever it is built (as the target or as a dependency). Already-listed files are not doubled.
- Compiles ProjectReferences first (dependency order) to %TEMP%\offlinecheck, then the target.
+ Compiles ProjectReferences first (dependency order) to %TEMP%\offlinecheck\<per-checkout hash>, then the target.
  Prints errors, summarizes warnings as a count. Exit 1 on any error.
 #>
 param(
@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $dotnet = Join-Path $Unity 'NetCoreRuntime\dotnet.exe'
 $csc    = Join-Path $Unity 'DotNetSdkRoslyn\csc.dll'
-$out    = Join-Path $env:TEMP 'offlinecheck'
+$out    = Join-Path $env:TEMP ('offlinecheck\' + ([BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($PSScriptRoot.ToLower()))) -replace '-','').Substring(0,8))
 New-Item -ItemType Directory -Force $out | Out-Null
 $built = @{}   # project name -> dll path or $null on failure
 

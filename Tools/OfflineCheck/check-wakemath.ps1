@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$out = Join-Path $env:TEMP 'offlinecheck'
+$out = Join-Path $env:TEMP ('offlinecheck\' + ([BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($PSScriptRoot.ToLower()))) -replace '-','').Substring(0,8))
 & powershell -NoProfile -File (Join-Path $here 'check-cs.ps1') -Project FoilLab.Sim -Unity $Unity `
   -ExtraFiles 'FoilLab.Sim=Assets\FoilLab\Runtime\Sim\Waves\WakeSpectralReference.cs' | Write-Host
 if ($LASTEXITCODE -ne 0) { exit 1 }
