@@ -17,7 +17,7 @@
 #define FLT_MIN 1.175494351e-38
 #define FLT_MAX 3.402823466e+38
 #define TEXTURE2D(n) Texture2D n
-#define TEXTURE2D_FLOAT(n) Texture2D<float> n
+#define TEXTURE2D_FLOAT(n) Texture2D<float4> n  // HDRP: precision qualifier only, still float4
 #define TEXTURE2D_ARRAY(n) Texture2DArray n
 #define TEXTURE3D(n) Texture3D n
 #define TEXTURECUBE(n) TextureCube n
@@ -26,6 +26,7 @@
 #define SAMPLER_CMP(n) SamplerComparisonState n
 #define SAMPLE_TEXTURE2D(t,s,uv) t.Sample(s, uv)
 #define SAMPLE_TEXTURE2D_LOD(t,s,uv,l) t.SampleLevel(s, uv, l)
+#define SAMPLE_TEXTURE2D_GRAD(t,s,uv,dx,dy) t.SampleGrad(s, uv, dx, dy)
 #define SAMPLE_TEXTURE2D_BIAS(t,s,uv,b) t.SampleBias(s, uv, b)
 #define SAMPLE_TEXTURE2D_ARRAY(t,s,uv,i) t.Sample(s, float3(uv, i))
 #define SAMPLE_TEXTURE2D_ARRAY_LOD(t,s,uv,i,l) t.SampleLevel(s, float3(uv, i), l)
