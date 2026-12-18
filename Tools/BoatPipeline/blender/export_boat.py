@@ -28,6 +28,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--hull-only", action=argparse.BooleanOptionalAction, default=True,
                     help="Exclude rig meshes from GLB (class bake owns spars/sails); "
                          "--no-hull-only exports the full rig for studio/no-bake use")
+    ap.add_argument("--ship-rig", action="store_true",
+                    help="Ship the master's own animated rig: export only objects in the EXPORT_HULL, EXPORT_RIG and "
+                         "PIVOTS collections (Glb* rig nodes under Pivot_Mast/Pivot_Boom/Pivot_Jib that Unity's "
+                         "GlbHardwareDriver swings); RIG_REFERENCE, REFS and SCRATCH are dropped. Implies --no-hull-only.")
     ap.add_argument("--bake-textures", type=int, default=0, help="Optional bake size (e.g. 2048) for procedural shaders")
     ap.add_argument("--no-draco", action="store_true", help="Disable Draco mesh compression")
     return ap.parse_args(argv)
@@ -109,6 +113,27 @@ def main() -> None:
     # stripped rig meshes are reparented with world transforms preserved.
     stripped_rig: list[str] = []
     preserved_pivots: list[str] = []
+    if args.ship_rig:
+        args.hull_only = False
+        ship: set[str] = set()   # the three roots and every collection nested under them (e.g. EXPORT_HULL/Hardware)
+        def _walk(col) -> None:
+            ship.add(col.name)
+            for ch in col.children:
+                _walk(ch)
+        for root in ("EXPORT_HULL", "EXPORT_RIG", "PIVOTS"):
+            if root in bpy.data.collections:
+                _walk(bpy.data.collections[root])
+        def _shipped(ob) -> bool:
+            return any(c.name in ship for c in ob.users_collection)
+        dropped = [ob.name for ob in scene.objects if not _shipped(ob)]
+        for name in dropped:
+            ob = bpy.data.objects.get(name)
+            if ob is None:
+                continue
+            for child in list(ob.children):   # a shipped child of a dropped object keeps its world pose
+                world = child.matrix_world.copy(); child.parent = None; child.matrix_world = world
+            bpy.data.objects.remove(ob, do_unlink=True)
+        print(f"[export_boat] ship-rig: dropped {len(dropped)} objects outside EXPORT_HULL/EXPORT_RIG/PIVOTS")
     if args.hull_only:
         rig_meshes = [ob for ob in scene.objects
                       if ob.type == "MESH" and inspect_model.classify_object(ob) == "rig"]

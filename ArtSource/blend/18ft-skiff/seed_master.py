@@ -65,6 +65,15 @@ for pname, (mname, col) in PIVOT_MESH.items():
     empties[pname] = emp
     move(ob, col)
 bpy.context.view_layer.update()
+# The signed-off pivot positions live in the spec (glTF frame: x, y up, z starboard -> Blender x, -z, y). The part scripts
+# keep pivots where they find them (asserted < 1 mm), so a rebuild from the builder blockout must start from these.
+import json
+_spec = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "Tools", "BoatPipeline", "specs", "18ft-skiff.json")
+with open(_spec, encoding="utf-8") as f:
+    for pname, (x, y, z) in json.load(f)["pivots"].items():
+        if pname in empties:
+            empties[pname].location = (x, -z, y)   # no parents yet: location is world
+bpy.context.view_layer.update()
 empties["Pivot_Boom"].parent = empties["Pivot_Mast"]
 empties["Pivot_Boom"].matrix_parent_inverse = empties["Pivot_Mast"].matrix_world.inverted()
 for pname, (mname, _) in PIVOT_MESH.items():

@@ -25,6 +25,9 @@ by `seed_master.py` (collections per `ArtSource/blend/README.md`, pivots convert
 - Bow (supersedes the earlier swept-up-keel ruling, 2026-12-16): match Grant's Honda Marine bow drawing
   (refs grant_honda_drawing.jpg; drawn ~5 deg bow-up). Levelled: near-plumb stem (~2 deg), 0.70 m from bow deck to the
   forefoot, a small rounded forefoot (~0.07 m), keel nearly flat right up to it, knuckle ~0.3 m above the keel. Not knife-sharp.
+- Stem rake (2026-12-18): no fixed angle. It must match the real boats, measured off camera-matched photos (side scan / profile
+  traces), not the ~2 deg figure above. The current hull fails the profile gate and side scan at the bow (0.11-0.16 m), so the bow
+  is refitted to the photos; the other bow rulings (0.70 m deck to forefoot, small rounded forefoot, knuckle) still stand unless a photo shows otherwise.
 - Deck: mostly flat on top (crown ~1 cm) with a straight sheer rising to the bow. No deck step or lip (v7's was rejected).
   Start hull work from hull v2 v5 lines (hull_v2_lines.json), not v6/v7.
 - Topsides are flat, clean panels with no lumps or rounded shoulders. The chine is a crisp line rising toward the bow.

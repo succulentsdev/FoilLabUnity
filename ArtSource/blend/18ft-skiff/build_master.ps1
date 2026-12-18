@@ -1,4 +1,4 @@
-# Rebuild 18ft-skiff_master.blend: seed (builder blockout) -> hull -> appendages -> wings -> rig -> lint -> photo profile gate.
+# Rebuild 18ft-skiff_master.blend: seed (builder blockout) -> hull -> appendages -> wings -> rig -> hull_detail (reads CaseTrunk, mast base) -> materials (last: PBR textures, glTF-safe) -> lint -> photo profile gate.
 # Run from the FoilLab-hdrp root. Writes the master only if lint and the profile gate pass; the previous master is kept as .prev.blend.
 param([string]$Blender = "D:\Blender\blender.exe", [switch]$AllowProfileFail)
 $ErrorActionPreference = "Continue"
@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $seed = Join-Path (Get-Location) "Tools\BoatPipeline\workspace\18ft-skiff\master.blend"
 & $Blender -b $seed -P (Join-Path $here "seed_master.py") -- (Join-Path $work "s0.blend") 2>&1 | Select-String "@@|Traceback"
 $prev = "s0"
-foreach ($p in "hull", "appendages", "wings", "rig") {
+foreach ($p in "hull", "appendages", "wings", "rig", "hull_detail", "materials") {
     & $Blender -b (Join-Path $work "$prev.blend") -P (Join-Path $here "edit_$p.py") -- (Join-Path $work "s_$p.blend") 2>&1 | Select-String "Traceback"
     if (-not (Test-Path (Join-Path $work "s_$p.blend"))) { throw "edit_$p.py produced no output" }
     $prev = "s_$p"

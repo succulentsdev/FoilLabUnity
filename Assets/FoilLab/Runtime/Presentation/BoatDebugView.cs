@@ -78,7 +78,8 @@ namespace FoilLab
 
             _sailVerts = new Vector3[16];
             _sails = QuadMesh("Sails", 2);   // each sail a quad with its leech corner doubled (a triangle)
-            Part("Sails", _sails, SailMat()).gameObject.SetActive(glbOnly || (!realRig && !cls));
+            bool glbSail = GlbHardwareDriver.Active != null && GlbHardwareDriver.Active.DrawsMainsail;   // the glb's own rig (the Moth) swings with the sheet
+            Part("Sails", _sails, SailMat()).gameObject.SetActive(!glbSail && (glbOnly || (!realRig && !cls)));
 
             var crew = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(crew.GetComponent<Collider>());

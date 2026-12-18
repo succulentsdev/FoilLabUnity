@@ -6,6 +6,8 @@
 //                   ClassBoatView to hide the bake's R-track rudder meshes; a glb without these pivots leaves the bake rudder drawn.
 //                   Pivot_Rudder_Kickup_* is a child hinge, not a stock pivot, and is deliberately not matched.
 //   "Furler_Drum"   spins about the forestay with Out.JibFurl (furlerTurns turns, unfurled to furled)
+//   "Pivot_Boom"    with a "GlbMainsail" child (the Moth): yawed about the gooseneck by Out.MainAngle, the sail mirrored in z to put its camber
+//                   to leeward; BoatDebugView then drops its stand-in sail
 // Added by GlbBoatView after a glb loads. Static Owns() lets HardwareAnimator skip a part the glb already draws.
 using System.Collections.Generic;
 using UnityEngine;
@@ -94,8 +96,12 @@ namespace FoilLab
                 _outline.Add(lr);
             }
         }
-        Transform _tiller, _furler;
-        Quaternion _tiller0, _furler0;
+        Transform _tiller, _furler, _boom, _mainsail;
+        Quaternion _tiller0, _furler0, _boom0;
+        readonly List<Transform> _sailParts = new List<Transform>();
+        float _sailSide = 1f;   // GlbMainsail's z scale: its camber is modelled bulging to +z (starboard) and mirrored when the clew is to port
+        /// <summary>The glb draws its own mainsail (GlbMainsail under Pivot_Boom), so the stand-in sail is not needed.</summary>
+        public bool DrawsMainsail => _mainsail != null;
         readonly List<(Transform t, Quaternion rest)> _rudders = new List<(Transform, Quaternion)>();
         bool _tillerUnderRudder;   // the driven pivot already carries the tiller: yawing both would double the angle
 
@@ -104,9 +110,17 @@ namespace FoilLab
         {
             Transform tiller = Find(holder.transform, "Tiller"), furler = Find(holder.transform, "Furler_Drum");
             var rudders = FindRudderPivots(holder.transform);
-            if (tiller == null && furler == null && rudders.Count == 0) return false;
+            Transform mainsail = Find(holder.transform, "GlbMainsail"), boom = mainsail != null ? mainsail.parent : null;   // the sail hangs off Pivot_Boom
+            if (boom != null && boom.name != "Pivot_Boom") boom = mainsail = null;
+            if (tiller == null && furler == null && rudders.Count == 0 && boom == null) return false;
             var d = holder.AddComponent<GlbHardwareDriver>();
             d._runner = runner; d._classId = classId; d._tiller = tiller; d._furler = furler;
+            d._boom = boom; d._mainsail = mainsail;
+            if (boom != null)
+            {
+                d._boom0 = boom.localRotation;
+                foreach (Transform t in boom) if (t.name == "GlbMainsail" || t.name.StartsWith("GlbSail")) d._sailParts.Add(t);   // battens, rings, headboard mirror with the cloth
+            }
             if (tiller != null) d._tiller0 = tiller.localRotation;
             if (furler != null) d._furler0 = furler.localRotation;
             foreach (var r in rudders) d._rudders.Add((r, r.localRotation));
@@ -117,6 +131,7 @@ namespace FoilLab
             if (tiller != null) set.Add("Tiller");
             if (furler != null) set.Add("Furler_Drum");
             if (rudders.Count > 0) set.Add("Pivot_Rudder");
+            if (boom != null) set.Add("Pivot_Boom");
             var hw = FindFirstObjectByType<HardwareAnimator>();
             if (hw != null) hw.RebuildNow();   // drop the procedural tiller / drum the glb now covers
             return true;
@@ -177,6 +192,17 @@ namespace FoilLab
             {
                 float furl = 1f - Mathf.Clamp01((float)o.JibFurl);
                 _furler.localRotation = _furler0 * Quaternion.AngleAxis(furl * FurlerTurns * 360f, Vector3.up);
+            }
+            if (_boom != null)
+            {
+                // boom (and the sail on it) swung to the sheet angle, as BoatDebugView's stand-in main: clew at sim z = foot·sin(MainAngle)
+                double am = o.MainAngle;
+                _boom.localRotation = _boom0 * SimToUnity.YawLocal(am);
+                // camber to leeward, the side the clew is on; held through the centreline so it does not flicker head to wind. Inside the glb
+                // (glTFast's x flip, before the holder's 180 degree turn) node-local +z is glTF +z, the sim's +z: not mirrored like world z
+                float clewZ = (float)System.Math.Sin(am);
+                if (Mathf.Abs(clewZ) > 0.02f) _sailSide = Mathf.Sign(clewZ);
+                foreach (var t in _sailParts) { var s = t.localScale; if (s.z != _sailSide * Mathf.Abs(s.z)) { s.z = _sailSide * Mathf.Abs(s.z); t.localScale = s; } }
             }
         }
     }

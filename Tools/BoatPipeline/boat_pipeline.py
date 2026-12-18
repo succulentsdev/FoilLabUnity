@@ -252,6 +252,8 @@ def cmd_export(args: argparse.Namespace) -> None:
     if args.output_master:
         cmd_args += ["--output-master", str(args.output_master)]
     cmd_args.append("--hull-only" if args.hull_only else "--no-hull-only")
+    if getattr(args, "ship_rig", False):
+        cmd_args.append("--ship-rig")
     if args.bake_textures > 0:
         cmd_args += ["--bake-textures", str(args.bake_textures)]
     if args.no_draco:
@@ -527,6 +529,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hull-only", action=argparse.BooleanOptionalAction, default=True,
                    help="Strip rig meshes; class bake owns spars/sails (default). "
                         "--no-hull-only for studio/full-rig GLBs")
+    p.add_argument("--ship-rig", action="store_true",
+                   help="Ship the master's Glb* rig: only EXPORT_HULL + EXPORT_RIG + PIVOTS (no RIG_REFERENCE/REFS/SCRATCH)")
     p.add_argument("--bake-textures", type=int, default=0)
     p.add_argument("--no-draco", action="store_true")
     p.add_argument("--out-glb")

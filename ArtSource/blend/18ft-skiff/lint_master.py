@@ -46,8 +46,12 @@ for o in export:
             fail(f"material {slot.material.name} on {o.name} not Mat_*")
     tris += sum(len(p.vertices) - 2 for p in o.data.polygons)
 notes["export_tris"] = tris
-if tris > 50000:
-    fail(f"EXPORT_HULL {tris} tris > 50k budget (export copy must decimate)")
+# EXPORT_RIG: the shipped Glb* rig (GlbMast, GlbBoom, GlbMainsail, GlbJib ...); rig words are expected there, so only the budget counts
+rig_tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in coll_objects("EXPORT_RIG") if o.type == "MESH") if "EXPORT_RIG" in bpy.data.collections else 0
+notes["export_rig_tris"] = rig_tris
+# whole shipped boat <= 150k (Grant's HDRP budget, 2026-12-18; was 50k hull-only)
+if tris + rig_tris > 150000:
+    fail(f"EXPORT_HULL+EXPORT_RIG {tris + rig_tris} tris > 150k budget")
 
 # hull: closed, outward
 hull = bpy.data.objects.get("Hull")

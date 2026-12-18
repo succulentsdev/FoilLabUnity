@@ -1,0 +1,347 @@
+{
+ "frame": "+X bow, +Y port, +Z up, Z=0 waterline, 1 unit = 1 m. Keys match measure_model.py output. tol_pct default 3.",
+ "dimensions": [
+  {
+   "id": "hull.length",
+   "target": 5.486,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) title/1a one-design hull, 18 ft",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": "stem to transom"
+  },
+  {
+   "id": "hull.beam",
+   "target": 1.7,
+   "unit": "m",
+   "source": "photo scaling crew vs hull (SOURCES.md; refs yandy73886.jpg, Andoo-charging...1024x905.jpg bow-on)",
+   "confidence": "photo-estimate",
+   "tol_pct": 6,
+   "note": "no class figure; Wikipedia 1.83-2.0 looks generic/old"
+  },
+  {
+   "id": "hull.depth",
+   "target": 0.83,
+   "unit": "m",
+   "source": "Honda drawing bow height 701 mm + ~0.12 keel/forefoot; photo grant_side_honda_marine.jpg",
+   "confidence": "photo-estimate",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "hull.sheer_max_z",
+   "target": 0.7,
+   "unit": "m",
+   "source": "grant_honda_drawing.jpg: bow height STN 0 = 701 mm above keel line datum",
+   "confidence": "builder",
+   "tol_pct": 5,
+   "note": "Z=0 waterline in model; keel at -0.124"
+  },
+  {
+   "id": "hull.deck_z_stem",
+   "target": 0.7,
+   "unit": "m",
+   "source": "grant_honda_drawing.jpg bow height 701 mm",
+   "confidence": "builder",
+   "tol_pct": 5,
+   "note": ""
+  },
+  {
+   "id": "hull.stem_rake_deg",
+   "target": 2.0,
+   "unit": "deg fwd going up",
+   "source": "NOTES.md Grant ruling (near plumb ~2 deg), grant_honda_drawing.jpg",
+   "confidence": "photo-estimate",
+   "tol_pct": 100,
+   "note": "abs tolerance ~2 deg"
+  },
+  {
+   "id": "wings.reach_each_side",
+   "target": 2.135,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 2a / rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) E.3.6 max 2.135 m from CL",
+   "confidence": "class rule",
+   "tol_pct": 3,
+   "note": "maximum"
+  },
+  {
+   "id": "wings.tip_to_tip",
+   "target": 4.27,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 2a (14 ft max)",
+   "confidence": "class rule",
+   "tol_pct": 3,
+   "note": "maximum"
+  },
+  {
+   "id": "chainplates.span",
+   "target": 1.81,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 1h / rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) E.2.1 <=1.810 m apart",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": "maximum; over = illegal"
+  },
+  {
+   "id": "tramp.fore_aft",
+   "target": 2.4,
+   "unit": "m",
+   "source": "grant_rack_single_layer.png, yandy73886.jpg (net bay ~ cockpit length)",
+   "confidence": "photo-estimate",
+   "tol_pct": 15,
+   "note": ""
+  },
+  {
+   "id": "tramp.z_thickness",
+   "target": 0.08,
+   "unit": "m",
+   "source": "Grant ruling: single flat layer (NOTES.md, grant_rack_single_layer.png); net lies in one plane",
+   "confidence": "builder",
+   "tol_pct": 100,
+   "note": "abs: should be <~0.1 m"
+  },
+  {
+   "id": "bowsprit.fwd_of_stem",
+   "target": 0.625,
+   "unit": "m",
+   "source": "rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) G.3.3 fixed bowsprit 0.600-0.650 m fwd of stem (v2.2: jib forestay <=0.600)",
+   "confidence": "class rule",
+   "tol_pct": 4,
+   "note": ""
+  },
+  {
+   "id": "prod.tip_fwd_of_stem",
+   "target": 3.775,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 7c / rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) G.3.4 pole tip 3.75-3.80 m fwd of stem",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": ""
+  },
+  {
+   "id": "bobstay.attach_above_keel",
+   "target": 0.115,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 1f,1g / rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) E.1.2 bobstay joins stem 0.100-0.130 m above keel line",
+   "confidence": "class rule",
+   "tol_pct": 12,
+   "note": ""
+  },
+  {
+   "id": "bobstay.width",
+   "target": 0.13,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 1g max 130 mm wide",
+   "confidence": "class rule",
+   "tol_pct": 100,
+   "note": "maximum, abs"
+  },
+  {
+   "id": "board.draft_below_wl",
+   "target": 1.53,
+   "unit": "m",
+   "source": "spec 18ft-skiff.json draft (seed estimate); SOURCES.md says ~1.1 below hull: conflicting; no class number",
+   "confidence": "photo-estimate",
+   "tol_pct": 15,
+   "note": ""
+  },
+  {
+   "id": "board.chord_at_hull",
+   "target": 0.35,
+   "unit": "m",
+   "source": "SOURCES.md E ~0.35 m; refs images.jpg/yandy73886.jpg (board visible below hull)",
+   "confidence": "photo-estimate",
+   "tol_pct": 10,
+   "note": ""
+  },
+  {
+   "id": "board.thickness",
+   "target": 0.03,
+   "unit": "m",
+   "source": "carbon daggerboard, photo-estimate; rule F.3 chamfer only",
+   "confidence": "photo-estimate",
+   "tol_pct": 30,
+   "note": ""
+  },
+  {
+   "id": "rudder.depth_below_wl",
+   "target": 1.05,
+   "unit": "m",
+   "source": "SOURCES.md rudder ~0.5 m aft of hull on gantry; depth seed estimate",
+   "confidence": "photo-estimate",
+   "tol_pct": 15,
+   "note": ""
+  },
+  {
+   "id": "rudder.x_centre",
+   "target": -3.27,
+   "unit": "m",
+   "source": "SOURCES.md: rudder ~500 mm aft of transom (hull aft end -2.743)",
+   "confidence": "builder",
+   "tol_pct": 10,
+   "note": ""
+  },
+  {
+   "id": "mast.length",
+   "target": 10.225,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 5d No.1 mast 10.225 m above sheer at step",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": ""
+  },
+  {
+   "id": "mast.length_above_deck_at_step",
+   "target": 10.225,
+   "unit": "m",
+   "source": "rules v2.2 (ArtSource/VenueProps/2018-19-18ft-skiff-design-rules.pdf) 5d measured above sheer line at the mast step",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": ""
+  },
+  {
+   "id": "mast.rake_deg",
+   "target": 3.5,
+   "unit": "deg aft",
+   "source": "photo yandy73886.jpg / Andoo-charging...(stern) mast leans aft ~3-5 deg when sailing",
+   "confidence": "photo-estimate",
+   "tol_pct": 30,
+   "note": ""
+  },
+  {
+   "id": "mast.heel_dist_from_stem",
+   "target": 2.4,
+   "unit": "m",
+   "source": "photo: mast foot ~42% of hull length from the bow in grant_side_honda_marine.jpg",
+   "confidence": "photo-estimate",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "mast.chord_at_10_pct",
+   "target": 0.14,
+   "unit": "m",
+   "source": "photo: deep wing mast with luff sleeve, Andoo-charging... and yandy140319.jpg",
+   "confidence": "photo-estimate",
+   "tol_pct": 15,
+   "note": ""
+  },
+  {
+   "id": "rigging.top_z",
+   "target": 7.6,
+   "unit": "m",
+   "source": "hounds / forestay & shroud attachment ~75% of mast: yandy140319.jpg, grant_side_honda_marine.jpg (jib head)",
+   "confidence": "photo-estimate",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "mast.spreader_like_span",
+   "target": 1.2,
+   "unit": "m",
+   "source": "one pair of swept spreaders ~half height, tip span ~1.2 m: Andoo-charging... stern photo",
+   "confidence": "photo-estimate",
+   "tol_pct": 30,
+   "note": "measured on Mast only; rigging may hold the spreaders"
+  },
+  {
+   "id": "rigging.spread_y_above_2m",
+   "target": 0.6,
+   "unit": "m",
+   "source": "half-span of spreader tips (above)",
+   "confidence": "photo-estimate",
+   "tol_pct": 25,
+   "note": ""
+  },
+  {
+   "id": "boom.length",
+   "target": 3.3,
+   "unit": "m",
+   "source": "photo: boom clew reaches ~transom, yandy140319.jpg; main foot ~3.3",
+   "confidence": "photo-estimate",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "boom.gooseneck_above_heel",
+   "target": 0.95,
+   "unit": "m",
+   "source": "rules v3.08 (18footers.com Class-Rule-v3.08-241104.pdf; see SOURCES.md) G.2.5 gooseneck pin >= 950 mm above mast heel",
+   "confidence": "class rule",
+   "tol_pct": 12,
+   "note": "minimum"
+  },
+  {
+   "id": "sail_main.luff",
+   "target": 8.9,
+   "unit": "m",
+   "source": "10.225 mast less ~0.98 gooseneck, sail stops ~0.3 below head",
+   "confidence": "photo-estimate",
+   "tol_pct": 5,
+   "note": ""
+  },
+  {
+   "id": "sail_main.foot",
+   "target": 3.3,
+   "unit": "m",
+   "source": "boom 3.3 m (estimate above)",
+   "confidence": "photo-estimate",
+   "tol_pct": 5,
+   "note": ""
+  },
+  {
+   "id": "sail_main.area",
+   "target": 19.5,
+   "unit": "m2",
+   "source": "Wikipedia/Sail-World upwind 26-32 m2 minus jib 9.28 (secondary)",
+   "confidence": "photo-estimate",
+   "tol_pct": 10,
+   "note": ""
+  },
+  {
+   "id": "sail_jib.luff",
+   "target": 7.2,
+   "unit": "m",
+   "source": "forestay from bowsprit tip to jib head ~ 74% of mast; grant_side_honda_marine.jpg",
+   "confidence": "photo-estimate",
+   "tol_pct": 6,
+   "note": ""
+  },
+  {
+   "id": "sail_jib.foot",
+   "target": 2.7,
+   "unit": "m",
+   "source": "area-consistent with 9.3 m2, photos show short non-overlapping jib",
+   "confidence": "photo-estimate",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "sail_jib.area",
+   "target": 9.3,
+   "unit": "m2",
+   "source": "Wikipedia 18ft Skiff jib 9.28 m2 (secondary)",
+   "confidence": "builder",
+   "tol_pct": 8,
+   "note": ""
+  },
+  {
+   "id": "sails.upwind_total_area",
+   "target": 29.0,
+   "unit": "m2",
+   "source": "Wikipedia/Sail-World main+jib 26-32 m2 (mid)",
+   "confidence": "builder",
+   "tol_pct": 10,
+   "note": ""
+  },
+  {
+   "id": "overall.top_z",
+   "target": 10.698,
+   "unit": "m",
+   "source": "mast heel 0.473 deck + 10.225 (rule 5d)",
+   "confidence": "class rule",
+   "tol_pct": 1,
+   "note": ""
+  }
+ ]
+}
