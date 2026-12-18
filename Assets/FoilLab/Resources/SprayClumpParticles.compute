@@ -1,0 +1,224 @@
+// Mid-size bow spray: clumps, blobs and torn ligaments of whitewater, 5..30 cm across, thrown from the same
+// emitters as BowSplashParticles (2..14 mm droplets). SprayClumpView hands over the droplet pool's emitter buffer, so
+// the clumps leave the same lip / chine / appendage sources in proportion to the same strengths.
+//
+// Emitter buffer: the droplet pool's StructuredBuffer, read here as raw float4s so both layouts work:
+//   _EmitterStride = 2: { posStrength, velSpread }               (32 B)
+//   _EmitterStride = 3: { posStrength, velSpread, segment }      (48 B; segment.xyz = vector to the next wet station)
+// posStrength.w is the CUMULATIVE rate when _EmitterCumulative = 1 (WakeParticleView.GatherSpray) or the plain
+// per-emitter rate when 0 (older packing). velSpread.xyz = mean launch velocity m/s, w = jitter m/s.
+//
+// Particles are heavier than droplets: low drag, full gravity, slower than the droplet launch, a narrower fan.
+// They die at sea contact (same per-particle kill level inside the wave band as the droplet kernel); the draw shader
+// fades them against the same level, so nothing pops.
+#pragma kernel Init
+#pragma kernel Simulate
+
+#define CLUMP_DRAG 0.55
+#define CLUMP_GRAVITY 9.81
+#define CLUMP_KILL_GRACE 0.08
+#define CLUMP_MAX_EMITTERS 184
+
+struct ClumpParticle
+{
+    float4 posAge;   // xyz: world position, w: age s (< 0 or >= velLife.w = dead)
+    float4 velLife;  // xyz: world velocity m/s, w: life s
+    float4 misc;     // x: diameter m (0.05..0.30), y: flipbook start frame 0..64, z: seed 0..1, w: ligament 0..1 (stretch)
+};
+
+RWStructuredBuffer<ClumpParticle> _Particles;
+StructuredBuffer<float4> _Emitters;
+
+float _DeltaTime;
+float _OceanY;
+float _OceanAmp;
+float4 _WindVelocity;     // xyz: true wind, w: entrainment
+float4 _SourceVelocity;
+uint _ParticleCount;
+uint _EmitterCount;
+uint _EmitterStride;
+uint _EmitterCumulative;
+uint _EmitStart;
+uint _EmitCount;
+uint _FrameSeed;
+float _SizeScale;         // 1 = tuned
+float _SpeedScale;        // 1 = tuned
+
+float ClHash(uint slot, uint stream)
+{
+    uint h = slot * 747796405u + _FrameSeed * 2891336453u + stream * 277803737u;
+    h = (h >> ((h >> 28u) + 4u)) ^ h;
+    h *= 277803737u;
+    h = (h >> 22u) ^ h;
+    return (float)(h >> 8u) * (1.0 / 16777216.0);
+}
+
+float ClHashKey(uint h)
+{
+    h = (h >> ((h >> 28u) + 4u)) ^ h;
+    h *= 277803737u;
+    h = (h >> 22u) ^ h;
+    return (float)(h >> 8u) * (1.0 / 16777216.0);
+}
+
+float ClJitter(uint slot, uint stream)
+{
+    return (ClHash(slot, stream) + ClHash(slot, stream + 1u) + ClHash(slot, stream + 2u) - 1.5) * (2.0 / 3.0);
+}
+
+ClumpParticle ClDead(uint slot)
+{
+    ClumpParticle p;
+    p.posAge = float4(0.0, -1000.0, 0.0, -1.0);
+    p.velLife = float4(0.0, 0.0, 0.0, 1.0);
+    p.misc = float4(0.1, 0.0, ClHash(slot, 31u), 0.0);
+    return p;
+}
+
+float4 EmitterStrength(uint i) { return _Emitters[i * _EmitterStride]; }
+
+bool ClSpawn(uint slot, out ClumpParticle p)
+{
+    p = ClDead(slot);
+    uint count = min(_EmitterCount, (uint)CLUMP_MAX_EMITTERS);
+    if (count == 0u) return false;
+
+    uint chosen = 0u;
+    if (_EmitterCumulative != 0u)
+    {
+        uint last = count - 1u;
+        float pick = ClHash(slot, 0u) * EmitterStrength(last).w;
+        [loop] while (chosen < last)
+        {
+            uint mid = (chosen + last) / 2u;
+            if (EmitterStrength(mid).w <= pick) chosen = mid + 1u;
+            else last = mid;
+        }
+    }
+    else
+    {
+        float total = 0.0;
+        for (uint i = 0u; i < count; i++) total += max(EmitterStrength(i).w, 0.0);
+        if (total <= 0.0) return false;
+        float pick = ClHash(slot, 0u) * total;
+        chosen = count - 1u;
+        for (uint j = 0u; j < count; j++)
+        {
+            pick -= max(EmitterStrength(j).w, 0.0);
+            if (pick <= 0.0) { chosen = j; break; }
+        }
+    }
+
+    float4 e1 = _Emitters[chosen * _EmitterStride + 1u];
+    float3 seg = _EmitterStride >= 3u ? _Emitters[chosen * _EmitterStride + 2u].xyz : float3(0.0, 0.0, 0.0);
+    float3 start = EmitterStrength(chosen).xyz;
+    float spread = max(e1.w, 0.0);
+    float baseVy = e1.y;
+
+    // Low-speed gate, as the droplet kernel: a slow boat throws proportionally fewer clumps.
+    if (ClHash(slot, 17u) >= smoothstep(0.20, 0.70, baseVy))
+        return false;
+
+    // Log-normal about 11 cm (sigma ~0.5), clamped 5..30 cm: lots of fist-to-head sized blobs, a few big slabs.
+    float size = clamp(0.11 * exp(1.4 * ClJitter(slot, 25u)), 0.05, 0.30) * _SizeScale;
+    float sizeN = saturate((size / max(_SizeScale, 1e-3) - 0.05) / 0.25);   // 0 small .. 1 big (heavy, slow)
+    // About one in three is a torn ligament: long and thin along its velocity, a little faster.
+    float lig = ClHash(slot, 26u) < 0.34 ? lerp(0.45, 1.0, ClHash(slot, 30u)) : 0.0;
+
+    float comp = ClHash(slot, 16u);
+    float vyShape = comp < 0.55 ? lerp(0.40, 0.80, comp / 0.55) : lerp(0.80, 1.20, (comp - 0.55) / 0.45);
+    float vyFactor = vyShape / 1.229;
+    float horizScale = lerp(1.05, 0.62, saturate((vyShape - 0.40) / 0.80));
+
+    float3 vel;
+    vel.xz = e1.xz * horizScale + spread * 0.45 * float2(ClJitter(slot, 2u), ClJitter(slot, 8u));
+    {
+        // Narrower fan than the droplets (heavy water holds its line); big clumps hardly deviate.
+        float fan = (ClHash(slot, 21u) + ClHash(slot, 22u) - 1.0) * lerp(0.46, 0.20, sizeN);
+        float sp = lerp(0.62, 1.05, ClHash(slot, 23u)) * lerp(1.0, 0.82, sizeN) * (1.0 + 0.15 * lig);
+        if (ClHash(slot, 18u) < 0.4)
+        {   // clumps of one emitter share a direction for a few frames, so they read as lumps in a jet
+            uint key = (chosen * 7919u + (_FrameSeed / 6u) * 104729u + 54321u) * 747796405u;
+            fan = fan * 0.35 + (ClHashKey(key) - 0.5) * 0.44;
+            sp *= lerp(0.85, 1.20, ClHashKey(key + 1013904223u));
+        }
+        float cs = cos(fan), sn = sin(fan);
+        vel.xz = float2(cs * vel.x - sn * vel.z, sn * vel.x + cs * vel.z) * sp * _SpeedScale;
+    }
+    vel.y = baseVy * vyFactor * lerp(0.62, 1.05, ClHash(slot, 27u)) * _SpeedScale + spread * 0.25 * ClJitter(slot, 5u);
+    vel.y = max(vel.y, -0.3);
+
+    float angle = ClHash(slot, 11u) * 6.2831853;
+    float radius = 0.03 * sqrt(ClHash(slot, 12u));
+    float3 pos = start + seg * ClHash(slot, 29u) + float3(cos(angle) * radius, 0.03, sin(angle) * radius);
+
+    float age = ClHash(slot, 13u) * _DeltaTime;
+    pos -= _SourceVelocity.xyz * age;
+    p.posAge = float4(pos, -age);
+    // Ends at sea contact (the kernel retires it); this is only the ceiling for a clump that never comes down.
+    p.velLife = float4(vel, clamp(0.30 + 0.22 * vel.y, 0.45, 1.5));
+    p.misc = float4(size, ClHash(slot, 14u) * 64.0, ClHash(slot, 15u), lig);
+    return true;
+}
+
+void ClIntegrate(inout ClumpParticle p, float dt)
+{
+    // Heavier with size: big clumps keep their momentum, small ones are pushed by the wind a little.
+    float drag = lerp(CLUMP_DRAG * 1.4, CLUMP_DRAG * 0.7, saturate((p.misc.x - 0.05) / 0.25));
+    float fall = CLUMP_GRAVITY / drag;
+    float e = exp(-drag * dt);
+    float k = (1.0 - e) / drag;
+    float2 windEq = _WindVelocity.xz * (_WindVelocity.w * 0.25);
+    float3 pos = p.posAge.xyz;
+    float3 vel = p.velLife.xyz;
+    pos.xz += vel.xz * k + windEq * (dt - k);
+    pos.y += vel.y * k + fall * (k - dt);
+    vel.xz = windEq + (vel.xz - windEq) * e;
+    vel.y = (vel.y + fall) * e - fall;
+    p.posAge = float4(pos, p.posAge.w + dt);
+    p.velLife.xyz = vel;
+}
+
+[numthreads(256, 1, 1)]
+void Init(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount) return;
+    _Particles[id] = ClDead(id);
+}
+
+[numthreads(256, 1, 1)]
+void Simulate(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount || _ParticleCount == 0u) return;
+
+    ClumpParticle p = _Particles[id];
+
+    uint offset = (id + _ParticleCount - (_EmitStart % _ParticleCount)) % _ParticleCount;
+    if (offset < min(_EmitCount, _ParticleCount))
+    {
+        ClumpParticle spawned;
+        if (ClSpawn(id, spawned)) p = spawned;
+        else { _Particles[id] = ClDead(id); return; }
+    }
+    else if (p.posAge.w < 0.0 || p.posAge.w >= p.velLife.w)
+    {
+        _Particles[id] = p;
+        return;
+    }
+
+    float stepDt = _DeltaTime + min(0.0, p.posAge.w);
+    p.posAge.w = max(0.0, p.posAge.w);
+    ClIntegrate(p, max(0.0, stepDt));
+
+    // Sea contact: the droplet kernel's per-particle kill level (seed-spread over +-0.4 * amp), raised by the clump's
+    // own radius so a big blob is retired as its lower edge touches rather than after it is half under the surface.
+    float oceanAmp = _OceanAmp > 0.0 ? _OceanAmp : 0.30;
+    float killY = _OceanY + (p.misc.z - 0.5) * 0.8 * oceanAmp + 0.25 * p.misc.x;
+    if (p.posAge.w >= p.velLife.w ||
+        (p.posAge.w > CLUMP_KILL_GRACE && p.velLife.y < 0.0 && p.posAge.y < killY) ||
+        (p.posAge.w > 0.5 * CLUMP_KILL_GRACE && p.posAge.y < _OceanY - 0.5 * oceanAmp - 0.15))
+    {
+        p.posAge.w = -1.0;
+    }
+    _Particles[id] = p;
+}

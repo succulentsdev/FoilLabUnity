@@ -62,6 +62,8 @@ namespace FoilLab
         public bool SupportedSplash { get; private set; }
         public bool Supported => SupportedFoam || SupportedSplash;
         public readonly Material FoamMaterial, SplashMaterial;
+        /// <summary>Mid-size clump layer fed by the droplet emitters (SprayClumpView); null when unsupported.</summary>
+        public readonly SprayClumpView Clumps;
         /// <summary>Particles emitted last Push (diagnostics / HUD).</summary>
         public int EmittedFoam, EmittedSplash;
 
@@ -177,6 +179,7 @@ namespace FoilLab
                 _splashEmitters = new ComputeBuffer(SpraySegments + MaxEmitters, 48, ComputeBufferType.Structured);
                 SplashMaterial = new Material(ssh) { name = "FoilLab Bow Splash Particles (runtime)", hideFlags = HideFlags.HideAndDontSave };
                 SplashMaterial.SetBuffer(WakeParticleIds._Particles, _splashParticles);
+                Clumps = new SprayClumpView(layer, Resources.Load<ComputeShader>("SprayClumpParticles"), null);
             }
         }
 
@@ -271,6 +274,7 @@ namespace FoilLab
                     _splashCs.SetInt(WakeParticleIds._ParticleCount, SplashCapacity);
                     _splashCs.SetBuffer(_kSplashInit, WakeParticleIds._Particles, _splashParticles);
                     _splashCs.Dispatch(_kSplashInit, (SplashCapacity + 255) / 256, 1, 1);
+                    Clumps?.Clear();
                 }
                 _foamCursor = _splashCursor = 0;
                 _clearPending = false;
@@ -509,6 +513,9 @@ namespace FoilLab
             SplashMaterial.SetFloat("_ResolveSurfaceHits", _resolveSurfaceHits ? 1 : 0);
             cs.Dispatch(_kSplashSim, (SplashCapacity + 255) / 256, 1, 1);
             _splashCursor = (_splashCursor + emit) % SplashCapacity;
+            if (SplashGain > 0f)   // mid-size clumps leave the same emitters (48 B, cumulative strengths)
+                Clumps?.Push(_splashEmitters, count, true, rate, dt,
+                             new Vector3((float)d.SprayVelocity.x, 0f, (float)-d.SprayVelocity.z), air, oceanAmp, bounds, d.CamUnder);
 
             if (SplashGain > 0f)   // no-reflect layer: splash stays out of the mirror, foam does not
             {
@@ -675,6 +682,7 @@ namespace FoilLab
             _foamParticles?.Release(); _foamAlive?.Release(); _foamCounter?.Release();
             _foamEmitterPos?.Release(); _foamEmitterVel?.Release(); _foamArgs?.Release();
             _splashParticles?.Release(); _splashEmitters?.Release();
+            Clumps?.Dispose();
             if (_dummyTex != null) Object.Destroy(_dummyTex);
             if (_quad != null) Object.Destroy(_quad);
             if (FoamMaterial != null) Object.Destroy(FoamMaterial);
