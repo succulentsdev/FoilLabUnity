@@ -1,0 +1,2519 @@
+{
+ "objects": [
+  {
+   "name": "Boom_Reference",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "RIG_REFERENCE"
+   ],
+   "origin_world": [
+    0.2675,
+    0.0,
+    0.098
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.5829,
+    -0.024,
+    0.434
+   ],
+   "bbox_max": [
+    0.6879,
+    0.024,
+    0.522
+   ],
+   "size": [
+    2.2708,
+    0.048,
+    0.088
+   ],
+   "tris": 48,
+   "verts": 26,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.3419
+  },
+  {
+   "name": "Bowsprit",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    -0.1042
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    1.5779,
+    -0.015,
+    0.2117
+   ],
+   "bbox_max": [
+    2.062,
+    0.015,
+    0.3099
+   ],
+   "size": [
+    0.4841,
+    0.03,
+    0.0982
+   ],
+   "tris": 60,
+   "verts": 32,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0463
+  },
+  {
+   "name": "Daggerboard",
+   "type": "MESH",
+   "parent": "Pivot_Centerboard",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.1975,
+    0.0,
+    0.27
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.1196,
+    -0.0072,
+    -1.0534
+   ],
+   "bbox_max": [
+    0.2977,
+    0.0072,
+    0.3934
+   ],
+   "size": [
+    0.1781,
+    0.0144,
+    1.4468
+   ],
+   "tris": 168,
+   "verts": 86,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.3514
+  },
+  {
+   "name": "Deck_Board_Case",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0975,
+    0.0,
+    0.1219
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.0505,
+    -0.035,
+    0.3594
+   ],
+   "bbox_max": [
+    0.3445,
+    0.035,
+    0.4552
+   ],
+   "size": [
+    0.2939,
+    0.07,
+    0.0958
+   ],
+   "tris": 60,
+   "verts": 32,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0688
+  },
+  {
+   "name": "Deck_Cleat_Block_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0643
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.175,
+    0.11,
+    0.3273
+   ],
+   "bbox_max": [
+    -1.065,
+    0.17,
+    0.3713
+   ],
+   "size": [
+    0.11,
+    0.06,
+    0.044
+   ],
+   "tris": 440,
+   "verts": 222,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.015
+  },
+  {
+   "name": "Deck_Cleat_Block_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0643
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.175,
+    -0.17,
+    0.3273
+   ],
+   "bbox_max": [
+    -1.065,
+    -0.11,
+    0.3713
+   ],
+   "size": [
+    0.11,
+    0.06,
+    0.044
+   ],
+   "tris": 440,
+   "verts": 222,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.015
+  },
+  {
+   "name": "Deck_Control_Line_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.0701,
+    0.0571,
+    0.3462
+   ],
+   "bbox_max": [
+    0.6577,
+    0.1329,
+    0.3636
+   ],
+   "size": [
+    1.7278,
+    0.0758,
+    0.0174
+   ],
+   "tris": 700,
+   "verts": 368,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0329
+  },
+  {
+   "name": "Deck_Control_Line_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.0701,
+    -0.1329,
+    0.3462
+   ],
+   "bbox_max": [
+    0.6577,
+    -0.0571,
+    0.3636
+   ],
+   "size": [
+    1.7278,
+    0.0758,
+    0.0174
+   ],
+   "tris": 700,
+   "verts": 368,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0329
+  },
+  {
+   "name": "Deck_Hiking_Strap_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.2123,
+    0.6245,
+    0.7532
+   ],
+   "bbox_max": [
+    -0.5008,
+    0.6749,
+    0.8108
+   ],
+   "size": [
+    0.7115,
+    0.0504,
+    0.0575
+   ],
+   "tris": 24,
+   "verts": 26,
+   "materials": [
+    "Mat_Hiking_Strap"
+   ],
+   "modifiers": [
+    "SOLIDIFY"
+   ],
+   "area_m2": 0.04
+  },
+  {
+   "name": "Deck_Hiking_Strap_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.2123,
+    -0.6749,
+    0.7532
+   ],
+   "bbox_max": [
+    -0.5008,
+    -0.6245,
+    0.8108
+   ],
+   "size": [
+    0.7115,
+    0.0504,
+    0.0575
+   ],
+   "tris": 24,
+   "verts": 26,
+   "materials": [
+    "Mat_Hiking_Strap"
+   ],
+   "modifiers": [
+    "SOLIDIFY"
+   ],
+   "area_m2": 0.04
+  },
+  {
+   "name": "Deck_Mainsheet_Bridle",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.1931,
+    -0.5512,
+    0.5784
+   ],
+   "bbox_max": [
+    -0.9972,
+    0.5512,
+    0.7443
+   ],
+   "size": [
+    0.1958,
+    1.1025,
+    0.1659
+   ],
+   "tris": 208,
+   "verts": 110,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0227
+  },
+  {
+   "name": "Deck_Step_Casting",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.2675,
+    0.0,
+    0.098
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.6275,
+    -0.055,
+    0.348
+   ],
+   "bbox_max": [
+    0.8075,
+    0.055,
+    0.418
+   ],
+   "size": [
+    0.18,
+    0.11,
+    0.07
+   ],
+   "tris": 440,
+   "verts": 222,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0429
+  },
+  {
+   "name": "Deck_Wand_Linkage",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.3169,
+    -0.0051,
+    0.3521
+   ],
+   "bbox_max": [
+    1.6581,
+    0.0501,
+    0.4182
+   ],
+   "size": [
+    1.3412,
+    0.0552,
+    0.0661
+   ],
+   "tris": 864,
+   "verts": 454,
+   "materials": [
+    "Mat_Metal"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0446
+  },
+  {
+   "name": "Foil_Flap_Main",
+   "type": "MESH",
+   "parent": "Pivot_Flap_Main",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.2025,
+    0.0,
+    -1.05
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.1828,
+    -0.475,
+    -1.0541
+   ],
+   "bbox_max": [
+    0.2152,
+    0.475,
+    -1.0516
+   ],
+   "size": [
+    0.0324,
+    0.95,
+    0.0025
+   ],
+   "tris": 280,
+   "verts": 142,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.051
+  },
+  {
+   "name": "Foil_Flap_Rudder",
+   "type": "MESH",
+   "parent": "Pivot_Flap_Rudder",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    -2.0925,
+    0.0,
+    -0.98
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.116,
+    -0.35,
+    -0.9839
+   ],
+   "bbox_max": [
+    -2.0863,
+    0.35,
+    -0.9816
+   ],
+   "size": [
+    0.0297,
+    0.7,
+    0.0023
+   ],
+   "tris": 280,
+   "verts": 142,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0344
+  },
+  {
+   "name": "Foil_Main",
+   "type": "MESH",
+   "parent": "Pivot_Centerboard",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.1975,
+    0.0,
+    -1.05
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.2098,
+    -0.475,
+    -1.058
+   ],
+   "bbox_max": [
+    0.2998,
+    0.475,
+    -1.0481
+   ],
+   "size": [
+    0.09,
+    0.95,
+    0.0099
+   ],
+   "tris": 280,
+   "verts": 142,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.1431
+  },
+  {
+   "name": "Foil_Rudder",
+   "type": "MESH",
+   "parent": "Pivot_Rudder",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    -2.0275,
+    0.0,
+    -0.98
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0912,
+    -0.35,
+    -0.9873
+   ],
+   "bbox_max": [
+    -2.0087,
+    0.35,
+    -0.9783
+   ],
+   "size": [
+    0.0825,
+    0.7,
+    0.009
+   ],
+   "tris": 280,
+   "verts": 142,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0967
+  },
+  {
+   "name": "Gantry_Frame_Lower_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0028,
+    0.0168,
+    0.008
+   ],
+   "bbox_max": [
+    -1.6322,
+    0.1252,
+    0.1402
+   ],
+   "size": [
+    0.3707,
+    0.1084,
+    0.1323
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0395
+  },
+  {
+   "name": "Gantry_Frame_Lower_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0028,
+    -0.1253,
+    0.008
+   ],
+   "bbox_max": [
+    -1.6322,
+    -0.0167,
+    0.1402
+   ],
+   "size": [
+    0.3707,
+    0.1085,
+    0.1322
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0395
+  },
+  {
+   "name": "Gantry_Frame_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0028,
+    0.0153,
+    0.2977
+   ],
+   "bbox_max": [
+    -1.6122,
+    0.1667,
+    0.3427
+   ],
+   "size": [
+    0.3906,
+    0.1514,
+    0.045
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0464
+  },
+  {
+   "name": "Gantry_Frame_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0027,
+    -0.1667,
+    0.2977
+   ],
+   "bbox_max": [
+    -1.6123,
+    -0.0153,
+    0.3427
+   ],
+   "size": [
+    0.3905,
+    0.1514,
+    0.0449
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0464
+  },
+  {
+   "name": "Gantry_Head_Cross",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.9741,
+    -0.05,
+    0.3036
+   ],
+   "bbox_max": [
+    -1.9509,
+    0.05,
+    0.3268
+   ],
+   "size": [
+    0.0232,
+    0.1,
+    0.0232
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0083
+  },
+  {
+   "name": "Gantry_Head_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0188,
+    0.0107,
+    0.1052
+   ],
+   "bbox_max": [
+    -1.9762,
+    0.0533,
+    0.3352
+   ],
+   "size": [
+    0.0425,
+    0.0425,
+    0.23
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0343
+  },
+  {
+   "name": "Gantry_Head_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0188,
+    -0.0533,
+    0.1052
+   ],
+   "bbox_max": [
+    -1.9762,
+    -0.0107,
+    0.3352
+   ],
+   "size": [
+    0.0425,
+    0.0425,
+    0.23
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0343
+  },
+  {
+   "name": "Guide_Bow_Tip",
+   "type": "EMPTY",
+   "parent": null,
+   "collections": [
+    "REFS"
+   ],
+   "origin_world": [
+    1.6775,
+    0.0,
+    0.3
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Guide_Transom",
+   "type": "EMPTY",
+   "parent": null,
+   "collections": [
+    "REFS"
+   ],
+   "origin_world": [
+    -1.6775,
+    0.0,
+    0.28
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Guide_Waterline_Centre",
+   "type": "EMPTY",
+   "parent": null,
+   "collections": [
+    "REFS"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Hull",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.6775,
+    -0.175,
+    -0.054
+   ],
+   "bbox_max": [
+    1.6775,
+    0.175,
+    0.368
+   ],
+   "size": [
+    3.355,
+    0.35,
+    0.422
+   ],
+   "tris": 10084,
+   "verts": 5044,
+   "materials": [
+    "Mat_Hull_Gelcoat"
+   ],
+   "modifiers": [],
+   "area_m2": 4.2645
+  },
+  {
+   "name": "InternationalMoth",
+   "type": "EMPTY",
+   "parent": null,
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Mainsail_Reference",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "RIG_REFERENCE"
+   ],
+   "origin_world": [
+    0.2675,
+    0.0,
+    0.098
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.5625,
+    -0.1342,
+    0.458
+   ],
+   "bbox_max": [
+    0.7075,
+    0.1342,
+    6.609
+   ],
+   "size": [
+    2.27,
+    0.2684,
+    6.151
+   ],
+   "tris": 520,
+   "verts": 280,
+   "materials": [
+    "Mat_Sail_Main"
+   ],
+   "modifiers": [],
+   "area_m2": 16.1665
+  },
+  {
+   "name": "Mast_Reference",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "RIG_REFERENCE"
+   ],
+   "origin_world": [
+    0.2675,
+    0.0,
+    0.098
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.3762,
+    -0.026,
+    0.3667
+   ],
+   "bbox_max": [
+    0.7435,
+    0.026,
+    6.6098
+   ],
+   "size": [
+    0.3672,
+    0.052,
+    6.2431
+   ],
+   "tris": 72,
+   "verts": 38,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.7852
+  },
+  {
+   "name": "Pivot_Boom",
+   "type": "EMPTY",
+   "parent": "InternationalMoth",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    0.6875,
+    0.0,
+    0.518
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Centerboard",
+   "type": "EMPTY",
+   "parent": "InternationalMoth",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    0.1975,
+    0.0,
+    0.27
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Flap_Main",
+   "type": "EMPTY",
+   "parent": "Pivot_Centerboard",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    0.2025,
+    0.0,
+    -1.05
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Flap_Rudder",
+   "type": "EMPTY",
+   "parent": "Pivot_Rudder",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    -2.0925,
+    0.0,
+    -0.98
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Mast",
+   "type": "EMPTY",
+   "parent": "InternationalMoth",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    0.7175,
+    0.0,
+    0.368
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Rudder",
+   "type": "EMPTY",
+   "parent": "InternationalMoth",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    -2.0275,
+    0.0,
+    0.2952
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Pivot_Wand",
+   "type": "EMPTY",
+   "parent": "InternationalMoth",
+   "collections": [
+    "PIVOTS"
+   ],
+   "origin_world": [
+    2.052,
+    0.0,
+    0.2617
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Rack_Cross_Rear_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.5356,
+    0.0251,
+    0.3524
+   ],
+   "bbox_max": [
+    -1.1176,
+    1.159,
+    1.1894
+   ],
+   "size": [
+    0.4179,
+    1.1339,
+    0.837
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.214
+  },
+  {
+   "name": "Rack_Cross_Rear_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.5356,
+    -1.159,
+    0.3524
+   ],
+   "bbox_max": [
+    -1.1176,
+    -0.0251,
+    1.1894
+   ],
+   "size": [
+    0.4179,
+    1.1339,
+    0.837
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.214
+  },
+  {
+   "name": "Rack_Frame_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -0.6678,
+    0.025,
+    0.3596
+   ],
+   "bbox_max": [
+    -0.1778,
+    1.1586,
+    1.189
+   ],
+   "size": [
+    0.49,
+    1.1336,
+    0.8294
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.2164
+  },
+  {
+   "name": "Rack_Frame_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -0.6678,
+    -1.1586,
+    0.3596
+   ],
+   "bbox_max": [
+    -0.1778,
+    -0.025,
+    1.189
+   ],
+   "size": [
+    0.49,
+    1.1336,
+    0.8294
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.2164
+  },
+  {
+   "name": "Rack_Outer_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.56,
+    1.0847,
+    1.1212
+   ],
+   "bbox_max": [
+    -0.57,
+    1.1253,
+    1.1617
+   ],
+   "size": [
+    0.99,
+    0.0406,
+    0.0406
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.1318
+  },
+  {
+   "name": "Rack_Outer_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.56,
+    -1.1253,
+    1.1212
+   ],
+   "bbox_max": [
+    -0.57,
+    -1.0847,
+    1.1617
+   ],
+   "size": [
+    0.99,
+    0.0406,
+    0.0406
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.1318
+  },
+  {
+   "name": "Rudder",
+   "type": "MESH",
+   "parent": "Pivot_Rudder",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    -2.0275,
+    0.0,
+    0.2952
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.119,
+    -0.0066,
+    -0.9807
+   ],
+   "bbox_max": [
+    -1.9855,
+    0.0066,
+    0.3165
+   ],
+   "size": [
+    0.1335,
+    0.0132,
+    1.2972
+   ],
+   "tris": 168,
+   "verts": 86,
+   "materials": [
+    "Mat_Foil_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.3113
+  },
+  {
+   "name": "Stay_Reference_0",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    0.4399,
+    -0.0024,
+    0.3484
+   ],
+   "bbox_max": [
+    1.6499,
+    0.0024,
+    5.8613
+   ],
+   "size": [
+    1.2099,
+    0.0048,
+    5.5129
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0877
+  },
+  {
+   "name": "Stay_Reference_1",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -0.6324,
+    -0.0024,
+    1.1607
+   ],
+   "bbox_max": [
+    0.4447,
+    1.1074,
+    5.8615
+   ],
+   "size": [
+    1.0771,
+    1.1097,
+    4.7009
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0768
+  },
+  {
+   "name": "Stay_Reference_2",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -0.6324,
+    -1.1074,
+    1.1607
+   ],
+   "bbox_max": [
+    0.4447,
+    0.0024,
+    5.8615
+   ],
+   "size": [
+    1.0771,
+    1.1097,
+    4.7009
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Rigging_Wire"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0768
+  },
+  {
+   "name": "Tiller",
+   "type": "MESH",
+   "parent": "Pivot_Rudder",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    -2.0275,
+    0.0,
+    0.2952
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -2.0299,
+    -0.016,
+    0.3402
+   ],
+   "bbox_max": [
+    -0.8063,
+    0.016,
+    0.5104
+   ],
+   "size": [
+    1.2235,
+    0.032,
+    0.1702
+   ],
+   "tris": 60,
+   "verts": 32,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.123
+  },
+  {
+   "name": "Trampoline_Port",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.53,
+    0.1281,
+    0.3411
+   ],
+   "bbox_max": [
+    -0.17,
+    1.1209,
+    1.1674
+   ],
+   "size": [
+    1.3601,
+    0.9928,
+    0.8263
+   ],
+   "tris": 256,
+   "verts": 153,
+   "materials": [
+    "Mat_Trampoline"
+   ],
+   "modifiers": [
+    "SOLIDIFY"
+   ],
+   "area_m2": 1.2357
+  },
+  {
+   "name": "Trampoline_Stbd",
+   "type": "MESH",
+   "parent": "InternationalMoth",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    -1.53,
+    -1.1209,
+    0.3411
+   ],
+   "bbox_max": [
+    -0.17,
+    -0.1281,
+    1.1674
+   ],
+   "size": [
+    1.3601,
+    0.9928,
+    0.8263
+   ],
+   "tris": 256,
+   "verts": 153,
+   "materials": [
+    "Mat_Trampoline"
+   ],
+   "modifiers": [
+    "SOLIDIFY"
+   ],
+   "area_m2": 1.2357
+  },
+  {
+   "name": "Wand",
+   "type": "MESH",
+   "parent": "Pivot_Wand",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    1.4034,
+    -0.0068,
+    -1.1188
+   ],
+   "bbox_max": [
+    2.0582,
+    0.0068,
+    0.2645
+   ],
+   "size": [
+    0.6548,
+    0.0137,
+    1.3834
+   ],
+   "tris": 44,
+   "verts": 24,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0664
+  },
+  {
+   "name": "Wand_Paddle",
+   "type": "MESH",
+   "parent": "Pivot_Wand",
+   "collections": [
+    "EXPORT_HULL"
+   ],
+   "origin_world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rot_euler_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "bbox_min": [
+    1.3096,
+    -0.006,
+    -1.1409
+   ],
+   "bbox_max": [
+    1.4496,
+    0.006,
+    -1.0909
+   ],
+   "size": [
+    0.14,
+    0.012,
+    0.05
+   ],
+   "tris": 12,
+   "verts": 8,
+   "materials": [
+    "Mat_Carbon"
+   ],
+   "modifiers": [],
+   "area_m2": 0.0186
+  }
+ ],
+ "materials": {
+  "Mat_Carbon": {
+   "users": 23,
+   "base": [
+    0.05,
+    0.055,
+    0.06,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "weavepatterntrampolinefabric_normal.png",
+    "weavepatterntrampolinefabric_orm_r38_m35_a08_c15.png"
+   ]
+  },
+  "Mat_Foil_Carbon": {
+   "users": 6,
+   "base": [
+    0.86,
+    0.87,
+    0.88,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "weavepatterntrampolinefabric_normal.png",
+    "weavepatterntrampolinefabric_orm_r30_m30_a08_c15.png"
+   ]
+  },
+  "Mat_Hiking_Strap": {
+   "users": 2,
+   "base": [
+    0.1,
+    0.1,
+    0.11,
+    1.0
+   ],
+   "rough": 0.8,
+   "metal": 0.0,
+   "images": []
+  },
+  "Mat_Hull_Gelcoat": {
+   "users": 1,
+   "base": [
+    0.94,
+    0.95,
+    0.96,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "fiberglass_normal.png",
+    "fiberglass_orm_r20_m00_a08_c00.png"
+   ]
+  },
+  "Mat_Metal": {
+   "users": 1,
+   "base": [
+    0.72,
+    0.74,
+    0.76,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "mattemetal_normal.png",
+    "mattemetal_orm_r35_m85_a15_c20.png"
+   ]
+  },
+  "Mat_Rigging_Wire": {
+   "users": 6,
+   "base": [
+    0.25,
+    0.26,
+    0.28,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "steelcable_normal.png",
+    "steelcable_orm_r40_m80_a15_c35.png"
+   ]
+  },
+  "Mat_Sail_Main": {
+   "users": 1,
+   "base": [
+    0.82,
+    0.84,
+    0.86,
+    1.0
+   ],
+   "rough": 0.55,
+   "metal": 0.0,
+   "images": []
+  },
+  "Mat_Trampoline": {
+   "users": 2,
+   "base": [
+    0.04,
+    0.045,
+    0.055,
+    1.0
+   ],
+   "rough": 1.0,
+   "metal": 1.0,
+   "images": [
+    "alttrampolinefabric_normal.png",
+    "alttrampolinefabric_orm_r88_m00_a15_c50.png"
+   ]
+  }
+ },
+ "scene": {
+  "engine": "BLENDER_EEVEE",
+  "unit_scale": 1.0
+ },
+ "total_tris": 17472,
+ "derived": {
+  "hull_LOA": 3.355,
+  "hull_beam": 0.35,
+  "hull_depth": 0.422,
+  "hull_zmin": -0.054,
+  "hull_zmax": 0.368,
+  "hull_xmin": -1.6775,
+  "hull_xmax": 1.6775,
+  "overall_beam_wings": 2.318,
+  "wing_tip_z_max": 1.1894,
+  "wing_x_range": [
+   -1.56,
+   -0.17
+  ],
+  "mast_len": 6.2431,
+  "mast_zmin": 0.3667,
+  "mast_zmax": 6.6098,
+  "mast_section_xy": [
+   0.3672,
+   0.052
+  ],
+  "boom_len": 2.2708,
+  "boom_z": [
+   0.434,
+   0.522
+  ],
+  "boom_x": [
+   -1.5829,
+   0.6879
+  ],
+  "sail_bbox_size": [
+   2.27,
+   0.2684,
+   6.151
+  ],
+  "sail_mesh_area_both_sides": 16.1665,
+  "sail_area_half": 8.083,
+  "sail_area_projected_XZ": 15.915,
+  "main_foil_size_xyz": [
+   0.09,
+   0.95,
+   0.0099
+  ],
+  "main_foil_bbox": [
+   [
+    0.2098,
+    -0.475,
+    -1.058
+   ],
+   [
+    0.2998,
+    0.475,
+    -1.0481
+   ]
+  ],
+  "main_flap_size_xyz": [
+   0.0324,
+   0.95,
+   0.0025
+  ],
+  "main_flap_bbox": [
+   [
+    0.1828,
+    -0.475,
+    -1.0541
+   ],
+   [
+    0.2152,
+    0.475,
+    -1.0516
+   ]
+  ],
+  "rudder_foil_size_xyz": [
+   0.0825,
+   0.7,
+   0.009
+  ],
+  "rudder_foil_bbox": [
+   [
+    -2.0912,
+    -0.35,
+    -0.9873
+   ],
+   [
+    -2.0087,
+    0.35,
+    -0.9783
+   ]
+  ],
+  "rudder_flap_size_xyz": [
+   0.0297,
+   0.7,
+   0.0023
+  ],
+  "rudder_flap_bbox": [
+   [
+    -2.116,
+    -0.35,
+    -0.9839
+   ],
+   [
+    -2.0863,
+    0.35,
+    -0.9816
+   ]
+  ],
+  "main_foil_total_chord": 0.1224,
+  "main_foil_span": 0.95,
+  "main_foil_thickness": 0.0099,
+  "rudder_foil_total_chord": 0.1122,
+  "rudder_foil_span": 0.7,
+  "rudder_foil_thickness": 0.009,
+  "main_foil_t_over_c": 0.0809,
+  "rudder_foil_t_over_c": 0.0802,
+  "daggerboard_size": [
+   0.1781,
+   0.0144,
+   1.4468
+  ],
+  "daggerboard_bbox": [
+   [
+    0.1196,
+    -0.0072,
+    -1.0534
+   ],
+   [
+    0.2977,
+    0.0072,
+    0.3934
+   ]
+  ],
+  "daggerboard_below_hull_len": 0.9994,
+  "rudder_strut_size": [
+   0.1335,
+   0.0132,
+   1.2972
+  ],
+  "rudder_strut_bbox": [
+   [
+    -2.119,
+    -0.0066,
+    -0.9807
+   ],
+   [
+    -1.9855,
+    0.0066,
+    0.3165
+   ]
+  ],
+  "tiller_size": [
+   1.2235,
+   0.032,
+   0.1702
+  ],
+  "tiller_bbox": [
+   [
+    -2.0299,
+    -0.016,
+    0.3402
+   ],
+   [
+    -0.8063,
+    0.016,
+    0.5104
+   ]
+  ],
+  "wand_size": [
+   0.6548,
+   0.0137,
+   1.3834
+  ],
+  "wand_bbox": [
+   [
+    1.4034,
+    -0.0068,
+    -1.1188
+   ],
+   [
+    2.0582,
+    0.0068,
+    0.2645
+   ]
+  ],
+  "wand_len_bbox_diag": 1.531,
+  "paddle_size": [
+   0.14,
+   0.012,
+   0.05
+  ],
+  "bowsprit_size": [
+   0.4841,
+   0.03,
+   0.0982
+  ],
+  "bowsprit_bbox": [
+   [
+    1.5779,
+    -0.015,
+    0.2117
+   ],
+   [
+    2.062,
+    0.015,
+    0.3099
+   ]
+  ],
+  "gantry_x_range": [
+   -2.0188,
+   -1.6122
+  ],
+  "gantry_z_range": [
+   0.008,
+   0.3427
+  ],
+  "gantry_len_aft_of_transom": 0.3413,
+  "station_from_bow": {
+   "mast": 0.96,
+   "mast_step_ref": 1.41,
+   "main_foil_pivot": 1.48,
+   "rudder_stock": 3.705,
+   "wand_pivot": -0.3745
+  },
+  "sail_bbox": [
+   [
+    -1.5625,
+    -0.1342,
+    0.458
+   ],
+   [
+    0.7075,
+    0.1342,
+    6.609
+   ]
+  ],
+  "sail_roach_x_extent": [
+   -1.5625,
+   0.7075
+  ],
+  "sail_polys": 260,
+  "sail_uv_layers": [
+   "UVMap"
+  ]
+ }
+}

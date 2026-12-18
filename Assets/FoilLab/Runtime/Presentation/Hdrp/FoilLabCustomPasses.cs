@@ -1,6 +1,9 @@
 // FoilLabCustomPasses.cs — the URP renderer features of the URP build, as HDRP custom passes:
 //   SceneCopyPass   (BeforeTransparent): the opaque colour and depth into _FlSceneColor / _FlSceneDepth, the inputs the
 //                   water's refraction and the godrays read (URP's Opaque Texture and Depth Texture).
+//   WaterDepthPass  (BeforeTransparent, right after the copy): the water's depth and motion vectors into the camera buffers, so
+//                   its nearer layer alone is shaded, and TAA / DLSS / DoF / motion blur see the water, not the seabed behind it.
+//   SailWindowPass  (BeforePostProcess, first): the clear sail windows (SailWindows) show the scene behind them softened and warped.
 //   GodraysPass     (BeforePostProcess): godrays.js — 1/4-res raymarch, bilateral blur, depth-aware composite.
 //   TripPass        (BeforePostProcess, after the godrays): the Dreaming River trip effect with its half-res echo.
 //   GradePass       (AfterPostProcess): the Firewatch grade (URP's Full Screen Pass feature with FwGrade).
@@ -23,15 +26,20 @@ namespace FoilLab
     public static class FoilLabCustomPasses
     {
         static GameObject _root;
+        const string RootName = "FoilLab Custom Passes";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         public static void Install()
         {
             if (_root != null) return;
-            _root = new GameObject("FoilLab Custom Passes") { hideFlags = HideFlags.HideAndDontSave };
+            // a root from an earlier play session or domain reload outlives the static (HideAndDontSave): a second set of passes would copy
+            // the scene depth after the first set's water prepass wrote into it, and the water reads itself as 5 cm deep (shore foam everywhere)
+            foreach (var old in Resources.FindObjectsOfTypeAll<CustomPassVolume>())
+                if (old != null && old.gameObject.name == RootName) { if (Application.isPlaying) Object.Destroy(old.gameObject); else Object.DestroyImmediate(old.gameObject); }
+            _root = new GameObject(RootName) { hideFlags = HideFlags.HideAndDontSave };
             Object.DontDestroyOnLoad(_root);
-            Add(CustomPassInjectionPoint.BeforeTransparent, new SceneCopyPass { name = "FoilLab Scene Copy" });
-            Add(CustomPassInjectionPoint.BeforePostProcess, new GodraysPass { name = "FoilLab Godrays" }, new TripPass { name = "FoilLab Trip" }, new LensDropletsPass { name = "FoilLab Lens Droplets" });
+            Add(CustomPassInjectionPoint.BeforeTransparent, new SceneCopyPass { name = "FoilLab Scene Copy" }, new WaterDepthPass { name = "FoilLab Water Depth" });   // after the copy: refraction must not see the water's own depth
+            Add(CustomPassInjectionPoint.BeforePostProcess, new SailWindowPass { name = "FoilLab Sail Window" }, new GodraysPass { name = "FoilLab Godrays" }, new TripPass { name = "FoilLab Trip" }, new LensDropletsPass { name = "FoilLab Lens Droplets" });
             Add(CustomPassInjectionPoint.AfterPostProcess, new GradePass { name = "FoilLab Grade" });
         }
 
@@ -132,6 +140,87 @@ namespace FoilLab
             foreach (var kv in _targets) kv.Value.Release();
             _targets.Clear();
         }
+    }
+
+    /// <summary>Kill switch for the water's depth + motion-vector prepass (FoilLabWaterPrepass in WaterRealistic). Off = the old water: no depth, no motion
+    /// vectors. Default on; off with env FOILLAB_WATER_DEPTH=0, or PlayerPrefs "FoilLab.WaterDepth" = 0, or by setting Enabled.</summary>
+    public static class FoilLabWaterDepth
+    {
+        const string Pref = "FoilLab.WaterDepth";
+        static int _on = -1;
+        public static bool Enabled
+        {
+            get
+            {
+                if (_on < 0) _on = System.Environment.GetEnvironmentVariable("FOILLAB_WATER_DEPTH") == "0" || PlayerPrefs.GetInt(Pref, 1) == 0 ? 0 : 1;
+                return _on == 1;
+            }
+            set { _on = value ? 1 : 0; PlayerPrefs.SetInt(Pref, _on); }
+        }
+    }
+
+    [System.Serializable] sealed class WaterDepthPass : CustomPass
+    {
+        static ShaderTagId[] _tags;   // built lazily: new ShaderTagId calls Shader.TagToID, which is illegal while the type loads during serialization
+
+        protected override void Execute(CustomPassContext ctx)
+        {
+            var hd = ctx.hdCamera;
+            // MSAA: the motion-vector target handed to custom passes is the resolved one, a different sample count from the depth
+            if (!FoilLabWaterDepth.Enabled || hd.msaaEnabled || !FoilLabCustomPasses.IsSceneCopyCamera(hd.camera)) return;
+            var depth = ctx.cameraDepthBuffer; var mv = ctx.cameraMotionVectorsBuffer;
+            if (depth == null || mv == null || mv.rt == null) return;   // frame settings without motion vectors: leave the water as it was
+            CoreUtils.SetRenderTarget(ctx.cmd, mv, depth);
+            CustomPassUtils.DrawRenderers(ctx, _tags ??= new[] { new ShaderTagId("FoilLabWaterPrepass") }, ~0);
+        }
+    }
+
+    /// <summary>The clear vinyl windows sewn into the sails (ClassSailCloth, ClassJib register their panes). Tuning lives here.</summary>
+    public static class SailWindows
+    {
+        static readonly System.Collections.Generic.List<Renderer> _panes = new System.Collections.Generic.List<Renderer>();
+        /// <summary>Blur radius and warp, in screen-height fractions; haze 0..1 (contrast lost to the milky vinyl).</summary>
+        public static float Blur = 0.0016f, Warp = 0.0009f, Haze = 0.12f;
+        public static void Add(Renderer r) { if (r != null && !_panes.Contains(r)) _panes.Add(r); }
+        public static void Remove(Renderer r) => _panes.Remove(r);
+        /// <summary>A pane is on screen somewhere (any camera): only then does the pass copy the frame.</summary>
+        internal static bool AnyVisible
+        {
+            get
+            {
+                for (int i = _panes.Count - 1; i >= 0; i--)
+                {
+                    var r = _panes[i];
+                    if (r == null) { _panes.RemoveAt(i); continue; }
+                    if (r.enabled && r.isVisible && r.gameObject.activeInHierarchy) return true;
+                }
+                return false;
+            }
+        }
+    }
+
+    [System.Serializable] sealed class SailWindowPass : CustomPass
+    {
+        static ShaderTagId[] _tags;
+        static readonly int SrcId = Shader.PropertyToID("_FlWindowSrc"), ParamsId = Shader.PropertyToID("_FlWindowParams");
+        RTHandle _half;
+
+        protected override void Execute(CustomPassContext ctx)
+        {
+            var hd = ctx.hdCamera; var cam = hd.camera;
+            // MSAA: the depth here is multisampled and the colour resolved; the panes then keep only their transparent sheen
+            if (cam == null || cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection || hd.msaaEnabled || !SailWindows.AnyVisible) return;
+            int w = Mathf.Max(1, hd.actualWidth / 2), h = Mathf.Max(1, hd.actualHeight / 2);
+            _half = FoilLabCustomPasses.Fixed(_half, w, h, GraphicsFormat.B10G11R11_UFloatPack32, FilterMode.Bilinear, "FoilLab Sail Window", xr: false);
+            var cmd = ctx.cmd;
+            Blitter.BlitCameraTexture(cmd, ctx.cameraColorBuffer, _half);
+            cmd.SetGlobalTexture(SrcId, _half);
+            cmd.SetGlobalVector(ParamsId, new Vector4(SailWindows.Blur, SailWindows.Warp, Mathf.Clamp01(SailWindows.Haze), 0f));
+            CoreUtils.SetRenderTarget(cmd, ctx.cameraColorBuffer, ctx.cameraDepthBuffer);
+            CustomPassUtils.DrawRenderers(ctx, _tags ??= new[] { new ShaderTagId("FoilLabSailWindow") }, ~0, RenderQueueType.AllTransparent, sorting: SortingCriteria.CommonTransparent);
+        }
+
+        protected override void Cleanup() { _half?.Release(); _half = null; }
     }
 
     [System.Serializable] sealed class GodraysPass : CustomPass

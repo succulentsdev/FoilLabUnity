@@ -263,6 +263,7 @@ namespace FoilLab
 
         void LateUpdate()
         {
+            if (runner != null && runner.Sim != null && _root != null && _root.gameObject.activeSelf && runner.Sim.Boat.Id != "hobie") { Refresh(); return; }   // a stale Hobie 14 rig inside another class
             if (runner == null || runner.Sim == null || _root == null || !_root.gameObject.activeSelf) return;
             var sails = _sailsView != null ? _sailsView.Sails : null;
             if (sails == null) return;

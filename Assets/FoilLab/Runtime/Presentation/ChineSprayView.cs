@@ -30,6 +30,7 @@ namespace FoilLab
         readonly Mulberry32 _rand = new Mulberry32(0x5EA5F0A1u);
 
         readonly ChineSpray _spray = new ChineSpray(Hulls);
+        internal ChineSpray SheetsNow => _spray;
         readonly ChineSpray.Station[] _stations = new ChineSpray.Station[Columns];
         readonly bool[] _drawn = new bool[Sheets];
         readonly Mesh _mesh;
@@ -43,6 +44,7 @@ namespace FoilLab
         public ChineSprayView(Transform parent, Shader shader, int layer)
         {
             Material = new Material(shader) { name = "FoilLab Chine Spray (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            SprayFoamBinder.Bind(Material);
             var idx = new int[Sheets * (Rows - 1) * (Columns - 1) * 6];
             int n = 0;
             for (int s = 0; s < Sheets; s++)
@@ -74,6 +76,7 @@ namespace FoilLab
         {
             bool any = false;
             double t = d.SeaTime;
+            if (d.Reset) _spray.Reset();
             for (int h = 0; h < Hulls; h++)
             {
                 var hull = h < d.HullFxCount ? d.Hulls[h] : default;
@@ -119,14 +122,20 @@ namespace FoilLab
         // Stations from the driver's sections (stern k = 0 … bow), interpolated over the wet span.
         bool Gather(WaterUniformDriver d, int h, int side, in WaterUniformDriver.HullFx hull, WaveModel waves, double t)
         {
+            if (d.HobieContact)
+            {
+                int first = (2 * h + (side > 0 ? 1 : 0)) * Columns;
+                System.Array.Copy(d.ContactLine, first, _stations, 0, Columns);
+                return true;
+            }
             var sec = d.RenderHullSections;
             int b0 = h * FoilSim.SectionCount, lo = -1, hi = -1;
             for (int k = 0; k < FoilSim.SectionCount; k++)
                 if (sec[b0 + k].Area > 0 && sec[b0 + k].HalfBeam > 0) { if (lo < 0) lo = k; hi = k; }
             if (lo < 0 || hi - lo < 3) return false;
-            var outward = hull.Right * side;
-            double seaA = 0, seaB = 0;
-            int seaAt = -1;
+            int face = side < 0 ? 0 : 1;
+            // First interpolate the two solved waterline edges independently.
+            // Dry gaps and buried stations cannot feed a new sheet.
             for (int c = 0; c < Columns; c++)
             {
                 double u = (double)c / (Columns - 1);
@@ -135,36 +144,37 @@ namespace FoilLab
                 double w = f - k;
                 var a = sec[b0 + k];
                 var b = sec[b0 + k + 1];
-                double x = a.X + (b.X - a.X) * w, z = a.Z + (b.Z - a.Z) * w;
-                double beam = a.HalfBeam + (b.HalfBeam - a.HalfBeam) * w;
+                int j = b0 + k;
+                var edgeA = d.SprayEdges[2 * j + face];
+                var edgeB = d.SprayEdges[2 * (j + 1) + face];
+                double exposed = (1 - w) * d.SprayExposure[j] + w * d.SprayExposure[j + 1];
                 double flare = -(Slope(sec, b0, k, lo, hi) * (1 - w) + Slope(sec, b0, k + 1, lo, hi) * w);
-                var edge = new V3(x, 0, z) + outward * beam;
-                // The sea at every SeaStep-th station, linear between.
-                if (c % SeaStep == 0)
-                {
-                    seaA = waves != null ? waves.HeightAt(edge.x, edge.z, t) : 0;
-                    int next = System.Math.Min(c + SeaStep, Columns - 1);
-                    if (next != c)
-                    {
-                        double un = (double)next / (Columns - 1), fn = lo + (Aft + (Fore - Aft) * un) * (hi - lo);
-                        int kn = System.Math.Min((int)fn, hi - 1);
-                        double wn = fn - kn;
-                        var an = sec[b0 + kn];
-                        var bn = sec[b0 + kn + 1];
-                        var en = new V3(an.X + (bn.X - an.X) * wn, 0, an.Z + (bn.Z - an.Z) * wn)
-                               + outward * (an.HalfBeam + (bn.HalfBeam - an.HalfBeam) * wn);
-                        seaB = waves != null ? waves.HeightAt(en.x, en.z, t) : 0;
-                    }
-                    else seaB = seaA;
-                    seaAt = c;
-                }
-                double ws = SeaStep > 0 ? (double)(c - seaAt) / SeaStep : 0;
-                double y = seaA + (seaB - seaA) * System.Math.Min(1, ws);
                 _stations[c] = new ChineSpray.Station {
-                    Edge = new V3(edge.x, y, edge.z), Wet = beam > 0.005,
+                    Edge = edgeA + (edgeB - edgeA) * w,
+                    Wet = exposed > 0.025 && (a.HalfBeam + (b.HalfBeam - a.HalfBeam) * w) > 0.005,
                     Surge = a.Surge + (b.Surge - a.Surge) * w, Sway = a.Sway + (b.Sway - a.Sway) * w,
-                    Down = a.Down + (b.Down - a.Down) * w, Flare = flare
+                    Down = a.Down + (b.Down - a.Down) * w, Flare = flare, Exposure = exposed
                 };
+            }
+            if (waves == null) return true;
+            // A steep face meeting a moving hull redirects horizontal speed
+            // upward. Sample the wave normal with the height at the same point.
+            WaveSample prior = default;
+            for (int last = 0; last < Columns; last += SeaStep)
+            {
+                var point = _stations[last].Edge;
+                waves.SampleWave(point.x, point.z, t, false, out var sample);
+                if (last == 0) prior = sample;
+                for (int c = last == 0 ? 0 : last - SeaStep + 1; c <= last; c++)
+                {
+                    double w = 1.0 - (double)(last - c) / SeaStep;
+                    ref var station = ref _stations[c];
+                    var normal = prior.Normal + (sample.Normal - prior.Normal) * w;
+                    station.Edge = new V3(station.Edge.x, prior.Height + (sample.Height - prior.Height) * w, station.Edge.z);
+                    var horizontal = hull.Fwd * station.Surge + hull.Right * station.Sway;
+                    station.Down = station.Down * normal.y - V3.Dot(horizontal, normal);
+                }
+                prior = sample;
             }
             return true;
         }

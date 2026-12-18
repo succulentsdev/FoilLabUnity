@@ -167,6 +167,7 @@
 #pragma kernel CSEmit
 #pragma kernel CSUpdate
 #pragma kernel CSArgs
+#pragma kernel CSLand
 
 // Same include order as Shaders/Compute/GerstnerParity.compute (Common defines the TEXTURE2D macros;
 // FoilLabFft needs FoilLabGerstner's FL_ShelterFields / FL_Shoal). Paths are relative to this file in
@@ -195,7 +196,10 @@ StructuredBuffer<float4> _EmitterPos;   // xyz world band centre, w strength 0..
 StructuredBuffer<float4> _EmitterVel;   // xz: axis * U (direction of travel, m/s), y: side code (header), w: along-band half-length m
 RWStructuredBuffer<uint> _AliveIndices;
 RWStructuredBuffer<uint> _AliveCounter; // 1 element
-RWStructuredBuffer<uint> _DrawArgs;     // 5 elements, IndirectDrawIndexedArgs
+// Match the host's single 20-byte structured element. Indexing five 20-byte
+// records would drop the instance count on bounds-checking backends.
+struct FoamDraw { uint indices, instances, firstIndex, baseVertex, firstInstance; };
+RWStructuredBuffer<FoamDraw> _DrawArgs;
 
 uint _ParticleCount;
 uint _EmitterCount;
@@ -234,10 +238,15 @@ float _VoronoiStrength; // strand snap/cluster gain (default 1, < 0 = off, resto
 float _VoronoiCell;     // coarse Voronoi cell size, m (default 1.7; fine cell is 0.32x)
 
 // WakeWaveSimulator globals (published every frame; z == 0 = wake sim off)
-Texture2D<float> _WakeHeightTex;
+#include "../Shaders/Include/FoilLabWaterPressure.hlsl"
 Texture2D<float4> _WakeFoamTex;   // R foam, G bubbles, B youth, A agitation (see header)
-float4 _WakeGridParams;
-float _WakeHeightScale;
+float _WakeDebug;
+uint _SplashSlots;
+RWStructuredBuffer<WakeFoamParticle> _Droplets; // same three float4 records as BowSplashParticle
+RWStructuredBuffer<float4> _PreviousDrop;
+RWStructuredBuffer<uint4> _Hits;
+StructuredBuffer<uint4> _TrackedHits;
+uint _HasTrackedHits;
 
 uint FL_FoamHash(uint x)
 {
@@ -295,33 +304,6 @@ float4 FL_FoamWakeField(float2 worldXZ)
     float4 v01 = _WakeFoamTex.Load(int3(i0.x, i1.y, 0));
     float4 v11 = _WakeFoamTex.Load(int3(i1.x, i1.y, 0));
     return max(lerp(lerp(v00, v10, f.x), lerp(v01, v11, f.x), f.y), 0.0) * fade;
-}
-
-// Wake height (m) at displaced web xz X, 0 outside the window / when the sim is off. Manual bilinear via Load
-// so the compute needs no sampler state; uv/fade match FL_WaveWakeUv in WaterRealistic.shader verbatim, and
-// g = uv * n - 0.5 (texel centres at (i + 0.5) / n) reproduces the hardware bilinear + Clamp the water samples
-// with. spacing is the drawn mesh cell size (0 for particles: the 3-8 m fade is then 1).
-float FL_FoamWakeHeight(float2 X, float spacing)
-{
-    if (_WakeGridParams.z <= 0.0) return 0.0;
-    float2 uv = (X - _WakeGridParams.xy) / _WakeGridParams.z;
-    float2 e = min(uv, 1.0 - uv);
-    float fade = smoothstep(0.0, 0.1, min(e.x, e.y)) * (1.0 - smoothstep(0.36, 0.5, length(uv - 0.5)));
-    if (fade <= 0.0) return 0.0;
-    uint tw, th;
-    _WakeHeightTex.GetDimensions(tw, th);
-    if (tw == 0 || th == 0) return 0.0;
-    float2 g = saturate(uv) * float2(tw, th) - 0.5;
-    float2 i0f = floor(g);
-    int2 i0 = clamp(int2(i0f), int2(0, 0), int2(tw - 1, th - 1));
-    int2 i1 = clamp(int2(i0f) + 1, int2(0, 0), int2(tw - 1, th - 1));
-    float2 f = g - i0f;
-    float h00 = _WakeHeightTex.Load(int3(i0.x, i0.y, 0));
-    float h10 = _WakeHeightTex.Load(int3(i1.x, i0.y, 0));
-    float h01 = _WakeHeightTex.Load(int3(i0.x, i1.y, 0));
-    float h11 = _WakeHeightTex.Load(int3(i1.x, i1.y, 0));
-    float h = lerp(lerp(h00, h10, f.x), lerp(h01, h11, f.x), f.y);
-    return h * _WakeHeightScale * fade * (1.0 - smoothstep(3.0, 8.0, spacing));
 }
 
 // Forward base-sea displacement at absolute undisplaced web xz q, exactly as WaterRealistic's vertex stage
@@ -423,10 +405,34 @@ float FL_FoamBaseSeaHeight(float2 X, float spacing)
 float FL_FoamSeaHeight(float2 worldXZ)
 {
     float2 X = float2(worldXZ.x, -worldXZ.y);   // Unity world xz -> web xz
-    float y = _OceanY + FL_FoamWakeHeight(X, 0.0);
+    float y = _OceanY + FL_PressureHeight(X, 0.0, _WakeDebug);
     if (_SeaStickOn > 0.5)
         y += FL_FoamBaseSeaHeight(X, 0.0);
     return y;
+}
+
+// The splash simulation advances first. Store signed distance in the moving water frame.
+// Each live slot can produce one visual event. No physical impulse is applied here.
+[numthreads(64,1,1)]
+void CSLand(uint id : SV_DispatchThreadID)
+{
+    if (id >= _SplashSlots || _Dt <= 0) return;
+    WakeFoamParticle p = _Droplets[id];
+    if (p.posAge.w < 0 || p.posAge.w >= p.velLife.w) return;
+    float gap = p.posAge.y - FL_FoamSeaHeight(p.posAge.xz);
+    float4 prev = _PreviousDrop[id];
+    _PreviousDrop[id] = float4(p.posAge.xz, gap, p.misc.z);
+    if (p.posAge.w <= 0.065 || gap > 0 || p.velLife.y >= 0) return;
+    // Mist puffs (misc.y < 0) settle without a splash: retire them, but log no landing foam.
+    if (prev.z > 0 && prev.w == p.misc.z && p.posAge.w > _Dt && p.misc.y >= 0)
+    {
+        float2 at = lerp(prev.xy, p.posAge.xz, saturate(prev.z / (prev.z - gap)));
+        uint index;
+        InterlockedAdd(_Hits[0].x, 1u, index);
+        _Hits[index + 1] = asuint(float4(at, min(8.0, (prev.z - gap) / _Dt), p.misc.x));
+    }
+    p.posAge.w = -1;
+    _Droplets[id] = p;
 }
 
 // Divergence-free drift from an analytic two-scale potential; magnitude is ~1 before _CurlStrength scaling,
@@ -596,6 +602,27 @@ void CSEmit(uint id : SV_DispatchThreadID)
     p.velLife = float4(0, 0, 0, 0);   // dead until a live emitter claims it
     p.misc = float4(0, FL_FoamRand(seedBase, 7), 0, -1);
 
+    // Sparse landing lists retain exact positions. Limit to half the write budget and
+    // at most twelve ~1 cm grains per event so an isolated drop cannot make a white island.
+    uint tracked = _HasTrackedHits != 0 ? _TrackedHits[0].x : 0;
+    uint hits = _Hits[0].x;
+    uint n = tracked + hits;
+    if (id < min((_EmitCount + (_Frame & 1u)) / 2u, n * 12u))
+    {
+        uint j = (id + FL_FoamHash(_Frame) % max(n, 1u)) % max(n, 1u);
+        float4 hit;
+        [branch] if (j < tracked) hit = asfloat(_TrackedHits[j + 1]);
+        else hit = asfloat(_Hits[j - tracked + 1]);
+        float seed = FL_FoamRand(seedBase, 6);
+        float2 dir = float2(cos(seed * 6.2831853), sin(seed * 6.2831853));
+        float energy = saturate(hit.z * 0.3);
+        float2 at = hit.xy + dir * (0.02 + 0.10 * energy) * sqrt(FL_FoamRand(seedBase, 8));
+        p.posAge = float4(at.x, 0, at.y, 0);
+        p.velLife = float4(dir.x * energy * 0.24, 2, dir.y * energy * 0.24, 2 + 4 * seed);
+        p.misc = float4(lerp(0.005, 0.010, energy), seed, 0.42 + 0.55 * energy, FL_FoamPackDir(dir, 3));
+        _Particles[slot] = p;
+        return;
+    }
     if (_EmitterCount > 0 && _EmitterTotalStrength > 0.0)
     {
         // strength-weighted emitter pick (emitter count is small; linear walk is fine)
@@ -667,7 +694,7 @@ void CSEmit(uint id : SV_DispatchThreadID)
                         // already outboard of the centreline the arm is measured from. Jitter is clamped
                         // so it can neither cross inboard into the trough nor leave the arm band.
                         candSide = side;
-                        float mag = clamp(0.28 * s + side * jitter, max(0.04, 0.14 * s), 0.42 * s + 0.6);
+                        float mag = clamp(0.28 * s + side * jitter, max(0.04, 0.14 * s), 0.30 * s + 0.10);   // wedge from the lip, no wide start
                         lateral = side * mag;
                     }
                     else
@@ -675,15 +702,15 @@ void CSEmit(uint id : SV_DispatchThreadID)
                         // stern cone: either arm, outside an inner void that opens astern (centre churn
                         // only for the first ~3 m, dark centre beyond) and inside the Kelvin lines.
                         candSide = FL_FoamRand(seedBase, salt + 5u) < 0.5 ? -1.0 : 1.0;
-                        float inner = max(0.0, 0.20 * s - 0.6);
-                        float outer = 0.34 * s + 0.35;
-                        float mag = inner + (outer - inner) * pow(FL_FoamRand(seedBase, salt + 6u), 0.7)
+                        float inner = 0; // let measured whitewater fill the centre behind a wet stern
+                        float outer = 0.22 * s + 0.08;   // transom-wide at the stern, opening astern (matches FL_SternWedge)
+                        float mag = inner + (outer - inner) * pow(FL_FoamRand(seedBase, salt + 6u), 1.35)
                                     + jitter * 0.35;
                         lateral = candSide * clamp(mag, inner, outer);
                     }
                     float2 cand = ep.xz - axis * s + right * lateral;
                     float4 f = FL_FoamWakeField(cand);
-                    float accept = saturate(0.85 * f.r + 0.25 * f.g + 0.35 * f.a);
+                    float accept = saturate(f.r) * saturate(0.75 * f.b + 0.25 * f.a);
                     // Dark pores astern: a candidate in a cell centre (at the age it would be born)
                     // is usually rejected and another candidate tried; junctions accept preferentially.
                     // The floor keeps coverage from depending on the network, and accepted points are
@@ -731,7 +758,7 @@ void CSEmit(uint id : SV_DispatchThreadID)
                 else
                 {
                     along -= alongHalf * 0.35 * FL_FoamRand(seedBase, 13u);
-                    across = FL_FoamGauss(seedBase, 10u) * acrossHalf;
+                    across = FL_FoamGauss(seedBase, 10u) * min(acrossHalf, 0.09);
                     float sgn = abs(across) > 0.02 ? sign(across)
                                 : (FL_FoamRand(seedBase, 14u) < 0.5 ? -1.0 : 1.0);
                     outDir = normalize(-axis * (0.55 + 0.45 * FL_FoamRand(seedBase, 15u))
@@ -748,7 +775,8 @@ void CSEmit(uint id : SV_DispatchThreadID)
             float vorK = FL_FoamDef(_VoronoiStrength, 1.0);
             if (vorK > 0.0)
             {
-                float maxMove = placed ? 0.50 : (kind < 0.5 ? 0.32 : 0.20);
+                // the snap may not widen the wedge at its apex: small moves near the stern, the full 0.5 m only far astern
+                float maxMove = placed ? min(0.50, 0.04 + 0.12 * age0 * max(U, 1.5)) : (kind < 0.5 ? 0.06 : 0.08);
                 float strand, junction;
                 float2 placedXZ = xz;
                 xz = FL_FoamSnap(xz, age0, maxMove, saturate(vorK) * 0.85, strand, junction);
@@ -782,7 +810,7 @@ void CSEmit(uint id : SV_DispatchThreadID)
             float life = lerp(_LifeRange.x, _LifeRange.y, FL_FoamRand(seedBase, 4))
                          * (0.35 + 0.65 * sqrt(strength));
             life = max(life, age0 * 1.3 + 1.0);   // field-born foam always has life left to dissolve in
-            p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift, xz.y, age0);
+            p.posAge = float4(xz.x, 0, xz.y, age0);
             p.velLife = float4(vel.x, U, vel.y, life);   // velLife.y = birth U (see struct)
             p.misc = float4(min(lerp(_RadiusRange.x, _RadiusRange.y, FL_FoamRand(seedBase, 5)) * radiusScale,
                                 max(_RadiusMax, _RadiusRange.y)),
@@ -792,6 +820,48 @@ void CSEmit(uint id : SV_DispatchThreadID)
         }
     }
     _Particles[slot] = p;
+}
+
+// ---- Streak gathering ------------------------------------------------------------------------------------
+// Real wake foam is gathered into irregular lines by the turbulent water under it: the surface flow converges
+// along some curves and opens between them. Stand-in for that flow: a smooth, slowly evolving two-scale noise
+// n(x, t) anchored in the world (the wake is left behind in still water), and a velocity that carries each
+// grain toward its own level set n = c (c from the seed, so a line has width and shallow-gradient regions fill
+// as patches). Level sets of smooth noise are meandering, never-repeating curves: no cells, no lattice. The
+// fine scale leads in young foam and fades with age, so streaks coarsen astern as eddies do.
+float FL_FoamCorner(int2 c) { return (FL_FoamPcg2(uint2(c)).x >> 8) * (2.0 / 16777216.0) - 1.0; }
+
+// value noise in -1..1 with its analytic gradient (quintic fade): x = value, yz = d/dp
+float3 FL_FoamNoiseD(float2 p)
+{
+    float2 i = floor(p), f = p - i;
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    int2 ii = int2(i);
+    float a = FL_FoamCorner(ii), b = FL_FoamCorner(ii + int2(1, 0));
+    float c = FL_FoamCorner(ii + int2(0, 1)), d = FL_FoamCorner(ii + int2(1, 1));
+    float k = a - b - c + d;
+    return float3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y,
+                  du * float2((b - a) + k * u.y, (c - a) + k * u.x));
+}
+
+float2 FL_FoamStreak(float2 xz, float t, float age, float seed)
+{
+    const float L1 = 0.95, L2 = 0.34;   // m: coarse and fine eddy scale
+    float ero = saturate((age - 0.4) / 4.6);
+    float w2 = 0.55 - 0.35 * ero;
+    float2 r = float2(xz.x * 0.799 - xz.y * 0.602, xz.x * 0.602 + xz.y * 0.799);   // fine octave rotated 37 deg
+    float3 n1 = FL_FoamNoiseD(xz / L1 + float2(0.021, -0.017) * t);
+    float3 n2 = FL_FoamNoiseD(r / L2 + float2(-0.05, 0.04) * t + 17.3);
+    float n = n1.x + w2 * n2.x - (seed - 0.5) * 0.22;
+    float2 g = n1.yz / L1 + w2 * float2(n2.y * 0.799 + n2.z * 0.602, -n2.y * 0.602 + n2.z * 0.799) / L2;
+    float gl = length(g);
+    if (gl < 1e-4) return float2(0.0, 0.0);
+    float d = n / max(gl, 0.6);   // metres to the grain's contour, approx
+    float speed = min(abs(d), 0.30) / 0.9 * smoothstep(0.01, 0.05, abs(d));
+    // fresh churn is a dense sheet; streaks form over the first second and relax as the water calms
+    float gain = smoothstep(0.15, 1.4, age) * (1.0 - 0.45 * ero);
+    return -sign(d) * (g / gl) * min(speed, 0.28) * gain;
 }
 
 [numthreads(64, 1, 1)]
@@ -875,13 +945,30 @@ void CSUpdate(uint id : SV_DispatchThreadID)
         if (kind > 1.5) clusterVel *= 0.5;   // confined churn: strand pull must not drag it into the trough
     }
     float curlGain = vorK > 0.0 ? (0.70 + 0.25 * ero) : 1.0;
-    float2 target = _DriftVel + FL_FoamCurl(p.posAge.xz, _Time) * _CurlStrength * curlGain
+    // Fresh landings expand before they gather into strands. Local velocity is staggered
+    // on the positive faces of each web-frame cell, as in FoilLabLocalFluid.Step.
+    bool landed = p.misc.w >= 3;
+    clusterVel *= smoothstep(0.18, 1.15, age);
+    float2 localUV;
+    float flowWeight = FL_LocalWakeUv(p.posAge.xz * float2(1,-1), localUV);
+    float2 flow = 0;
+    [branch] if (flowWeight > 0)
+    {
+        float halfTexel = 0.5 * _FLLocalGrid.w / _FLLocalGrid.z;
+        flow.x = _FLLocalState.SampleLevel(sampler_FLLocalState, localUV - float2(halfTexel,0), 0).g;
+        flow.y = -_FLLocalState.SampleLevel(sampler_FLLocalState, localUV - float2(0,halfTexel), 0).b;
+        flow *= 0.38 * flowWeight / max(1.0, length(flow));
+    }
+    float2 target = flow + _DriftVel + FL_FoamCurl(p.posAge.xz, _Time) * _CurlStrength * curlGain
                     + outDir * (expandSpeed + armDrift) + clusterVel;
     float k = 1.0 - exp(-_Dt / max(_RelaxTime, 1e-3));
     float2 vel = lerp(p.velLife.xz, target, k);
-    float2 xz = p.posAge.xz + vel * _Dt;
+    // streak gathering acts on position directly (not through the velocity relaxation) so lines form crisply
+    float2 xz = p.posAge.xz + (vel + FL_FoamStreak(p.posAge.xz, _Time, age, p.misc.y)) * _Dt;
 
-    p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift, xz.y, age);
+    // A minority of new landings reappear after entrained air rises to the interface.
+    float depth = landed && p.misc.y < 0.32 ? max(0, 0.02 + 0.18 * p.misc.y - age * 0.15) : 0;
+    p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift - depth, xz.y, age);
     p.velLife.xz = vel;
     // Radius growth: aerated patches spread fast while young, then creep. ~2x _GrowthRate in the first
     // second, ~0.45x late, per-particle cap 0.6..1.0 x _RadiusMax by seed so old foam is a mix of sizes
@@ -892,6 +979,7 @@ void CSUpdate(uint id : SV_DispatchThreadID)
     p.misc.x = min(p.misc.x + growth * _Dt, radiusCap);
     _Particles[id] = p;
 
+    if (depth > 0) return;
     uint at;
     InterlockedAdd(_AliveCounter[0], 1u, at);
     _AliveIndices[at] = id;
@@ -900,10 +988,87 @@ void CSUpdate(uint id : SV_DispatchThreadID)
 [numthreads(1, 1, 1)]
 void CSArgs(uint id : SV_DispatchThreadID)
 {
-    _DrawArgs[0] = _IndexCount;
-    _DrawArgs[1] = min(_AliveCounter[0], _ParticleCount);
-    _DrawArgs[2] = 0;
-    _DrawArgs[3] = 0;
-    _DrawArgs[4] = 0;
+    FoamDraw args = (FoamDraw)0;
+    args.indices = _IndexCount;
+    args.instances = min(_AliveCounter[0], _ParticleCount);
+    _DrawArgs[0] = args;
+    _Hits[0] = 0;
     _AliveCounter[0] = 0;
+}
+
+// ---- Baked wake playback (WakeBakePlayback.cs, Tools/WakeBake) -----------------------------------------------
+// Each cell is 12.5 cm of a hull's track with the baked foam for its current age; this kernel places every
+// point of every cell on the track and on the drawn sea, and fills the same particle + alive list the draw
+// shader reads. No emit, no update: the motion is the bake's.
+struct BakeCell
+{
+    float2 origin; float2 fwd;      // Unity world xz of the cell's aft end, unit direction of travel
+    uint start, count, cum, seed;   // range in _BakePoints (in points), points before this cell, per-cell seed
+    float age, scale, mirror, pad;  // s since the stern passed, radius scale 0..1, +/-1 lateral mirror
+};
+StructuredBuffer<BakeCell> _BakeCells;
+StructuredBuffer<uint> _BakePoints;   // two per point: x | y << 16, z | tag << 16 (16-bit unorm each)
+uint _BakeCellCount, _BakeTotal;
+float4 _BakeQuant;                    // cellLen, yHalf, zMin, zRange
+float2 _BakeRadius;                   // grain radius range, m
+float4 _BakeAging;                    // full trail age (s), lateral widening per s, meander m per s, share of grains left at the end
+
+#pragma kernel CSBake
+[numthreads(64, 1, 1)]
+void CSBake(uint id : SV_DispatchThreadID)
+{
+    if (id >= _BakeTotal || id >= _ParticleCount || _BakeCellCount == 0) return;
+    uint lo = 0, hi = _BakeCellCount - 1;
+    [loop] for (int it = 0; it < 12 && lo < hi; it++)
+    {
+        uint mid = (lo + hi + 1) >> 1;
+        if (_BakeCells[mid].cum <= id) lo = mid; else hi = mid - 1;
+    }
+    BakeCell c = _BakeCells[lo];
+    uint local = id - c.cum;
+    if (local >= c.count) return;
+    uint a = _BakePoints[2 * (c.start + local)], b = _BakePoints[2 * (c.start + local) + 1];
+    float x = (a & 0xffffu) * (1.0 / 65535.0) * _BakeQuant.x;
+    float y = ((a >> 16) * (2.0 / 65535.0) - 1.0) * _BakeQuant.y * c.mirror;
+    float z = _BakeQuant.z + (b & 0xffffu) * (1.0 / 65535.0) * _BakeQuant.w;
+    uint tag = b >> 16;
+    bool spray = (tag & 0x8000u) != 0;
+    float clump = ((tag & 0x7fffu) + 0.5) * (1.0 / 32768.0);   // shared by the grains of one 3 cm patch of water
+    // per-grain seed from its position at ~2.5 mm, so a grain keeps it while it sits still (the bake has no ids)
+    uint hs = FL_FoamHash(((a & 0xffffu) >> 10) ^ (((a >> 16) >> 6) << 7) ^ (c.seed * 0x9e3779b9u));
+    float seed = ((hs >> 8) + 0.5) * (1.0 / 16777216.0);
+    // Ageing the bake cannot give (it records one hull in flat water for 3.5 s): the trail opens out, wanders,
+    // and breaks into patches as whole 3 cm clumps drop out, so it thins to lace instead of ending as a stripe.
+    float ageS = max(c.age, 0.0);
+    float ageN = saturate(ageS / max(_BakeAging.x, 0.1));
+    float keep = lerp(1.0, _BakeAging.w, smoothstep(0.08, 1.0, ageN));
+    if (frac(clump * 61.803) > keep) return;
+    // Spread: turbulent mixing opens the trail fast at first (~sqrt t), then the slow linear widening.
+    float yN = saturate(abs(y) / max(_BakeQuant.y, 1e-3));   // 0 on the hull's centreline, 1 at the bake's edge
+    y *= 1.0 + _BakeAging.y * ageS + 0.55 * sqrt(ageS);
+    float2 right = float2(c.fwd.y, -c.fwd.x);
+    float2 xz = c.origin + c.fwd * x + right * y;
+    xz += right * (FL_FoamNoiseD(xz * 0.9 + 3.7).x * _BakeAging.z * ageS)
+        + c.fwd * (FL_FoamNoiseD(xz * 1.3 + 41.0).x * 0.5 * _BakeAging.z * ageS);   // world-anchored wander, grows with age
+    // Breakup: world-anchored holes that open with age (two scales, so patches, not a lattice), and a
+    // per-grain thinning that is strongest at the trail's edges, so it frays into the water instead of a
+    // hard painted border. Thresholds rise with age: dense near the transom, lace further astern.
+    float holes = 0.65 * FL_FoamNoiseD(xz * 1.6 + 11.0).x + 0.35 * FL_FoamNoiseD(xz * 4.3 - 7.0).x;
+    float holeCut = lerp(-0.55, 0.15, smoothstep(0.0, 0.7, ageN));
+    float grain = frac(seed * 13.17);
+    if (holes < holeCut + 0.25 * (grain - 0.5)) return;
+    float edgeKeep = lerp(0.85, 0.35, smoothstep(0.35, 1.0, yN)) * lerp(1.0, 0.7, ageN);
+    if (frac(seed * 29.41) > edgeKeep) return;
+    // the bake's z is above ITS still water; here the sea and the hull's wave are the game's, so foam lies on
+    // the drawn surface (a little of its relief kept) and only spray keeps its height
+    float lift = spray ? max(z, 0.0) : 0.35 * clamp(z, 0.0, 0.08);
+    WakeFoamParticle p;
+    p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift + lift, xz.y, 3.0);   // age/life fixed mid-life: no grow-in or dissolve, the cell's scale fades it
+    p.velLife = float4(0.0, 4.0, 0.0, 10.0);
+    p.misc = float4(lerp(_BakeRadius.x, _BakeRadius.y, frac(seed * 7.31)) * c.scale * (spray ? 0.8 : 1.0),
+                    seed, lerp(0.70, 0.25, sqrt(ageN)), FL_FoamPackDir(c.fwd, 0.0));   // greys toward cyan sooner: less paint-white
+    _Particles[id] = p;
+    uint at;
+    InterlockedAdd(_AliveCounter[0], 1u, at);
+    _AliveIndices[at] = id;
 }

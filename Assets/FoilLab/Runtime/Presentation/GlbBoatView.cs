@@ -86,7 +86,7 @@ namespace FoilLab
         }
 
         /// <summary>The menu's fleet row: load a class's glb onto a model copy (hiding the baked parts it replaces); false if it has none.</summary>
-        public async Task<bool> LoadOnto(string classId, Transform root)
+        public async Task<bool> LoadOnto(string classId, Transform root, FoilLab.Sim.FoilSim aiSim = null)
         {
             if (_man == null && manifest != null) _man = JsonUtility.FromJson<Manifest>(manifest.text);
             if (_man?.boats == null || Loader == null || root == null) return false;
@@ -108,7 +108,22 @@ namespace FoilLab
             }
             holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);
             holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
-            SwapMaterials(holder); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
+            SwapMaterials(holder, classId == "hobie16"); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
+            if (aiSim != null)
+            {   // an AI boat: the glb's own rudders, tiller and furler turn with that boat's sim, and the bake's static blades at the stocks go
+                GlbHardwareDriver.Attach(holder, null, classId, aiSim);
+                var stocks = new System.Collections.Generic.List<Vector3>();
+                foreach (var t in holder.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Pivot_Rudder" || t.name == "Pivot_Rudder_Port" || t.name == "Pivot_Rudder_Stbd") stocks.Add(root.InverseTransformPoint(t.position));
+                if (stocks.Count > 0)
+                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (r.transform.IsChildOf(holder.transform) || !r.enabled) continue;
+                        var b = r.bounds; if (b.size.magnitude > 1.5f) continue;
+                        var c = root.InverseTransformPoint(b.center);
+                        foreach (var p in stocks) if (Mathf.Abs(c.x - p.x) < 0.3f && Mathf.Abs(c.z - p.z) < 0.3f) { r.enabled = false; break; }
+                    }
+            }
             holder.SetActive(true);
             return true;
         }

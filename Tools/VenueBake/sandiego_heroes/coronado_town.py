@@ -127,6 +127,17 @@ def coronado_hotel_del():
             x = s0 + i * w; h.box("paint", x - 0.17, x + 0.17, OY + 3.5, OY + 3.84, 0.0, 4.55)
         h.beam("paint", (s0, OY + 3.65, 1.15), (s1, OY + 3.65, 1.15), 0.09)               # rail
         h.beam("paint", (s0, OY + 3.65, 0.35), (s1, OY + 3.65, 0.35), 0.07)               # bottom rail
+        # balustrade pickets between the posts and a spandrel bracket under the roof slab at each post (the long white veranda of the real hotel)
+        ci = ((s0 + s1) / 2, OY + 2.0, 2.0)
+        for i in range(n):
+            xa = s0 + i * w
+            for j in range(int((w - 0.7) / 0.42)):
+                x = xa + 0.45 + j * 0.42
+                _ct_out(h, "paint", [(x - 0.035, OY + 3.66, 0.4), (x + 0.035, OY + 3.66, 0.4), (x + 0.035, OY + 3.66, 1.12), (x - 0.035, OY + 3.66, 1.12)], ci)
+            for sg in (1, -1):
+                xp = xa if sg > 0 else xa + w
+                _ct_out(h, "paint", [(xp + sg * 0.17, OY + 3.5, 4.55), (xp + sg * 0.95, OY + 3.5, 4.55), (xp + sg * 0.17, OY + 3.5, 3.55)], ci)
+            _ct_out(h, "paint", [(xa + 0.2, OY + 3.5, 4.55), (xa + w - 0.2, OY + 3.5, 4.55), (xa + w - 0.2, OY + 3.5, 4.4), (xa + 0.2, OY + 3.5, 4.4)], ci)
 
     # ---- two gabled cross-pavilions ----------------------------------------------------------------------------------------------------------
     for p in pav:

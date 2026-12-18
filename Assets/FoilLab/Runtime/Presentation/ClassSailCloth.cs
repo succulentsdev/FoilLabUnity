@@ -10,7 +10,7 @@ namespace FoilLab
 {
     internal sealed class ClassSailCloth
     {
-        public const string ObjectName = "procSail";
+        public const string ObjectName = "procSail", WindowName = ObjectName + "Window";
         const double KT = 0.514444;
 
         sealed class Face { public Mesh M; public Vector3[] Rest, V, N, FootRef; public float[] F, H, Cw, Cd, Vv; }
@@ -63,9 +63,10 @@ namespace FoilLab
         {
             var prof = Profile.For(classId);
             if (jib ? prof.RigidJib : prof.RigidMain) return null;
-            // The Hobie 16's telltale window is painted on its sail livery (SailLivery): the see-through pane drew as loose translucent panels.
-            // Its cloth gets a hemmed edge and a little thickness instead, so it does not read as a sheet of paper edge-on.
-            var c = Create(node, renderers, jib, prof, false, classId == "hobie16" ? gpu : null);
+            // The Hobie 16 main's telltale window: the cloth is cut over the livery's painted window (SailLivery) and a clear pane, bent by the same GPU load
+            // as the cloth, shows the scene through it (SailWindowPass). Its cloth also gets a hemmed edge and a little thickness, so it does not read
+            // as a sheet of paper edge-on.
+            var c = Create(node, renderers, jib, prof, !jib && classId == "hobie16", classId == "hobie16" ? gpu : null);
             if (c != null && classId == "hobie16") { if (!jib) c.SeatFootOnBoom(node); c.AddHem(jib ? 0.006f : 0.011f, 0.007f); }
             return c;
         }
@@ -155,16 +156,20 @@ namespace FoilLab
                 go.layer = r.gameObject.layer;
                 go.AddComponent<MeshFilter>().sharedMesh = c; var nr = go.AddComponent<MeshRenderer>();
                 nr.sharedMaterial = r.sharedMaterial; nr.shadowCastingMode = r.shadowCastingMode; nr.receiveShadows = r.receiveShadows;
+                float faceSign = 1f; GameObject paneGo = null;
                 if (gpu != null)
                 {   // this face's normals against the sail's own (face 0's): the shader moves both faces the same way
                     var mat = r.sharedMaterial; float battens = mat != null && mat.HasProperty("_ClothB") ? mat.GetVector("_ClothB").x : 0f;
                     if (_drv == null) { _drv = new SailLoadDriver(gpu, jib, battens); _chord = chord; }
                     Vector3 fa = Vector3.zero; foreach (var nn in c.normals) fa += nn;
-                    _drv.Add(nr, Vector3.Dot(fa, _dir) >= 0f ? 1f : -1f, SailLoadDriver.ModeMesh);
+                    faceSign = Vector3.Dot(fa, _dir) >= 0f ? 1f : -1f;
+                    _drv.Add(nr, faceSign, SailLoadDriver.ModeMesh);
                 }
                 if (window)
                 {   // private cloth material with the window cut (the menu copies keep the shared one); one clear pane over the first face's mesh
-                    float H = Mathf.Max(0.5f, bs.y), fw = 0.025f / H, rad = 0f, asp = chord * 0.9f / H;
+                    // the cut sits on the livery's painted window (make_unity_sail_textures.py WINDOW_MAIN): a negative frame grows it 8 mm into the painted
+                    // tape border, so no painted vinyl shows round its edge
+                    float H = Mathf.Max(0.5f, bs.y), fw = -0.008f / H, rad = 0f, asp = chord * 0.9f / H;
                     var cm = new Material(r.sharedMaterial); _mats.Add(cm); nr.sharedMaterial = cm; _links.Add((cm, r.sharedMaterial));
                     cm.SetVector("_SailWindow", new Vector4(0.31f, 0.69f, 0.025f, 0.07f)); cm.SetVector("_SailWindowB", new Vector4(fw, 0f, asp, rad));
                     if (_faces.Count == 1)
@@ -173,13 +178,17 @@ namespace FoilLab
                         pm.SetVector("_SailWindowB", new Vector4(fw, 1f, asp, rad)); pm.SetVector("_Cloth", Vector4.zero); pm.SetVector("_Glass", new Vector4(1f, 0.1f, 0.9f, 0f)); pm.SetVector("_Detail", Vector4.zero);
                         pm.SetVector("_BaseColor", new Vector4(0.8f, 0.92f, 1f, 1f)); pm.SetOverrideTag("RenderType", "Transparent");
                         pm.SetFloat("_SrcBlend", 1f); pm.SetFloat("_DstBlend", 10f); pm.SetFloat("_ZWrite", 0f); pm.SetFloat("_Cull", 0f);
-                        var pg = new GameObject(ObjectName + "Window"); pg.transform.SetParent(go.transform.parent, false);
+                        var pg = new GameObject(WindowName); pg.transform.SetParent(go.transform.parent, false);
                         pg.transform.localPosition = go.transform.localPosition; pg.transform.localRotation = go.transform.localRotation; pg.transform.localScale = go.transform.localScale;
                         pg.AddComponent<MeshFilter>().sharedMesh = c; var pr = pg.AddComponent<MeshRenderer>(); pr.sharedMaterial = pm; pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                        _gos.Add(pg);
+                        pr.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+                        if (_drv != null) _drv.Add(pr, faceSign, SailLoadDriver.ModeMesh);   // the pane bends with the cloth: without the load it hung flat off the loaded sail
+                        SailWindows.Add(pr);
+                        paneGo = pg;
                     }
                 }
                 _gos.Add(go); r.enabled = false;   // the baked sail gives way to its cloth copy
+                if (paneGo != null) { _gos.Add(paneGo); paneGo = null; }   // after the cloth: _gos[0] is face 0's cloth (the hem and the boom seat read it)
             }
         }
 
@@ -191,7 +200,7 @@ namespace FoilLab
             MeshFilter best = null; float bestLen = 1.2f; int bestAxis = 0;
             foreach (var mf in sailNode.parent.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (mf.sharedMesh == null || mf.transform.IsChildOf(sailNode) || mf.name == ObjectName || mf.name == ObjectName + "Window") continue;
+                if (mf.sharedMesh == null || mf.transform.IsChildOf(sailNode) || mf.name == ObjectName || mf.name == WindowName) continue;
                 var e = mf.sharedMesh.bounds.size; int ax = e.x >= e.y && e.x >= e.z ? 0 : e.y >= e.z ? 1 : 2;
                 float len = e[ax] * mf.transform.lossyScale[ax]; if (len <= bestLen) continue;
                 float thick = Mathf.Max(e[(ax + 1) % 3], e[(ax + 2) % 3]); if (thick > 0.25f * e[ax]) continue;                   // long and thin
@@ -303,8 +312,8 @@ namespace FoilLab
 
         public void Update(in SimOutput o, float dt)
         {
-            if (_drv != null) { UpdateGpu(o, dt); return; }
             for (int li = 0; li < _links.Count; li++) { var bm = _links[li].src != null ? _links[li].src.GetTexture("_BaseMap") : null; if (bm != null && _links[li].copy.GetTexture("_BaseMap") != bm) _links[li].copy.SetTexture("_BaseMap", bm); }   // lettering reads the right way round on both tacks
+            if (_drv != null) { UpdateGpu(o, dt); return; }
             double t = o.T, aws = o.Aws > 0 ? o.Aws : o.Tws;
             if (_awsS < 0 || !(dt > 0)) _awsS = aws; else _awsS += (aws - _awsS) * (1 - System.Math.Exp(-dt / 2.5));
             _gust = System.Math.Max(-0.3, System.Math.Min(0.3, (aws - _awsS) / System.Math.Max(_awsS, 0.5)));

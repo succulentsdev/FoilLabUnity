@@ -120,6 +120,7 @@ namespace FoilLab
         void Add(string name, Mesh mesh, Material mat, float lodThreshold = 0.006f, bool castShadows = false)
         {
             var go = new GameObject(name); go.transform.SetParent(transform, false);
+            if (mesh != null && mesh.isReadable) mesh.UploadMeshData(true);   // nothing reads these props back on the CPU (no colliders, no scans): drop the managed copy of millions of vertices
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off; mr.receiveShadows = true;   // small props: no shadow casters (CdA buildings, docks and trees cast)
@@ -260,6 +261,7 @@ namespace FoilLab
 
         void Start()
         {
+            VenueProps.BuildStep("Setup");
             SetTerrainLook(FoilLabLaunch.Lake);
             TerrainQueries q = null;
             foreach (var tv in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (tv.Queries != null) { q = tv.Queries; break; }
@@ -269,8 +271,8 @@ namespace FoilLab
             if (q == null || shader == null) { Debug.LogWarning("LakeShoreProps(" + FoilLabLaunch.Lake + "): no landmarks, " + (q == null ? "no TerrainView has Queries (DEMs not loaded)" : "FoilLab/Terrain shader missing from the build")); Destroy(gameObject); return; }
             var c = Lakes[FoilLabLaunch.Lake];
             var mat = Mat(shader, "lake shore props");
-            PropInstancer.Create(transform);   // GPU-instanced VenuePropLibrary props (trees, palms, rocks, boats, ships); inert when the library is not imported
-            var rocks = ShoreScatter.Scatter(q, c.X0, c.X1, c.Z0, c.Z1, seed: 20251209, max: 900);
+            VenueProps.BuildStep("PropInstancer"); PropInstancer.Create(transform);   // GPU-instanced VenuePropLibrary props (trees, palms, rocks, boats, ships); inert when the library is not imported
+            VenueProps.BuildStep("Scatter"); var rocks = ShoreScatter.Scatter(q, c.X0, c.X1, c.Z0, c.Z1, seed: 20251209, max: 900);
             if (rocks.Count > 0) Add("boulders", BoulderMesh.Build(q, rocks, 1, c.Bright > 0 ? c.Bright : 1f), mat);
             if (c.PierZ != null)
             {
@@ -278,14 +280,15 @@ namespace FoilLab
                 foreach (var z in c.PierZ) { var p = PierMesh.FromShore(q, c.X0, z, 1, 0, 42); if (p.HasValue) piers.Add(p.Value); }
                 if (piers.Count > 0) Add("piers", PierMesh.Build(q, piers), mat);
             }
+            VenueProps.BuildStep(null, "LakeShoreProps pre");
             if (FoilLabLaunch.Lake == "garda" && GeoFrame.For("garda") is GeoFrame gd) Garda(q, gd, mat);
             if (FoilLabLaunch.Lake == "sfbay" && GeoFrame.For("sfbay") is GeoFrame sf) SfBay(q, sf, mat);
-            if (FoilLabLaunch.Lake == "cda" && GeoFrame.For("cda") is GeoFrame cdaFrame) { CdaProps.Build(q, cdaFrame, mat, (n, m, lod, mt, cast) => Add(n, m, mt ?? mat, lod, cast)); CdaAstra.Start(transform, q); }   // OSM waterfront (CdaCity), then Astra's authored structures and trees over it
+            if (FoilLabLaunch.Lake == "cda" && GeoFrame.For("cda") is GeoFrame cdaFrame) { CdaProps.Build(q, cdaFrame, mat, (n, m, lod, mt, cast) => Add(n, m, mt ?? mat, lod, cast)); CdaAstra.Start(transform, q); CdaWaterfront.Start(transform); }   // OSM waterfront (CdaCity), then Astra's authored structures and trees over it
             if (VenueCatalog.Find(FoilLabLaunch.Lake) is VenueDef venue)
             {
                 bool harbor = venue.Id == "sandiego";
                 VenueProps.Build(venue, q, (n, m, lod, mt) => Add(n, m, mt ?? mat, lod, castShadows: harbor), mat);
-                if (harbor) { CreateHarborProbe(venue.Frame); LoadMidway(venue.Frame); }
+                VenueProps.BuildStep("HarborProbeMidway"); if (harbor) { CreateHarborProbe(venue.Frame); LoadMidway(venue.Frame); SanDiegoAssets.Start(transform, venue.Frame); }   // Blender-modelled landmarks over the hero bake
             }
             if (c.BridgeAt.HasValue && GeoFrame.For(FoilLabLaunch.Lake) is GeoFrame g)
             {
@@ -299,6 +302,7 @@ namespace FoilLab
                 }
                 else Debug.LogWarning("LakeShoreProps: bridge centre is not on water at " + centre);
             }
+            VenueProps.BuildStep(null, "LakeShoreProps post");
             Debug.Log("LakeShoreProps(" + FoilLabLaunch.Lake + "): " + transform.childCount + " prop meshes built");
         }
     }

@@ -21,6 +21,7 @@
 // the surface field decaying as e^{k̄y} (cascade 0). Bilinear sampling with exact weights (the shader uses Load, not the
 // filtering hardware). Queries allocate nothing.
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -49,6 +50,8 @@ namespace FoilLab.Sim
             set { if (_detail != value) { _detail = value; _dirty = true; Rebuild(_cond, _wind, _amp, _len); } }   // main thread
         }
         public int Revision { get; private set; }
+        /// <summary>Times a query on the main thread had to compute a grid itself or wait for a worker to finish one (each a stall of up to a grid's cost).</summary>
+        public int MainStalls { get; private set; }
         /// <summary>Bumped by Configure only (new patches and random fields): every grid uploaded before it is void.</summary>
         public int LayoutRevision { get; private set; }
         public double SwellToward { get; private set; }
@@ -85,12 +88,17 @@ namespace FoilLab.Sim
         }
         readonly Slot[] _slots = new Slot[SlotCount];
         readonly object _gate = new object();
-        readonly OceanCascade.Scratch[] _mainScratch, _workScratch;
+        readonly OceanCascade.Scratch[] _mainScratch;
+        readonly OceanCascade.Scratch[][] _workScratch;   // one set per worker
         long _maxN = long.MinValue;   // newest grid index queried (the worker computes up to _maxN + 1 + Lookahead)
         int _pinA = -1, _pinB = -1;   // the slots the main thread's last query reads: never recycled under it
         bool _building;               // a thread is building the pending spectrum
         bool _detail = true, _dirty = true, _disposed;
-        Thread _worker;
+        readonly Thread _worker;      // the first worker
+        readonly Thread[] _workers;
+        /// <summary>Background threads synthesizing grids. One grid costs more than the 33 ms between grids on a desktop core, so a single
+        /// worker fell behind real time and the sim step computed (or waited for) the missing grids on the main thread: 15-30 ms stalls.</summary>
+        public static int WorkerCount => Math.Max(1, Math.Min(3, Environment.ProcessorCount / 2 - 1));
 
         ShelterGrid _grid;
         SeaConditions _cond;
@@ -107,16 +115,28 @@ namespace FoilLab.Sim
             for (int i = 0; i < Sizes.Length; i++) _mainScratch[i] = new OceanCascade.Scratch(Sizes[i]);
             if (!synchronous)
             {
-                _workScratch = new OceanCascade.Scratch[Sizes.Length];
-                for (int i = 0; i < Sizes.Length; i++) _workScratch[i] = new OceanCascade.Scratch(Sizes[i]);
+                _workScratch = new OceanCascade.Scratch[WorkerCount][];
+                _workMip = new float[WorkerCount][];
+                for (int k = 0; k < _workScratch.Length; k++)
+                {
+                    _workScratch[k] = new OceanCascade.Scratch[Sizes.Length];
+                    for (int i = 0; i < Sizes.Length; i++) _workScratch[k][i] = new OceanCascade.Scratch(Sizes[i]);
+                }
             }
             _cond = SeaConditions.Lake(0, -Math.PI / 2);
             Configure(p);
             if (!synchronous)
             {
                 var weak = new WeakReference<SpectralOcean>(this);
-                _worker = new Thread(() => WorkerLoop(weak, _gate)) { IsBackground = true, Name = "FoilLab spectral ocean" };
-                _worker.Start();
+                var gate = _gate;
+                _workers = new Thread[_workScratch.Length];
+                for (int k = 0; k < _workers.Length; k++)
+                {
+                    int id = k;
+                    _workers[k] = new Thread(() => WorkerLoop(weak, gate, id)) { IsBackground = true, Name = "FoilLab spectral ocean " + k };
+                }
+                _worker = _workers[0];
+                foreach (var th in _workers) th.Start();
             }
         }
 
@@ -300,12 +320,12 @@ namespace FoilLab.Sim
             s.Packed = true;
         }
 
-        float[] _mainMip, _workMip;
-        float[] MipScratch(bool worker)
+        float[] _mainMip; float[][] _workMip;
+        float[] MipScratch(int worker)
         {
             int m = Sizes[0] * Sizes[0] * 4;
             for (int i = 1; i < Sizes.Length; i++) m = Math.Max(m, Sizes[i] * Sizes[i] * 4);
-            if (worker) return _workMip ?? (_workMip = new float[m]);
+            if (worker >= 0) return _workMip[worker] ?? (_workMip[worker] = new float[m]);
             return _mainMip ?? (_mainMip = new float[m]);
         }
 
@@ -341,12 +361,13 @@ namespace FoilLab.Sim
                         if (_slots[k].State == 2 && _slots[k].N == n) return k;
                     bool computing = false;
                     for (int k = 0; k < SlotCount; k++) if (_slots[k].State == 1 && _slots[k].N == n) computing = true;
-                    if (computing) { Monitor.Wait(_gate); continue; }
+                    if (computing) { MainStalls++; Monitor.Wait(_gate); continue; }
                     claim = ClaimFor(n, n - 1, keep);
                     if (claim < 0) { Monitor.Wait(_gate); continue; }
                 }
                 if (SpecFor(n) == _pending && !_pendingBuilt) BuildPending();   // waits if the worker is building it
-                Compute(claim, _mainScratch, MipScratch(false));
+                MainStalls++;
+                Compute(claim, _mainScratch, MipScratch(-1));
                 lock (_gate)
                 {
                     _specRefs[_slots[claim].Spec]--;
@@ -373,15 +394,9 @@ namespace FoilLab.Sim
             }
         }
 
-        static void WorkerLoop(WeakReference<SpectralOcean> weak, object gate)
+        static void WorkerLoop(WeakReference<SpectralOcean> weak, object gate, int id)
         {
-            while (true)
-            {
-                if (!weak.TryGetTarget(out var o)) return;
-                int r = o.WorkOnce();   // 1 did work, 0 nothing to do (it waited), −1 disposed
-                o = null;
-                if (r < 0) return;
-            }
+            while (WorkOnce(weak, gate, id)) { }
         }
 
         // the next background job (lock held): 1 = build the pending spectrum, 2 = grid `n`, 0 = none
@@ -401,33 +416,64 @@ namespace FoilLab.Sim
             return 0;
         }
 
-        // one unit of background work: build a pending spectrum, or the next grid ahead of the queried time; with none, wait
-        // (inside the lock, so a change made after the check always wakes it)
-        int WorkOnce()
+        // Hold the gate from the work check through the start of the wait so a notification cannot be missed.
+        // Keep the work's strong reference on this stack frame and release it before the next idle wait.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool WorkOnce(WeakReference<SpectralOcean> weak, object gate, int id)
         {
-            int claim = -1, kind;
-            lock (_gate)
+            SpectralOcean ocean;
+            int claim, kind;
+            lock (gate)
             {
-                if (_disposed) return -1;
-                kind = PickWork(out long n);
-                if (kind == 2) claim = ClaimFor(n, _maxN - 3, -1);
-                if (kind == 0 || (kind == 2 && claim < 0)) { Monitor.Wait(_gate, 500); return 0; }
+                while ((kind = TryTakeWork(weak, out ocean, out claim)) == 0)
+                    Monitor.Wait(gate, 500);
             }
-            if (kind == 1) { BuildPending(); return 1; }
-            Compute(claim, _workScratch, MipScratch(true));
+            if (kind < 0) return false;
+            if (kind == 1) ocean.BuildPending();
+            else ocean.FinishGrid(claim, id);
+            return true;
+        }
+
+        // With no work, leave the target only on this frame so the idle wait cannot keep it alive.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int TryTakeWork(WeakReference<SpectralOcean> weak, out SpectralOcean ocean, out int claim)
+        {
+            ocean = null;
+            claim = -1;
+            if (!weak.TryGetTarget(out var target) || target._disposed) return -1;
+            int kind = target.PickWork(out long n);
+            if (kind == 2)
+            {
+                claim = target.ClaimFor(n, target._maxN - 3, -1);
+                if (claim < 0) return 0;
+            }
+            if (kind != 0) ocean = target;
+            return kind;
+        }
+
+        void FinishGrid(int claim, int id)
+        {
+            Compute(claim, _workScratch[id], MipScratch(id));
             lock (_gate)
             {
                 _specRefs[_slots[claim].Spec]--;
                 Volatile.Write(ref _slots[claim].State, 2);
                 Monitor.PulseAll(_gate);
             }
-            return 1;
         }
 
         public void Dispose()
         {
-            lock (_gate) { _disposed = true; Monitor.PulseAll(_gate); }
-            _worker = null;
+            lock (_gate)
+            {
+                if (!_disposed)
+                {
+                    _disposed = true;
+                    Monitor.PulseAll(_gate);
+                }
+            }
+            // Finish any grid already claimed by the worker before returning to the owner.
+            if (_workers != null) foreach (var th in _workers) th.Join();
         }
 
         // ------------------------------------------------------------------------------------------------ sampling
@@ -700,7 +746,7 @@ namespace FoilLab.Sim
                 Array.Copy(s.PN[c], nrm, s.PN[c].Length);
                 return;
             }
-            PackNrm(s.F[c], cc, _detail, d, nrm, MipScratch(false));
+            PackNrm(s.F[c], cc, _detail, d, nrm, MipScratch(-1));
         }
 
         /// <summary>Pack the second moments of cascade c's slope at grid n for LEAN mapping: the half mip chain of (Sx², Sz², SxSz, 0),
@@ -714,7 +760,7 @@ namespace FoilLab.Sim
             lock (_gate) _pinA = si;
             var s = _slots[si];
             if (s.Packed && s.PackedDetail == _detail) { Array.Copy(s.PM[c], mom, s.PM[c].Length); return; }
-            PackMom(s.F[c], cc, _detail, mom, MipScratch(false));
+            PackMom(s.F[c], cc, _detail, mom, MipScratch(-1));
         }
 
         // the packing itself: thread-safe given its own scratch mf (>= N²·4 floats)

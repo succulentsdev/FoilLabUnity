@@ -28,6 +28,14 @@ by `seed_master.py` (collections per `ArtSource/blend/README.md`, pivots convert
 - Stem rake (2026-12-18): no fixed angle. It must match the real boats, measured off camera-matched photos (side scan / profile
   traces), not the ~2 deg figure above. The current hull fails the profile gate and side scan at the bow (0.11-0.16 m), so the bow
   is refitted to the photos; the other bow rulings (0.70 m deck to forefoot, small rounded forefoot, knuckle) still stand unless a photo shows otherwise.
+  Fitted 2026-12-18 (camera-solved side scans of grant_side_honda_marine.jpg and sb2022_IMG_0172.jpg, plus the Honda drawing):
+  stem rake 3.5 deg (photos scatter 2-6 deg), 0.50 m deck to forefoot (photos 0.45 / 0.52, drawing 0.57; the 0.70 m figure
+  contradicts all three and is replaced), forefoot radius ~4-5 cm, keel rising ~3 deg into it. Sheer unchanged. Royal Oak
+  trace: bow_tip corrected off the bowsprit end; its sheer points moved to sheer_not_checked (photo heeled 12-16 deg, which
+  the profile gate cannot solve); heel-solved check in refs/side_scan_royal_oak.json. Captures: upgrade/stemfit/.
+- Hull versions (2026-12-18): the committed 18ft-skiff_master.blend (12-16) is still the v1 hull (sheer hump 0.708 m at
+  x 2.3). edit_hull.py has built the v2 lines since commit 06af0cc5, which was never built into the master. The 12-18
+  rebuild ships the v2 hull with the fitted bow, which needs Grant's side-by-side sign-off.
 - Deck: mostly flat on top (crown ~1 cm) with a straight sheer rising to the bow. No deck step or lip (v7's was rejected).
   Start hull work from hull v2 v5 lines (hull_v2_lines.json), not v6/v7.
 - Topsides are flat, clean panels with no lumps or rounded shoulders. The chine is a crisp line rising toward the bow.

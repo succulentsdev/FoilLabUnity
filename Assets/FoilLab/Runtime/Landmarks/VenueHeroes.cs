@@ -54,7 +54,10 @@ namespace FoilLab
         public static List<Hero> Load(string id)
         {
             var d = FoilLabBakedStream.LoadSync(Path(id));
-            return d != null ? Read(d) : null;
+            if (d == null) return null;
+            var list = Read(d);
+            FoilLabBakedStream.Release(Path(id));   // the parsed copy is all that is used: do not keep the raw 100+ MB file for the session
+            return list;
         }
 
         public static List<Hero> Read(byte[] b)
@@ -63,8 +66,8 @@ namespace FoilLab
             using (var r = new BinaryReader(new MemoryStream(b)))
             {
                 if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "FLHS") throw new InvalidDataException("not a hero bake");
-                if (r.ReadUInt32() != 1) throw new InvalidDataException("hero bake version");
-                int nh = r.ReadByte();
+                uint ver = r.ReadUInt32(); if (ver != 1 && ver != 2) throw new InvalidDataException("hero bake version");
+                int nh = ver == 1 ? r.ReadByte() : r.ReadUInt16();
                 for (int h = 0; h < nh; h++)
                 {
                     var hero = new Hero { Name = Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16())), Lat = r.ReadDouble(), Lon = r.ReadDouble(), Heading = r.ReadSingle(), KeepX = r.ReadSingle(), KeepY = r.ReadSingle(), OnWater = r.ReadByte() != 0 };
@@ -72,10 +75,15 @@ namespace FoilLab
                     for (int g = 0; g < ng; g++)
                     {
                         var gr = new Group { Name = Encoding.UTF8.GetString(r.ReadBytes(r.ReadUInt16())) };
-                        int nv = (int)r.ReadUInt32(); gr.P = new Vector3[nv]; gr.N = new Vector3[nv];
-                        for (int i = 0; i < nv; i++) { gr.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); gr.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
-                        int ni = (int)r.ReadUInt32(); gr.I = new int[ni];
-                        for (int i = 0; i < ni; i++) gr.I[i] = (int)r.ReadUInt32();
+                        // bulk: reinterpret the bake's little-endian bytes in place (a ReadSingle per float cost ~1 s on San Diego's heroes)
+                        int nv = (int)r.ReadUInt32(); int at = (int)r.BaseStream.Position;
+                        var pn = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Vector3>(new ReadOnlySpan<byte>(b, at, nv * 24));   // P0 N0 P1 N1 ...
+                        gr.P = new Vector3[nv]; gr.N = new Vector3[nv];
+                        for (int i = 0; i < nv; i++) { gr.P[i] = pn[2 * i]; gr.N[i] = pn[2 * i + 1]; }
+                        r.BaseStream.Position = at + nv * 24;
+                        int ni = (int)r.ReadUInt32(); at = (int)r.BaseStream.Position;
+                        gr.I = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(new ReadOnlySpan<byte>(b, at, ni * 4)).ToArray();
+                        r.BaseStream.Position = at + ni * 4;
                         hero.Groups.Add(gr);
                     }
                     list.Add(hero);
@@ -92,18 +100,57 @@ namespace FoilLab
             return l;
         }
 
-        public static bool Inside(List<KeepOut> ks, Vector2 p) { foreach (var k in ks) if (k.Contains(p)) return true; return false; }
+        /// <summary>Uniform grid over a keep-out list: each keep-out is registered in every cell its bounding circle (plus a pad) touches, so a point query tests a handful of boxes, not all of them.</summary>
+        sealed class KeepGrid
+        {
+            const float Cell = 240f;
+            readonly Dictionary<long, List<int>> _cells = new Dictionary<long, List<int>>();
+            static long Key(int x, int y) => ((long)x << 32) ^ (uint)y;
+            public KeepGrid(List<KeepOut> ks, float pad)
+            {
+                for (int i = 0; i < ks.Count; i++)
+                {
+                    var k = ks[i]; float r = Mathf.Sqrt(k.Hx * k.Hx + k.Hy * k.Hy) + pad;
+                    int x0 = Mathf.FloorToInt((k.C.x - r) / Cell), x1 = Mathf.FloorToInt((k.C.x + r) / Cell), y0 = Mathf.FloorToInt((k.C.y - r) / Cell), y1 = Mathf.FloorToInt((k.C.y + r) / Cell);
+                    for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++)
+                    {
+                        if (!_cells.TryGetValue(Key(x, y), out var l)) _cells[Key(x, y)] = l = new List<int>(4);
+                        l.Add(i);
+                    }
+                }
+            }
+            public List<int> At(Vector2 p) => _cells.TryGetValue(Key(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell)), out var l) ? l : null;
+        }
+
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<KeepOut>, KeepGrid> Grids = new System.Runtime.CompilerServices.ConditionalWeakTable<List<KeepOut>, KeepGrid>();
+        static KeepGrid GridOf(List<KeepOut> ks) { lock (Grids) { if (!Grids.TryGetValue(ks, out var g)) { g = new KeepGrid(ks, 0f); Grids.Add(ks, g); } return g; } }
+
+        public static bool Inside(List<KeepOut> ks, Vector2 p)
+        {
+            var l = GridOf(ks).At(p); if (l == null) return false;
+            for (int i = 0; i < l.Count; i++) if (ks[l[i]].Contains(p)) return true;
+            return false;
+        }
 
         /// <summary>FLSK skyline indices a hero replaces: footprint centroid in a keep-out, or the keep-out covers at least FootFrac of the footprint (a box that only pokes out of one side survived a centroid test).</summary>
         public static HashSet<int> Covered(List<KeepOut> ks, List<VenueSkyline.Building> bs)
         {
-            var s = new HashSet<int>();
+            var s = new HashSet<int>(); var padGrid = new KeepGrid(ks, 400f * S);   // a footprint's centroid is within its own half-length (<= ~400 m) of any box it overlaps
             for (int i = 0; i < bs.Count; i++)
             {
                 var f = bs[i].Foot; if (f.Length == 0) continue;
                 var c = Vector2.zero; foreach (var p in f) c += p;
-                if (Inside(ks, c / f.Length)) { s.Add(i); continue; }
-                foreach (var k in ks) if (k.Overlap(f) >= FootFrac) { s.Add(i); break; }
+                c /= f.Length;
+                if (Inside(ks, c)) { s.Add(i); continue; }
+                var cand = padGrid.At(c); if (cand == null) continue;
+                float fr2 = 0f; foreach (var p in f) fr2 = Mathf.Max(fr2, (p - c).sqrMagnitude);
+                float fr = Mathf.Sqrt(fr2);
+                foreach (int ki in cand)
+                {
+                    var k = ks[ki]; float reach = fr + Mathf.Sqrt(k.Hx * k.Hx + k.Hy * k.Hy);   // bounding circles apart: no overlap, skip the clip
+                    if ((c - k.C).sqrMagnitude > reach * reach) continue;
+                    if (k.Overlap(f) >= FootFrac) { s.Add(i); break; }
+                }
             }
             return s;
         }
@@ -119,8 +166,8 @@ namespace FoilLab
         public static void ClipBuildings(IList<Mesh> parts, List<KeepOut> ks)
         {
             if (ks == null || ks.Count == 0 || parts.Count == 0) return;
-            float pad = BubblePad * S;
-            var vs = new Vector3[parts.Count][]; var ix = new int[parts.Count][]; var root = new int[parts.Count][];   // root[p][t]: vertex id of triangle t's first corner, -1 outside the bubbles
+            float pad = BubblePad * S; var nearGrid = new KeepGrid(ks, pad * 1.5f);
+            var root = new int[parts.Count][];   // root[p][t]: vertex id of triangle t's first corner, -1 outside the bubbles; each pass re-reads a part into MeshIo's shared lists (no per-part array copies kept)
             var ids = new Dictionary<long, int>(); var dsu = new List<int>();
             int Id(Vector3 v)
             {
@@ -132,12 +179,12 @@ namespace FoilLab
             int Find(int x) { while (dsu[x] != x) { dsu[x] = dsu[dsu[x]]; x = dsu[x]; } return x; }
             for (int p = 0; p < parts.Count; p++)
             {
-                var m = parts[p]; vs[p] = m.vertices; ix[p] = m.triangles; var v = vs[p]; var idx = ix[p];
-                root[p] = new int[idx.Length / 3];
-                for (int t = 0; t < idx.Length; t += 3)
+                var m = parts[p]; var v = MeshIo.Verts(m); var idx = MeshIo.Tris(m);
+                root[p] = new int[idx.Count / 3];
+                for (int t = 0; t < idx.Count; t += 3)
                 {
                     var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f; var w = new Vector2(c.x, -c.z); bool near = false;
-                    foreach (var k in ks) if (k.Near(w, pad)) { near = true; break; }
+                    var cl = nearGrid.At(w); if (cl != null) foreach (int ki in cl) if (ks[ki].Near(w, pad)) { near = true; break; }
                     if (!near) { root[p][t / 3] = -1; continue; }
                     int a = Id(v[idx[t]]), b = Id(v[idx[t + 1]]), d = Id(v[idx[t + 2]]);
                     int ra = Find(a), rb = Find(b), rd = Find(d); dsu[rb] = ra; dsu[Find(rd)] = ra;
@@ -147,8 +194,8 @@ namespace FoilLab
             int n = dsu.Count; var tri = new int[n]; var hit = new int[n]; var roof = new float[n]; var roofHit = new float[n];
             for (int p = 0; p < parts.Count; p++)
             {
-                var v = vs[p]; var idx = ix[p];
-                for (int t = 0; t < idx.Length; t += 3)
+                var v = MeshIo.Verts(parts[p]); var idx = MeshIo.Tris(parts[p]);
+                for (int t = 0; t < idx.Count; t += 3)
                 {
                     if (root[p][t / 3] < 0) continue;
                     int r = Find(root[p][t / 3]);
@@ -160,12 +207,12 @@ namespace FoilLab
             }
             for (int p = 0; p < parts.Count; p++)
             {
-                var idx = ix[p]; List<int> keep = null;
-                for (int t = 0; t < idx.Length; t += 3)
+                var idx = MeshIo.Tris(parts[p]); List<int> keep = null;
+                for (int t = 0; t < idx.Count; t += 3)
                 {
                     bool gone = false;
                     if (root[p][t / 3] >= 0) { int r = Find(root[p][t / 3]); gone = hit[r] > 0 && (hit[r] >= TriFrac * tri[r] || roofHit[r] >= RoofFrac * roof[r]); }
-                    if (gone && keep == null) { keep = new List<int>(idx.Length); for (int u = 0; u < t; u++) keep.Add(idx[u]); }
+                    if (gone && keep == null) { keep = MeshIo.Keep; keep.Clear(); for (int u = 0; u < t; u++) keep.Add(idx[u]); }
                     if (keep != null && !gone) { keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]); }
                 }
                 if (keep != null) { parts[p].SetTriangles(keep, 0); parts[p].RecalculateBounds(); }
@@ -175,14 +222,14 @@ namespace FoilLab
         /// <summary>Drops the triangles of a Unity-frame mesh whose centroid lies in a keep-out (OSM2World detail under a hero). False when none did.</summary>
         public static bool Clip(Mesh m, List<KeepOut> ks)
         {
-            var v = m.vertices; var idx = m.triangles; var keep = new List<int>(idx.Length);
-            for (int t = 0; t < idx.Length; t += 3)
+            var v = MeshIo.Verts(m); var idx = MeshIo.Tris(m); var keep = MeshIo.Keep; keep.Clear();
+            for (int t = 0; t < idx.Count; t += 3)
             {
                 var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f;
                 if (Inside(ks, new Vector2(c.x, -c.z))) continue;   // Unity -> web
                 keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]);
             }
-            if (keep.Count == idx.Length && idx.Length > 0) return false;   // (a mesh ClipBuildings emptied reads as clipped, so the caller disposes it)
+            if (keep.Count == idx.Count && idx.Count > 0) return false;   // (a mesh ClipBuildings emptied reads as clipped, so the caller disposes it)
             m.SetTriangles(keep, 0); m.RecalculateBounds();
             return true;
         }
@@ -191,22 +238,24 @@ namespace FoilLab
         // linear albedo of the vertex-colour groups: mid-value coastal stone and concrete, matte dark metal, naval grey, flight-deck asphalt
         static readonly Dictionary<string, Color> Flat = new Dictionary<string, Color>
         {
-            ["stone"] = new Color(.45f, .40f, .33f),         // #B8AE9E sandstone / limestone (a touch under the swatch: it is lit by the sun)
+            ["stone"] = new Color(.42f, .39f, .34f),         // sandstone / limestone, muted so golden-hour sun does not push it to copper
             ["metal"] = new Color(.017f, .020f, .024f),      // #23272B mullions, crowns, masts
             ["concrete"] = new Color(.323f, .305f, .270f),   // #9A968E
             ["steel"] = new Color(.069f, .080f, .098f),      // #4A5058 naval grey hull
             ["deck"] = new Color(.027f, .032f, .039f),       // #2E3238 weathered asphalt
             ["paint"] = new Color(.40f, .39f, .35f),         // deck markings, kept under white so they never clip
-            ["fabric"] = new Color(.62f, .62f, .60f),        // Sails Pavilion membrane
+            ["fabric"] = new Color(.78f, .78f, .76f),        // Sails Pavilion membrane: bright white sails
             ["darkglass"] = new Color(.012f, .016f, .021f),
             ["roof"] = new Color(.147f, .144f, .136f),       // tar / gravel
-            ["glass"] = new Color(.06f, .08f, .10f),         // no facade library: flat tinted glass
+            ["glass"] = new Color(.045f, .085f, .115f),      // no facade library: cool blue-teal reflective glass
             ["precast"] = new Color(.45f, .40f, .33f),
-            ["sand"] = new Color(.578f, .412f, .254f),       // Hyatt precast: warm cream-sand (~#C8AC8A albedo; reads ~#8E7F73 in shade under the sky fill)
+            ["sand"] = new Color(.48f, .41f, .32f),          // muted beige precast (Hyatt gets its warmer cream from DowntownPalette's Hyatt override)
             ["window"] = new Color(.030f, .020f, .014f),     // Hyatt glazing: warm dark brown (~#3A2F29 against the reference), matte enough not to mirror the sky
             ["terracotta"] = new Color(.515f, .162f, .080f), // Seaport Village hip and gable roofs (~#CB8463 lit)
-            ["stucco"] = new Color(.871f, .807f, .681f),     // Seaport Village white / cream stucco
+            ["stucco"] = new Color(.58f, .54f, .46f),        // off-white plaster (Seaport Village's brighter plaster comes from its DowntownPalette override)
             ["wood"] = new Color(.061f, .034f, .021f),       // Seaport Village dark timber
+            ["foliage"] = new Color(.030f, .070f, .026f),    // waterline tree strip: dense green crowns
+            ["turquoise"] = new Color(.018f, .300f, .270f),  // Hyatt roof accents: verdigris / turquoise
         };
 
         // a hero's facade look: (facade set, glass tint (linear, a = blend), stone tint, sky reflection, glass mask remap).
@@ -221,7 +270,7 @@ namespace FoilLab
                 bool scan = CityFacades.Library.IndexOf(CityFacades.Glass1) >= 0;
                 return (scan ? CityFacades.Glass1 : CityFacades.BlueGlass, new Color(.030f, .020f, .014f, 1f), new Color(.030f, .020f, .014f, 1f), 0.05f, new Vector4(0f, 1f, .03f, 0f));
             }
-            if (group == "precast") return (CityFacades.Office, new Color(.016f, .031f, .056f, .95f), new Color(.68f, .61f, .50f, 1f), 0.7f, new Vector4(0f, 1f, .12f, .22f));
+            if (group == "precast") return (CityFacades.Office, new Color(.016f, .031f, .056f, .95f), new Color(.60f, .56f, .48f, 1f), 0.7f, new Vector4(0f, 1f, .12f, .22f));
             if (hero.StartsWith("Emerald")) return (CityFacades.BlueGlass, new Color(.014f, .056f, .042f, 1f), new Color(.22f, .26f, .24f, .85f), 0.9f, new Vector4(0f, 1f, .18f, .30f));
             if (hero.StartsWith("Marriott"))   // mirrored blue curtain wall: the all-glass scan when it is packed, else the navy-slate set with dark blue-grey spandrels between the panes
             {
@@ -250,10 +299,10 @@ namespace FoilLab
         public static bool UseWallPbr = true;
         static readonly Dictionary<string, (string set, Color tint)> WallPbr = new Dictionary<string, (string, Color)>
         {
-            ["sand"] = (CityFacades.WallConcrete, new Color(1.502f, 1.087f, .698f, .55f)),       // Hyatt warm cream precast
-            ["stone"] = (CityFacades.WallConcrete, new Color(.896f, .821f, .701f, .75f)),        // limestone / sandstone
+            ["sand"] = (CityFacades.WallConcrete, new Color(1.20f, 1.04f, .84f, .55f)),         // muted beige precast
+            ["stone"] = (CityFacades.WallConcrete, new Color(.80f, .76f, .68f, .75f)),          // limestone / sandstone
             ["concrete"] = (CityFacades.WallConcrete, new Color(.616f, .611f, .569f, .75f)),     // poured grey concrete
-            ["stucco"] = (CityFacades.WallStucco, new Color(1.478f, 1.405f, 1.214f, .8f)),       // Seaport Village white / cream plaster
+            ["stucco"] = (CityFacades.WallStucco, new Color(1.00f, .95f, .83f, .8f)),         // off-white plaster (~.5 albedo, not paper white)
             ["seawall"] = (CityFacades.WallConcrete, new Color(.830f, .843f, .834f, .75f)),      // SanDiegoWaterfront wall faces: weathered grey concrete
         };
 
@@ -275,13 +324,33 @@ namespace FoilLab
             var solid = new Dictionary<string, Buf>();
             var lit = facades && Application.isPlaying && FoilLabLaunch.Lake == "sandiego" ? Shader.Find("HDRP/Lit") : null;
             var bufs = new Dictionary<Material, Buf>(); var flat = new Buf { Name = "heroes" };
+            var solidMat = new Dictionary<string, Material>();
             var frames = new MeshKit();
-            int tris = 0, hi = 0;
-            foreach (var h in hs)
+            int tris = 0;
+            // Heroes are merged per material per ~700 m tile (not one bay-wide mesh per material), so the camera and every shadow cascade cull the far tiles
+            const float TileM = 700f;
+            var order = new List<int>(hs.Count); var tk = new long[hs.Count];
+            for (int i = 0; i < hs.Count; i++)
             {
+                var cc = g.ToWeb(hs[i].Lat, hs[i].Lon); tk[i] = ((long)Mathf.FloorToInt(cc.x / (TileM * S)) << 32) ^ (uint)Mathf.FloorToInt(cc.y / (TileM * S)); order.Add(i);
+            }
+            order.Sort((a, b) => { int d = tk[a].CompareTo(tk[b]); return d != 0 ? d : a.CompareTo(b); });
+            int tileNo = 0; long curTile = long.MinValue;
+            void Flush()
+            {
+                string sfx = " t" + tileNo++;
+                foreach (var b in bufs.Values) { b.Name += sfx; Emit(b, add); }
+                foreach (var b in solid.Values) { b.Name += sfx; Emit(b, add); }
+                flat.Name += sfx; Emit(flat, add);
+                bufs.Clear(); solid.Clear(); flat = new Buf { Name = "heroes" };
+            }
+            foreach (int oi in order)
+            {
+                var h = hs[oi];
+                if (tk[oi] != curTile) { if (curTile != long.MinValue) Flush(); curTile = tk[oi]; }
                 var c = g.ToWeb(h.Lat, h.Lon); var u = g.Dir(h.Heading); var v = g.Dir(h.Heading - 90);
                 float baseY = h.OnWater ? 0f : Ground(q, c, u, v, h.KeepX * S * 0.8f, h.KeepY * S * 0.8f);
-                var tint = CityFacades.Tint((uint)(hi++ * 2654435761u));
+                var tint = CityFacades.Tint((uint)(oi * 2654435761u));
                 DowntownPalette.Hero(h.Name, out var ht);   // named downtown look (Harbor Club near-black, the Grande pale blue-green, Hilton dark blue): wall multiplier + facade glass / stone tints
                 if (ht != null) tint *= ht.WallMul;
                 foreach (var gr in h.Groups)
@@ -303,15 +372,17 @@ namespace FoilLab
                     {
                         if (!solid.TryGetValue(gr.Name, out buf))
                         {
+                            if (solidMat.TryGetValue(gr.Name, out var shared)) { solid[gr.Name] = buf = new Buf { Name = shared.name, Mat = shared }; goto haveBuf; }
                             var material = new Material(lit) { name = "San Diego " + gr.Name };
                             material.SetColor("_BaseColor", col.gamma);
                             bool metal = gr.Name == "metal" || gr.Name == "steel";
                             material.SetFloat("_Metallic", metal ? 0.72f : 0f);
-                            material.SetFloat("_Smoothness", gr.Name == "darkglass" ? 0.89f : gr.Name == "window" ? 0.35f : metal ? 0.55f : gr.Name == "terracotta" ? 0.3f : 0.24f);
+                            material.SetFloat("_Smoothness", gr.Name == "darkglass" ? 0.89f : gr.Name == "glass" ? 0.93f : gr.Name == "turquoise" ? 0.55f : gr.Name == "foliage" ? 0.12f : gr.Name == "window" ? 0.35f : metal ? 0.55f : gr.Name == "terracotta" ? 0.3f : 0.24f);
                             UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
-                            solid[gr.Name] = buf = new Buf { Name = material.name, Mat = material };
+                            solidMat[gr.Name] = material; solid[gr.Name] = buf = new Buf { Name = material.name, Mat = material };
                         }
                     }
+                    haveBuf:
                     int v0 = buf.V.Count;
                     for (int i = 0; i < gr.P.Length; i++)
                     {
@@ -332,9 +403,7 @@ namespace FoilLab
                     CrownLights.Add(h, c, u, v, baseY, S);   // lit crown outlines (Marriott towers, Hyatt): fade in with the harbor lights
                 }
             }
-            foreach (var b in bufs.Values) Emit(b, add);
-            foreach (var b in solid.Values) Emit(b, add);
-            Emit(flat, add);
+            if (curTile != long.MinValue) Flush();
             if (lit != null) Debug.Log($"San Diego facade trim: {frames.Boxes} beams");
             if (frames.Boxes > 0) add("Hotel facade frames", frames.ToMesh("Hotel facade frames"), 0.008f, null);
             return tris;
@@ -374,8 +443,7 @@ namespace FoilLab
         static void Emit(Buf b, Action<string, Mesh, float, Material> add)
         {
             if (b.I.Count == 0) return;
-            var m = new Mesh { name = b.Name, indexFormat = b.V.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            m.SetVertices(b.V); m.SetNormals(b.N); m.SetColors(b.C); m.SetTriangles(b.I, 0); m.RecalculateBounds();
+            var m = MeshIo.CreateC(b.Name, b.V, b.N, b.C, b.I, b.V.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16);
             add(b.Name, m, 0.0015f, b.Mat);
         }
 

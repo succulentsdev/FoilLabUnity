@@ -281,7 +281,9 @@ namespace FoilLab
             _wake = new WakeFieldView(smallDevice, wakeShader != null ? wakeShader : Shader.Find("Hidden/FoilLab/WakeSim"));
             _waveSim = GetComponent<WakeWaveSimulator>();
             if (_waveSim == null) _waveSim = gameObject.AddComponent<WakeWaveSimulator>();
-            if (!smallDevice) _localFluid = new LocalHullFluid();
+            // Docking the Game view must not remove contact waves from high-quality water.
+            if (!smallDevice || (_driver.RefineHullGrid && SystemInfo.processorCount > 4))
+                _localFluid = new LocalHullFluid();
             _waveSim.Init(smallDevice, Resources.Load<ComputeShader>("FoilLabWakeWave"));
             _driver.WakeOn = _wake.Supported || _waveSim.Supported;
             _driver.WakeW = _wake.Stepper.W;
@@ -301,7 +303,7 @@ namespace FoilLab
             var sheet = bowSheetShader != null ? bowSheetShader : Shader.Find("FoilLab/BowSheet");
             if (sheet != null) _sheets = new BowSheetView(transform, sheet, noReflectLayer);
             var chine = Shader.Find("FoilLab/ChineSpray");
-            if (chine != null && !smallDevice) _chine = new ChineSprayView(transform, chine, noReflectLayer);
+            if (chine != null && !smallSpray) _chine = new ChineSprayView(transform, chine, noReflectLayer);
             _particles = new WakeParticleView(noReflectLayer, Resources.Load<ComputeShader>("WakeFoamParticles"), Resources.Load<ComputeShader>("BowSplashParticles"), wakeFoamShader, bowSplashShader);
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             string activeGroundPath = terrainGroundPath, activeShorePngPath = shoreFieldPngPath, activeShoreSdfPath = shoreSdfPath, activeOrthoNearPath = orthoNearPath, activeOrthoMidPath = orthoMidPath;
@@ -316,6 +318,7 @@ namespace FoilLab
             if (shorePngBytes != null && shoreSdfBytes != null)
             {
                 _shore = new ShoreField(DecodeShorePng(shorePngBytes), ShoreField.ReadSdf(shoreSdfBytes));
+                CdaCarve.ApplyShore(_shore);   // flooded wetlands (Cougar Bay): sailable channels, reed beds read as land
                 _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
                 _shelterTask = ShelterGridBuilder.BuildAsync(_shore, -System.Math.PI / 2);   // the physics' and shader's shore attenuation
                 _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
@@ -679,6 +682,7 @@ namespace FoilLab
             bool waveOn = _waveSim != null && _waveSim.Supported && _water.GetShaderPassEnabled("SRPDefaultUnlit");
             if (!waveOn && Time.unscaledTime > _waveOffLog) { _waveOffLog = Time.unscaledTime + 5f; Debug.Log($"[FoilLab] Wave wake OFF: sim={(_waveSim != null)} supported={(_waveSim != null && _waveSim.Supported)} unlitPass={_water.GetShaderPassEnabled("SRPDefaultUnlit")} (the web 64 m field runs instead)"); }
             _driver.WakeW = waveOn ? _waveSim.W : _wake.Stepper.W;   // the wake sources' window sits a quarter of it behind the boat
+            _driver.ContactSheets = _chine != null && _chine.Gain > 0 && sheetDroplets > 0 && waveOn;
             _driver.GpuBowLanding = waveOn && localHullWater && _localFluid != null && _localFluid.CanLand;
             // Foam and splash are separate modes: either pool can be supported / carry its look alone. Decide before
             // driver.Update so the legacy gains it reads this frame are already the particle-mode ones; CamUnder is
@@ -794,21 +798,6 @@ namespace FoilLab
             foamMode = ParticleMode(_particles?.SupportedFoam ?? false, waveOn, d.CamUnder);
             splashMode = ParticleMode(_particles?.SupportedSplash ?? false, waveOn, d.CamUnder);
             ApplyParticleModes(foamMode, splashMode);
-            if (foamMode || splashMode)
-            {
-                // This frame's FFT upload (updated above), so foam sticks to the spectral sea the water
-                // draws; null until an FFT ocean exists, which WakeParticleView handles as flat + wake.
-                _particles.FftUpload = _fftUpload;
-                _particles.Push(d, runner.Waves, viewCamera);
-                _particlesWereOn = true;
-            }
-            else
-            {   // Mode off draws nothing (the indirect draws are queued per Push); request the clear now so
-                // the pools are zeroed on the next on-frame's Push, before it emits or draws, instead of
-                // resuming stale foam after a toggle / wave / HDRP gap.
-                if (_particlesWereOn || d.Reset) _particles?.RequestClear();
-                _particlesWereOn = false;
-            }
             UpdateHullWetness(d);
             int count = 0;
             for (int i = 0; i < d.HullFxCount; i++)
@@ -837,6 +826,30 @@ namespace FoilLab
                 _hullSpan[count - 1] = new Vector4((float)wetLength, (float)LocalWideHandover.Handover(wetLength), 0, 0);
             }
             w.SetFloat("_FLBowCount", count);
+            if (_chine != null)
+            {
+                PublishPressure(_chine.Material);
+                _chine.DropletGain = sheetDroplets;
+                _chine.Push(d, w, runner.Waves);
+            }
+            if (foamMode || splashMode)
+            {
+                // This frame's FFT upload (updated above), so foam sticks to the spectral sea the water
+                // draws; null until an FFT ocean exists, which WakeParticleView handles as flat + wake.
+                _particles.FftUpload = _fftUpload;
+                _particles.SetSurface(count, _bowData, _hullSpan, w.HasFloat("_WakeDebug") ? w.GetFloat("_WakeDebug") : 0f,
+                    localHullWater ? _localFluid?.Landings : null);
+                _particles.Push(d, runner.Waves, viewCamera, _chine);
+                _particlesWereOn = true;
+            }
+            else
+            {   // Mode off draws nothing (the indirect draws are queued per Push); request the clear now so
+                // the pools are zeroed on the next on-frame's Push, before it emits or draws, instead of
+                // resuming stale foam after a toggle / wave / HDRP gap.
+                if (_particlesWereOn || d.Reset) _particles?.RequestClear();
+                _particlesWereOn = false;
+            }
+
             if (count > 0) { w.SetVectorArray("_FLBowData", _bowData); w.SetVectorArray("_FLHullSpan", _hullSpan); }
             w.SetVectorArray(EnvironmentViewIds.uMicroA, _microA); w.SetVectorArray(EnvironmentViewIds.uMicroB, _microB);
             w.SetVectorArray(EnvironmentViewIds.uContacts, _contacts);
@@ -875,12 +888,6 @@ namespace FoilLab
             {
                 PublishPressure(_sheets.Material);
                 _sheets.Push(d, w, runner.Waves);
-            }
-            if (_chine != null)
-            {
-                PublishPressure(_chine.Material);
-                _chine.DropletGain = sheetDroplets;
-                _chine.Push(d, w, runner.Waves);
             }
             w.SetVector(EnvironmentViewIds.uBoatPos, new Vector4((float)d.BoatPosX, (float)d.BoatPosZ, 0, 0));
             w.SetVector(EnvironmentViewIds.uBoatFwd, new Vector4((float)d.BoatFwdX, (float)d.BoatFwdZ, 0, 0));
@@ -953,26 +960,22 @@ namespace FoilLab
         bool ParticleMode(bool supported, bool waveOn, bool camUnder) =>
             supported && WakeParticleView.Enabled && waveOn && !camUnder;
 
-        // One place owns every mode-coupled gain. Foam alone suppresses the shader's white wake foam. Splash
-        // mode is a hybrid, not a replacement: the sheet ribbon stays on at 0.25 under the splash particles,
-        // and the legacy CPU spray that would otherwise double the droplets is thinned (whisker 0.15, pierce
-        // 0.3, event bursts 0.5). The pools' own gains split them inside WakeParticleView.Push, which steps
-        // both supported pools: a gain of 0 emits and draws nothing for that pool.
+        // Preserve the water sheet and its accounted spray parcels. GPU
+        // droplets supply the finer fragments carried off the moving edge.
         void ApplyParticleModes(bool foamMode, bool splashMode)
         {
             Shader.SetGlobalFloat("_WakeParticleMode", foamMode ? 1f : 0f);
-            BowSheetView.Gain = splashMode ? 0.25f : 1f;   // hybrid: dimmed ribbon retained, not switched off
+            BowSheetView.Gain = 1f;
             if (_driver != null)
             {
-                _driver.BowSprayGain = splashMode ? 0.15 : 1.0;
-                _driver.PierceSprayGain = splashMode ? 0.3 : 1.0;
-                _driver.EventSprayGain = splashMode ? 0.5 : 1.0;
+                _driver.BowSprayGain = 1.0;
+                _driver.PierceSprayGain = 1.0;
+                _driver.EventSprayGain = 1.0;
             }
             if (_particles != null)
             {
                 _particles.FoamGain = foamMode ? 1f : 0f;
                 _particles.SplashGain = splashMode ? 1f : 0f;
-                _particles.BowSheetGain = 1f;   // splash follows the film, not the dimmed ribbon's gain
             }
         }
 

@@ -1,0 +1,97 @@
+{
+ "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/web/sb2022_IMG_0172.jpg",
+ "source": "https://www.sailingscuttlebutt.com/wp-content/uploads/2022/03/IMG_0172.jpg (Royal Oak, 2022; reference only, not committed)",
+ "notes": "Hand-traced 2026-12-18 on 6x grid crops, original pixels (1440x1064), good to ~2-3 px (~3 cm at 93 px/m). Forward half only: aft of x~730 px the gunwale is hidden by the rack and crew and the bottom is in spray. Group 'deck' holds the transom top (493,900) only to give the fitter its scale; 'deckF' is the forward gunwale line that is fitted. Photo is heeled ~12 deg (solved), which is why profile_trace_royal_oak's sheer could not be checked by the heel-blind profile gate. The stem face is the vertical edge at x~968 px; the 975,826 point in the old profile trace was the bowsprit end.",
+ "tolerance_m": 0.05,
+ "points": {
+  "deck": [
+   [
+    493,
+    900
+   ],
+   [
+    760,
+    858
+   ],
+   [
+    820,
+    851
+   ],
+   [
+    880,
+    843
+   ],
+   [
+    930,
+    836
+   ],
+   [
+    966,
+    832
+   ]
+  ],
+  "stem": [
+   [
+    968,
+    845
+   ],
+   [
+    969,
+    862
+   ],
+   [
+    969,
+    878
+   ]
+  ],
+  "bottom": [
+   [
+    800,
+    925
+   ],
+   [
+    840,
+    915
+   ],
+   [
+    900,
+    899
+   ],
+   [
+    940,
+    889
+   ],
+   [
+    960,
+    883
+   ]
+  ],
+  "deckF": [
+   [
+    760,
+    858
+   ],
+   [
+    820,
+    851
+   ],
+   [
+    880,
+    843
+   ],
+   [
+    930,
+    836
+   ],
+   [
+    966,
+    832
+   ]
+  ]
+ },
+ "fit_groups": [
+  "deckF",
+  "stem",
+  "bottom"
+ ]
+}

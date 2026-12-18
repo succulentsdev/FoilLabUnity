@@ -58,6 +58,9 @@ namespace FoilLab
 
         public static void ClearCache() => Cache.Clear();
 
+        /// <summary>Drops one cached file (a loader that parsed it and keeps only the result). A later LoadSync reads it from disk again.</summary>
+        public static void Release(string relPath) { if (!string.IsNullOrEmpty(relPath)) Cache.Remove(relPath); }
+
         public static void UnloadExcept(ICollection<string> keepPaths)
         {
             if (Cache.Count == 0) return;

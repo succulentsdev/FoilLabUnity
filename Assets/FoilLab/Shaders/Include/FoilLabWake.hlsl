@@ -432,6 +432,11 @@ FLVoronoiLace FL_VoronoiLace(float2 pw, float density, float youth, float t, flo
     FLW_LaceScale(wp, 2.7, float2(0.892, 0.452), float2(-53.0, 17.0),
         lerp(0.010, 0.068, widthK), surviveK * 0.92, footprint, fStrand, fJunction, fPore, fCentre);
 
+    // fresh, dense water (right along the hulls and in the first metres of the wake) is a dense foam blanket, not a web: the big coarse cells
+    // fade out and the pores close up, leaving only fine bubbly breakup; the lace appears further out as density and youth fall
+    float solid = smoothstep(0.45, 0.90, density) * smoothstep(0.30, 0.75, youth);
+    cStrand *= 1.0 - solid; cPore *= 1.0 - solid; cCentre *= 1.0 - solid;
+    fPore *= 1.0 - 0.8 * solid; fCentre *= 1.0 - solid;
     float foam = 1.0 - (1.0 - 0.42 * cStrand) * (1.0 - 0.82 * fStrand * (0.35 + 0.65 * (1.0 - cPore))); foam *= 1.0 - 0.55 * cPore * cCentre * (0.4 + 0.6 * (1.0 - saturate(youth)));
     // micro breakup: a third web that only roughens the strands up close, never webs the pores shut
     [branch] if (footprint < 0.02)
@@ -444,6 +449,7 @@ FLVoronoiLace FL_VoronoiLace(float2 pw, float density, float youth, float t, flo
     }
     float junction = max(cJunction, 0.8 * fJunction);
     foam = max(foam, 0.92 * junction);
+    foam = max(foam, solid * (0.62 + 0.30 * saturate(fStrand + 0.5 * cJunction)));   // the blanket, with a little fine texture in it
     // past particle range (~90 m) the web takes over briefly, then hands back to the far mask lace
     float farK = 1.0 - smoothstep(140.0, 260.0, dist);
     o.foam = saturate(foam) * gate * farK;

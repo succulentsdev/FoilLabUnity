@@ -2,6 +2,8 @@
 // law and swell targets for every regime at 10 / 20 / 30 kt, the inverse map, async = sync bit for bit, zero allocation,
 // vertical velocity = ∂η/∂t, the detail cascade leaving the ridden surface alone, and WaveModel's switch.
 using System;
+using System.Reflection;
+using System.Threading;
 using FoilLab.Sim;
 using NUnit.Framework;
 
@@ -119,6 +121,30 @@ namespace FoilLab.Tests
             }
             Assert.That(b.HsTotal, Is.EqualTo(a.HsTotal));
             a.Dispose(); b.Dispose();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void WaveModel_SpectralOff_JoinsTheWorker(bool sampleFirst)
+        {
+            var w = new WaveModel(WaveSpectrum.Sea);
+            try
+            {
+                w.SetSpectral(true);
+                using var ocean = w.Ocean;
+                var worker = (Thread)typeof(SpectralOcean).GetField("_worker", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ocean);
+                Assert.That(worker.IsAlive, Is.True);
+                if (sampleFirst) ocean.HeightAt(12, 7, 30);
+
+                w.SetSpectral(false);
+
+                Assert.That(worker.IsAlive, Is.False);
+                Assert.That(w.Ocean, Is.Null);
+            }
+            finally
+            {
+                w.SetSpectral(false);
+            }
         }
 
         [Test]

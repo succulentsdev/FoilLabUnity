@@ -3,6 +3,7 @@
     "rootNamespace": "FoilLab",
     "references": [
         "FoilLab.Sim",
+        "SailingSim.UI",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.HighDefinition.Runtime",
         "Unity.InputSystem",

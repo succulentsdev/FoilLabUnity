@@ -1,5 +1,6 @@
 // Spray sheets thrown off the wetted hull sides, built by ChineSprayView. The fragment follows chine.js in Sierra Water
-// (rehan, MIT; Docs/THIRD_PARTY_NOTICES.md) with procedural noise in place of its bubble atlas and density textures.
+// (rehan, MIT; Docs/THIRD_PARTY_NOTICES.md) with procedural noise in place of its bubble atlas and density textures,
+// plus centimetre bubble detail from the baked FoilLabSprayFoam map (Include/FoilLabSprayFoam.hlsl).
 // HDRP lights and environment are pre-exposed in physical mode.
 Shader "FoilLab/ChineSpray"
 {
@@ -8,6 +9,10 @@ Shader "FoilLab/ChineSpray"
         _Brightness ("Brightness", Range(0.3, 2)) = 1
         _Opacity ("Opacity", Range(0, 2)) = 1
         _Scale ("Bubble scale (per m)", Range(0.5, 12)) = 4
+        [NoScaleOffset] _FoamDetail ("Foam detail (FoilLabSprayFoam)", 2D) = "gray" {}
+        _FoamDetailTile ("Foam detail tile (m)", Range(0.2, 3)) = 0.8
+        _FoamDetailAmount ("Foam detail amount", Range(0, 1.5)) = 1
+        [HideInInspector] _FoamDetailOn ("Foam detail bound", Float) = 0
     }
     SubShader
     {
@@ -29,6 +34,7 @@ Shader "FoilLab/ChineSpray"
 
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabWaterPressure.hlsl"
+            #include "Include/FoilLabSprayFoam.hlsl"
 
             float _Brightness, _Opacity, _Scale;
             uniform float uTime, uTM, uAtmExposure;
@@ -119,9 +125,11 @@ Shader "FoilLab/ChineSpray"
                 float foam = smoothstep(0.16, 0.75, billow);
                 float broken = smoothstep(0.05, 0.56, 1.36 * billow + 0.12 * beads - 0.24 - 0.21 * t + 0.16 * body);
                 // Keep the low ridge attached to the wetted side.
-                float coverage = (1.0 - smoothstep(0.506, 0.977, edge)) * smoothstep(0.003, 0.019, i.uv1.z);
-                coverage *= 1.0 - smoothstep(0.39, 0.94, t);
-                coverage *= smoothstep(0.39, 1.05, i.positionCS.w);   // fade within a metre of the lens
+                // The forward shoulder (positive v) carries the strongest fan.
+                float coverage = smoothstep(-1.0, -0.48, i.uv0.z) * (1.0 - smoothstep(0.81, 1.0, i.uv0.z));
+                coverage *= smoothstep(0.0, 0.012, i.uv1.z) * (1.0 - smoothstep(0.56, 0.99, t));
+                // Fragment SV_Position.w is reciprocal clip depth, not metres.
+                coverage *= smoothstep(0.39, 1.05, distance(_WorldSpaceCameraPos, i.posWS));
                 float opacity = clamp(i.uv1.x * coverage * broken * (0.19 + 0.614 * foam), 0.0, 0.86);
 
                 // The base is blue from dissolved light. Crest windows and torn edges return warmer backlight.
@@ -143,9 +151,19 @@ Shader "FoilLab/ChineSpray"
                 float breaking = smoothstep(0.235, 0.722, t + 0.143 * edge + 0.339 * (0.51 - mist) + 0.19 * (0.5 - beads));
                 opacity *= lerp(0.17 + 0.99 * torn, 1.0, 0.33 * body * (1.0 - thin));
                 // Roll off gradually so overlapping fragments keep internal detail.
-                float tau = opacity * fragments * (1.0 - breaking) * (0.48 + 0.95 * layer);
+                // Keep narrow ligaments between the holes as the leading rim frays.
+                float thread = smoothstep(0.43, 0.68, mist * 0.56 + beads * 0.44);
+                float membrane = lerp(1.0, 0.72 * thread, breaking);
+                float tau = opacity * lerp(fragments, thread, 0.4 * thin) * membrane * (0.65 + 0.78 * layer);
+                // Centimetre bubble detail from the baked foam map, advected with the parcel: the noise above sets
+                // where the sheet tears, the lace mask gives those tears crisp bubble-wall edges, and the walls,
+                // specks and cavities shade the foam instead of a flat white.
+                float4 fd = FL_FoamDetail(i.parcel);
+                tau *= FL_FoamLace(fd.g, lerp(0.18, 0.56, saturate(0.7 * thin + 0.3 * breaking)));
                 opacity = saturate(_Opacity * tau / (1.0 + 0.38 * tau));
                 col *= (0.78 + 0.27 * foam) * (0.5 + 1.024 * beads);
+                col *= (0.62 + 0.76 * fd.r) * lerp(1.0, 0.72 + 0.56 * fd.a, 0.6);
+                col += sun * smoothstep(0.72, 0.95, fd.b) * (0.12 + 0.5 * back * back) * foam;
 
                 float3 outC = ToneMap(col);
                 outC = MixFog(outC, i.fog);

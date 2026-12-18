@@ -92,6 +92,7 @@ namespace FoilLab
             Toggle(cam, "Invert look Y", () => FoilLabSettings.InvertY, v => FoilLabSettings.InvertY = v);
             Toggle(cam, "Wave-slam camera shake", () => FoilLabSettings.CameraShake, v => FoilLabSettings.CameraShake = v);
             Toggle(cam, "Realistic tiller (push / pull mouse steering)", () => FoilLabSettings.RealisticTiller, v => FoilLabSettings.RealisticTiller = v);
+            Toggle(cam, "Gamepad rumble", () => FoilLabSettings.PadRumble, v => FoilLabSettings.PadRumble = v);
             Toggle(cam, "Show HUD readout", () => FoilLabSettings.ShowHud, v => FoilLabSettings.ShowHud = v);
             return m;
         }

@@ -19,7 +19,7 @@ BOX = (32.7085, 32.7285, -117.1800, -117.1660)                      # lat0, lat1
 # ---- hero bake ----------------------------------------------------------------------------------------------------------------------------
 def read_flhs(p):
     b = open(p, "rb").read(); o = 0
-    assert b[:4] == b"FLHS"; o = 4; ver, n = struct.unpack_from("<IB", b, o); o += 5
+    assert b[:4] == b"FLHS"; o = 4; ver, n = struct.unpack_from("<IH" if struct.unpack_from("<I", b, o)[0] == 2 else "<IB", b, o); o += 6 if ver == 2 else 5
     hs = []
     for _ in range(n):
         ln, = struct.unpack_from("<H", b, o); o += 2; name = b[o:o + ln].decode(); o += ln

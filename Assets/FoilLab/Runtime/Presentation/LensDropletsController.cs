@@ -41,10 +41,20 @@ namespace FoilLab
             _wet = GetComponent<DeckWetnessController>();
             _runner = FindFirstObjectByType<SimRunner>();
         }
-        void OnEnable() { DeckWetnessController.Impact += OnImpact; }
+        void OnEnable() { _inst = this; DeckWetnessController.Impact += OnImpact; }
         void OnDisable() { DeckWetnessController.Impact -= OnImpact; LensDroplets.Active = false; }
 
-        bool InHelm => rig != null && rig.Current == CameraRig.Preset.Fpv && !rig.InIntro;
+        /// <summary>SkylineCapture's drone cameras: droplets show (and impacts spawn them) outside the Helm view too.</summary>
+        public static bool ForceView;
+        static LensDropletsController _inst;
+        /// <summary>Flick n droplets on the lens now (strength 0..1 sets their size).</summary>
+        public static void Splash(float strength, int n)
+        {
+            if (_inst == null || !_inst.enableLensDroplets) return;
+            for (int i = 0; i < n; i++) _inst.Spawn(strength);
+        }
+
+        bool InHelm => ForceView || (rig != null && rig.Current == CameraRig.Preset.Fpv && !rig.InIntro);
 
         void OnImpact(float strength)
         {

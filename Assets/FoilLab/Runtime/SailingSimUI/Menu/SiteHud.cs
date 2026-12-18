@@ -69,6 +69,9 @@ namespace SailingSim.UI
 
         public ISiteHudHost Host => _host;
         public bool Visible => _visible;
+        /// <summary>Hide every piece of UI for clean footage (the Hide UI button); H brings it back.</summary>
+        public void HideAll() { _visible = false; SailingSim.UI.UiVisibility.Hidden = true; }
+        void OnDestroy() { SailingSim.UI.UiVisibility.Hidden = false; }
         /// <summary>The dev group (right panel, foil switcher, camera buttons), toggled with ` (backquote; Tab is first-person / deck walk).</summary>
         public bool DevShown => _dev;
 
@@ -119,6 +122,7 @@ namespace SailingSim.UI
         void Update()
         {
             if (UIInput.WasPressed(UIKey.H)) _visible = !_visible;
+            SailingSim.UI.UiVisibility.Hidden = !_visible;   // IMGUI overlays follow the same switch
             var kb = Keyboard.current;
             if (_visible && kb != null && kb.backquoteKey.wasPressedThisFrame) SetDev(!_dev);
 

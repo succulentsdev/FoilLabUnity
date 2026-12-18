@@ -26,10 +26,13 @@ namespace FoilLab
 {
     public sealed class WakeParticleView : System.IDisposable
     {
-        public const int FoamCapacity = 30000, SplashCapacity = 15000;
+        public const int FoamCapacity = 520000, SplashCapacity = 48000;
+        /// <summary>Each foam slot is one real ~1 cm grain, not a 4-20 cm painted disc, so the emitters' tuned
+        /// rates (which assumed big discs) are multiplied by this. 8 x 6,500/s peak fills the pool in ~6 s.</summary>
+        public const float GrainsPerCarrier = 8f;
         const int StationsPerSide = 3, SternStations = 3;
         const int EmittersPerHull = 2 * StationsPerSide + SternStations;   // 9: band stations, not one point per side
-        const int MaxEmitters = 64;   // BowSplashParticles' BOW_MAX_EMITTERS; hull bands + pierce snapshot, guarded
+        const int MaxEmitters = 64;   // hull bands and piercing blades, before the side sheets
         // Shoulder stations tile the entry run as segments [0,.12) [.12,.28) [.28,.50): the emitter sits at
         // the segment centre (aft offset half a segment from its start) and alongHalf is half the segment,
         // so bands neither overlap nor spawn ahead of the stem the way a fixed 0.6..1.5 m band did.
@@ -41,7 +44,7 @@ namespace FoilLab
         /// <summary>A/B switch for both pools (Shift+F4 in Play, checked in Push like WaterStyleControls' F8;
         /// F2-F12 are all taken). Off: no emit, no step, no draw; buffers stay allocated and are cleared on the
         /// way back on, so the comparison is against the pre-particle wake with nothing stale popping in.</summary>
-        public static bool Enabled = false; // default A (legacy) until Grant approves B from matched captures
+        public static bool Enabled = true;
         /// <summary>Emission multipliers (1 = tuned).</summary>
         public float FoamGain = 1f, SplashGain = 1f;
         /// <summary>Legacy field, kept so the owner's assignment still compiles. Splash is independent of
@@ -63,11 +66,17 @@ namespace FoilLab
         public int EmittedFoam, EmittedSplash;
 
         [StructLayout(LayoutKind.Sequential)]
-        struct SplashEmitter { public Vector4 PosStrength, VelSpread; }   // BowSplashParticles.compute, 32 B
+        struct SplashEmitter { public Vector4 PosStrength, VelSpread, Segment; }   // BowSplashParticles.compute, 48 B
 
         readonly int _layer;
         readonly ComputeShader _foamCs, _splashCs;
+        readonly ComputeBuffer _hits, _noHits, _previousDrop;
+        readonly int _kLand;
+        bool _resolveSurfaceHits;
         readonly int _kFoamEmit, _kFoamUpdate, _kFoamArgs, _kSplashInit, _kSplashSim;
+        int _kBake = -1;            // CSBake: baked wake playback (WakeBakePlayback), -1 when the kernel is missing
+        WakeBakePlayback _bake;
+        bool _bakeWasOn;
         readonly ComputeBuffer _foamParticles, _foamAlive, _foamCounter, _foamEmitterPos, _foamEmitterVel;
         readonly GraphicsBuffer _foamArgs;
         readonly ComputeBuffer _splashParticles, _splashEmitters;
@@ -76,6 +85,7 @@ namespace FoilLab
         readonly SplashEmitter[] _splashData = new SplashEmitter[MaxEmitters];
         readonly uint[] _foamZero = new uint[FoamCapacity * 12];   // reset payload, reused (zero = dead foam)
         readonly uint[] _oneZero = new uint[1];
+        readonly Vector4[] _zeroHit = new Vector4[1];
         readonly Vector4[] _seaA = new Vector4[WaterUniformDriver.NS], _seaB = new Vector4[WaterUniformDriver.NS];
         readonly Vector4[] _seaEnv = new Vector4[SeaField.EnvTerms];
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
@@ -83,6 +93,10 @@ namespace FoilLab
         Texture2D _dummyTex;   // 1x1 black for never-published textures the foam compute declares
         int _foamCursor, _splashCursor, _frame;
         float _foamCarry, _splashCarry;
+        // The air and foam lists are independent. Each side can feed one
+        // continuous strip of spray, even with the baked foam cache active.
+        const int SpraySegments = FoilSim.MaxHullEmitters * 2 * (ChineSpray.Columns - 1);
+        readonly SplashEmitter[] _sheetData = new SplashEmitter[SpraySegments + MaxEmitters];
         float _oceanY;   // last wet stern height; persists across dry/slow frames so pools never snap to 0
         bool _clearPending = true, _wasEnabled;
         int _seenEnableGen;
@@ -103,7 +117,7 @@ namespace FoilLab
             var fsh = foamShader != null ? foamShader : Shader.Find("FoilLab/WakeFoamPoint");
             var ssh = splashShader != null ? splashShader : Shader.Find("FoilLab/BowSplashPoint");
             SupportedFoam = _foamCs != null && fsh != null && fsh.isSupported && SystemInfo.supportsComputeShaders
-                && _foamCs.HasKernel("CSEmit") && _foamCs.HasKernel("CSUpdate") && _foamCs.HasKernel("CSArgs");
+                && _foamCs.HasKernel("CSEmit") && _foamCs.HasKernel("CSUpdate") && _foamCs.HasKernel("CSArgs") && _foamCs.HasKernel("CSLand");
             SupportedSplash = _splashCs != null && ssh != null && ssh.isSupported && SystemInfo.supportsComputeShaders
                 && _splashCs.HasKernel("Init") && _splashCs.HasKernel("Simulate");
             if (SupportedFoam)
@@ -111,8 +125,9 @@ namespace FoilLab
                 _kFoamEmit = _foamCs.FindKernel("CSEmit");
                 _kFoamUpdate = _foamCs.FindKernel("CSUpdate");
                 _kFoamArgs = _foamCs.FindKernel("CSArgs");
+                _kLand = _foamCs.FindKernel("CSLand");
                 SupportedFoam = _foamCs.IsSupported(_kFoamEmit) && _foamCs.IsSupported(_kFoamUpdate)
-                    && _foamCs.IsSupported(_kFoamArgs);
+                    && _foamCs.IsSupported(_kFoamArgs) && _foamCs.IsSupported(_kLand);
             }
             if (SupportedSplash)
             {
@@ -126,11 +141,21 @@ namespace FoilLab
             if (SupportedFoam)
             {
                 _foamParticles = new ComputeBuffer(FoamCapacity, 48, ComputeBufferType.Structured);
+                _hits = new ComputeBuffer(SplashCapacity + 1, 16);
+                _noHits = new ComputeBuffer(1, 16);
+                _previousDrop = new ComputeBuffer(SplashCapacity, 16);
+                _noHits.SetData(_zeroHit);
+                _foamCs.SetBuffer(_kFoamEmit, "_Hits", _hits);
+                _foamCs.SetBuffer(_kFoamEmit, "_TrackedHits", _noHits);
+                _foamCs.SetBuffer(_kFoamArgs, "_Hits", _hits);
+                _foamCs.SetBuffer(_kLand, "_Hits", _hits);
+                _foamCs.SetBuffer(_kLand, "_PreviousDrop", _previousDrop);
+                _foamCs.SetInt("_SplashSlots", SplashCapacity);
                 _foamAlive = new ComputeBuffer(FoamCapacity, 4, ComputeBufferType.Structured);
                 _foamCounter = new ComputeBuffer(1, 4, ComputeBufferType.Structured);
                 _foamEmitterPos = new ComputeBuffer(MaxEmitters, 16, ComputeBufferType.Structured);
                 _foamEmitterVel = new ComputeBuffer(MaxEmitters, 16, ComputeBufferType.Structured);
-                // CSArgs writes it as RWStructuredBuffer<uint>; RenderMeshIndirect reads indirect arguments.
+                // CSArgs writes one five-uint record; RenderMeshIndirect reads indirect arguments.
                 _foamArgs = new GraphicsBuffer(GraphicsBuffer.Target.Structured | GraphicsBuffer.Target.IndirectArguments, 1, 5 * sizeof(uint));
                 _dummyTex = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true)
                 { name = "FoilLab Wake Particle Dummy", hideFlags = HideFlags.HideAndDontSave };
@@ -149,7 +174,7 @@ namespace FoilLab
             if (SupportedSplash)
             {
                 _splashParticles = new ComputeBuffer(SplashCapacity, 48, ComputeBufferType.Structured);
-                _splashEmitters = new ComputeBuffer(MaxEmitters, 32, ComputeBufferType.Structured);
+                _splashEmitters = new ComputeBuffer(SpraySegments + MaxEmitters, 48, ComputeBufferType.Structured);
                 SplashMaterial = new Material(ssh) { name = "FoilLab Bow Splash Particles (runtime)", hideFlags = HideFlags.HideAndDontSave };
                 SplashMaterial.SetBuffer(WakeParticleIds._Particles, _splashParticles);
             }
@@ -165,16 +190,17 @@ namespace FoilLab
             cs.SetInt(WakeParticleIds._ParticleCount, FoamCapacity);
             cs.SetInt(WakeParticleIds._IndexCount, 6);
             cs.SetVector(WakeParticleIds._LifeRange, new Vector4(3.5f, 10f, 0, 0));
-            cs.SetVector(WakeParticleIds._RadiusRange, new Vector4(0.02f, 0.045f, 0, 0));
-            cs.SetFloat(WakeParticleIds._RadiusMax, 0.10f);
-            cs.SetFloat(WakeParticleIds._GrowthRate, 0.008f);
+            cs.SetVector(WakeParticleIds._RadiusRange, new Vector4(0.005f, 0.009f, 0, 0));   // real grains: ~1-1.5 cm drawn
+            cs.SetFloat(WakeParticleIds._RadiusMax, 0.016f);
+            cs.SetFloat(WakeParticleIds._GrowthRate, 0.0012f);
             cs.SetFloat(WakeParticleIds._InheritVel, 0.15f);
             cs.SetVector(WakeParticleIds._SpreadSpeed, new Vector4(0.06f, 0.24f, 0, 0));
             cs.SetFloat(WakeParticleIds._CurlStrength, 0.06f);
             cs.SetFloat(WakeParticleIds._CurlScale, 0.55f);
+            cs.SetFloat("_VoronoiStrength", -1f);   // no strand snap / cluster pull (it drew a honeycomb); FL_FoamStreak gathers the grains
             cs.SetFloat(WakeParticleIds._RelaxTime, 1.6f);
             cs.SetFloat(WakeParticleIds._DeathRate, 0.40f);
-            cs.SetFloat(WakeParticleIds._SurfaceLift, 0.02f);
+            cs.SetFloat(WakeParticleIds._SurfaceLift, 0.009f);
             cs.SetFloat(WakeParticleIds._KillRadius, 0f);
             cs.SetFloat(WakeParticleIds._BandAspect, 0.32f);
             cs.SetBuffer(_kFoamEmit, WakeParticleIds._Particles, _foamParticles);
@@ -184,11 +210,19 @@ namespace FoilLab
             cs.SetBuffer(_kFoamUpdate, WakeParticleIds._AliveIndices, _foamAlive);
             cs.SetBuffer(_kFoamUpdate, WakeParticleIds._AliveCounter, _foamCounter);
             cs.SetBuffer(_kFoamArgs, WakeParticleIds._AliveCounter, _foamCounter);
+            if (cs.HasKernel("CSBake"))
+            {
+                _kBake = cs.FindKernel("CSBake");
+                cs.SetBuffer(_kBake, WakeParticleIds._Particles, _foamParticles);
+                cs.SetBuffer(_kBake, WakeParticleIds._AliveIndices, _foamAlive);
+                cs.SetBuffer(_kBake, WakeParticleIds._AliveCounter, _foamCounter);
+                _bake = new WakeBakePlayback(System.IO.Path.Combine(Application.streamingAssetsPath, "wake"), "hobie16_");
+            }
             cs.SetBuffer(_kFoamArgs, WakeParticleIds._DrawArgs, _foamArgs);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Enabled = false; _enableGen = 0; }
+        static void ResetStatics() { Enabled = true; _enableGen = 0; }
 
         /// <summary>Clear both pools on the next Push. The owner calls this whenever particle mode goes off
         /// for a reason Push cannot see (it is only called while the mode is on: wave wake off, HDRP ocean,
@@ -209,7 +243,7 @@ namespace FoilLab
 
         /// <summary>After WaterUniformDriver.Update: upload emitters, emit, step, draw both pools.
         /// waves may be null (lip falls back to the bow point; no FFT ocean is assumed).</summary>
-        public void Push(WaterUniformDriver d, WaveModel waves, Camera cam)
+        public void Push(WaterUniformDriver d, WaveModel waves, Camera cam, ChineSprayView chine = null)
         {
             if (!Supported || d == null) return;
             if (!Enabled || d.CamUnder) { _wasEnabled = false; return; }
@@ -218,13 +252,20 @@ namespace FoilLab
             _seenEnableGen = _enableGen;
             _wasEnabled = true;
 
-            float dt = Mathf.Clamp((float)d.Dt, 0f, 1f / 30f);   // BowSplashParticles contract clamp
-            int count = BuildEmitters(d, waves, out float foamRate, out float splashRate, out float boatSpeed);
+            // The analytic flight integrator accepts the driver's full hitch cap.
+            float dt = Mathf.Clamp((float)d.Dt, 0f, 0.1f);
+            int count = BuildEmitters(d, waves, out float foamRate);
             _frame++;
 
             if (_clearPending)
             {
-                if (SupportedFoam) { _foamParticles.SetData(_foamZero); _foamCounter.SetData(_oneZero); }
+                if (SupportedFoam)
+                {
+                    _foamParticles.SetData(_foamZero);
+                    _foamCounter.SetData(_oneZero);
+                    _hits.SetData(_zeroHit, 0, 0, 1);
+                    _bake?.Clear();
+                }
                 if (SupportedSplash)
                 {
                     _splashCs.SetInt(WakeParticleIds._ParticleCount, SplashCapacity);
@@ -237,16 +278,45 @@ namespace FoilLab
 
             var centre = new Vector3((float)d.BoatPosX, 0f, (float)-d.BoatPosZ);
             var bounds = new Bounds(centre, Vector3.one * 400f);   // foam trails ~60 m astern; cull as one lump
+            _resolveSurfaceHits = SupportedFoam && SupportedSplash && (waves?.Ocean == null || FftUpload != null);
+            if (SupportedSplash)
+            {
+                int sprays = GatherSpray(d, chine, count, out float splashRate);
+                PushSplash(d, sprays, splashRate, dt, bounds);
+            }
             if (SupportedFoam) PushFoam(d, waves, cam, count, foamRate, dt, bounds);
-            if (SupportedSplash) PushSplash(d, count, splashRate, boatSpeed, dt, bounds);
+        }
+
+        // Called after EnvironmentView has packed the current wet hulls, before either pool runs.
+        public void SetSurface(int hulls, Vector4[] bow, Vector4[] span, float debug, ComputeBuffer landings)
+        {
+            if (!SupportedFoam) return;
+            var cs = _foamCs;
+            cs.SetFloat("_FLBowCount", hulls);
+            cs.SetVectorArray("_FLBowData", bow);
+            cs.SetVectorArray("_FLHullSpan", span);
+            cs.SetFloat("_WakeDebug", debug);
+            cs.SetFloat("_FLPhysicalWake", Shader.GetGlobalFloat("_FLPhysicalWake"));
+            cs.SetVector("_FLLocalGrid", Shader.GetGlobalVector("_FLLocalGrid"));
+            cs.SetFloat("_FLLocalComposeDelta", Shader.GetGlobalFloat("_FLLocalComposeDelta"));
+            cs.SetFloat("_FLLocalOverlap", Shader.GetGlobalFloat("_FLLocalOverlap"));
+            cs.SetInt("_HasTrackedHits", landings != null ? 1 : 0);
+            cs.SetBuffer(_kFoamEmit, "_TrackedHits", landings ?? _noHits);
+            BindGlobalTex(Shader.PropertyToID("_FLLocalState"));
+            // The wave solver owns the particle path. The legacy pressure sampler stays inactive.
+            cs.SetFloat("uWakeOn", 0);
+            cs.SetTexture(_kFoamUpdate, "uWake", _dummyTex);
+            cs.SetTexture(_kLand, "uWake", _dummyTex);
+            if (_kBake >= 0) cs.SetTexture(_kBake, "uWake", _dummyTex);
         }
 
         void PushFoam(WaterUniformDriver d, WaveModel waves, Camera cam, int count, float rate, float dt, Bounds bounds)
         {
             float totalStrength = 0f;
             for (int i = 0; i < count; i++) totalStrength += Mathf.Max(0f, _foamPos[i].w);
-            _foamCarry += rate * dt;
-            int emit = Mathf.Min((int)_foamCarry, FoamCapacity / 4);   // a hitch never refills the pool at once
+            // Reserve six seconds of history at peak load, without enlarging the pool.
+            _foamCarry += Mathf.Min(rate * GrainsPerCarrier, FoamCapacity / 6f) * dt;
+            int emit = Mathf.Min((int)_foamCarry, FoamCapacity / 20);   // a hitch never refills the pool at once
             _foamCarry -= (int)_foamCarry;
             EmittedFoam = emit;
             if (count > 0) { _foamEmitterPos.SetData(_foamPos, 0, 0, count); _foamEmitterVel.SetData(_foamVel, 0, 0, count); }
@@ -265,9 +335,39 @@ namespace FoilLab
             // ambient drift: the trails' wind drift + current, web xz -> Unity xz (z mirrors)
             cs.SetVector(WakeParticleIds._DriftVel, new Vector4((float)d.FoamDriftX, (float)-d.FoamDriftZ, 0, 0));
             if (cam != null) cs.SetVector(WakeParticleIds._CameraPos, cam.transform.position);
-            if (emit > 0) cs.Dispatch(_kFoamEmit, (emit + 63) / 64, 1, 1);
-            _foamCursor = (_foamCursor + emit) % FoamCapacity;
-            cs.Dispatch(_kFoamUpdate, (FoamCapacity + 63) / 64, 1, 1);
+            // Baked wake (offline fluid sim, Tools/WakeBake): when a cache is loaded and the boat is a slender-hulled
+            // cat, the foam is played back along each hull's track and the procedural emit/update is skipped.
+            bool baked = _kBake >= 0 && _bake != null && _bake.Applies(d);
+            if (baked != _bakeWasOn) { _foamParticles.SetData(_foamZero); _bake?.Clear(); _bakeWasOn = baked; }
+            // A particle must still hit the moving sea when baked foam
+            // replaces the procedural births. CSArgs retires unused hits.
+            if (_resolveSurfaceHits && dt > 0)
+            {
+                cs.SetBuffer(_kLand, "_Droplets", _splashParticles);
+                cs.Dispatch(_kLand, (SplashCapacity + 63) / 64, 1, 1);
+            }
+            if (baked)
+            {
+                int total = _bake.Build(d, dt, new Vector2((float)d.FoamDriftX, (float)-d.FoamDriftZ), FoamCapacity);
+                cs.SetInt("_BakeTotal", total);
+                cs.SetInt("_BakeCellCount", _bake.CellCount);
+                cs.SetVector("_BakeQuant", _bake.Quant);
+                cs.SetVector("_BakeRadius", WakeBakePlayback.Radius);
+                cs.SetVector("_BakeAging", new Vector4(_bake.TrailSeconds, WakeBakePlayback.WidenPerSecond, WakeBakePlayback.MeanderPerSecond, WakeBakePlayback.EndShare));
+                EmittedFoam = total;
+                if (total > 0)
+                {
+                    cs.SetBuffer(_kBake, "_BakeCells", _bake.Cells);
+                    cs.SetBuffer(_kBake, "_BakePoints", _bake.Points);
+                    cs.Dispatch(_kBake, (total + 63) / 64, 1, 1);
+                }
+            }
+            else
+            {
+                if (emit > 0) cs.Dispatch(_kFoamEmit, (emit + 63) / 64, 1, 1);
+                _foamCursor = (_foamCursor + emit) % FoamCapacity;
+                cs.Dispatch(_kFoamUpdate, (FoamCapacity + 63) / 64, 1, 1);
+            }
             cs.Dispatch(_kFoamArgs, 1, 1, 1);
             if (FoamGain > 0f)   // noReflect: foam lies on reflecting surface, mirror inclusion halos
                 Graphics.RenderMeshIndirect(Params(FoamMaterial, bounds, _layer), _quad, _foamArgs, 1);
@@ -286,11 +386,7 @@ namespace FoilLab
             cs.SetVector(WakeParticleIds._WakeGridParams, Shader.GetGlobalVector(WakeParticleIds._WakeGridParams));
             cs.SetFloat(WakeParticleIds._WakeHeightScale, Shader.GetGlobalFloat(WakeParticleIds._WakeHeightScale));
             bool fftDrawn = waves != null && waves.Ocean != null;
-            if (fftDrawn && FftUpload == null)
-            {
-                cs.SetFloat(WakeParticleIds._SeaStickOn, 0f);   // flat + wake, never the undrawn Gerstner sea
-                return false;
-            }
+            bool stick = !fftDrawn || FftUpload != null;
             Copy4(d.SeaA, _seaA); Copy4(d.SeaB, _seaB); Copy4(d.WaveA, _waveA); Copy4(d.WaveB, _waveB);
             var sc = d.SeaCfg;
             for (int e = 0; e < _seaEnv.Length; e++)
@@ -306,23 +402,28 @@ namespace FoilLab
             BindGlobalTex(WakeParticleIds.uWaveAtten);
             cs.SetVector(WakeParticleIds.uWaveAttenXf, Shader.GetGlobalVector(WakeParticleIds.uWaveAttenXf));
             cs.SetFloat(WakeParticleIds.uWaveAttenOn, Shader.GetGlobalFloat(WakeParticleIds.uWaveAttenOn));
-            if (FftUpload != null) { FftUpload.Apply(cs, _kFoamEmit); FftUpload.Apply(cs, _kFoamUpdate); }
+            if (FftUpload != null) { FftUpload.Apply(cs, _kLand); FftUpload.Apply(cs, _kFoamUpdate); if (_kBake >= 0) FftUpload.Apply(cs, _kBake); }
             else
             {
                 cs.SetVectorArray(FftOceanUpload.uFft, _noFft);
                 foreach (int id in WakeParticleIds.FftTextures)
-                { cs.SetTexture(_kFoamEmit, id, _dummyTex); cs.SetTexture(_kFoamUpdate, id, _dummyTex); }
+                { cs.SetTexture(_kLand, id, _dummyTex); cs.SetTexture(_kFoamUpdate, id, _dummyTex); if (_kBake >= 0) cs.SetTexture(_kBake, id, _dummyTex); }
             }
-            cs.SetFloat(WakeParticleIds._SeaStickOn, 1f);
-            return true;
+            cs.SetFloat(WakeParticleIds._SeaStickOn, stick ? 1f : 0f);
+            return stick;
         }
 
         void BindGlobalTex(int id)
         {
             var tex = Shader.GetGlobalTexture(id);
             if (tex == null) tex = _dummyTex;
-            _foamCs.SetTexture(_kFoamEmit, id, tex);
-            _foamCs.SetTexture(_kFoamUpdate, id, tex);
+            if (id == WakeParticleIds._WakeFoamTex) _foamCs.SetTexture(_kFoamEmit, id, tex);
+            else
+            {
+                _foamCs.SetTexture(_kLand, id, tex);
+                _foamCs.SetTexture(_kFoamUpdate, id, tex);
+                if (_kBake >= 0) _foamCs.SetTexture(_kBake, id, tex);
+            }
         }
 
         static void Copy4(float[] src, Vector4[] dst)
@@ -331,18 +432,58 @@ namespace FoilLab
                 dst[i] = new Vector4(src[i * 4], src[i * 4 + 1], src[i * 4 + 2], src[i * 4 + 3]);
         }
 
-        void PushSplash(WaterUniformDriver d, int count, float rate, float boatSpeed, float dt, Bounds bounds)
+        int GatherSpray(WaterUniformDriver d, ChineSprayView chine, int count, out float rate)
+        {
+            int n = 0;
+            rate = 0;
+            if (SplashGain <= 0) return 0;
+            for (int i = 0; i < count; ++i)
+            {
+                var emitter = _splashData[i];
+                if (emitter.PosStrength.w <= 0) continue;
+                rate += emitter.PosStrength.w;
+                emitter.PosStrength.w = rate;
+                _sheetData[n++] = emitter;
+            }
+            int sheets = chine != null && chine.DropletGain > 0 ? 2 * d.HullFxCount : 0;
+            for (int sheet = 0; sheet < sheets; sheet++)
+            for (int c = 0; c < ChineSpray.Columns - 1; c++)
+            {
+                V3 a, b, v;
+                double feed;
+                bool emitting = d.HobieContact
+                    ? chine.SheetsNow.TryFilmEdge(sheet, c, out a, out b, out v, out feed)
+                    : chine.SheetsNow.TrySegment(sheet, c, out a, out b, out v, out feed);
+                if (!emitting) continue;
+                var segment = b - a;
+                double energy = SimMath.Clamp((v.y - 0.36) / 2.5, 0, 1);
+                double flux = (d.HobieContact ? 12800 : 3900) * feed * energy * System.Math.Min(segment.Length, 0.32) * chine.DropletGain * SplashGain;
+                if (flux < 1) continue;
+                // The high, thin tail of the velocity distribution separates
+                // from the film. Position is sampled continuously across it.
+                var launch = v + new V3(0, (d.HobieContact ? 0.32 : 0.55) * v.y, 0);
+                rate += (float)flux;
+                _sheetData[n++] = new SplashEmitter {
+                    PosStrength = Pos(a, rate), VelSpread = Vel(launch, 0.25 + 0.35 * v.y),
+                    Segment = Vel(segment, d.HobieContact ? 2 : 1)
+                };
+            }
+            rate = Mathf.Min(30000f, rate);
+            return n;
+        }
+
+        void PushSplash(WaterUniformDriver d, int count, float rate, float dt, Bounds bounds)
         {
             _splashCarry += rate * dt;
             int emit = Mathf.Min((int)_splashCarry, SplashCapacity / 4);
             _splashCarry -= (int)_splashCarry;
             EmittedSplash = emit;
-            if (count > 0) _splashEmitters.SetData(_splashData, 0, 0, count);
+            if (count > 0) _splashEmitters.SetData(_sheetData, 0, 0, count);
 
-            // apparent wind, web frame: true wind minus boat velocity, then mirrored into Unity
+            // Ballistic positions are in world space. Drag relaxes toward
+            // true wind. The moving boat already supplies the apparent drift.
             double wind = d.WindKt * 0.514444;
-            var air = new Vector3((float)(d.WindDirX * wind - d.BoatFwdX * boatSpeed), 0f,
-                                  (float)-(d.WindDirZ * wind - d.BoatFwdZ * boatSpeed));
+            var air = new Vector3((float)(d.WindDirX * wind), 0f, (float)(-d.WindDirZ * wind));
             var cs = _splashCs;
             cs.SetInt(WakeParticleIds._ParticleCount, SplashCapacity);
             cs.SetInt(WakeParticleIds._EmitterCount, count);
@@ -360,9 +501,12 @@ namespace FoilLab
             cs.SetFloat(WakeParticleIds._OceanAmp, oceanAmp);
             cs.SetFloat(WakeParticleIds._LaunchFloorScale, -1f);
             cs.SetVector(WakeParticleIds._WindVelocity, new Vector4(air.x, 0f, air.z, 0.6f));
-            cs.SetFloat(WakeParticleIds._SpawnRadius, 0.05f);
+            cs.SetFloat(WakeParticleIds._SpawnRadius, 0.023f);
+            cs.SetVector("_SourceVelocity", new Vector4((float)d.SprayVelocity.x, 0f, (float)-d.SprayVelocity.z, 0f));
             cs.SetBuffer(_kSplashSim, WakeParticleIds._Particles, _splashParticles);
             cs.SetBuffer(_kSplashSim, WakeParticleIds._Emitters, _splashEmitters);
+            cs.SetInt("_ResolveSurfaceHits", _resolveSurfaceHits ? 1 : 0);
+            SplashMaterial.SetFloat("_ResolveSurfaceHits", _resolveSurfaceHits ? 1 : 0);
             cs.Dispatch(_kSplashSim, (SplashCapacity + 255) / 256, 1, 1);
             _splashCursor = (_splashCursor + emit) % SplashCapacity;
 
@@ -387,17 +531,13 @@ namespace FoilLab
         // piercing the surface from the driver's snapshot (struts/rudders keep spraying while hulls fly).
         // Foam pick weight is the emitter's own rate / 450, so the GPU pick is exactly proportional to
         // rate (the old norm*(0.5+w) pick starved stern/pierce and over-fed weak shoulders) and the
-        // saturated strength the compute derives life from still lands in a sane 0..~0.7 band. Rates:
-        // foam shoulder 600/s, stern 470/s, pierce 170/s at full norm/strength, speedK^1.45 so foam
-        // dies off faster than linearly at low speed, total clamped 6.5k/s. Splash is independent of
-        // BowSheetGain: shoulder 850*V/s at full norm/breaking/film (~3.5k/s at 8 kt, ~6.1k/s at
-        // 14 kt per shoulder, the compute header's recommended rates), stern 800/s, total clamped
-        // 12k/s (15k pool, sub-second life). Side codes: sign = side, magnitude = kind (0.5 inner
-        // shoulder, 1 outer shoulder, 0 stern, 2 pierce).
-        int BuildEmitters(WaterUniformDriver d, WaveModel waves, out float foamRate, out float splashRate,
-                          out float boatSpeed)
+        // saturated strength the compute derives life from stays in a 0..0.7 band.
+        // GatherSpray combines the lip, blade and chine fluxes into a single
+        // cumulative distribution and limits the total to 30k fragments/s.
+        int BuildEmitters(WaterUniformDriver d, WaveModel waves, out float foamRate)
         {
-            foamRate = 0f; splashRate = 0f; boatSpeed = 0f;
+            foamRate = 0f;
+            float gustT = (float)(d.Time % 512.0);
             int n = 0;
             bool oceanSet = false;
             for (int h = 0; h < d.HullFxCount && h < FoilSim.MaxHullEmitters; h++)
@@ -405,7 +545,6 @@ namespace FoilLab
                 var hull = d.Hulls[h];
                 if (hull.Wet) { _oceanY = (float)hull.Stern.y; oceanSet = true; }   // persist: see _oceanY
                 if (!hull.Wet || hull.Speed < 0.4) continue;
-                boatSpeed = Mathf.Max(boatSpeed, (float)hull.Speed);
                 double speedK = System.Math.Min(1.0, hull.Speed / 4.0);
                 double speedKFoam = System.Math.Pow(speedK, 1.45) * System.Math.Sqrt(System.Math.Max(1.0, hull.Speed / 4.0)); // unsaturate past 8kt
                 // Hull centre offset from the boat centreline, web frame: on a cat the side facing the
@@ -418,20 +557,23 @@ namespace FoilLab
                     int side = s == 0 ? -1 : 1;
                     double flow = hull.FilmFlow(side);
                     double norm = flow / (flow + 0.0024) * hull.Pierce;   // BowSheetView's strength law, gated on piercing
-                    if (norm < 0.02) continue;
+                    // A piercing bow atomizes water even when little survives as a sheet.
+                    double drive = SimMath.Clamp((hull.BowSurge - 2.1) / 4.5, 0, 1);
+                    double sprayFeed = System.Math.Max(norm, hull.Entry.Run > 0
+                        ? hull.Pierce * hull.Strength * drive * (0.65 + 0.35 * hull.Slam) : 0.0);
+                    if (sprayFeed < 0.02) continue;
                     double breaking = hull.Breaking(side);
                     double film = hull.FilmSpeed(side);
                     var outward = hull.Right * side;
                     bool inner = System.Math.Abs(hullLateral) > 0.25 && side == -System.Math.Sign(hullLateral);
                     double fRate = 600.0 * norm * speedKFoam * (0.55 + 0.45 * breaking) * FoamGain;
-                    double sRate = 850.0 * hull.Speed * norm * (0.30 + 0.70 * breaking)
-                                   * System.Math.Min(1.0, film / 1.2) * SplashGain;
-                    // Host target vy (the compute's launch floor is disabled): BowTargetVy's law, whose
-                    // apex is the refs sheet height (0.25 m at 8 kt, 0.6 m at 14 kt), tapered aft along
-                    // the stations and x1.15 on the inner shoulder, whose sheet runs higher.
-                    double targetVy = System.Math.Min(0.652 * hull.Speed - 0.0115 * hull.Speed * hull.Speed, 5.10)
-                                      * (inner ? 1.15 : 1.0);
-                    var launchBase = hull.Fwd * (hull.Speed * 0.55) + outward * (0.35 + 0.45 * film);
+                    // The solved contact sheet supplies all bow spray on the Hobie 16.
+                    // Keep the independent foam bands without a second launch fan.
+                    double sRate = d.HobieContact ? 0 : 1800.0 * hull.Speed * sprayFeed * (0.20 + 0.80 * drive)
+                                   * (0.25 + drive + 0.85 * hull.Slam) * SplashGain;
+                    double targetVy = System.Math.Min(5.15, 0.60 * hull.BowSurge + 1.45 * hull.Slam);
+                    var launchBase = hull.Fwd * (hull.Speed * 0.44)
+                        + outward * ((0.29 + 0.16 * drive) * hull.Speed + 0.85 * hull.Slam);
                     for (int st = 0; st < StationsPerSide && n < MaxEmitters; st++)
                     {
                         double w = StationWeight[st];
@@ -448,17 +590,23 @@ namespace FoilLab
                         // derived in-shader from _BandAspect).
                         _foamPos[i] = Pos(lip, fRate * w / 450.0);
                         _foamVel[i] = FoamVel(hull.Fwd, hull.Speed, (inner ? 0.5 : 1.0) * side, alongHalf);
-                        var launch = launchBase + new V3(0, targetVy * StationVyTaper[st], 0);
+                        var start = hull.Lip(side, segA, waves, d.SeaTime);
+                        var end = hull.Lip(side, segB, waves, d.SeaTime);
+                        double gust = 0.35 + 0.95 * Mathf.PerlinNoise(gustT * 2.3f, 17.3f * i)
+                                      + 0.35 * Mathf.PerlinNoise(gustT * 9.5f, 5.1f * i + 40f);
+                        double vyGust = 0.82 + 0.36 * Mathf.PerlinNoise(gustT * 3.7f, 9.7f * i + 80f);
+                        var launch = launchBase + new V3(0, targetVy * StationVyTaper[st] * vyGust, 0);
                         _splashData[i] = new SplashEmitter
-                        { PosStrength = Pos(lip, sRate * w), VelSpread = Vel(launch, 0.25 + 0.35 * film) };
-                        foamRate += (float)(fRate * w); splashRate += (float)(sRate * w);
+                        { PosStrength = Pos(start, sRate * w * gust), VelSpread = Vel(launch, 0.28 + 0.35 * film),
+                          Segment = Vel(end - start, 1) };
+                        foamRate += (float)(fRate * w);
                     }
                 }
                 double sternNorm = hull.Strength * speedKFoam;
                 if (sternNorm >= 0.02)
                 {
                     double fRate = 470.0 * sternNorm * (0.5 + System.Math.Min(1.0, hull.HalfBeam)) * FoamGain;
-                    double sRate = 800.0 * hull.Strength * speedK * SplashGain;   // splash keeps plain speedK
+                    double sRate = 540.0 * hull.Strength * speedK * SplashGain;   // splash keeps plain speedK
                     for (int st = 0; st < SternStations && n < MaxEmitters; st++)
                     {
                         double w = SternWeight[st], lateral = (st - 1) * 0.6 * hull.HalfBeam;
@@ -475,7 +623,7 @@ namespace FoilLab
                                      + new V3(0, 0.16 * hull.Speed * hull.Strength, 0);
                         _splashData[i] = new SplashEmitter
                         { PosStrength = Pos(pos, sRate * w), VelSpread = Vel(launch, 0.30) };
-                        foamRate += (float)(fRate * w); splashRate += (float)(sRate * w);
+                        foamRate += (float)(fRate * w);
                     }
                 }
             }
@@ -487,8 +635,7 @@ namespace FoilLab
                 if (!oceanSet) { _oceanY = (float)pierce.Position.y; oceanSet = true; }
                 double v = System.Math.Sqrt(pierce.Velocity.x * pierce.Velocity.x
                                             + pierce.Velocity.z * pierce.Velocity.z);
-                boatSpeed = Mathf.Max(boatSpeed, (float)v);
-                double sRate = (pierce.Rudder ? 350.0 : 650.0) * pierce.Strength * SplashGain;
+                double sRate = (pierce.Rudder ? 500.0 : 900.0) * pierce.Strength * SplashGain;
                 double fRate = 170.0 * pierce.Strength * FoamGain;
                 int e = n++;
                 // Pierce foam is its own kind: side code 2*sign (magnitude 2 = pierce churn, sign =
@@ -497,15 +644,14 @@ namespace FoilLab
                 // end of the stern range. Pick weight = rate / 450, as everywhere.
                 var axis = v > 1e-6 ? new V3(pierce.Velocity.x / v, 0, pierce.Velocity.z / v) : new V3(1, 0, 0);
                 _foamPos[e] = Pos(pierce.Position, fRate / 450.0);
-                _foamVel[e] = FoamVel(axis, v, 3.0, pierce.Rudder ? 0.30 : 0.40);
+                _foamVel[e] = FoamVel(axis, v, pierce.Side < 0 ? -2.0 : 2.0, pierce.Rudder ? 0.30 : 0.40);
                 var launch = pierce.Velocity * 0.30 + new V3(0, 0.10 * v * pierce.Strength + 0.20, 0);
                 _splashData[e] = new SplashEmitter
                 { PosStrength = Pos(pierce.Position, sRate), VelSpread = Vel(launch, 0.30) };
-                foamRate += (float)fRate; splashRate += (float)sRate;
+                foamRate += (float)fRate;
             }
             // Totals clamped; emitter weights stay proportional under the clamp (pick is relative).
             foamRate = System.Math.Min(foamRate, 6500f);
-            splashRate = System.Math.Min(splashRate, 12000f);
             return n;
         }
 
@@ -525,6 +671,7 @@ namespace FoilLab
 
         public void Dispose()
         {
+            _hits?.Release(); _noHits?.Release(); _previousDrop?.Release(); _bake?.Dispose();
             _foamParticles?.Release(); _foamAlive?.Release(); _foamCounter?.Release();
             _foamEmitterPos?.Release(); _foamEmitterVel?.Release(); _foamArgs?.Release();
             _splashParticles?.Release(); _splashEmitters?.Release();

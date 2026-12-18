@@ -338,7 +338,7 @@ namespace SailingSim.UI.Bridge
             d.OnDone = () => { _demoDone = true; _demoNote = "Done. Play again, or take the helm."; _hud.HideStage(4f); };
         }
 
-        void ResetDemo()
+        public void ResetDemo()
         {
             if (_runner == null) return;
             _runner.StopDemo(); _runner.ResetBoat();
@@ -379,7 +379,7 @@ namespace SailingSim.UI.Bridge
                     : (helm.Level == ManualHelm.Assist.Full ? $"Power {Mathf.RoundToInt(helm.Power * 100)} % \u00b7 Shift/Ctrl power" : $"Main {Mathf.RoundToInt((float)c.MainSheet)} % \u00b7 Shift/Ctrl sheets");
                 string steer = crewKeys
                     ? (CatamaranCrewController.PlayerWalking ? "WASD walk \u00b7 Ctrl crouch \u00b7 F tiller \u00b7 walk into the rail to sit"
-                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 Q/E steer \u00b7 [/] trim \u00b7 Tab 1st person" : "Q/E steer")
+                        : c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim \u00b7 Tab 1st person" : "A/D steer")
                     : (c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}\u00b0 \u00b7 A/D steer \u00b7 [/] trim" : "A/D steer");
                 string extra = smallCat
                     ? (helm.Level == ManualHelm.Assist.Sim ? " \u00b7 Z/X rake" : "")

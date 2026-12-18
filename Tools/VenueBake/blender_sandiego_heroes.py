@@ -8,7 +8,7 @@
 #   Pavilion, Harbor Club twins 130 m, Symphony Towers 152 m.
 # Local frame per hero: x along `heading` (compass bearing), y to its left (heading - 90), z up; real metres. z = 0 is the ground (towers,
 # placed on the DEM, walls skirt to z = -4) or the water line (on_water: the carrier and the pier).
-# Output "FLHS" v1 (little-endian): u8 heroes; per hero: u16 name len + UTF-8 name, f64 lat, f64 lon, f32 heading, f32 keep half x, f32 keep
+# Output "FLHS" v2 (little-endian; v1 had a u8 count): u16 heroes; per hero: u16 name len + UTF-8 name, f64 lat, f64 lon, f32 heading, f32 keep half x, f32 keep
 # half y (the keep-out box the OSM skyline and detail bakes are cleared from), u8 on_water, u8 groups; per group: u16 name len + name, u32 nv,
 # nv x (3 f32 pos, 3 f32 normal), u32 ni, ni x u32 (CCW seen from outside, z up).
 # Groups (the shared material slots): glass (curtain wall: facade projection), precast (punched windows in sandstone: facade projection),
@@ -20,7 +20,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "sandiego-heroes.bytes"
 FBX = argv[1] if len(argv) > 1 else None
 PNG = argv[2] if len(argv) > 2 else None
-GROUPS = ("glass", "precast", "stone", "metal", "concrete", "steel", "deck", "paint", "fabric", "darkglass", "roof", "sand", "window", "terracotta", "stucco", "wood")
+GROUPS = ("glass", "precast", "stone", "metal", "concrete", "steel", "deck", "paint", "fabric", "darkglass", "roof", "sand", "window", "terracotta", "stucco", "wood", "foliage", "turquoise")
 L0, O0, R = 32.709, -117.182, 6371000.0   # venue frame origin (VenueCatalog / venues.json), for the FBX layout only
 
 heroes = []
@@ -760,7 +760,7 @@ embarcadero_piers()
 # ---- write -------------------------------------------------------------------------------------------------------------------------------
 stats = {}
 with open(OUT, "wb") as f:
-    f.write(b"FLHS"); f.write(struct.pack("<IB", 1, len(heroes)))
+    f.write(b"FLHS"); f.write(struct.pack("<IH", 2, len(heroes)))
     for hh in heroes:
         nb = hh.name.encode(); f.write(struct.pack("<H", len(nb)) + nb)
         f.write(struct.pack("<ddfffB", hh.lat, hh.lon, hh.heading, hh.kx, hh.ky, 1 if hh.water else 0))
@@ -781,7 +781,7 @@ if FBX or PNG:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     cols = {"glass": (0.09, 0.14, 0.19), "precast": (0.56, 0.52, 0.46), "stone": (0.62, 0.58, 0.52), "metal": (0.06, 0.065, 0.07), "concrete": (0.55, 0.54, 0.51),
             "steel": (0.29, 0.31, 0.345), "deck": (0.18, 0.196, 0.22), "paint": (0.72, 0.72, 0.69), "fabric": (0.92, 0.92, 0.90), "darkglass": (0.03, 0.04, 0.05), "roof": (0.36, 0.35, 0.34),
-            "sand": (0.578, 0.412, 0.254), "window": (0.03, 0.02, 0.014), "terracotta": (0.515, 0.162, 0.08), "stucco": (0.871, 0.807, 0.681), "wood": (0.061, 0.034, 0.021)}
+            "sand": (0.578, 0.412, 0.254), "window": (0.03, 0.02, 0.014), "terracotta": (0.515, 0.162, 0.08), "stucco": (0.871, 0.807, 0.681), "wood": (0.061, 0.034, 0.021), "foliage": (0.09, 0.2, 0.07), "turquoise": (0.06, 0.62, 0.58)}
     mats = {}
     for g in GROUPS:
         m = bpy.data.materials.new("FL_" + g); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]

@@ -80,8 +80,8 @@ namespace SailingSim.UI
             var path = Path.Combine(Application.streamingAssetsPath, "menu", file);
             if (!File.Exists(path)) return _photos[file] = null;
             t = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4, hideFlags = HideFlags.HideAndDontSave };
-            if (!t.LoadImage(File.ReadAllBytes(path))) { UnityEngine.Object.Destroy(t); return _photos[file] = null; }
-            return _photos[file] = t;
+            if (!t.LoadImage(File.ReadAllBytes(path), true)) { UnityEngine.Object.Destroy(t); return _photos[file] = null; }   // true: no CPU copy kept (halved each 2048 chart from 42 MB)
+            return _photos[file] = RuntimeLeakGuard.Own(t);
         }
 
         /// <summary>background-size: cover inside a rounded mask. Returns the mask rect; the image is its child "Img".</summary>
@@ -121,7 +121,7 @@ namespace SailingSim.UI
             var px = new Color[w * h];
             for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = f((x + 0.5f) / w, 1f - (y + 0.5f) / h);
             t.SetPixels(px); t.Apply(false, true);
-            return _grads[key] = t;
+            return _grads[key] = RuntimeLeakGuard.Own(t);
         }
         /// <summary>Colour stops (position, colour) sampled at p, sRGB lerp as browsers do.</summary>
         public static Color Stops(float p, params (float at, Color c)[] s)

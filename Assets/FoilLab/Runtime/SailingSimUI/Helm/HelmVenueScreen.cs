@@ -5,6 +5,7 @@
 // Graphic write is dirty-checked and nothing allocates per frame (strings are built on selection change only).
 using System;
 using System.Collections.Generic;
+using System.IO;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -33,6 +34,7 @@ namespace SailingSim.UI.Helm
         IHelmBackend _be; HelmTheme _t; IHelmNavigator _nav; RectTransform _root;
         int _n, _sel = -1;
         int[] _order; VenueCard[] _cards; int[] _posOf;
+        Texture2D[] _thumbnails;
         RectTransform _viewport, _content, _thumb; Image _track;
         float _scrollY, _targetY, _maxY, _appliedY = float.NaN, _contentH;
 
@@ -55,7 +57,8 @@ namespace SailingSim.UI.Helm
             var venues = _be.Venues; _n = venues != null ? venues.Count : 0;
             BuildOrder(); BuildGrid(); BuildPanel();
             var go = new GameObject("VenueTicker", typeof(RectTransform)); go.transform.SetParent(root, false);
-            _ticker = go.AddComponent<Ticker>(); _ticker.Fn = Tick; _ticker.enabled = false;
+            _ticker = go.AddComponent<Ticker>();
+            _ticker.Release = ReleaseThumbnails;
         }
 
         void BuildOrder()
@@ -72,6 +75,7 @@ namespace SailingSim.UI.Helm
             _order = list.ToArray(); _posOf = new int[_n];
             for (int p = 0; p < _order.Length; p++) _posOf[_order[p]] = p;
             _cards = new VenueCard[_n];
+            _thumbnails = new Texture2D[_n];
         }
 
         void BuildGrid()
@@ -115,9 +119,10 @@ namespace SailingSim.UI.Helm
             // thumbnail
             int r = Mathf.Max(t.RadiusSmall, 1);
             var fallback = Color.Lerp(HelmTheme.A(t.PanelHi, 1f), t.Accent, 0.14f);
-            var thumb = SiteKit.Cover(panel.transform, "Thumb", v.ChartFile, r, fallback);
+            var thumb = SiteKit.Cover(panel.transform, "Thumb", null, r, fallback);
             SiteKit.At(thumb, 8, 8, CardW - 16, 148);
-            if (SiteKit.Photo(v.ChartFile) == null) BuildPlaceholder(thumb, v);
+            card.Thumbnail = thumb.Find("Img").GetComponent<RawImage>();
+            if (string.IsNullOrEmpty(v.ChartFile)) BuildPlaceholder(thumb, v);
 
             if (v.Available && v.Featured)
             {
@@ -309,7 +314,7 @@ namespace SailingSim.UI.Helm
             string sea = p.Sea == SeaStatePick.CalmGlass ? "Calm Glass" : (Mathf.RoundToInt(kt) + " kt");
             _summary.SetText(boat + "  ·  " + ven.Name + "  ·  " + TimeNames[ti] + "  ·  " + sea);
             float want = p.Sea == SeaStatePick.Custom ? 1f : 0f;
-            if (want != _slideTarget) { _slideTarget = want; _ticker.enabled = true; }
+            _slideTarget = want;
         }
 
         static void Wind(HelmLaunch p, HelmVenue v, out float kt, out float wave)
@@ -331,7 +336,8 @@ namespace SailingSim.UI.Helm
 
         public void OnShow()
         {
-            if (_n == 0) { _ticker.enabled = true; return; }
+            _ticker.Fn = Tick;
+            if (_n == 0) return;
             var p = _be.Pick;
             int v = p.Venue;
             if (v < 0 || v >= _n || !_be.Venues[v].Available)
@@ -347,10 +353,69 @@ namespace SailingSim.UI.Helm
             _pulse = _page == HelmPage.Conditions ? 0f : 1f;
             _be.PreviewConditions(_be.Pick);
             _be.SetCameraShot(HelmCameraShot.Venue);
-            _ticker.enabled = true;
         }
 
-        public void OnHide() { if (_ticker != null) _ticker.enabled = false; }
+        public void OnHide() { if (_ticker != null) _ticker.Fn = null; }
+
+        void LoadNextVisibleThumbnail()
+        {
+            for (int pos = 0; pos < _order.Length; pos++)
+            {
+                float top = Pad + (pos / 2) * (CardH + GapY);
+                if (top + CardH <= _scrollY) continue;
+                if (top >= _scrollY + ViewH) break;
+                int index = _order[pos];
+                var card = _cards[index];
+                var venue = _be.Venues[index];
+                if (card.ThumbnailAttempted || string.IsNullOrEmpty(venue.ChartFile)) continue;
+                card.ThumbnailAttempted = true;
+                card.Thumbnail.texture = _thumbnails[index] = LoadThumbnail(venue.ChartFile);
+                card.Thumbnail.enabled = card.Thumbnail.texture != null;
+                if (!card.Thumbnail.enabled)
+                    BuildPlaceholder((RectTransform)card.Thumbnail.transform.parent, venue);
+                break;
+            }
+        }
+
+        static Texture2D LoadThumbnail(string file)
+        {
+            byte[] png;
+            try
+            {
+                png = File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath, "menu", file));
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+            {
+                name = file,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            if (texture.LoadImage(png, markNonReadable: true)) return texture;
+            UnityEngine.Object.Destroy(texture);
+            return null;
+        }
+
+        void ReleaseThumbnails()
+        {
+            for (int i = 0; i < _thumbnails.Length; i++)
+            {
+                var texture = _thumbnails[i];
+                if (texture == null) continue;
+                _thumbnails[i] = null;
+                var card = _cards[i];
+                if (card != null && card.Thumbnail != null)
+                {
+                    card.Thumbnail.texture = null;
+                    card.Thumbnail.enabled = false;
+                    card.ThumbnailAttempted = false;
+                }
+                UnityEngine.Object.Destroy(texture);
+            }
+        }
 
         // ------------------------------------------------------------------ per-frame (no allocations)
         void Tick()
@@ -383,6 +448,7 @@ namespace SailingSim.UI.Helm
                 if (Mathf.Abs(_scrollY - _targetY) < 0.4f) _scrollY = _targetY;
                 ApplyScroll(false);
             }
+            LoadNextVisibleThumbnail();
             // reveal slider
             if (_slideTarget >= 0 && _slideT != _slideTarget)
             {
@@ -415,7 +481,6 @@ namespace SailingSim.UI.Helm
             if (top < _targetY) _targetY = top;
             else if (bottom > _targetY + ViewH) _targetY = bottom - ViewH;
             _targetY = Mathf.Clamp(_targetY, 0, _maxY);
-            if (_ticker != null) _ticker.enabled = true;
         }
 
         void ApplyScroll(bool force)
@@ -463,10 +528,17 @@ namespace SailingSim.UI.Helm
         }
 
         // ====================================================================== components
-        sealed class Ticker : MonoBehaviour { public Action Fn; void Update() { if (Fn != null) Fn(); } }
+        sealed class Ticker : MonoBehaviour
+        {
+            public Action Fn, Release;
+            void Update() => Fn?.Invoke();
+            void OnDisable() => Release?.Invoke();
+        }
 
         sealed class VenueCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
         {
+            public RawImage Thumbnail;
+            public bool ThumbnailAttempted;
             HelmTheme _t; Image _fill, _border, _strip; CanvasGroup _cg; RectTransform _rt;
             bool _avail, _hover, _sel; float _h, _s; Vector2 _base; Action _click;
             Color _cf, _cb, _cs; float _cScale = -1, _cY = float.NaN;

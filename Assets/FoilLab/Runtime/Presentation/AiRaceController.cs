@@ -30,7 +30,7 @@ namespace FoilLab
         SimRunner _runner; ClassBoatView _view; FoilLabPanel _panel; RaceDirector _dir; RaceCourse _course; bool _running;
         readonly List<ClassBoatView.AiInstance> _views = new List<ClassBoatView.AiInstance>();
         readonly List<Proxy> _proxies = new List<Proxy>();
-        GameObject _marks; Material _markMat, _lineMat, _hullMat, _yelMat; Texture2D _bgTex;
+        GameObject _marks; Material _markMat, _yelMat; Texture2D _bgTex;
         AudioSource _audio; AudioClip _beep, _gun;
 
         // ---- HUD (strings rebuilt only when a shown number changes)
@@ -46,10 +46,20 @@ namespace FoilLab
 
         void Begin()
         {
-            _runner = FindFirstObjectByType<SimRunner>(); _view = FindFirstObjectByType<ClassBoatView>(); _panel = FindFirstObjectByType<FoilLabPanel>();
-            if (_runner == null || _runner.Sim == null) { CloseSetup(); return; }
-            Teardown();
-            var sim = _runner.Sim; string cls = sim.Boat.Id;
+            var runner = FindFirstObjectByType<SimRunner>();
+            var panel = FindFirstObjectByType<FoilLabPanel>();
+            if (runner == null || runner.Sim == null) { CloseSetup(); return; }
+            var lit = Resources.Load<Material>("FoilLabRaceLit");
+            var line = Resources.Load<Material>("FoilLabRaceLine");
+            if (!SupportsShader(lit, "HDRP/Lit") || !SupportsShader(line, "HDRP/Unlit"))
+            {
+                const string message = "Race visuals are unavailable. Check the HDRP race materials.";
+                Debug.LogError(message, this);
+                if (panel != null) panel.Toast(message);
+                CloseSetup();
+                return;
+            }
+            var sim = runner.Sim; string cls = sim.Boat.Id;
             var terrain = FindFirstObjectByType<TerrainView>(); var q = terrain != null ? terrain.Queries : null;
             var venue = VenueCatalog.Find(FoilLabLaunch.Lake);
             var hz = new List<RaceHazard>();
@@ -67,9 +77,13 @@ namespace FoilLab
             var spec = CourseSpec.Default(start?.x ?? sim.St.Px, start?.y ?? sim.St.Pz); spec.Laps = _laps + 1 > 2 ? 2 : _laps + 1;
             if (!RaceCourseBuilder.TryBuild(spec, clearance, depth, hazards, out var course))
             {
-                if (_panel != null) _panel.Toast("No open water for a race course here — try a bigger venue.");
+                if (panel != null) panel.Toast("No open water for a race course here — try a bigger venue.");
                 CloseSetup(); return;
             }
+            Teardown();
+            _runner = runner;
+            _view = FindFirstObjectByType<ClassBoatView>();
+            _panel = panel;
             _course = course;
             _dir = new RaceDirector { Course = course, Clearance = clearance };
             int nAi = _format == 0 ? 1 : 3, total = nAi + 1;
@@ -85,10 +99,10 @@ namespace FoilLab
                 var color = Accents[i % Accents.Length];
                 var inst = _view != null ? _view.CreateAi(cls, color) : null;
                 if (inst != null) { inst.Bind(b.Sim); _views.Add(inst); _proxies.Add(null); }
-                else { _views.Add(null); _proxies.Add(MakeProxy(b, color, i)); }
+                else { _views.Add(null); _proxies.Add(MakeProxy(b, color, i, lit)); }
             }
             RaceSetup.PlacePlayer(sim, course, 0, total);
-            BuildMarks(course);
+            BuildMarks(course, lit, line);
             EnsureAudio();
             _dir.Begin(_preIdx == 0 ? 30 : 60);
             _running = true; _showResults = false; _hPlace = _hSec = _hDist = _hBrg = _hGap = int.MinValue; _hStage = -2; _hCount = -1;
@@ -115,8 +129,9 @@ namespace FoilLab
             for (int i = 0; i < _proxies.Count; i++) if (_proxies[i] != null) Destroy(_proxies[i].Root);
             _proxies.Clear();
             if (_marks != null) Destroy(_marks); _marks = null;
-            foreach (var m in new[] { _markMat, _lineMat, _hullMat, _yelMat }) if (m != null) Destroy(m);
-            _markMat = _lineMat = _hullMat = _yelMat = null;
+            if (_markMat != null) Destroy(_markMat);
+            if (_yelMat != null) Destroy(_yelMat);
+            _markMat = _yelMat = null;
         }
 
         // ================================================================== per fixed step (the player's 120 Hz tick)
@@ -172,12 +187,8 @@ namespace FoilLab
             }
         }
 
-        Proxy MakeProxy(RaceBoat b, Color c, int i)
+        Proxy MakeProxy(RaceBoat b, Color c, int i, Material lit)
         {
-            if (_hullMat == null)
-            {
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"); _hullMat = new Material(sh);
-            }
             var p = new Proxy(b.Sim); float len = (float)b.Length;
             p.Root = new GameObject("AI proxy " + i);
             var hull = GameObject.CreatePrimitive(PrimitiveType.Capsule); Destroy(hull.GetComponent<Collider>());
@@ -186,15 +197,26 @@ namespace FoilLab
             var mast = new GameObject("mast"); mast.transform.SetParent(p.Root.transform, false); mast.transform.localPosition = new Vector3(0, 0.4f, len * 0.1f); p.Sail = mast.transform;
             var sail = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(sail.GetComponent<Collider>());
             sail.transform.SetParent(mast.transform, false); sail.transform.localScale = new Vector3(0.05f, len * 1.1f, len * 0.5f); sail.transform.localPosition = new Vector3(0, len * 0.55f, -len * 0.25f);
-            var mat = new Material(_hullMat) { color = c }; hull.GetComponent<Renderer>().sharedMaterial = mat; sail.GetComponent<Renderer>().sharedMaterial = mat;
+            var tint = new MaterialPropertyBlock();
+            tint.SetColor("_BaseColor", c);
+            foreach (var renderer in new[] { hull.GetComponent<Renderer>(), sail.GetComponent<Renderer>() })
+            {
+                renderer.sharedMaterial = lit;
+                renderer.SetPropertyBlock(tint);
+            }
             return p;
         }
 
         // ================================================================== marks
-        static Material Lit(Color c, Color emit)
+        static bool SupportsShader(Material material, string shaderName)
+            => material != null && material.shader != null && material.shader.name == shaderName && material.shader.isSupported;
+
+        static Material MarkMaterial(Material template, Color color, Color emission)
         {
-            var m = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")) { color = c };
-            if (emit.maxColorComponent > 0) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", emit); }
+            var m = new Material(template);
+            m.SetColor("_BaseColor", color);
+            m.SetColor("_EmissiveColor", emission);
+            m.SetFloat("_EmissiveExposureWeight", 0f);
             return m;
         }
 
@@ -205,19 +227,17 @@ namespace FoilLab
             g.GetComponent<Renderer>().sharedMaterial = mat; g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return g;
         }
 
-        void BuildMarks(RaceCourse c)
+        void BuildMarks(RaceCourse c, Material lit, Material line)
         {
             _marks = new GameObject("Race marks"); var t = _marks.transform;
-            _markMat = Lit(new Color(1f, 0.416f, 0.071f), new Color(1f, 0.35f, 0f) * 0.6f);
-            var yellow = Lit(new Color(1f, 0.85f, 0.1f), new Color(1f, 0.8f, 0.1f) * 0.5f);
+            _markMat = MarkMaterial(lit, new Color(1f, 0.416f, 0.071f), new Color(1f, 0.35f, 0f) * 0.6f);
+            _yelMat = MarkMaterial(lit, new Color(1f, 0.85f, 0.1f), new Color(1f, 0.8f, 0.1f) * 0.5f);
             Buoy(t, "committee", c.CommX, c.LineZ, 9, 0.9f, _markMat); Buoy(t, "pin", c.PinX, c.LineZ, 9, 0.9f, _markMat);
-            Buoy(t, "windward", c.MarkX, c.MarkZ, 7, 2.2f, yellow); Buoy(t, "windward flag", c.MarkX, c.MarkZ, 16, 0.25f, yellow);
+            Buoy(t, "windward", c.MarkX, c.MarkZ, 7, 2.2f, _yelMat); Buoy(t, "windward flag", c.MarkX, c.MarkZ, 16, 0.25f, _yelMat);
             Buoy(t, "gate L", c.GateX0, c.GateZ, 5, 1.6f, _markMat); Buoy(t, "gate R", c.GateX1, c.GateZ, 5, 1.6f, _markMat);
-            _lineMat = new Material(Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color")) { color = new Color(1f, 0.55f, 0.1f) };
             var lr = new GameObject("start line").AddComponent<LineRenderer>(); lr.transform.SetParent(t, false);
-            lr.positionCount = 2; lr.useWorldSpace = true; lr.widthMultiplier = 0.5f; lr.sharedMaterial = _lineMat; lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.positionCount = 2; lr.useWorldSpace = true; lr.widthMultiplier = 0.5f; lr.sharedMaterial = line; lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.SetPosition(0, SimToUnity.Point(c.CommX, 0.5, c.LineZ)); lr.SetPosition(1, SimToUnity.Point(c.PinX, 0.5, c.LineZ));
-            _yelMat = yellow;
         }
 
         // ================================================================== audio
@@ -289,6 +309,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             Styles();
             if (_ui == Ui.Setup) { DrawSetup(); return; }
             if (!_running) return;

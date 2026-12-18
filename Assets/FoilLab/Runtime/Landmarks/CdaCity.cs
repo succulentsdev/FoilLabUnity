@@ -34,7 +34,7 @@ namespace FoilLab
             _tried = true;
             var b = FoilLabBakedStream.LoadSync(Path);
             if (b == null) { Debug.LogWarning("CdaCity: no " + Path + " (run Tools/VenueBake/bake_cda_city.py)"); return null; }
-            try { _cached = Read(b); CdaAstra.ApplyToCity(_cached); } catch (InvalidDataException ex) { Debug.LogWarning("CdaCity: " + ex.Message); }   // Astra's authored structures replace the OSM buildings / piers under them
+            try { _cached = Read(b); CdaAstra.ApplyToCity(_cached); CdaWaterfront.ApplyToCity(_cached); } catch (InvalidDataException ex) { Debug.LogWarning("CdaCity: " + ex.Message); }   // Astra's authored structures replace the OSM buildings / piers under them
             return _cached;
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Reset() { _cached = null; _tried = false; }

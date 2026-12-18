@@ -240,7 +240,7 @@ namespace FoilLab
                     if (m.HasProperty(_Peel))
                     {   // sprayed gelcoat up close: 4 mm orange-peel dimples in the coat (slope 0.035, 30% reaching the base) with fine scuff dulling, the woven roving's
                         // 1 cm print-through under it, and a warm subsurface wrap at the terminator (polyester is translucent, porcelain is not)
-                        m.SetTexture(_PeelMap, Get(Pattern.OrangePeel)); m.SetVector(_Peel, new Vector4(0.035f, 5f, 0.10f, 0.3f));
+                        m.SetTexture(_PeelMap, Get(Pattern.OrangePeel)); m.SetVector(_Peel, new Vector4(0.008f, 5f, 0.04f, 0.1f));   // was 0.035 / 0.10 / 0.3: under a low sun the dimples glittered as speckle
                         m.SetTexture(_PrintMap, Get(Pattern.SailWeave)); m.SetVector(_Print, new Vector4(0.010f, 12.5f, 0.45f, 0f));
                     }
                     // the coat is broken up +-0.07 by _Macro.w below (salt-dulled .. fresh wax); albedo capped at 0.66 linear (sRGB #D2D4D0), the true white-paint range

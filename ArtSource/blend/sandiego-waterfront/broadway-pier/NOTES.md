@@ -1,0 +1,14 @@
+# Broadway Pier + Navy Broadway seawall + Tuna Harbor / G Street Mole + The Fish Market (id broadway-pier)
+Build: `D:/Blender/blender.exe -b --factory-startup --python-exit-code 1 -P build_broadway_pier.py [-- nopreview | view=<name>] [--retex]`. Anchor 32.7135, -117.1740. Master: broadway_pier_master.blend. Previews: scratchpad blendassets/broadway-pier/prev_*.png (pierS, pierW, pierNW, wide, shoreN, shoreE, cove, tunaN, fishW, tunaS, shoreS). Helpers: bp_kit.py (adapted from marina-park-south), make_textures.py, ../_shared/palms.py.
+## Geography (game DEM, anchor frame, x east / y north)
+Embarcadero shore x~45; Navy Pier = DEM land stub y 75..150 (NOT touched, Midway's); Broadway Pier hero (y 222..268, x -275..30) is over water; G Street Mole / Tuna Harbor Park = land blob x -170..45, y -235..-40 (Fish Market on its west edge ~(-135,-183)). Heroes named "Docks: G Street Mole" (x -12..44, y 175..226) and the "Market Street Pier" docks are NOT replaced.
+## Modelled
+- Broadway Pier: 327 x 46 m pile-supported concrete deck (z 3.7), curbs, edge stripe, timber piles + wales + fender piles + black fenders on S/W/N faces, dark under-deck backdrop, bollards, 9 m lamps; Port Pavilion = glazed teal/white head building (canopy, fin tower, sign band) + 111 m shed (ribbed clad, window band, columns, roll-up doors, 11-bay sawtooth roof with glazed risers and 2.6 m canopies) + 2 white lattice passenger gangway towers with covered bridges.
+- Shore traced from the DEM (marching squares, pushed 1.6 m seaward): vertical weathered cast-concrete wall + cap (north Embarcadero both sides of the pier root, Midway cove east shore), breakwater_coast.glb riprap chunks (G Street Mole blob, part of the south shore), steel rail, paver promenade, lamps, benches, palms (shared palms.py).
+- The Fish Market: 2-storey stucco/glass restaurant on a pile deck over the water, balcony + rail, navy awnings, hip roof, sign, rooftop pavilion.
+- Refs (refs/, Wikimedia Commons): Broadway_Pier_San_Diego_2018, San_Diego,_2016_-_020 (terminal head + sawtooth + gangway, the main one), Cruise_Ships_Visit_Port_of_San_Diego_001 (aerial), San_Diego_harbor_(23702936564) (concrete slope + teal-grey riprap at the Tuna Harbor mole). No usable Commons photo of The Fish Market.
+## Replaces
+Broadway Pier; The Fish Market (Tuna Harbor); Shoreline riprap 315, 316, 317 (palm rows on the mole).
+Not replaced: USS Midway, Navy Pier palms (Shoreline riprap 311-313), Docks: G Street Mole, Docks: Market Street Pier 1-3, HL 497461861, B Street Pier Head / B Street cruise terminal (outside lat range, y~394).
+## Known gaps
+No B Street pier; no ships; signs are bands without lettering; glb ~13.6 MB, ~225k tris (palms ~60%, riprap 33k); wall faces plain (no ladders/bollards); fish market is generic (no photo); south-shore (Tuna Harbor to Seaport) only has wall/riprap + palms, no promenade; no baked AO.

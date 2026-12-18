@@ -524,12 +524,13 @@ namespace FoilLab
             if (drawFigure) PoseSailor(bodyU, feetU, (float)o.CrewCrouch);
 
             Vector3 houndsU = SimToUnity.Point(_model.HoundsLocal);
+            if (_classView != null && _classView.TryGetHoundsLocal(out var houndsL)) houndsU = houndsL;   // hang from where the shrouds meet the mast (boat frame: _visRoot has the class root's pose)
             Vector3 stbdRingU = SimToUnity.Point(_model.WireRingLocal(boat, +1));
             Vector3 portRingU = SimToUnity.Point(_model.WireRingLocal(boat, -1));
             int hiSide = _model.PromptWireSide;
 
-            UpdateWireAndRing(_wireLrStbd, _ringTrStbd, _ringMrStbd, houndsU, stbdRingU, hiSide > 0);
-            UpdateWireAndRing(_wireLrPort, _ringTrPort, _ringMrPort, houndsU, portRingU, hiSide < 0);
+            UpdateWireAndRing(_wireLrStbd, _ringTrStbd, _ringMrStbd, houndsU, stbdRingU, hiSide > 0 && !_promptTrapezed);   // hooked on: the ring sits plain at his harness, no orange
+            UpdateWireAndRing(_wireLrPort, _ringTrPort, _ringMrPort, houndsU, portRingU, hiSide < 0 && !_promptTrapezed);
         }
 
         void UpdateWireAndRing(LineRenderer lr, Transform ringTr, MeshRenderer ringMr, Vector3 houndsU, Vector3 ringU, bool highlighted)
@@ -539,10 +540,10 @@ namespace FoilLab
                 lr.enabled = true;
                 lr.SetPosition(0, houndsU);
                 lr.SetPosition(1, ringU);
-                float w = highlighted ? 0.016f : 0.011f;
-                lr.startWidth = w;
-                lr.endWidth = w;
-                lr.sharedMaterial = highlighted ? _wireHighlightMat : _wireMat;
+                // the wire is rigging, drawn like the glb's own shrouds (thin, black); only the ring lights up for the hook prompt
+                lr.startWidth = 0.006f;
+                lr.endWidth = 0.006f;
+                lr.sharedMaterial = _wireMat;
             }
             if (ringTr != null)
             {
@@ -555,6 +556,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (!_promptVisibleThisFrame) return;
             var cam = Camera.main;
             if (cam == null) return;
@@ -622,7 +624,7 @@ namespace FoilLab
             var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Standard");
             _suitMat = MakeMat(sh, new Color(0.12f, 0.16f, 0.22f));
             _vestMat = MakeMat(sh, new Color(0.95f, 0.38f, 0.14f));
-            _wireMat = MakeMat(sh, new Color(0.70f, 0.76f, 0.82f));
+            _wireMat = MakeMat(sh, new Color(0.04f, 0.04f, 0.045f));   // black, like the shrouds
             _wireHighlightMat = MakeMat(sh, new Color(0.98f, 0.74f, 0.22f));
             _ringMat = MakeMat(sh, new Color(0.80f, 0.84f, 0.88f));
             _ringHighlightMat = MakeMat(sh, new Color(1.00f, 0.68f, 0.16f));

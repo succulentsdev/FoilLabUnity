@@ -263,7 +263,9 @@ Shader "FoilLab/BoatLit"
                     {
                         float b0 = ClothNoise(bq), bx = ClothNoise(bq + float2(0.35, 0.0)), bz = ClothNoise(bq + float2(0.0, 0.35));
                         float bead = smoothstep(0.62, 0.74, b0) * beadFade * (1.0 - 0.7 * sloped);
-                        n = FL_DetailBend(n, float3(bx - b0, 0.0, bz - b0) * bead, 2.2);
+                        // a bead is a lens that shows the sky: tilting one into reflecting the water / hull below the horizon read as black specks on the mirror-wet gelcoat
+                        float3 nb = FL_DetailBend(n, float3(bx - b0, 0.0, bz - b0) * bead, 0.8);
+                        n = normalize(lerp(n, nb, smoothstep(0.0, 0.15, reflect(-GetWorldSpaceNormalizeViewDir(i.positionWS), nb).y)));
                         wetFilm = max(wetFilm, bead);
                     }
                 }
@@ -282,9 +284,20 @@ Shader "FoilLab/BoatLit"
                     peelRough = pl.rough * peelNear;
                     rough = saturate(rough + 0.5 * _Peel.z * peelRough);
                 }
-                float2 ao = FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
-                float visibility = FL_SunVisibility(i.positionCS, i.positionWS, n);
-                FL_DirectOcclusion = visibility * ao.y * FL_SunContactShadow(i.positionCS);
+                bool clothOn = _Cloth.x > 0.5;
+                // sail cloth takes no screen-space AO or contact shadow and looks its sun shadow up a few cm sunward of the sheet: on a thin,
+                // double-sided, flexing sail all three shaded it with itself, blotchy patches and lines that crawled as the camera moved (as BoatSail)
+                float2 ao = clothOn ? float2(1.0, 1.0) : FL_ScreenAO(i.positionCS);   // HDRP SSAO: x ambient, y direct
+                float3 shN = n;
+                float3 shP = i.positionWS;
+                if (clothOn)
+                {
+                    float3 sunL = GetMainLight().direction;
+                    shN = dot(nGeo, sunL) < 0.0 ? -nGeo : nGeo;
+                    shP += (shN + sunL) * (0.5 * (0.05 + 0.004 * length(GetWorldSpaceViewDir(i.positionWS))));
+                }
+                float visibility = FL_SunVisibility(i.positionCS, shP, shN);
+                FL_DirectOcclusion = visibility * ao.y * (clothOn ? 1.0 : FL_SunContactShadow(i.positionCS));
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;
@@ -482,19 +495,93 @@ Shader "FoilLab/BoatLit"
             #pragma fragment FragMV
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabMotionVectors.hlsl"
+            #include "Include/FoilLabSailWindow.hlsl"
             #include "Include/FoilLabSailLoad.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
             CBUFFER_END
             struct MVAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; };
-            FL_MVVaryings VertMV(MVAttributes IN)
+            struct MVVaryings { float4 positionCS : SV_POSITION; float4 curCS : TEXCOORD0; float4 prevCS : TEXCOORD1; float2 uv : TEXCOORD2; };
+            MVVaryings VertMV(MVAttributes IN)
             {
                 float3 previousOS = FL_SailLoadPrevious(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);   // the flutter's own motion, so TAA does not smear it
                 FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);
-                return FL_MVVertexMoved(IN.positionOS, previousOS);
+                FL_MVVaryings m = FL_MVVertexMoved(IN.positionOS, previousOS);
+                MVVaryings o; o.positionCS = m.positionCS; o.curCS = m.curCS; o.prevCS = m.prevCS; o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+                return o;
             }
-            float4 FragMV(FL_MVVaryings i) : SV_Target0 { return FL_MVEncode(i); }
+            float4 FragMV(MVVaryings i) : SV_Target0
+            {   // the sail window is open here too: this pass writes depth, and an uncut window hid everything behind it
+                clip(FL_SailWindowKeep((i.uv - _BaseMap_ST.zw) / max(abs(_BaseMap_ST.xy), 1e-4), _SailWindow, _SailWindowB));
+                FL_MVVaryings m; m.positionCS = i.positionCS; m.curCS = i.curCS; m.prevCS = i.prevCS;
+                return FL_MVEncode(m);
+            }
+            ENDHLSL
+        }
+
+        // The sail window's clear vinyl (SailWindowPass, FoilLabCustomPasses, before post): the scene behind it, softened and gently warped.
+        // HDRP never draws this LightMode itself. Only a pane material (_SailWindowB.y = 1) draws; every other BoatLit surface discards.
+        Pass
+        {
+            Name "SailWindow"
+            Tags { "LightMode" = "FoilLabSailWindow" }
+            ZTest LEqual ZWrite Off Cull Off
+            Blend One Zero
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertWin
+            #pragma fragment FragWin
+            #include "Include/FoilLabHDRP.hlsl"
+            #include "Include/FoilLabSailWindow.hlsl"
+            #include "Include/FoilLabSailLoad.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor, _BaseMap_ST, _Wet, _EmissionColor, _Cloth, _ClothB, _ClothTexP, _SailWindow, _SailWindowB, _Detail, _Coat, _Transmit, _Deck, _Glass, _Macro, _Peel, _Print;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors, _EmitBase, _SrcBlend, _DstBlend, _ZWrite, _LiveHullWet, _Wetness;
+            CBUFFER_END
+            TEXTURE2D(_FlWindowSrc);   // the camera colour at half resolution, after the transparents (the pane's own sheen included)
+            float4 _FlWindowParams;    // x blur radius, y warp (both in screen-height fractions), z haze 0..1
+
+            struct WinAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 sailAux : TEXCOORD1; };
+            struct WinVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; };
+
+            WinVaryings VertWin(WinAttributes IN)
+            {
+                WinVaryings o;
+                FL_SailLoadVertex(IN.uv, IN.sailAux, IN.positionOS, IN.normalOS);
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(IN.positionOS));
+                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+                return o;
+            }
+
+            float4 FragWin(WinVaryings i) : SV_Target
+            {
+                if (_SailWindowB.y < 0.5) discard;
+                float2 winP = (i.uv - _BaseMap_ST.zw) / max(abs(_BaseMap_ST.xy), 1e-4);
+                clip(FL_SailWindowKeep(winP, _SailWindow, _SailWindowB));
+                float2 suv = i.positionCS.xy * _ScreenSize.zw;
+                float aspect = _ScreenSize.y * _ScreenSize.z;   // height / width: radii in screen-height fractions stay round
+                // the vinyl is never quite flat: a slow ripple in the sheet, and the sail's own curvature, bend the view through it
+                float3 nV = mul((float3x3)UNITY_MATRIX_V, normalize(i.normalWS));
+                float2 ripple = float2(sin(winP.x * 53.0 + winP.y * 210.0), sin(winP.y * 170.0 - winP.x * 41.0));
+                float2 warp = (ripple * 0.6 + nV.xy * 0.4) * _FlWindowParams.y;
+                float2 c = suv + float2(warp.x * aspect, warp.y);
+                float2 r = float2(_FlWindowParams.x * aspect, _FlWindowParams.x);
+                // 9 taps: centre and two rings (the half-res copy's bilinear filter fills between them)
+                float3 col = SAMPLE_TEXTURE2D_LOD(_FlWindowSrc, s_linear_clamp_sampler, c, 0).rgb * 0.2;
+                [unroll] for (int k = 0; k < 8; k++)
+                {
+                    float a = k * 0.785398 + 0.39;
+                    float2 o = float2(cos(a), sin(a)) * ((k & 1) ? 1.0 : 0.5);
+                    col += SAMPLE_TEXTURE2D_LOD(_FlWindowSrc, s_linear_clamp_sampler, c + o * r, 0).rgb * 0.1;
+                }
+                // haze: the vinyl scatters a little, so the view through it loses some contrast and colour toward a milky average
+                float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
+                col = lerp(col, lum * float3(0.96, 0.99, 1.02) + 0.02 * lum, _FlWindowParams.z) * (1.0 - 0.05 * _FlWindowParams.z);
+                return float4(col, 1.0);
+            }
             ENDHLSL
         }
     }

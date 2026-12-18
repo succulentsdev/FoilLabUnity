@@ -138,6 +138,23 @@ namespace FoilLab
             return Surface(p);
         }
 
+        public double FreeboardAtSide(double x, double draft) => Top(x) - Bottom(x) - draft;
+
+        // Differentiate the rolled hull surface at constant body height. Following
+        // the waterline instead would mistake an incoming wave for hull curvature.
+        public V3 SurfaceNormal(double x, double draft, int side)
+        {
+            double y = Bottom(x) + draft;
+            double left = Math.Max(MinX, x - 0.035), right = Math.Min(MaxX, x + 0.035);
+            Section(left, Math.Max(0, y - Bottom(left)), out double a, out _);
+            Section(right, Math.Max(0, y - Bottom(right)), out double b, out _);
+            double lo = Math.Max(0, draft - 0.012), hi = Math.Min(Top(x) - Bottom(x), draft + 0.012);
+            Section(x, lo, out double lower, out _);
+            Section(x, hi, out double upper, out _);
+            return (_pose.Right * side - _pose.Forward * ((b - a) / Math.Max(0.001, right - left))
+                - _pose.Up * ((upper - lower) / Math.Max(0.001, hi - lo))).Normalized;
+        }
+
         V3 SidePoint(double x, double bottom, double draft, int side, out double breadth)
         {
             Section(x, draft, out breadth, out _);

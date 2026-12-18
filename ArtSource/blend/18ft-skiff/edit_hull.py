@@ -21,7 +21,7 @@ N_STATIONS = 100
 N_BOT, N_ARC, N_SIDE, N_DECK = 6, 5, 6, 7
 SIDE_FLARE = math.radians(22.0)  # one flat flared panel, chine to gunwale
 BOW_R = 0.035
-BOW_RAKE = math.radians(3.0)  # keel->chine, chine->knuckle, knuckle->gunwale, gunwale->centreline
+BOW_RAKE = math.radians(3.5)  # keel->chine, chine->knuckle, knuckle->gunwale, gunwale->centreline
 UP_FLARE = math.radians(8.0)  # upper topside flare from vertical
 GUNWALE_R = 0.015
 TRANSOM_R = 0.025
@@ -44,13 +44,19 @@ LINES = np.array([
     (1.600, 0.030, 0, 0.360, 0.705, 0, 0),
     (2.000, 0.075, 0, 0.430, 0.620, 0, 0),
     (2.400, 0.140, 0, 0.500, 0.470, 0, 0),
-    (2.648, 0.183, 0, 0.545, 0.300, 0, 0),
-    (2.708, 0.215, 0, 0.555, 0.200, 0, 0),
-    (2.736, 0.259, 0, 0.562, 0.110, 0, 0),
-    (2.743, 0.300, 0, 0.565, 0.075, 0, 0),
+    (2.648, 0.120, 0, 0.545, 0.300, 0, 0),
+    (2.708, 0.130, 0, 0.555, 0.200, 0, 0),
+    (2.736, 0.142, 0, 0.562, 0.110, 0, 0),
+    (2.743, 0.155, 0, 0.565, 0.075, 0, 0),
 ])
 CROWN_X = (0.30, 1.30)   # foredeck crown ramps in between
-CROWN_H = 0.040          # centreline crown above gunwale at full crown
+CROWN_H = 0.005          # centreline crown above gunwale at full crown (~1 cm flat deck, Grant)
+# Wedge side view (Grant 2026-12-18): keel is ONE straight line rising to the stem foot, deck is ONE straight line mast -> stem top.
+KEEL_ZF = 0.155   # keel-line z at x = X_BOW (before the forefoot round)
+KEEL_B = 0.059     # keel-line slope dz/dx
+KEEL_ZMIN = -0.129  # keel depth floor (spec waterlineY 0.124)
+FOREFOOT_R = 0.045       # side-view round where the keel meets the stem (never dips below the keel line)
+
 
 
 def pchip(xs, ys, x):
@@ -86,7 +92,7 @@ def sstep(t):
     return t * t * (3 - 2 * t)
 
 
-SHEER_PTS = ((-2.743, 0.36), (-0.75, 0.37), (0.3, 0.44), (0.58, 0.47), (1.6, 0.51), (2.0, 0.55), (2.743, 0.64))
+SHEER_PTS = ((-2.743, 0.36), (2.743, 0.64))   # ONE straight sheer/deck line transom -> stem top (Grant 2026-12-18; Honda outline)
 
 
 _SM = {}
@@ -108,8 +114,16 @@ def channel(k, x):
     if k in (3, 4):   # chine z and gunwale half-breadth: gaussian-faired (C2-ish) over ~0.1 m
         g, v = _smoothed(k)
         return float(np.interp(x, g, v))
-    if k == 5:
-        return float(pchip([p[0] for p in SHEER_PTS], [p[1] for p in SHEER_PTS], x))
+    if k == 5:   # one straight line, transom to stem top
+        return SHEER_PTS[0][1] + (SHEER_PTS[1][1] - SHEER_PTS[0][1]) * (x - SHEER_PTS[0][0]) / (SHEER_PTS[1][0] - SHEER_PTS[0][0])
+    if k == 1:
+        line = KEEL_ZF + KEEL_B * (x - X_BOW)
+        z = 0.5 * ((line + KEEL_ZMIN) + math.sqrt((line - KEEL_ZMIN) ** 2 + 0.03 ** 2))   # straight, floored aft
+        xc = X_BOW - FOREFOOT_R
+        if x > xc:   # forefoot round: quarter circle rising from the keel line into the stem face, never below it
+            d = min(x - xc, FOREFOOT_R)
+            z += FOREFOOT_R - math.sqrt(max(FOREFOOT_R ** 2 - d * d, 0.0))
+        return float(z)
     return float(pchip(LINES[:, 0], LINES[:, k], x))
 
 
@@ -145,8 +159,8 @@ def half_ring(x):
     K, C, G = (0.0, zk), (yc, zc), (yg, zs)
     len1, len_u = math.dist(K, C), math.dist(C, G)
     re = min(GUNWALE_R, 0.3 * yg, 0.4 * len_u)
-    # chine radius: crisp aft, growing into a soft rounded bow over the forward ~0.75 m
-    rr = 0.012 + 0.32 * sstep((x - 2.0) / 0.743)
+    # chine radius: crisp aft, running out forward of x~1.3 into a soft rounded bow by x~1.9 (Grant's chine line ends ~75% forward)
+    rr = 0.012 + 0.32 * sstep((x - 0.9) / 1.0)
     rr = min(rr, 0.45 * len1, 0.45 * (len_u - re))
     P1 = lerp(K, C, 1 - rr / max(len1, 1e-9))
     P2 = lerp(C, G, rr / max(len_u, 1e-9))
@@ -209,7 +223,10 @@ def offset_ring(P, e, bow=False):
         mv = na + nb
         mv /= max(np.linalg.norm(mv), 1e-12)
         wz = (1.0 - 0.8 * sstep((P[i][1] - 0.40) / 0.20)) if bow else 1.0 - sstep((P[i][1] - 0.18) / 0.12)
-        out.append(P[i] + e * wz * mv / max(float(mv @ na), 0.6))
+        step = e * wz * mv / max(float(mv @ na), 0.6)
+        if bow:
+            step[1] = max(step[1], 0.0)   # the stem-edge round widens the bow but never drops below the keel line
+        out.append(P[i] + step)
     return out
 
 
@@ -217,7 +234,7 @@ def shear_x(x, z):
     w = 1.0 - sstep((x - X_STERN) / 0.6)
     x = x + (channel(5, X_STERN) - z) * math.tan(RAKE) * w
     wb = sstep((x - 2.45) / (X_BOW - 2.45))   # short stem rakes: deck tip is the most forward point
-    return x - min(0.35, max(channel(5, X_BOW) - 0.0125 - z, 0.0)) * math.tan(BOW_RAKE) * wb
+    return x - min(0.55, max(channel(5, X_BOW) - 0.0125 - z, 0.0)) * math.tan(BOW_RAKE) * wb
 
 
 def build(out_name="Hull"):

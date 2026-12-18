@@ -27,6 +27,8 @@ namespace FoilLab
         public static bool ShowHud { get => PlayerPrefs.GetInt(P + "hud", 1) == 1; set => PlayerPrefs.SetInt(P + "hud", value ? 1 : 0); }
         public static bool CameraShake { get => PlayerPrefs.GetInt(P + "camShake", 1) == 1; set => PlayerPrefs.SetInt(P + "camShake", value ? 1 : 0); }
         /// <summary>Mouse steering moves the tiller (push / pull: the tiller goes the way the mouse goes, so the bow goes the other way). Off (default): direct heading, the bow goes the way the mouse goes.</summary>
+        /// <summary>Gamepad rumble: slams, and a low buzz that follows the load on the tiller.</summary>
+        public static bool PadRumble { get => PlayerPrefs.GetInt(P + "padRumble", 1) == 1; set => PlayerPrefs.SetInt(P + "padRumble", value ? 1 : 0); }
         public static bool RealisticTiller { get => PlayerPrefs.GetInt(P + "realTiller", 0) == 1; set => PlayerPrefs.SetInt(P + "realTiller", value ? 1 : 0); }
         public static bool SeenControls { get => PlayerPrefs.GetInt(P + "seenControls", 0) == 1; set => PlayerPrefs.SetInt(P + "seenControls", value ? 1 : 0); }
 

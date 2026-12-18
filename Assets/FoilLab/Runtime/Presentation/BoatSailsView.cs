@@ -239,6 +239,7 @@ namespace FoilLab
 
         void LateUpdate()
         {
+            if (runner != null && runner.Sim != null && _root != null && _root.gameObject.activeSelf && runner.Sim.Boat.Id != "hobie") { Refresh(); return; }   // a stale Hobie 14 rig inside another class
             if (runner == null || runner.Sim == null || _root == null || !_root.gameObject.activeSelf || _sails == null) return;
             runner.GetInterpolatedPose(out var pos, out var rot);
             _root.SetPositionAndRotation(pos, rot);

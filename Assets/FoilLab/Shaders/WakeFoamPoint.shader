@@ -144,6 +144,7 @@ Shader "FoilLab/WakeFoamPoint"
             {
                 float4 positionCS : SV_Position;
                 float2 uv : TEXCOORD0;          // disc space, -1..1
+                float2 grain : TEXCOORD4;        // grain cells per radius, projected visibility
                 float4 data : TEXCOORD1;        // seed, strength, ageFrac, detail 0..1
                 float4 irr : TEXCOORD2;         // rgb irradiance * fog transmittance, w fragment dissolve keep
                 float4 fogAdd : TEXCOORD3;      // xyz fog in-scatter (affine fog: col = albedo * irr + fogAdd), w Voronoi LOD 0..1
@@ -172,6 +173,8 @@ Shader "FoilLab/WakeFoamPoint"
                 float radius = p.misc.x * rScale * (0.75 + 0.45 * p.misc.z);
 
                 float3 centreWS = p.posAge.xyz;
+                float2 dc = centreWS.xz - _WorldSpaceCameraPos.xz;
+                centreWS.y -= dot(dc, dc) * 9.76e-8; // same curvature as FL_WaterSurface
                 float4 centreCS = TransformWorldToHClip(centreWS);
                 float3 toCam = _WorldSpaceCameraPos - centreWS;
                 float camDist = length(toCam);
@@ -219,7 +222,7 @@ Shader "FoilLab/WakeFoamPoint"
                 keep *= lerp(1.0, dissolve, small);
                 float fragDissolve = lerp(dissolve, 1.0, small);
 
-                if (FL_FoamHash01(poolId, p.misc.y) >= keep)
+                if (FL_FoamHash01((uint)(p.misc.y * 16777216.0), p.misc.y) >= keep)
                 {
                     OUT.positionCS = float4(2.0, 2.0, 2.0, 1.0);
                     return OUT;
@@ -229,6 +232,9 @@ Shader "FoilLab/WakeFoamPoint"
                 float3 posWS = centreWS + float3(corner.x, 0.0, corner.y) * drawnRadius;
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.uv = corner;
+                // A carrier covers many ~10 mm grains. Filter them back to mean coverage
+                // as the projected grain diameter drops below a pixel.
+                OUT.grain = float2(drawnRadius / 0.010, smoothstep(0.9, 2.4, pxPerMetre * 0.010));
                 OUT.data = float4(p.misc.y, p.misc.z, ageFrac, detail);
 
                 // Per-vertex lighting (see header). Dome normal tilt fades with detail so tiny discs shade
@@ -335,7 +341,9 @@ Shader "FoilLab/WakeFoamPoint"
                 // far disc skip the hash entirely, which is most fragments.
                 float coverage = saturate(0.5 + (edge - r) / max(aa, 1e-4));
                 float keepEdge = min(coverage, IN.irr.w);
-                float vorAmt = saturate(_VoronoiStrength) * IN.fogAdd.w;
+                // A disc only a few grains across IS a grain: draw it plain (round, dome-lit) instead of painting a
+                // Voronoi lace inside it. Only large carrier discs (4+ grain cells per radius) get the pattern.
+                float vorAmt = saturate(_VoronoiStrength) * IN.fogAdd.w * smoothstep(1.5, 4.0, IN.grain.x);
                 float dither = 1.0;
                 if (keepEdge < 0.999 || vorAmt > 0.002)
                 {
@@ -349,12 +357,14 @@ Shader "FoilLab/WakeFoamPoint"
                 float erode = saturate(smoothstep(0.12, 0.88, ageFrac) * _AgeErosion);
                 float strandMask = 0.0, poreMask = 0.0, junctionMask = 0.0;
                 float bubbleRim = 0.0, bubbleCore = 0.0;
+                float grainLight = 1.0;
                 [branch] if (vorAmt > 0.002)
                 {
                     uint seedBits = (uint)(seed * 16777216.0);
                     // Cells enlarge as the foam ages (scale 1.22x young to 0.68x old) and pack tighter in
                     // strong, freshly churned foam. Rotation is per particle: cluster discs interleave.
-                    float scale = max(_VoronoiScale, 0.1) * lerp(1.22, 0.68, erode) * (0.9 + 0.25 * strength);
+                    float scale = lerp(max(_VoronoiScale, 0.1), IN.grain.x, 0.8)
+                                * lerp(1.12, 0.78, erode) * (0.9 + 0.2 * strength);
                     float w = _StrandWidth * lerp(1.5, 0.55, erode) * (0.8 + 0.4 * strength);
                     float rotS, rotC;
                     sincos(seed * 6.2831853, rotS, rotC);
@@ -368,6 +378,11 @@ Shader "FoilLab/WakeFoamPoint"
                     float f1, f2, f3, cellRand;
                     int2 id1, id2;
                     FL_FoamVoronoi(q, seedBits, f1, f2, f3, cellRand, id1, id2);
+                    float grainRadius = lerp(0.34, 0.56, cellRand);
+                    float dome = sqrt(saturate(1 - f1 * f1 / (grainRadius * grainRadius)));
+                    grainLight += IN.grain.y * vorAmt * (0.34 * dome - 0.13);
+                    float openEdge = smoothstep(0.48, 0.87, r) * (1 - 0.4 * strength);
+                    if (f1 > grainRadius && cellRand < openEdge * IN.grain.y * vorAmt) discard;
                     float edgeDist = 0.5 * (f2 - f1);   // ~distance to the cell border, cell units
                     // AA band from the pixel footprint, capped so a mid-size disc's pore boundary stays a
                     // boundary instead of a wide dither-speckle zone (vorAmt handles the rest of the fade).
@@ -446,7 +461,7 @@ Shader "FoilLab/WakeFoamPoint"
                 albedo += (bubbleRim * 0.15 - bubbleCore * 0.08) * vorAmt;
                 albedo = clamp(albedo, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));   // reflectance cap, see header
 
-                float3 col = albedo * IN.irr.rgb + IN.fogAdd.rgb;
+                float3 col = albedo * grainLight * IN.irr.rgb + IN.fogAdd.rgb;
                 return float4(col, 1.0);
             }
             ENDHLSL

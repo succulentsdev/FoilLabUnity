@@ -135,7 +135,7 @@ namespace SailingSim.UI
         void Restart()
         {
             RestoreTime(); IsOpen = false;
-            if (RestartOverride != null) { RestartOverride(); return; }
+            if (RestartOverride != null) { RestartOverride(); UIAnimator.Fade(_overlay, 0f, 0.2f); return; }   // in place: the overlay has to go
             if (onRestart.GetPersistentEventCount() > 0) { onRestart.Invoke(); UIAnimator.Fade(_overlay, 0f, 0.2f); }
             else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }

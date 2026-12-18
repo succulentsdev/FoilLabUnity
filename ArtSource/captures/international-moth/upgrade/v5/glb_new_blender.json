@@ -1,0 +1,71 @@
+{
+ "blender_import_tris": 79042,
+ "bounds_blender_min": [
+  -2.134,
+  -1.1205,
+  -1.1216
+ ],
+ "bounds_blender_max": [
+  2.069,
+  1.1205,
+  1.202
+ ],
+ "bounds_gltf_size_xyz": [
+  4.203,
+  2.3236,
+  2.241
+ ],
+ "bounds_gltf_min": [
+  -2.134,
+  -1.1216,
+  1.1205
+ ],
+ "pivots_gltf": {
+  "Pivot_Boom": [
+   0.6875,
+   0.518,
+   -0.0
+  ],
+  "Pivot_Centerboard": [
+   0.1975,
+   0.27,
+   -0.0
+  ],
+  "Pivot_Flap_Main": [
+   0.2025,
+   -1.05,
+   -0.0
+  ],
+  "Pivot_Mast": [
+   0.7175,
+   0.368,
+   -0.0
+  ],
+  "Pivot_Rudder": [
+   -2.0275,
+   0.2952,
+   -0.0
+  ],
+  "Pivot_Flap_Rudder": [
+   -2.0925,
+   -0.98,
+   -0.0
+  ],
+  "Pivot_Wand": [
+   2.052,
+   0.2617,
+   -0.0
+  ]
+ },
+ "mesh_objects": 72,
+ "pivot_delta_vs_spec_mm": {
+  "Pivot_Mast": 0.5,
+  "Pivot_Boom": 0.5,
+  "Pivot_Centerboard": 0.5,
+  "Pivot_Rudder": 0.5,
+  "Pivot_Wand": 0.3,
+  "Pivot_Flap_Main": 0.5,
+  "Pivot_Flap_Rudder": 0.5
+ },
+ "pivots_missing": []
+}

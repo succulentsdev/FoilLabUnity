@@ -58,6 +58,8 @@ namespace FoilLab
             Build();
         }
 
+        void OnDestroy() => Waves?.SetSpectral(false);
+
         /// <summary>Create the sim (and sea) for a boat class; null keeps the settings' class.</summary>
         public void Build(string boatClass = null) => Build(boatClass, null, null, null);
 
@@ -78,14 +80,24 @@ namespace FoilLab
             _tuning = tuning != null ? tuning : Resources.Load<BoatTuningPreset>("BoatTuning/" + Sim.Boat.Id);
             s.controls.SmallCatRealistic = s.smallCatRealisticMode || (_tuning != null && _tuning.smallCatRealisticMode);
             var start = FoilLabLaunch.TestMode ? null : GeoFrame.StartFor(FoilLabLaunch.Lake);
+            // San Diego Bay starts at 15 kt true wind, whatever a stale settings asset or an earlier session left in controls
+            if (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "sandiego") s.controls.Tws = 15;
+            var startPatch = ControlPatch.From(s.controls);
+            // San Diego: the helm holds the settings' TWA, and the heading target follows it every step (FoilSim: PsiTarget = PsiForTwa(Twa)), so anything but 90 turns the boat away from the beam reach at the start
+            if (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "sandiego") startPatch.Twa = 90;
             Sim.Reset(new ResetOptions
             {
-                Controls = ControlPatch.From(s.controls), U0 = px.HasValue ? 2.0 : s.startSpeed, Model = s.physicsModel,
+                Controls = startPatch, U0 = px.HasValue ? 2.0 : s.startSpeed, Model = s.physicsModel,
                 // Garda: the frame (bearing 100) puts the sim wind from 190, the Ora up the lake. Start on the tack whose beam reach heads west
                 // (compass 280, TackSide -1; TackSide 1 would head east, 100): the spawn sits in the northern fjord 1.1 km off the sheer Rocchetta / Ponale
                 // wall (compass ~300 from the spawn), so the boat starts facing it, Riva ahead to starboard, Torbole astern.
-                Px = px ?? start?.x, Pz = pz ?? start?.y, TackSide = tackSide ?? (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "garda" ? -1 : (int?)null),
+                Px = px ?? start?.x, Pz = pz ?? start?.y, TackSide = tackSide ?? (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "garda" ? -1 : !px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "sandiego" ? 1 : (int?)null),   // San Diego: wind veered to the north (WeatherDriver), starboard-tack beam reach heads west along the skyline
             });
+            // San Diego: WeatherDriver veers the wind -97.5 deg (from 195) and the heading follows it (psi = -veer, compass = bearing - psi = 105, ESE along the
+            // downtown waterfront), but the veer only arrives on the first fixed step, so the boat would start on the unveered heading (202.5, at Coronado) and
+            // turn slowly. Start on the final heading.
+            if (!px.HasValue && !FoilLabLaunch.TestMode && FoilLabLaunch.Lake == "sandiego")   // any physics model: Legacy has no veer, so the boat just sails 160 on a broad reach instead of facing Coronado
+            { Sim.St.Psi = 97.5 * Math.PI / 180.0; Sim.St.PsiTarget = Sim.St.Psi; }
             _appliedControls = s.controls.Clone();
             if (_tuning != null) { _tuning.ApplyTo(Sim.Boat, Waves); _tuningRev = _tuning.Revision; Sim.SyncSmallCatConfig(); }
             Demo = null;
@@ -117,11 +129,11 @@ namespace FoilLab
         /// <summary>PlayerMarina: become class `id` lying at rest at (px, pz) on heading psi (web frame, radians), e.g. on boarding
         /// a boat moored in a slip. Like <see cref="SwapBoatClass"/> it rebuilds the sim and sea and raises <see cref="Rebuilt"/>; it
         /// also works for the class already sailed. Same-step pose: nothing is drawn sliding in from the class's default start.</summary>
-        public void BuildAt(string id, double px, double pz, double psi, double u0 = 0)
+        public void BuildAt(string id, double px, double pz, double psi, double u0 = 0, int? tackSide = null)
         {
             if (string.IsNullOrEmpty(id) || double.IsNaN(px + pz + psi)) return;
             settings.boatClass = id;
-            Build(id, px, pz, null);
+            Build(id, px, pz, tackSide);
             var st = Sim.St;
             st.Psi = st.PsiTarget = psi; st.U = u0; st.W = 0; st.R = 0;
             Sim.Step(0);

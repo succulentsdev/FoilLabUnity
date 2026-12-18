@@ -1,13 +1,13 @@
 {
  "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/web/sb2022_IMG_0172.jpg",
  "source": "https://www.sailingscuttlebutt.com/wp-content/uploads/2022/03/IMG_0172.jpg (Royal Oak, 2022; reference only, not committed)",
- "notes": "Hand-traced 2026-12-16 in original-image pixels (1440x1064). Near side-on, sailing: heeled slightly and pitched bow-up a few degrees, the stern partly in spray, so this trace is good to a few cm. Horizontal is taken from the aft keel (transom foot to keel_ref), which assumes the flat aft bottom the class is known for. Scale is the 5.486 m hull from transom to bow deck tip.",
+ "notes": "Hand-traced 2026-12-16 in original-image pixels (1440x1064). Near side-on, sailing: heeled slightly and pitched bow-up a few degrees, the stern partly in spray, so this trace is good to a few cm. Horizontal is taken from the aft keel (transom foot to keel_ref), which assumes the flat aft bottom the class is known for. Scale is the 5.486 m hull from transom to bow deck tip. 2026-12-18 correction: bow_tip/last sheer point (975,826) was the bowsprit end, not the hull; the hull's stem face is the vertical edge at x~968 px (deck top ~y834, forefoot corner ~y881 on a 6x zoom). Keel points re-read on the same zoom. Last keel points stop at x=950 px: the gate samples the model every 2.5 cm, and a point on the near-vertical stem face (forefoot corner) is ill-conditioned there; the forefoot corner height is judged on the Honda side scan stem points instead.",
  "loa": 5.486,
  "tolerance_m": 0.08,
  "anchors": {
   "bow_tip": [
-   975,
-   826
+   968,
+   834
   ],
   "transom_top": [
    493,
@@ -22,7 +22,49 @@
    935
   ]
  },
- "sheer": [
+ "sheer": [],
+ "keel": [
+  [
+   730,
+   935
+  ],
+  [
+   800,
+   925
+  ],
+  [
+   820,
+   920
+  ],
+  [
+   880,
+   904
+  ],
+  [
+   920,
+   895
+  ],
+  [
+   950,
+   886
+  ]
+ ],
+ "uncertain": {
+  "sheer": [],
+  "keel": [
+   [
+    920,
+    895
+   ],
+   [
+    950,
+    886
+   ]
+  ],
+  "reason": "aft keel is near the spray. Sheer is NOT checked from this photo (list emptied, points kept in sheer_not_checked): the photo is heeled by an unsolved angle the gate cannot solve, which deepens the apparent keel-to-sheer depth by 0.15-0.2 m forward of x=1 m; the Honda side scan, which solves heel, checks the deck line instead. Last two keel points (920,895),(950,886) are uncertain: Grant's own outline of the Honda photo (refs/grant_hull_lines_honda.png) draws the keel as ONE straight line into the stem foot, and this heel-blind gate reads the heeled (solved ~15 deg) bottom silhouette near the bow as a stronger forward curve; the heel-solving Royal Oak side scan fits the straight keel within 5 cm."
+ },
+ "max_pitch_deg": 3.0,
+ "sheer_not_checked": [
   [
    493,
    900
@@ -44,49 +86,8 @@
    836
   ],
   [
-   975,
-   826
+   966,
+   833
   ]
- ],
- "keel": [
-  [
-   730,
-   935
-  ],
-  [
-   820,
-   918
-  ],
-  [
-   880,
-   905
-  ],
-  [
-   920,
-   895
-  ],
-  [
-   960,
-   882
-  ],
-  [
-   970,
-   879
-  ]
- ],
- "uncertain": {
-  "sheer": [
-   [
-    493,
-    900
-   ],
-   [
-    730,
-    872
-   ]
-  ],
-  "keel": [],
-  "reason": "aft deck edge behind the rack and crew. The transom foot (in spray, and the raked transom) is an anchor only, not a checked point."
- },
- "max_pitch_deg": 3.0
+ ]
 }

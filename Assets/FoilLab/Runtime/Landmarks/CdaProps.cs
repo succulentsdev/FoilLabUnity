@@ -147,7 +147,7 @@ namespace FoilLab
             if (_planks != null && !_planks.Empty) add("cda finger decks", _planks.ToMesh("cda finger decks"), 0.003f, plankMat, false);
             _planks = null;
             var mounds = Islets(q, city, add);
-            if (!CdaAstra.Enabled) Conifers(q, city, mounds, baseMat, add);   // Astra's Quiet Pine scatter (CdaAstra.Start) replaces the pines / firs when its export is in
+            Conifers(q, city, mounds, baseMat, add);   // with Astra's export in, only outside the lidar scatter's coverage (CdaAstra.CoversTrees): its Quiet Pine scatter plants the rest
             Shoreline(q, city, add);
             Debug.Log($"CdaProps: {BuildingCount} buildings ({StorefrontCount} storefronts), {DockCount} OSM docks + {PrivateDockCount} private docks, {SlipCount} finger slips ({CoverCount} covered), " +
                       $"{BoatCount} moored boats, {KioskCount} kiosks, {TourBoatCount} tour boats, " +
@@ -670,7 +670,7 @@ namespace FoilLab
                     for (float z = bb.yMin; z < bb.yMax && TreeCount < Cap; z += sp)
                     {
                         var p = new Vector2(x + ((float)rng.NextDouble() - 0.5f) * sp * 0.9f, z + ((float)rng.NextDouble() - 0.5f) * sp * 0.9f);
-                        if (!CdaCity.Inside(p, poly)) continue;
+                        if (!CdaCity.Inside(p, poly) || CdaAstra.CoversTrees(p.x, p.y)) continue;
                         long key = ((long)Mathf.FloorToInt(p.x / 5f) << 32) ^ (uint)Mathf.FloorToInt(p.y / 5f); if (near.Contains(key)) continue;
                         float y; Mound on = null; foreach (var m in mounds) if (m.Bounds.Contains(p) && CdaCity.Inside(p, m.Poly)) on = m;
                         if (on != null) { y = MoundY(on, p); if (y < 1.4f) continue; }
@@ -720,7 +720,7 @@ namespace FoilLab
                     {
                         int cx = Mathf.FloorToInt(x / Stride), cz = Mathf.FloorToInt(z / Stride);
                         var p = new Vector2(x + (CdaForest.Rand(cx, cz, 4716u, 0) - 0.5f) * Stride, z + (CdaForest.Rand(cx, cz, 4716u, 1) - 0.5f) * Stride);
-                        if (!CdaCity.Inside(p, poly)) continue;
+                        if (!CdaCity.Inside(p, poly) || CdaAstra.CoversTrees(p.x, p.y)) continue;
                         if (city.Occupied(p.x, p.y) || city.InArea(CdaCity.AreaKind.Beach, p, 3) || city.InArea(CdaCity.AreaKind.Green, p, 2) || city.InArea(CdaCity.AreaKind.Bunker, p, 2)) continue;
                         Mound on = null; foreach (var m in mounds) if (m.Bounds.Contains(p) && CdaCity.Inside(p, m.Poly)) on = m;
                         CdaForest.Site site; float inland, y;

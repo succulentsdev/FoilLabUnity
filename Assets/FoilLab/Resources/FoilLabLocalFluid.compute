@@ -1,5 +1,7 @@
 #pragma kernel Step
 #pragma kernel StepWithBudget LOCAL_FLUID_BUDGET
+#pragma kernel CopyRudderPatch
+#pragma kernel InjectRudder
 #pragma kernel Exchange
 #pragma kernel ResolveExchange
 
@@ -134,12 +136,21 @@ float3 HullForcing(float2 position)
             float side = offset < 0.0 ? -1.0 : 1.0;
             float aft = max(0.0, span - axial);
             float flare = max(0.0, (a.z - b.z) / spacing);
-            float entry = surge * flare + max(0.0, side * velocity.y);
-            float reach = min(BandReach - 2.0 * _Dx, 2.0 * (0.72 * entry + 0.05 * surge) * (0.62 * entry + 0.08 * surge) / Gravity);
+            // Mean ballistic return of the side sheet. Leave clear water
+            // between the skin and the landing band when the fan opens up.
+            float entry = max(0.0, surge * min(flare, 0.55) + side * velocity.y);
+            float impact = smoothstep(0.17, 1.35, velocity.z);
+            float shoulder = smoothstep(0.03, 0.16, flare) * smoothstep(3.1, 7.5, surge);
+            float lift = min(0.41 * surge + 0.55 * impact, 0.80 * entry + (0.046 + 0.16 * shoulder) * surge + 1.28 * impact);
+            float spread = min(0.62 * surge + impact, 0.77 * entry + (0.085 + 0.23 * shoulder) * surge + 1.15 * impact);
+            float reach = 2.0 * lift * spread / Gravity;
             float inner = smoothstep(-1.5 * _Dx, 0.0, outside);
             float skin = inner * (1.0 - smoothstep(0.0, 0.035 + 0.022 * aft + _Dx, outside)) * smoothstep(0.0, 0.3 * span, aft);
-            float splash = inner * (1.0 - smoothstep(0.5 * reach, reach + 2.0 * _Dx, outside))
-                * smoothstep(1.04, 4.76, surge) * smoothstep(0.12, 0.85, entry + 0.5 * max(0.0, velocity.z));
+            float footprint = 1.8 * _Dx + 0.35 * reach;
+            float splash = inner * (1.0 - smoothstep(0.0, footprint, abs(outside - 0.75 * reach)))
+                * (1.0 - smoothstep(BandReach - 0.15, BandReach, outside))
+                * max(smoothstep(1.65, 5.1, surge), impact * smoothstep(0.65, 2.3, surge))
+                * smoothstep(0.12, 0.85, entry + 0.5 * max(0.0, velocity.z));
             // Entrainment comes in bursts: patches fixed in the water, so the band is broken along its length.
             float burst = 0.62 + 0.38 * sin(dot(position, float2(2.3, 1.1))) * sin(dot(position, float2(-0.9, 1.9)) + 1.0);
             forcing.z += (1.7 * skinPower * skin + 1.3 * _SplashGain * splash) * burst;
@@ -212,9 +223,62 @@ void Step(uint3 dispatchID : SV_DispatchThreadID)
     _StateOut[cell] = damping * float4(clamp(height, -0.8, 0.8), clamp(positiveFaces, -5.0, 5.0), foam);
 }
 
+int4 _RudderPatch; // grid origin and extent in cells
+float4 _RudderPath; // previous and current wet crossing, in grid-local metres
+float4 _RudderAxis; // direction of travel and signed dipole strength in grid axes
+float4 _RudderDuration; // local solver seconds and foam rate
+
+[numthreads(8, 8, 1)]
+void CopyRudderPatch(uint3 id : SV_DispatchThreadID)
+{
+    if (any(int2(id.xy) >= _RudderPatch.zw)) return;
+    int2 cell = _RudderPatch.xy + int2(id.xy);
+    _StateOut[cell] = _StateIn.Load(int3(cell, 0));
+}
+
+float RudderProfile(float2 offset, float2 inverseRadius)
+{
+    float2 q = offset * inverseRadius;
+    float edge = saturate(1.0 - dot(q, q));
+    return edge * edge;
+}
+
+[numthreads(8, 8, 1)]
+void InjectRudder(uint3 id : SV_DispatchThreadID)
+{
+    if (any(int2(id.xy) >= _RudderPatch.zw)) return;
+    int2 cell = _RudderPatch.xy + int2(id.xy);
+    float2 p = (float2(cell) + 0.5) * _Dx;
+    float2 forward = _RudderAxis.xy;
+    float2 right = float2(-forward.y, forward.x);
+    float2 faceX = 0.5 * _Dx * float2(forward.x, right.x);
+    float2 faceZ = 0.5 * _Dx * float2(forward.y, right.y);
+    float2 invRadius = 1.0 / float2(0.18, 0.10);
+    float2 invFoamRadius = 1.0 / float2(0.13, 0.08);
+    float height = 0.0;
+    float foam = 0.0;
+    [unroll]
+    for (int tap = 0; tap < 4; ++tap)
+    {
+        float2 dp = p - lerp(_RudderPath.xy, _RudderPath.zw, (tap + 0.5) * 0.25);
+        float2 q = float2(dot(dp, forward), dot(dp, right));
+        // A compact face divergence displaces water into a ridge and trough without adding volume.
+        float2 slopes = float2(RudderProfile(q - faceX, invRadius) - RudderProfile(q + faceX, invRadius),
+                              RudderProfile(q - faceZ, invRadius) - RudderProfile(q + faceZ, invRadius));
+        height += dot(slopes, _RudderAxis.zw) * (0.10 / _Dx);
+        foam += RudderProfile(q + float2(0.06, 0.0), invFoamRadius);
+    }
+    float4 state = _StateIn.Load(int3(cell, 0));
+    state.x = clamp(state.x + 0.25 * _RudderDuration.x * height, -0.8, 0.8);
+    state.w = saturate(state.w + 0.25 * _RudderDuration.x * _RudderDuration.y * foam);
+    _StateOut[cell] = state;
+}
+
 // One thread per spray slot. Birth time identifies reuse of a ring slot.
 // Fixed-point atomic scatter avoids races when several droplets hit one cell.
 StructuredBuffer<float4> _Flights;
+// Compact visual events. One entry per slot at most, plus a count in element zero.
+RWStructuredBuffer<uint4> _Landings;
 RWStructuredBuffer<int4> _Exchange;
 RWTexture2D<float2> _FlightStatus;
 // Last world position, unsettled volume and cumulative quiet returns by slot.
@@ -302,6 +366,12 @@ void Exchange(uint3 id : SV_DispatchThreadID)
         }
         if (age > 0.065 && data.x > -1e5 && v.y < 0.4 && p.y <= data.x + fade * eta)
         {
+            if (ledger.z > 0 && v.y < 0 && fade > 0)
+            {
+                uint hit;
+                InterlockedAdd(_Landings[0].x, 1u, hit);
+                _Landings[hit + 1] = asuint(float4(p.x, -p.z, -v.y, ledger.z));
+            }
             Transfer(cell, ledger.z, v);
             ledger.z = 0;
             status.y = 1;

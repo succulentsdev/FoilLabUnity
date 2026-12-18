@@ -32,6 +32,10 @@ namespace FoilLab
         public float ripple = 0.006f;
         [Tooltip("Frequency of the ripple (Hz) in light and in strong wind. A second layer runs 1.29 times faster.")]
         public Vector2 rippleHz = new Vector2(10f, 14f);
+        [Tooltip("Wavenumber scale of the ripple along the sail (1 = as the main, lower = fewer, bigger flaps).")]
+        public float rippleSpace = 1f;
+        [Tooltip("How fast the ripple builds with wind: amplitude follows (wind factor) ^ this (1 = linear, higher = nothing in light air).")]
+        public float rippleCurve = 1f;
         [Tooltip("How tightly the ripple keeps to the leech (higher = closer to the edge).")]
         public float leechPower = 5f;
         [Tooltip("Shake of the forward panel when the sail luffs (m).")]
@@ -50,7 +54,7 @@ namespace FoilLab
         public static SailLoadTuning Jib() => new SailLoadTuning
         {
             camber = 0.05f, draftPosition = 0.47f, sheetFlatten = 0.5f, twist = 0.04f, pillow = 0f, pulse = 0.014f,
-            ripple = 0.016f, leechPower = 3f, luffFlutter = 0.06f, luffBubble = 0.07f, footBand = 0f, clewPin = 0.12f,
+            ripple = 0.045f, rippleHz = new Vector2(6f, 2.8f), rippleSpace = 0.45f, rippleCurve = 1.8f, leechPower = 3f, luffFlutter = 0.06f, luffBubble = 0.07f, footBand = 0f, clewPin = 0.12f,
         };
     }
 
@@ -63,6 +67,11 @@ namespace FoilLab
         struct Target { public Renderer R; public float Face; public int Mode; }
         readonly List<Target> _targets = new List<Target>(4);
         readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
+        /// <summary>A repaint of this sail (an AI boat's colours): the driver owns the renderers' property block and rewrites it every frame,
+        /// so a colour or print set on the renderers from outside would be wiped; it rides in the driver's block instead.</summary>
+        public bool Tinted; public Color Tint = Color.white; public Texture TintMap;
+        /// <summary>A two-sided livery: a target whose material shows StockB (the far side, mirrored lettering) takes TintMapB.</summary>
+        public Texture TintMapB, StockB;
         readonly SailLoadTuning _t; readonly bool _jib; readonly float _battens;
         double _q = -1, _tension, _luff, _env, _pPulse, _pSlow, _pRipA, _pRipB;
         Vector4 _phases;
@@ -112,14 +121,21 @@ namespace FoilLab
             _mpb.SetVector(B, new Vector4(camber, draftPow, twist, (float)(t.pillow * drive)));
             var phases = new Vector4((float)_pPulse, (float)_pSlow, (float)_pRipA, (float)_pRipB);
             _mpb.SetVector(Cp, dt > 0f ? _phases : phases); _mpb.SetVector(C, phases); _phases = phases;
-            _mpb.SetVector(D, new Vector4((float)(t.pulse * _q * env * (0.5 + 0.5 * load)), (float)(t.ripple * blow * env * (1 + 1.5 * _luff)),
+            _mpb.SetVector(D, new Vector4((float)(t.pulse * _q * env * (0.5 + 0.5 * load)), (float)(t.ripple * Math.Pow(blow, Math.Max(t.rippleCurve, 0.1f)) * env * (1 + 1.5 * _luff)),
                 (float)(t.luffFlutter * _luff * breeze * env), (float)(t.luffBubble * chord * _luff * breeze * env)));
             _mpb.SetVector(E, new Vector4(_battens, t.footBand, Mathf.Max(t.leechPower, 0.5f), (float)(t.micro * _q * env)));
-            _mpb.SetVector(F, new Vector4(t.clewPin, (float)_luff, 0f, 0f));
+            _mpb.SetVector(F, new Vector4(t.clewPin, (float)_luff, Mathf.Max(t.rippleSpace, 0.05f), 0f));
             if (grid != null) _mpb.SetVectorArray(Grid, grid);
+            if (Tinted) _mpb.SetColor("_BaseColor", Tint);
             for (int i = 0; i < _targets.Count; i++)
             {
                 var tg = _targets[i]; if (tg.R == null) continue;
+                if (Tinted && TintMap != null)
+                {
+                    var sm = tg.R.sharedMaterial;
+                    bool far = TintMapB != null && StockB != null && sm != null && sm.HasProperty("_BaseMap") && sm.GetTexture("_BaseMap") == StockB;
+                    _mpb.SetTexture("_BaseMap", far ? TintMapB : TintMap);
+                }
                 _mpb.SetVector(A, new Vector4(tg.Mode, tg.Face, lee, slack));
                 tg.R.SetPropertyBlock(_mpb);
             }

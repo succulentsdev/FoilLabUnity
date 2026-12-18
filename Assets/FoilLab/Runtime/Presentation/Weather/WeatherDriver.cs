@@ -101,6 +101,8 @@ namespace FoilLab
                 double start = p != null ? p.startHour : 10.0;
                 Weather.Clock.Set(System.DateTime.UtcNow.Year, doy, start, utc);
             }
+            // San Diego: the frame's breeze is WNW (292.5); veer it -42.5 deg to a WSW (250) wind so the starboard-tack beam reach (fastest point of sail) heads 160, down the downtown waterfront (the Embarcadero runs ~175 off the cruise piers, bending to ~130 past the Marriott marina)
+            if (Venue != lake) WindDirOffsetDeg = lake == "sandiego" && !FoilLabLaunch.TestMode ? -97.5f : 0f;   // wind from 195: beam reach heads 105, the whole skyline (bearings 97-126 from the spawn) sits dead ahead in the frame
             Venue = lake; _profileFor = p; ConfigVersion++;
         }
 

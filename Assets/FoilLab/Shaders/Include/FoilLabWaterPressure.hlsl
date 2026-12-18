@@ -64,7 +64,7 @@ float2 FL_LocalHullBlend(float2 pw)
         float lip = shape.x > 0.0 && max(load.x, load.y) > 0.0
             ? (1.0 - smoothstep(shape.y + shape.w, shape.y + 3.0 * shape.w, cross))
             * smoothstep(-2.0 * shape.w, -0.5 * shape.w, aft)
-            * (1.0 - smoothstep(load.w, load.w + max(0.6, 2.0 * shape.w), aft)) : 0.0;
+            * (1.0 - smoothstep(load.w, max(load.w + max(0.6, 2.0 * shape.w), 0.73 * shape.x), aft)) : 0.0;
         blend = max(blend, float2(hull, lip));
     }
     return blend;

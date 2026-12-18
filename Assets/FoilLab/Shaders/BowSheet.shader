@@ -1,5 +1,5 @@
 // Rounded breaker built by BowSheetView, drawn between the water and the
-// airborne spray. HDRP lights and environment are pre-exposed in physical mode.
+// airborne spray. Bubble detail comes from the baked FoilLabSprayFoam map (Include/FoilLabSprayFoam.hlsl). HDRP lights and environment are pre-exposed in physical mode.
 Shader "FoilLab/BowSheet"
 {
     Properties
@@ -9,6 +9,10 @@ Shader "FoilLab/BowSheet"
         _Brightness ("Brightness", Range(0.3, 2)) = 1
         _Opacity ("Opacity", Range(0, 1)) = 0.85
         _FoamAmount ("Foam", Range(0, 2)) = 1
+        [NoScaleOffset] _FoamDetail ("Foam detail (FoilLabSprayFoam)", 2D) = "gray" {}
+        _FoamDetailTile ("Foam detail tile (m)", Range(0.2, 3)) = 0.8
+        _FoamDetailAmount ("Foam detail amount", Range(0, 1.5)) = 1
+        [HideInInspector] _FoamDetailOn ("Foam detail bound", Float) = 0
     }
     SubShader
     {
@@ -30,6 +34,7 @@ Shader "FoilLab/BowSheet"
 
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabWaterPressure.hlsl"
+            #include "Include/FoilLabSprayFoam.hlsl"
 
             float4 _ShallowColor, _FoamColor;
             float _Brightness, _Opacity, _FoamAmount;
@@ -113,7 +118,12 @@ Shader "FoilLab/BowSheet"
                 float folds = fbm(q + 1.3 * vnoise(q * 0.57));
                 float cell = fbm(q * float2(3.1, 2.8) + folds * 3.0);
                 float grain = vnoise(q * 8 + cell * 2);
-                float film = 0.54 * folds + 0.34 * cell + 0.12 * grain - (0.15 + 0.44 * v*v + 0.10 * v * (1-grain));
+                // Baked bubble detail in metres on the sheet (along the hull x up the face), streaming up the
+                // face toward the lip. Its lace density pulls the film's holes onto bubble walls.
+                float2 sheetM = float2(i.uv0.z, v * max(0.1, 3.0 * i.uv1.y) - uTime * 0.35 * min(6.0, i.uv1.z)) + seed;
+                float4 fd = FL_FoamDetail(sheetM);
+                float film = 0.54 * folds + 0.34 * cell + 0.12 * grain - (0.15 + 0.44 * v*v + 0.10 * v * (1-grain))
+                           + 0.12 * (fd.g - 0.5) * lerp(0.4, 1.0, v);
                 float aa = clamp(fwidth(film), 0.012, 0.13);
                 float rim = 1 - smoothstep(0.01, 0.047 + aa, abs(film));
                 float coverage = smoothstep(-aa,aa,film);
@@ -135,14 +145,18 @@ Shader "FoilLab/BowSheet"
                 float back = pow(saturate(dot(-V,L)),4) * transmission;
                 float3 light = amb + sun * (0.075 + 0.54*saturate(dot(N,L)) + 0.22*back);
                 float crown = smoothstep(0.48,0.95,v + 0.39*(cell-0.5));
-                float froth = saturate(crown * (0.58 * rim + 0.48 * smoothstep(0.48,0.77,cell))) * _FoamAmount;
+                float froth = saturate(crown * (0.58 * rim + 0.48 * smoothstep(0.48,0.77,cell)) * (0.55 + 0.9 * fd.r)) * _FoamAmount;
+                // Whitewater where the sheet rises off the churned water at the hull: bubbly lace, not a clear film.
+                float rootFoam = (1 - smoothstep(0.0, 0.28, v)) * smoothstep(0.42, 0.72, fd.g) * (0.35 + 0.65 * fd.r) * saturate(_FoamDetailOn);
+                froth = max(froth, 0.75 * rootFoam * _FoamAmount);
                 float3 tint = lerp(_ShallowColor.rgb * float3(0.52,0.69,0.83), _FoamColor.rgb,
                                    0.03 + 0.12 * transmission * transmission);   // a thin film is clear, not milky
                 float3 glass = lerp(light * tint, SkyAt(R,0.13), fresnel);
                 // Thin glass can have little diffuse opacity, but its grazing edge
                 // still reflects the sky. Keep this narrow so the face stays clear.
                 float edgeReflection = (0.18 + 0.22 * rim) * fresnel * smoothstep(0.48, 0.92, v);
-                float3 col = lerp(glass, light * _FoamColor.rgb * 1.18, saturate(froth)) + sun * shine;
+                float3 col = lerp(glass, light * _FoamColor.rgb * 1.18 * (0.75 + 0.5 * fd.a), saturate(froth)) + sun * shine
+                           + sun * saturate(froth) * smoothstep(0.75, 0.95, fd.b) * (0.15 + 0.45 * back);
                 float body = 1 - smoothstep(0.10, 0.50, v);   // the film tears into holes sooner: a solid sheet to the lip read as a plastic sail
                 float lip = 1 - 0.85 * smoothstep(0.62, 1.0, v + 0.45 * (folds - 0.5));   // ragged, thinning lip instead of the mesh's straight edge
                 float alpha = edge * lip * saturate(amp) * lerp(coverage, 1, body) * _Opacity

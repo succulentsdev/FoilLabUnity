@@ -51,6 +51,11 @@ Shader "FoilLab/Water"
         _SSSPower ("SSS lobe tightness", Range(1, 12)) = 4
         _FresnelF0 ("Schlick F0", Range(0.01, 0.08)) = 0.02
         _FresnelPower ("Schlick exponent", Range(2, 8)) = 5
+        _ArtFresnelFloor ("Art: Fresnel floor (reflectivity looking straight down; 0 = off)", Range(0, 0.25)) = 0.13
+        _ArtFresnelPower ("Art: Fresnel exponent for the art floor curve (lower = reflective sooner)", Range(1.5, 6)) = 3.5
+        _SunSheenStrength ("Art: broad sun-tinted wave sheen (0 = off)", Range(0, 3)) = 1
+        _DeepWaterDesat ("Art: deepen + desaturate the water body (0 = off)", Range(0, 1)) = 0.35
+        _SkyHorizonBias ("Art: pull the sky reflection toward the horizon glow (0 = off)", Range(0, 1)) = 0.4
         _DetailStrength ("Detail normal strength", Range(0, 2)) = 0.7
         _DetailScale ("Detail scale", Range(0.2, 4)) = 1
         _DetailFadeDist ("Detail fade distance (m)", Range(40, 2000)) = 380
@@ -180,6 +185,8 @@ Shader "FoilLab/Water"
         // The rewrite lives in FoilLab/WaterRealistic and is pulled in as a second pass (LightMode SRPDefaultUnlit) so one
         // material, and its uniform sheet, serves both looks. WaterStyleControls enables exactly one of the two passes.
         UsePass "FoilLab/WaterRealistic/FOILLABWATERREALISTIC"
+        // its depth + motion-vector prepass (drawn by FoilLabCustomPasses.WaterDepthPass; LightMode FoilLabWaterPrepass, enabled with the realistic pass)
+        UsePass "FoilLab/WaterRealistic/FOILLABWATERPREPASS"
     }
     Fallback Off
 }

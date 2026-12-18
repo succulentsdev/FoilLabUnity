@@ -99,6 +99,7 @@ namespace FoilLab
                 new Spec { Id = "grass_clump", Src = "Archive/Ground/realisticgrass.glb", Folder = "Ground", Kind = VenuePropKind.Grass, Venues = Everywhere, Lods = One(120), Scale = 0.01f },
                 new Spec { Id = "beach_rock_patch", Src = "Archive/Ground/beachwithscatteredrocks.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(200) },
                 new Spec { Id = "breakwater_coast", Src = "breakwater_coast.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(500), MaxTex = 2048 },
+                new Spec { Id = "breakwater_riprap", Src = "breakwater_riprap.glb", Folder = "Ground", Kind = VenuePropKind.Debris, Venues = SanDiego, Lods = One(900), MaxTex = 1024 },   // breakwater_coast decimated to ~2.5k triangles (Blender), instanced along the riprap chords
                 new Spec { Id = "channel_buoy", Src = "Archive/Ocean/oceanbuoy.glb", Folder = "Ocean", Kind = VenuePropKind.Buoy, Venues = Marinas, Lods = One(900) },
                 new Spec { Id = "rope_coil", Src = "Archive/Other/bundled_rope_coils_vhnmee2s_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = Marinas, Lods = One(80) },
                 new Spec { Id = "wall_kit", Src = "Archive/Other/modular_building_wall_kit_vjqiejkdw_mid.glb", Folder = "Other", Kind = VenuePropKind.Debris, Venues = None, Lods = One(300) },

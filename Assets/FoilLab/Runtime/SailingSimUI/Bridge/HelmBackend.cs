@@ -193,7 +193,7 @@ namespace SailingSim.UI.Bridge
             {
                 var v = _hostVenues[i]; if (v.isFantasy) continue;
                 var loc = FoilLabLocations.Find(v.id);
-                string chart = "chart-v-" + v.id + ".png";
+                string chart = "thumb-chart-v-" + v.id + ".png";
                 bool has = false;
                 try { has = File.Exists(Path.Combine(Application.streamingAssetsPath, "menu", chart)); } catch { }
                 list.Add((new HelmVenue
@@ -257,7 +257,8 @@ namespace SailingSim.UI.Bridge
             switch (p.Sea)
             {
                 case SeaStatePick.CalmGlass: c.windKnots = 4f; c.waveHeightM = 0.05f; break;
-                case SeaStatePick.Strong25: c.windKnots = 25f; c.waveHeightM = Mathf.Max(1.8f * defWave, 0.9f); break;
+                case SeaStatePick.Strong25: c.windKnots = v != null && v.Id == "sandiego" ? 15f : 25f;   // San Diego Bay is held at 15 kt; the strong pick only raises the sea there
+                    c.waveHeightM = Mathf.Max(1.8f * defWave, 0.9f); break;
                 case SeaStatePick.Custom: c.windKnots = p.CustomWindKt; c.waveHeightM = defWave; break;
                 default: c.windKnots = 15f; c.waveHeightM = defWave; break;
             }

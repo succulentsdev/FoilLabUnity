@@ -26,7 +26,10 @@ namespace FoilLab
         public struct Station
         {
             public V3 Edge;
+            public V3 Jet; // Nonzero for a solved hull / wave intersection.
+            public double ContactSpeed;
             public double Surge, Sway, Down, Flare;
+            public double Exposure; // Fraction of section feeding spray, zero for callers without section data.
             public bool Wet;
         }
 
@@ -145,8 +148,10 @@ namespace FoilLab
             if (!a.Wet) return b;
             if (!b.Wet) return f < 1 ? a : b;
             return new Station {
+                Jet = a.Jet + (b.Jet - a.Jet) * f,
+                ContactSpeed = a.ContactSpeed + (b.ContactSpeed - a.ContactSpeed) * f,
                 Edge = a.Edge + (b.Edge - a.Edge) * f, Surge = a.Surge + (b.Surge - a.Surge) * f, Sway = a.Sway + (b.Sway - a.Sway) * f,
-                Down = a.Down + (b.Down - a.Down) * f, Flare = a.Flare + (b.Flare - a.Flare) * f, Wet = true
+                Down = a.Down + (b.Down - a.Down) * f, Flare = a.Flare + (b.Flare - a.Flare) * f, Exposure = a.Exposure + (b.Exposure - a.Exposure) * f, Wet = true
             };
         }
 
@@ -162,11 +167,16 @@ namespace FoilLab
             p.IdY = -3.62 * t + 0.431 * side;
             if (!s.Wet) { p.Alpha = 0; p.Lift = 1; p.Rate = 4.1; p.Ahead = p.Spread = 0; return; }
             double speed = Math.Max(0, s.Surge);
-            double way = Smooth(1.04, 4.76, speed);
-            double entry = Math.Max(0, speed * s.Flare) + Math.Max(0, side * s.Sway);
-            double impact = Smooth(0.09, 0.91, s.Down);
+            double impact = Smooth(0.17, 1.35, s.Down);
+            double way = Math.Max(Smooth(1.65, 5.1, speed), impact * Smooth(0.65, 2.3, speed));
+            // A slender bow sends most of the film aft. Only the part that is
+            // squeezing water out of the section can feed the expanding fan.
+            double entry = Math.Max(0, speed * Clamp(s.Flare, 0, 0.55) + side * s.Sway);
+            bool contact = V3.Dot(s.Jet, s.Jet) > 0.01;
+            if (contact) entry = s.ContactSpeed;
+            double shoulder = Smooth(0.03, 0.16, s.Flare) * Smooth(3.1, 7.5, speed);
             double load = Clamp(1 + 0.6 * side * h.Bias, 0.3, 1.6);
-            double supply = way * Smooth(0.12, 0.85, entry + 0.5 * Math.Max(0, s.Down)) * load;
+            double supply = (s.Exposure > 0 ? s.Exposure : 1) * way * Smooth(0.12, 0.85, entry + 0.5 * Math.Max(0, s.Down)) * load;
             // Grain from smooth noise on the release clock, as chine.js samples its atlas.
             double gr = Noise(p.IdX * 2.1, p.IdY * 2.1) - 0.5;
             double gg = Noise(p.IdX * 2.1 + 17.3, p.IdY * 2.1 - 4.1) - 0.5;
@@ -177,13 +187,76 @@ namespace FoilLab
             // Thicker streams hold together longer as the film between them tears.
             double fin = Math.Sin(31.64 * u + 2.39 * side + 9.43 * t + 0.87 * pulse);
             double survival = Smooth(-0.76, 0.78, 0.62 * fin + 0.47 * pulse + 1.51 * gg + 0.94 * gb);
-            double lift = (0.72 * entry + 0.05 * speed + 0.45 * impact) * pressure * intercept * (0.84 + 0.359 * survival);
-            p.Lift = Clamp(lift, 0.05, Math.Min(4.5, 0.35 * speed + 0.6));
-            p.Spread = (0.62 * entry + 0.08 * speed) * (0.91 + 0.16 * u + 0.26 * gb + 0.12 * pulse) * (1.02 + 0.338 * survival);
+            double lift = (0.80 * entry + (0.046 + 0.16 * shoulder) * speed + 1.28 * impact)
+                * pressure * intercept * (0.84 + 0.359 * survival);
+            p.Lift = Clamp(lift, 0.05, Math.Min(4.5, 0.41 * speed + 0.55 * impact));
+            double spread = (0.77 * entry + (0.085 + 0.23 * shoulder) * speed + 1.15 * impact)
+                * (0.91 + 0.16 * u + 0.26 * gb + 0.12 * pulse) * (1.02 + 0.338 * survival);
+            p.Spread = Math.Min(spread, 0.62 * speed + impact);
             p.Ahead = (0.127 + 0.106 * u) * speed + 0.15 * pulse;
+            if (contact)
+            {
+                // Resolve the fan into the parcel axes so the ribbon, CPU beads and GPU
+                // fragments inherit the same motion. Rising faces can throw a short burst
+                // even on nearly parallel sections where steady flow makes little spray.
+                double bow = Smooth(0.32, 0.92, u);
+                double breaking = Smooth(0.04, 0.65, entry + 0.65 * Math.Max(0, s.Down));
+                supply = s.Exposure * way * breaking * (0.32 + 0.68 * bow + 0.65 * impact);
+                double jetSpeed = Math.Min(6.1, (1.45 * entry + speed * bow * 0.39
+                    + 1.15 * Math.Max(0, s.Down)) * pressure * (0.82 + 0.33 * survival));
+                p.Ahead = 0.17 * speed + jetSpeed * Clamp(V3.Dot(s.Jet, p.Fwd), -0.4, 0.65);
+                p.Spread = jetSpeed * Clamp(V3.Dot(s.Jet, p.Out), 0.2, 1);
+                p.Lift = Clamp(jetSpeed * Clamp(s.Jet.y, 0.18, 1), 0.05, 4.8);
+            }
             p.Alpha = supply * (0.504 + 0.022 * speed) * (1 + 0.36 * impact) * (0.685 + 0.62 * survival);
             // Faster fans thin sooner. The detached drops continue as FoilSpray.
             p.Rate = Math.Max(4.1, (1.58 + 0.232 * speed + 0.76 * Math.Abs(p.Spread)) * (1 - 0.35 * survival));
+        }
+
+        // Shed from the actual moving film a few rows beyond the contact line.
+        // Require both ends to remain fed so a lifted bow cannot restart an old fan.
+        internal bool TryFilmEdge(int sheet, int column, out V3 start, out V3 end, out V3 velocity, out double strength)
+        {
+            start = end = velocity = default;
+            strength = 0;
+            int live = sheet * Columns + column;
+            if (!Live[sheet] || _live[live].Alpha <= 0 || _live[live + 1].Alpha <= 0) return false;
+            for (int row = 4; row >= 1; row--)
+            {
+                int vertex = sheet * PerSheet + row * Columns + column;
+                int q = vertex * 4;
+                if (Uv1[q] <= 0 || Uv1[q + 4] <= 0) continue;
+                int slot = (int)(((_latest[sheet] - row + 1) % Fixed + Fixed) % Fixed);
+                int index = (sheet * Fixed + slot) * Columns + column;
+                ref var a = ref _fixed[index];
+                ref var b = ref _fixed[index + 1];
+                start = Position[vertex];
+                end = Position[vertex + 1];
+                velocity = (a.Fwd * a.Ahead + a.Out * a.Spread + b.Fwd * b.Ahead + b.Out * b.Spread) * 0.5
+                    + new V3(0, 0.5 * (Uv1[q + 1] + Uv1[q + 5]), 0);
+                strength = Math.Sqrt(Uv1[q] * Uv1[q + 4]);
+                return true;
+            }
+            return false;
+        }
+
+        // Subdivide the same sheet for GPU fragments. Only neighboring wet
+        // stations can feed a segment, so no emitter bridges a dry section.
+        internal bool TrySegment(int sheet, int column, out V3 start, out V3 end, out V3 velocity, out double strength)
+        {
+            start = end = velocity = default;
+            strength = 0;
+            if (!Live[sheet]) return false;
+            int i = sheet * Columns + column;
+            ref var a = ref _live[i];
+            ref var b = ref _live[i + 1];
+            if (a.Alpha <= 0 || b.Alpha <= 0) return false;
+            start = a.P;
+            end = b.P;
+            velocity = a.Fwd * (0.5 * (a.Ahead + b.Ahead)) + a.Out * (0.5 * (a.Spread + b.Spread))
+                     + new V3(0, 0.5 * (a.Lift + b.Lift), 0);
+            strength = Math.Sqrt(a.Alpha * b.Alpha);
+            return true;
         }
 
         /// <summary>A drop torn from a sheet: where it is and how it moves (web frame, m and m/s), and the seconds until it is
@@ -257,14 +330,26 @@ namespace FoilLab
                 for (int c = 0; c < Columns; c++)
                 {
                     int i = o + r * Columns + c;
+                    // Empty history after a reset or lift-out shares the last valid
+                    // edge. Otherwise a live triangle stretches to the old boat position.
+                    if (!valid)
+                    {
+                        Position[i] = Position[i - Columns];
+                        Root[i] = Root[i - Columns];
+                        Array.Copy(Uv0, 4 * (i - Columns), Uv0, 4 * i, 4);
+                        Array.Copy(Uv1, 4 * (i - Columns), Uv1, 4 * i, 4);
+                        Uv1[4 * i] = 0;
+                        continue;
+                    }
                     ref var p = ref src[b + c];
                     double v = 2.0 * c / (Columns - 1) - 1;
-                    double a = valid ? age : 0;
+                    double a = age;
                     double height = a * (p.Lift - 0.5 * G * a);
                     double life = Math.Max(0.5 * G * a / Math.Max(0.001, p.Lift), a * p.Rate);
-                    double alpha = valid && life < 1 ? p.Alpha * gain : 0;
+                    double alpha = life < 1 ? p.Alpha * gain : 0;
                     var pos = p.P + p.Fwd * (p.Ahead * a) + p.Out * (p.Spread * a);
-                    Position[i] = new V3(pos.x, p.P.y + height - 0.013 - 0.014 * v * v, pos.z);
+                    double rootSink = (0.009 + 0.005 * v * v) * (1 - Smooth(0, 0.036, a));
+                    Position[i] = new V3(pos.x, p.P.y + height - rootSink, pos.z);
                     Root[i] = p.P;
                     int q = i * 4;
                     Uv0[q] = p.IdX; Uv0[q + 1] = p.IdY; Uv0[q + 2] = v; Uv0[q + 3] = Math.Min(life, 1);

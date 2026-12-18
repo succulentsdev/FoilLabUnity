@@ -5,7 +5,10 @@
 // A/D (or ←/→) steer on every boat: on the tiller (dynamic yaw: travel shrinks with speed; let go, it eases back to the [ / ] helm trim, or on
 // a boat with a rudder hinge model (SimOutput.RudderTrailDeg, the small cats) it trails: it drifts to the angle where the blades sit in their
 // flow, at a rate set by the tiller load (light load slow, heavy fast), so she rounds up when you let go; [ / ] then sets an offset from that
-// trail angle (a lightly held tiller), and steering against a heavy load is a little slower; with the hull flown (no blade wet) it stays put), or the target TWA in classic mode. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up = sheets out,
+// trail angle (a lightly held tiller), and steering against a heavy load is a little slower; with the hull flown (no blade wet) it stays put), or the target TWA in classic mode.
+// Gamepad: the left stick is the tiller's position (analog, expo), the triggers sheet in / out (analog), the shoulders are [ / ]; rumble on slams
+// and a faint buzz from the tiller load (FoilLabSettings.PadRumble). Small cats: you keep the tiller where you leave it; in Full assist the
+// helmsman takes the course back after 1.5 s without steering, once she has stopped turning. ↑/↓ also work for power. Small cats: A/D steer and the mouse wheel trims (notch up = sheets out,
 // sheets in) while you sit on the rail, trapeze or hold the tiller; Ctrl is the crew's there, never a sheet key. Off the rail, walking
 // the trampoline (CatamaranCrewController.PlayerWalking), the keys are off and the helmsman holds the TWA. While you walk the deck (DeckWalkController) InputBlocked holds the
 // keys off: the tiller eases back to the helm trim and the trimmers and the crew carry on. Writes the SimRunner settings' controls, as the web's ui.setControls → sim.setControls; the
@@ -43,11 +46,23 @@ namespace FoilLab
         [SerializeField] bool autoRake = true;
 
         const double TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55, SHEET_RATE = 35, RAKE_RATE = 1.5, WHEEL_SHEET = 8, WHEEL_POWER = 0.08, WHEEL_POWER_MAX = 1.6;
-        const double TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
+        const double TILLER_MAX = 30, TILLER_RETURN = 12, TRIM_RATE = 3;
+        // keys: a full lock takes KEY_LOCK_TIME at any speed (the travel limit already shrinks with speed; the boat's yaw inertia is the lag
+        // you should feel, not the tiller's); the first KEY_EASE_T of a press runs from KEY_EASE_MIN of that rate so a tap is a small nudge
+        const double KEY_LOCK_TIME = 0.3, KEY_EASE_T = 0.1, KEY_EASE_MIN = 0.4;
+        // pad: the left stick is the tiller's position (deadzone, then an expo curve for fine control near the centre); the stick's own
+        // spring brings the tiller back to the [ / ] trim. Triggers sheet in (right) / out (left), analog
+        const double PAD_DEAD = 0.12, PAD_EXPO = 1.6, PAD_LOCK_TIME = 0.2, TRIG_DEAD = 0.05, PAD_SHEET_RATE = 60, PAD_POWER_RATE = 0.9;
+        // small cats, Full assist: the helmsman takes the course back only after this long with no steering and once she has stopped turning
+        const double HOLD_TWA_AFTER = 1.5, HOLD_TWA_YAW_DEG = 3;
         const double TRAIL_RATE_MIN = 1.5, TRAIL_RATE_MAX = 12, TRAIL_LOAD_N = 80, STEER_LOAD_N = 120;   // trailing tiller: deg/s at light / heavy load (N at the extension); steering against the load slows by 1/(1+F/STEER_LOAD_N)
         static readonly double[][] MANUAL_TRIM = { new[] { 40.0, 92, 92 }, new[] { 60.0, 86, 86 }, new[] { 75.0, 84, 84 }, new[] { 90.0, 80, 80 }, new[] { 105.0, 74, 74 },
             new[] { 120.0, 64, 62 }, new[] { 140.0, 50, 46 }, new[] { 160.0, 38, 34 }, new[] { 180.0, 28, 24 } };
 
+        double _steerHoldT;   // small cats: seconds left before the helmsman takes the course back after the last steering input
+        double _keyT;   // how long the current steering key has been held (the tap ease-in)
+        bool _padOwns;   // the stick moved the tiller and it hasn't reached the trim since the stick was let go
+        double _rumbleEvT = double.NegativeInfinity, _kick; float _rLo, _rHi;   // pad rumble: event cursor, slam trauma, last motor speeds
         bool _astern;   // going backwards (hysteresis), for the Full / Sport reversed-tiller assist
         bool _autoTrim = true, _autoCrew = true; double _crewAt = -1e9, _tiller, _trim, _twa = double.NaN;
         SimOutput _o;
@@ -59,8 +74,10 @@ namespace FoilLab
         public bool AutoTrim { get => _autoTrim; set => _autoTrim = value; }
 
         void OnEnable() { if (runner != null) runner.Stepped += OnStep; SetAssist(assist); }
-        void OnDisable() { if (runner != null) runner.Stepped -= OnStep; }
-        void OnStep(SimOutput o) => _o = o;
+        void OnDisable() { if (runner != null) runner.Stepped -= OnStep; StopRumble(); }
+        void OnApplicationFocus(bool focus) { if (!focus) StopRumble(); }
+        void OnStep(SimOutput o) { if (o != null && o.T < _stepT) _crewAt = -1e9; if (o != null) _stepT = o.T; _o = o; }   // a rebuilt sim restarts the clock: drop the crew-switch stamp
+        double _stepT;
 
         public void SetAssist(Assist a)
         {
@@ -71,6 +88,50 @@ namespace FoilLab
         static double Clamp(double v, double a, double b) => v < a ? a : v > b ? b : v;
         static bool Down(Keyboard kb, Key k) => kb != null && kb[k].isPressed;
         static double TillerLimit(double kt) => System.Math.Max(8, TILLER_MAX / (1 + System.Math.Max(kt, 0) / 10));
+
+        /// <summary>Pad rumble: slams and hard splashes kick the low motor (the camera shake's events); the load on the tiller is a faint
+        /// buzz on the high motor (tiller force on boats with a hinge model, else rudder angle against speed).</summary>
+        void UpdateRumble(double dt)
+        {
+            var g = Gamepad.current;
+            if (g == null) return;
+            var ev = runner.Sim.Events;
+            if (ev != null)
+            {
+                if (ev.Count > 0 && ev[ev.Count - 1].T < _rumbleEvT) _rumbleEvT = double.NegativeInfinity;   // a reset rewound sim time
+                double newest = _rumbleEvT;
+                for (int i = 0; i < ev.Count; i++)
+                {
+                    var e = ev[i];
+                    if (e.T <= _rumbleEvT) continue;
+                    if (e.T > newest) newest = e.T;
+                    if (e.Kind == SimEventKind.Slam) _kick += 0.35 + 0.2 * System.Math.Min(e.Magnitude, 3);
+                    else if (e.Kind == SimEventKind.Splash && e.Magnitude > 1) _kick += 0.08 * System.Math.Min(e.Magnitude, 4);
+                }
+                _rumbleEvT = newest;
+            }
+            _kick = System.Math.Min(_kick, 1.2) * System.Math.Exp(-8 * dt);
+            bool on = FoilLabSettings.PadRumble && manual && !InputBlocked && Application.isFocused && Time.timeScale > 0.01f
+                && (runner.Demo == null || !runner.Demo.Playing);
+            float lo = 0, hi = 0;
+            if (on && _o != null)
+            {
+                double helm = _o.HasTillerModel ? System.Math.Abs(_o.TillerForceN) / 150
+                    : System.Math.Abs(_o.RudderDeg) / TillerLimit(_o.SpeedKt) * System.Math.Min(System.Math.Max(_o.SpeedKt, 0) / 15, 1);
+                lo = (float)Clamp(_kick, 0, 1);
+                hi = (float)Clamp(0.15 * Clamp(helm, 0, 1) + 0.35 * _kick, 0, 1);
+            }
+            if (System.Math.Abs(lo - _rLo) > 0.01f || System.Math.Abs(hi - _rHi) > 0.01f || (lo == 0 && hi == 0 && (_rLo != 0 || _rHi != 0)))
+            {
+                g.SetMotorSpeeds(lo, hi); _rLo = lo; _rHi = hi;
+            }
+        }
+
+        void StopRumble()
+        {
+            if (_rLo == 0 && _rHi == 0) return;
+            Gamepad.current?.SetMotorSpeeds(0, 0); _rLo = _rHi = 0; _kick = 0;
+        }
 
         /// <summary>app.js manualTrim: main / jib sheet % for a true wind angle.</summary>
         public static void ManualTrim(double twa, out double main, out double jib)
@@ -83,7 +144,8 @@ namespace FoilLab
 
         void Update()
         {
-            if (runner == null || runner.Sim == null || runner.Settings == null) return;
+            if (runner == null || runner.Sim == null || runner.Settings == null) { StopRumble(); return; }
+            UpdateRumble(Time.deltaTime);
             var c = runner.Settings.controls;   // the shared control state (the web's UI sliders)
             var sim = runner.Sim; var st = sim.St;
             double dt = Time.deltaTime;
@@ -93,6 +155,25 @@ namespace FoilLab
             bool demo = runner.Demo != null && runner.Demo.Playing;   // app.js demoActive: the demo has the helm
             bool walking = CatamaranCrewController.PlayerWalking;   // small cat, off the rail: nobody holds the tiller, the helmsman holds the TWA
             var want = manual && !classicYaw && !demo && !walking ? HelmMode.Rudder : HelmMode.Twa;
+            if (manual && !classicYaw && !demo && CatamaranCrewController.SmallCatActiveNow)
+            {   // small cats: with the tiller in hand and no steering input the helmsman holds the course (the weather helm is damped right down);
+                // only with the tiller let go (walking the trampoline) does it trail free and the boat round up as the blades dictate
+                bool steerNow = false;
+                if (!walking && !InputBlocked)
+                {
+                    var k0 = Keyboard.current; var p0 = Gamepad.current; var m0 = Mouse.current;
+                    steerNow = (k0 != null && (Down(k0, Key.A) || Down(k0, Key.D) || Down(k0, Key.LeftArrow) || Down(k0, Key.RightArrow)))
+                        || (p0 != null && System.Math.Abs(p0.leftStick.ReadValue().x) > PAD_DEAD)
+                        || (MouseSteering && m0 != null && System.Math.Abs(m0.delta.ReadValue().x) > 0.01f)
+                        || !float.IsNaN(ScriptedSteer);
+                }
+                // Sport / Sim: you hold the tiller and it stays where you leave it (she rounds up if you let her). Full: the helmsman takes
+                // the course back after HOLD_TWA_AFTER, and only once she has stopped turning, so it never grabs her mid-turn and brakes it
+                _steerHoldT = steerNow ? HOLD_TWA_AFTER : System.Math.Max(0, _steerHoldT - dt);
+                bool settled = c.Helm == HelmMode.Twa || _o == null || System.Math.Abs(_o.YawRate) * 57.2958 < HOLD_TWA_YAW_DEG;
+                bool autopilot = assist == Assist.Full && !steerNow && _steerHoldT <= 0 && settled;
+                want = walking || !autopilot ? HelmMode.Rudder : HelmMode.Twa;
+            }
             if (c.Helm != want)
             {
                 if (want == HelmMode.Rudder) { _tiller = _o != null ? _o.RudderDeg : 0; c.Rudder = _tiller; }
@@ -114,8 +195,10 @@ namespace FoilLab
             bool crewKeys = CatamaranCrewController.SmallCatActiveNow;
 
             int side = st.TackSide < 0 ? -1 : 1;
-            bool left = Down(kb, Key.LeftArrow) || Down(kb, Key.A) || ls.x < -0.4f;
-            bool right = Down(kb, Key.RightArrow) || Down(kb, Key.D) || ls.x > 0.4f;
+            bool left = Down(kb, Key.LeftArrow) || Down(kb, Key.A);
+            bool right = Down(kb, Key.RightArrow) || Down(kb, Key.D);
+            double padAbs = System.Math.Abs(ls.x);   // the stick, analog: +1 port at full left
+            double padSteer = padAbs > PAD_DEAD ? -System.Math.Sign(ls.x) * System.Math.Pow((padAbs - PAD_DEAD) / (1 - PAD_DEAD), PAD_EXPO) : 0;
             // the mouse on the tiller: RMB + mouse in 3rd person and the unlocked 1st person; in the locked rail / wire view the bare mouse
             // steers (LMB + mouse pans the head there instead). Direct (default): mouse right = bow right; Realistic tiller: the tiller follows the mouse
             var mouse = blocked ? null : Mouse.current;
@@ -125,14 +208,17 @@ namespace FoilLab
             double mouseDx = MouseSteering ? mouse.delta.ReadValue().x * (FoilLabSettings.RealisticTiller ? -1 : 1) : 0;
             bool centre = mouse != null && mouse.middleButton.wasPressedThisFrame;
             float steer = (left ? 1 : 0) - (right ? 1 : 0);   // +1 port
-            if (!float.IsNaN(ScriptedSteer)) steer = ScriptedSteer;
+            if (!float.IsNaN(ScriptedSteer)) { steer = ScriptedSteer; padSteer = 0; }
+            if (steer != 0) padSteer = 0;   // the keys win over the stick
+            if (blocked) _padOwns = false;   // hands off the tiller: the stick no longer holds it
             if (c.Helm == HelmMode.Rudder)
             {
                 // Going astern the rudder works the other way: holding one key backs her off the wind, then the same tiller rounds
                 // her straight back up once she gathers way, and she never gets out of irons. Full / Sport keep the keys meaning
                 // "bow this way" whichever way she moves; Sim leaves the real tiller to the player.
                 if (st.U < -0.15) _astern = true; else if (st.U > 0.15) _astern = false;
-                if (_astern && assist != Assist.Sim) steer = -steer;
+                if (_astern && assist != Assist.Sim) { steer = -steer; padSteer = -padSteer; }
+                if (steer == 0) _keyT = 0; else _keyT += dt;
                 double lim = TillerLimit(kt);
                 int tr = ((Down(kb, Key.LeftBracket) || (pad != null && pad.leftShoulder.isPressed)) ? 1 : 0)
                        - ((Down(kb, Key.RightBracket) || (pad != null && pad.rightShoulder.isPressed)) ? 1 : 0);
@@ -164,8 +250,22 @@ namespace FoilLab
                 else if (steer != 0)
                 {
                     double slow = hinge && steer * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;   // pushing against the water's push
-                    _tiller += steer * TILLER_RATE / (1 + kt / 15) / slow * dt;
+                    double ease = KEY_EASE_MIN + (1 - KEY_EASE_MIN) * Clamp(_keyT / KEY_EASE_T, 0, 1);
+                    _tiller += steer * lim / KEY_LOCK_TIME * ease / slow * dt;
+                    _inNotch = false; _padOwns = false;
+                }
+                else if (padSteer != 0 || _padOwns)
+                {   // the stick is the tiller: it goes where the stick points (from the trim), and back to the trim when the stick springs home
+                    double target = Clamp(_trim + padSteer * lim, -lim, lim), dv = target - _tiller;
+                    double slow = hinge && dv * _o.TillerForceN < 0 ? 1 + load / STEER_LOAD_N : 1;
+                    double rate = lim / PAD_LOCK_TIME / slow;
+                    _tiller += Clamp(dv, -rate * dt, rate * dt);
+                    _padOwns = padSteer != 0 || System.Math.Abs(target - _tiller) > 0.05;
                     _inNotch = false;
+                }
+                else if (hingeBoat && !(walking || InputBlocked))
+                {   // small cats with the tiller in hand: it stays where you left it; [ / ] nudge it
+                    if (tr != 0) _tiller += tr * TRIM_RATE * dt;
                 }
                 else if (hinge)
                 {   // released / lightly held: drifts to the blades' zero-moment angle (plus the [ / ] offset), faster the heavier the load
@@ -179,14 +279,18 @@ namespace FoilLab
             }
             else
             {
-                if (double.IsNaN(_twa) || (steer == 0 && !MouseSteering)) _twa = c.Twa;
-                if (steer != 0) { _twa = Clamp(_twa + steer * side * STEER_RATE * dt, TWA_MIN, TWA_MAX); c.Twa = _twa; }
+                if (double.IsNaN(_twa) || (steer == 0 && padSteer == 0 && !MouseSteering)) _twa = c.Twa;
+                double twaSteer = steer != 0 ? steer : padSteer;
+                if (twaSteer != 0) { _twa = Clamp(_twa + twaSteer * side * STEER_RATE * dt, TWA_MIN, TWA_MAX); c.Twa = _twa; }
                 else if (MouseSteering && mouseDx != 0) { _twa = Clamp(_twa - mouseDx * side * MOUSE_TWA_DEG_PER_PX, TWA_MIN, TWA_MAX); c.Twa = _twa; }
             }
 
-            bool up = Down(kb, Key.LeftShift) || Down(kb, Key.RightShift) || Down(kb, Key.UpArrow) || ls.y > 0.4f;
-            bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow) || ls.y < -0.4f;
+            bool up = Down(kb, Key.LeftShift) || Down(kb, Key.RightShift) || Down(kb, Key.UpArrow);
+            bool down = (!crewKeys && (Down(kb, Key.LeftCtrl) || Down(kb, Key.RightCtrl))) || Down(kb, Key.DownArrow);
             int pw = (up ? 1 : 0) - (down ? 1 : 0);
+            // pad triggers, analog: right = sheets in (power up), left = sheets out; the keys win while held
+            double trig = pad != null ? pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue() : 0;
+            if (System.Math.Abs(trig) < TRIG_DEAD || pw != 0) trig = 0;
             if (!float.IsNaN(ScriptedPower)) { power = ScriptedPower; _autoTrim = true; pw = 0; }
             // small cats: the mouse wheel trims (notch up = sheets out, down = in); it is the sheet control while you steer from the rail, trapeze or tiller
             float wheel = !blocked && CatamaranCrewController.WheelSheets &&!(CameraRig.PointerOverUI != null && CameraRig.PointerOverUI())
@@ -196,7 +300,15 @@ namespace FoilLab
                 if (assist == Assist.Full) { power = (float)Clamp(power - wheel * WHEEL_POWER, 0, WHEEL_POWER_MAX); _autoTrim = true; }
                 else { _autoTrim = false; c.MainSheet = Clamp(c.MainSheet - wheel * WHEEL_SHEET, 0, 100); c.JibSheet = Clamp(c.JibSheet - wheel * WHEEL_SHEET, 0, 100); }
             }
-            PlayerSheetingIn = (pw > 0 || wheel < 0) && assist != Assist.Full;   // audio: the player is hauling the sheets in (not the auto-trimmers)
+            if (!float.IsNaN(ScriptedPower)) trig = 0;
+            PlayerSheetingIn = (pw > 0 || wheel < 0 || trig > 0) && assist != Assist.Full;
+            if (trig != 0 && assist == Assist.Full) { power = (float)Clamp(power + trig * PAD_POWER_RATE * dt, 0, 1); _autoTrim = true; }
+            else if (trig != 0)
+            {
+                _autoTrim = false;
+                double d = trig * PAD_SHEET_RATE * dt;
+                c.MainSheet = Clamp(c.MainSheet + d, 0, 100); c.JibSheet = Clamp(c.JibSheet + d, 0, 100);
+            }   // audio: the player is hauling the sheets in (not the auto-trimmers)
             if (pw != 0 && assist == Assist.Full) { power = (float)Clamp(power + pw * POWER_RATE * dt, 0, 1); _autoTrim = true; }
             else if (pw != 0)
             {   // Sport / Sim: Shift / Ctrl (or ↑/↓) pull the sheets in / ease them, main and jib together

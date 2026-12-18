@@ -70,7 +70,7 @@ namespace FoilLab
         public static PropInstancer Create(Transform parent)
         {
             var go = new GameObject("venue props (instanced)"); go.transform.SetParent(parent, false);
-            var pi = go.AddComponent<PropInstancer>(); pi.Library = VenuePropLibrary.Load(); pi.Extra = Resources.Load<VenuePropLibrary>("BotdPropLibrary");
+            var pi = go.AddComponent<PropInstancer>(); pi.Library = VenuePropLibrary.Load(); VenueProps.BuildStep("PropInstancer.Botd"); pi.Extra = Resources.Load<VenuePropLibrary>("BotdPropLibrary");
             Active = pi; return pi;
         }
 
@@ -188,9 +188,9 @@ namespace FoilLab
             if (b == null)
             {
                 var mat = p.Lods[lod].Materials[Mathf.Min(sub, p.Lods[lod].Materials.Length - 1)];
-                var baseCol = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
+                var baseCol = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : mat.HasProperty("baseColorFactor") ? mat.GetColor("baseColorFactor") : Color.white;   // baseColorFactor: glTFast materials (CdaAstra trees)
                 var t = hull ? HullTints[(c.Bucket >> 2) % HullTints.Length] : TintOf(c.Pal, c.Bucket & 3); var col = new Color(baseCol.r * t.r, baseCol.g * t.g, baseCol.b * t.b, baseCol.a);
-                b = c.Mpb[lod][sub] = new MaterialPropertyBlock(); b.SetColor("_BaseColor", col); b.SetColor("_Color", col);
+                b = c.Mpb[lod][sub] = new MaterialPropertyBlock(); b.SetColor("_BaseColor", col); b.SetColor("_Color", col); if (mat.HasProperty("baseColorFactor")) b.SetColor("baseColorFactor", col);
             }
             return b;
         }
@@ -232,9 +232,12 @@ namespace FoilLab
         /// <summary>A SetSwitch group that is near stays near this many m past its range (no flicker at the edge).</summary>
         public const float NearHysteresis = 40f;
 
+        /// <summary>SkylineCapture: cells this says yes to are not drawn (the half of the map behind the capture camera).</summary>
+        public static System.Func<Bounds, bool> Hide;
+
         void DrawCell(Cell c, Vector3 cp)
         {
-            if (c.List.Count == 0) return;
+            if (c.List.Count == 0 || (Hide != null && Hide(c.B))) return;
             float d = Dist(c.B, cp);
             if (d < c.MinDist) return;
             if (c.Far != null && d > c.FarFrom) { if (d > c.FarTo) return; d = Dist(c.Far.B, cp); c = c.Far; }   // the light stand-in, same instances, same range

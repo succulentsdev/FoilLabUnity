@@ -169,11 +169,12 @@ namespace FoilLab
             WaterlineWindows(edge, bs);
             BeachRocks(q, g, keep, occ);
             BreakwaterCoast(q, g, keep, occ, edge);
+            RiprapChords(q, g, keep);
             int c = 0, tris = 0;
-            foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += m.triangles.Length / 3; add("sd seawall " + c++, m, 0.004f, null); }
-            foreach (var kv in walls) { var m = kv.Value.ToMesh("sd seawall pbr"); tris += m.triangles.Length / 3; add("sd seawall pbr " + c++, m, 0.004f, wallMat); }
+            foreach (var kv in shore) { var m = kv.Value.ToMesh("sd seawall"); tris += (int)m.GetIndexCount(0) / 3; add("sd seawall " + c++, m, 0.004f, null); }
+            foreach (var kv in walls) { var m = kv.Value.ToMesh("sd seawall pbr"); tris += (int)m.GetIndexCount(0) / 3; add("sd seawall pbr " + c++, m, 0.004f, wallMat); }
             int pt = 0, pc = 0;
-            foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += m.triangles.Length / 3; add("sd palms " + pc++, m, 0.006f, null); }
+            foreach (var kv in palms) { var m = kv.Value.ToMesh("sd palms"); pt += (int)m.GetIndexCount(0) / 3; add("sd palms " + pc++, m, 0.006f, null); }
             if (riprap != null && !riprap.Empty) add("sd riprap", riprap.ToMesh("sd riprap"), 0.004f, ripMat);
             Debug.Log($"SanDiegoWaterfront: seawall + riprap {tris} tris in {c} draws ({Rocks} rocks), {Palms} palms {pt} tris in {pc} draws");
         }
@@ -237,6 +238,36 @@ namespace FoilLab
         }
 
         public static int Breakwaters { get; private set; }
+        public static int RiprapRocks { get; private set; }
+
+        [Serializable] sealed class RipChord { public double lat, lon; public float hd, len; public int tier; }
+        [Serializable] sealed class RipFile { public RipChord[] chords; }
+
+        /// <summary>The riprap revetment along the baked shoreline chords (hero_S_shoreline_trim.py writes landmarks/sandiego-riprap.json): the decimated breakwater_riprap prop,
+        /// its rock band on the water side, repeated along each chord. Same placement rule as BreakwaterCoast: centre 4.7 m (at scale 1) landward of the waterline, rock side toward the water.</summary>
+        static void RiprapChords(TerrainQueries q, GeoFrame g, List<VenueHeroes.KeepOut> keep)
+        {
+            RiprapRocks = 0; var inst = PropInstancer.Ready; var prop = inst?.Find("breakwater_riprap"); if (prop == null) { Debug.Log("SanDiegoWaterfront: no breakwater_riprap prop (run the VenueProp importer)"); return; }
+            RipFile f;
+            try { var path = System.IO.Path.Combine(Application.streamingAssetsPath, "landmarks/sandiego-riprap.json"); if (!System.IO.File.Exists(path)) return; f = JsonUtility.FromJson<RipFile>(System.IO.File.ReadAllText(path)); }
+            catch (Exception e) { Debug.LogWarning("SanDiegoWaterfront: riprap chords unreadable: " + e.Message); return; }
+            if (f?.chords == null) return;
+            const float Sc = 0.45f, RockOffset = 4.7f, Step = 34f;   // world units, as BreakwaterCoast (Sc is a world-unit scale there too)
+            foreach (var c in f.chords)
+            {
+                var e = g.ToWeb(c.lat, c.lon); var t = g.Dir(c.hd); var n = g.Dir(c.hd + 90f);   // t along the chord, n toward the water
+                int cnt = Mathf.Max(1, Mathf.CeilToInt(c.len * S / Step)); float step = c.len * S / cnt;
+                for (int i = 0; i < cnt; i++)
+                {
+                    var p = e + t * (step * (i + 0.5f) - c.len * S * 0.5f); var ctr = p - n * (RockOffset * Sc);
+                    if (keep != null && (VenueHeroes.Inside(keep, ctr) || VenueHeroes.Inside(keep, p))) continue;
+                    float y = Mathf.Max((float)q.HeightAt(ctr.x, ctr.y), 0f) - prop.Embed * Sc - 0.55f * Sc;
+                    inst.Add(prop, new Vector3(ctr.x, y, ctr.y), Mathf.Atan2(-n.y, -n.x), Sc);
+                    RiprapRocks++;
+                }
+            }
+            Debug.Log($"SanDiegoWaterfront: {RiprapRocks} riprap revetment segments from {f.chords.Length} chords");
+        }
 
         /// <summary>The library's breakwater_coast (sand sloping into a rock revetment) as shore-parallel segments wherever San Diego has a real sandy
         /// shore: land behind it, open water in front, a straight enough edge. Piers, spits narrower than ~60 m, the seawall corridor and built-up

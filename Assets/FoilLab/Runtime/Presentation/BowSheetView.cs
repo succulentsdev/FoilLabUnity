@@ -51,6 +51,7 @@ namespace FoilLab
         public BowSheetView(Transform parent, Shader shader, int layer)
         {
             Material = new Material(shader) { name = "FoilLab Bow Sheet (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            SprayFoamBinder.Bind(Material);
             var idx = new int[Wings * (NU - 1) * (NV - 1) * 6];
             int n = 0;
             for (int w = 0; w < Wings; w++)
@@ -90,7 +91,7 @@ namespace FoilLab
                 int side = (w & 1) == 0 ? -1 : 1;
                 double flow = hull.FilmFlow(side);
                 double strength = gain * flow / (flow + 0.0024);
-                bool live = hull.Wet && strength > 0.015 && hull.FilmSpeed(side) > 0.25;
+                bool live = !d.HobieContact && hull.Wet && strength > 0.015 && hull.FilmSpeed(side) > 0.25;
                 if (live) BuildWing(w, hull, side, strength, waves, d.SeaTime);
                 else if (_uv1[w * PerWing].x > 0)
                 {

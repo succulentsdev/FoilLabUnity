@@ -17,7 +17,12 @@ namespace FoilLab
         public sealed class Building { public Vector2[] Foot; public float Height, MinHeight; public Color32 Colour; }
 
         /// <summary>Resources/Skylines/&lt;id&gt; bytes, or null.</summary>
-        public static byte[] Load(string id) { var t = Resources.Load<TextAsset>("Skylines/" + id); return t != null ? t.bytes : null; }
+        public static byte[] Load(string id)
+        {
+            var t = Resources.Load<TextAsset>("Skylines/" + id); if (t == null) return null;
+            var b = t.bytes; Resources.UnloadAsset(t);   // the asset's native copy is not needed once the bytes are out; the next load reads it again
+            return b;
+        }
 
         public static List<Building> Read(byte[] b)
         {
@@ -30,7 +35,9 @@ namespace FoilLab
                 for (int i = 0; i < n; i++)
                 {
                     int k = r.ReadUInt16(); var bd = new Building { Height = r.ReadSingle(), MinHeight = r.ReadSingle(), Colour = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), 255), Foot = new Vector2[k] };
-                    for (int j = 0; j < k; j++) bd.Foot[j] = new Vector2(r.ReadSingle(), r.ReadSingle());
+                    int at = (int)r.BaseStream.Position;   // bulk: the footprint's little-endian float pairs straight out of the bake's bytes
+                    System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Vector2>(new System.ReadOnlySpan<byte>(b, at, k * 8)).CopyTo(bd.Foot);
+                    r.BaseStream.Position = at + k * 8;
                     list.Add(bd);
                 }
                 if (r.BaseStream.Position != b.Length) throw new InvalidDataException("skyline bake: trailing bytes");
@@ -48,6 +55,13 @@ namespace FoilLab
             ["kiel"] = new[] { new Color(.30f, .12f, .08f), new Color(.40f, .36f, .31f), new Color(.24f, .10f, .07f), new Color(.48f, .46f, .42f) },      // north German klinker brick
         };
         static readonly Color Concrete = new Color(.34f, .33f, .31f), Glass = new Color(.11f, .14f, .18f), GlassLight = new Color(.20f, .25f, .30f);
+
+        /// <summary>Roofs read cartoonish when saturated (teal pyramids, orange tile) under golden hour: pull ~35 % of the chroma and ~25 % of the value.</summary>
+        static Color MuteRoof(Color c)
+        {
+            float l = c.r * .2126f + c.g * .7152f + c.b * .0722f;
+            return new Color(Mathf.Lerp(c.r, l, .35f) * .75f, Mathf.Lerp(c.g, l, .35f) * .75f, Mathf.Lerp(c.b, l, .35f) * .75f, 1f);
+        }
 
         static Color Pick(string venue, Building b, int i)
         {
@@ -109,6 +123,7 @@ namespace FoilLab
                     if (fac >= 0) { col = foot = roof = CityFacades.Tint(fh, fac) * DowntownPalette.Mul(pal); col.a = foot.a = roof.a = 1f; }
                     else { col = pal; roof = pal * 0.8f; foot = pal * 0.55f; roof.a = foot.a = 1f; }
                 }
+                roof = MuteRoof(roof);
                 // silhouette: towers step back near the top, every roof edge gets a dark cornice cap and the roof a mechanical penthouse
                 // (cap and penthouse on the matte vertex-colour chunk, so they never take the facade's windows); low-rise stays a plain box
                 bool tower = b.Height >= 25f && water == 0 && b.MinHeight <= 0;
@@ -135,11 +150,10 @@ namespace FoilLab
             foreach (var kv in chunks)
             {
                 var buf = kv.Value; if (buf.Count == 0) continue;
-                var v = new Vector3[buf.V.Count]; var n = new Vector3[buf.N.Count]; var idx = new int[buf.I.Count];
-                for (int i = 0; i < v.Length; i++) { var p = buf.V[i]; v[i] = new Vector3(p.x, p.y, -p.z); var m = buf.N[i]; n[i] = new Vector3(m.x, m.y, -m.z); }   // web -> Unity: z mirrored
-                for (int i = 0; i < idx.Length; i += 3) { idx[i] = buf.I[i]; idx[i + 1] = buf.I[i + 2]; idx[i + 2] = buf.I[i + 1]; }      // and the winding flipped
-                var mesh = new Mesh { name = $"skyline {kv.Key.Item1},{kv.Key.Item2}" + (kv.Key.Item3 >= 0 ? $" f{kv.Key.Item3}" : "") + $" ({buf.Count})", indexFormat = IndexFormat.UInt32 };
-                mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetColors(buf.C); mesh.SetTriangles(idx, 0); mesh.RecalculateBounds();
+                int nv = buf.V.Count, ni = buf.I.Count; var vs = MeshIo.ScratchC(nv); var idx = MeshIo.ScratchIdx(ni);   // interleaved scratch, one vertex buffer upload per mesh
+                for (int i = 0; i < nv; i++) { var p = buf.V[i]; vs[i].P = new Vector3(p.x, p.y, -p.z); var m = buf.N[i]; vs[i].N = new Vector3(m.x, m.y, -m.z); vs[i].C = buf.C[i]; }   // web -> Unity: z mirrored
+                for (int i = 0; i < ni; i += 3) { idx[i] = buf.I[i]; idx[i + 1] = buf.I[i + 2]; idx[i + 2] = buf.I[i + 1]; }      // and the winding flipped
+                var mesh = MeshIo.CreateC($"skyline {kv.Key.Item1},{kv.Key.Item2}" + (kv.Key.Item3 >= 0 ? $" f{kv.Key.Item3}" : "") + $" ({buf.Count})", nv, ni, IndexFormat.UInt32);
                 meshes.Add((mesh, kv.Key.Item3));
             }
             return meshes;

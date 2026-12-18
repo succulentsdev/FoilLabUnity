@@ -17,7 +17,7 @@ namespace FoilLab
         ProfilerRecorder _step, _waves, _gc;
         float _sceneStart, _winStart, _sum, _max; int _frames, _slow;
         string _path;
-        SimRunner _runner; int _lastRev;
+        SimRunner _runner; int _lastRev, _lastStalls;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -69,7 +69,7 @@ namespace FoilLab
             var o = _runner != null && _runner.Sim != null ? _runner.Sim.Out : null;
             if (o != null) line += $" boat=({o.Px:F0},{o.Pz:F0}) {o.SpeedKt:F1}kt ride={o.Ride:F2} capsized={o.Capsized} wind={o.WindKt:F1}kt";   // what the boat was doing when the frame cost moved
             var oc = _runner != null && _runner.Waves != null ? _runner.Waves.Ocean : null;
-            if (oc != null) { line += $" seaRebuilds+{oc.Revision - _lastRev}"; _lastRev = oc.Revision; }   // spectrum rebuilds this interval: a busy worker makes the main thread compute FFT grids inside SimStep
+            if (oc != null) { line += $" seaRebuilds+{oc.Revision - _lastRev} seaStalls+{oc.MainStalls - _lastStalls}"; _lastRev = oc.Revision; _lastStalls = oc.MainStalls; }   // spectrum rebuilds this interval: a busy worker makes the main thread compute FFT grids inside SimStep
             Debug.Log(line);
             if (_path != null) try { File.AppendAllText(_path, line + "\n"); } catch { }
             _winStart = now; _sum = _max = 0; _frames = _slow = 0;

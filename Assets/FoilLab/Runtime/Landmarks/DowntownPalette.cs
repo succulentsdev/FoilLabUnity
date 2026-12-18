@@ -21,9 +21,9 @@ namespace FoilLab
         // linear albedo buckets. Real-world mix: cream / white precast and paint, blue-grey, green and teal curtain wall, charcoal, concrete grey, tan
         static readonly Color[] Opaque =
         {
-            new Color(.62f, .60f, .55f), new Color(.62f, .60f, .55f), new Color(.70f, .70f, .68f), new Color(.70f, .70f, .68f),   // cream, white (x2 weight)
-            new Color(.42f, .36f, .28f),                                                                                         // tan
-            new Color(.30f, .31f, .32f), new Color(.24f, .25f, .27f),                                                            // concrete greys
+            new Color(.52f, .49f, .43f), new Color(.50f, .50f, .49f),   // cream precast, pale grey concrete (no pure white: real precast is ~.5 linear)
+            new Color(.40f, .34f, .27f),                                 // tan
+            new Color(.30f, .31f, .32f), new Color(.30f, .31f, .32f), new Color(.24f, .25f, .27f), new Color(.38f, .37f, .35f),   // concrete greys
         };
         static readonly Color[] Glass =
         {
@@ -115,18 +115,18 @@ namespace FoilLab
             var ga = g.ToWeb(LatS, LonW); var gb = g.ToWeb(LatN, LonE);
             if (hi.x < Mathf.Min(ga.x, gb.x) || lo.x > Mathf.Max(ga.x, gb.x) || hi.y < Mathf.Min(ga.y, gb.y) || lo.y > Mathf.Max(ga.y, gb.y)) return 0;
 
-            var v = m.vertices; var nrm = m.normals; var col = m.colors; var idx = m.triangles; int nv = v.Length;
-            if (col.Length != nv || nrm.Length != nv) return 0;
-            var pid = new int[nv]; var map = new Dictionary<(int, int, int), int>();
+            var v = MeshIo.Verts(m); var nrm = MeshIo.Normals(m); var col = MeshIo.Colors(m); var idx = MeshIo.Tris(m); int nv = v.Count;
+            if (col.Count != nv || nrm.Count != nv) return 0;
+            var pid = new int[nv]; var map = new Dictionary<long, int>(nv);
             for (int i = 0; i < nv; i++)
             {
-                var key = (Mathf.RoundToInt(v[i].x * 16f), Mathf.RoundToInt(v[i].y * 16f), Mathf.RoundToInt(v[i].z * 16f));
+                long key = VenueDetail.WeldKey(v[i]);
                 if (!map.TryGetValue(key, out int q)) map[key] = q = map.Count;
                 pid[i] = q;
             }
             int P = map.Count; var par = new int[P]; for (int i = 0; i < P; i++) par[i] = i;
             int Find(int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; }
-            for (int t = 0; t < idx.Length; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
+            for (int t = 0; t < idx.Count; t += 3) { int a = Find(pid[idx[t]]), b = Find(pid[idx[t + 1]]), c = Find(pid[idx[t + 2]]); par[b] = a; par[Find(c)] = a; }
             var minY = new float[P]; var maxY = new float[P]; var sx = new float[P]; var sz = new float[P]; var cnt = new int[P];
             for (int i = 0; i < P; i++) { minY[i] = float.MaxValue; maxY[i] = float.MinValue; }
             for (int i = 0; i < nv; i++)
@@ -143,19 +143,18 @@ namespace FoilLab
                 var a = Albedo(g, web, realH, salt);
                 wall[r] = new Color(Mathf.Min(a.r / PlasterMean.r, 4f), Mathf.Min(a.g / PlasterMean.g, 4f), Mathf.Min(a.b / PlasterMean.b, 4f), 1f);
                 uint h = H((uint)Mathf.RoundToInt(web.x * 3f) * 2246822519u ^ (uint)Mathf.RoundToInt(web.y * 3f) * 3266489917u);
-                roof[r] = (h & 3) == 0 ? 1.45f : (h & 3) == 1 ? 0.65f : 1f;   // light gravel / dark membrane / as baked
+                roof[r] = (h & 3) == 0 ? 1.2f : (h & 3) == 1 ? 0.6f : 0.85f;   // light gravel / dark membrane / as baked
                 paint[r] = true; n++;
             }
             if (n == 0) return 0;
-            var outc = new Color[nv];
-            for (int i = 0; i < nv; i++)
+            for (int i = 0; i < nv; i++)   // recolours the shared read-back list in place (element i is read before it is written)
             {
                 int r = Find(pid[i]); var c = col[i];
-                if (!paint[r]) { outc[i] = c; continue; }
-                if (nrm[i].y >= 0.5f) { float f = roof[r]; outc[i] = new Color(Mathf.Min(c.r * f, 4f), Mathf.Min(c.g * f, 4f), Mathf.Min(c.b * f, 4f), 1f); }
-                else outc[i] = wall[r];
+                if (!paint[r]) continue;
+                if (nrm[i].y >= 0.5f) { float f = roof[r]; col[i] = new Color(Mathf.Min(c.r * f, 4f), Mathf.Min(c.g * f, 4f), Mathf.Min(c.b * f, 4f), 1f); }
+                else col[i] = wall[r];
             }
-            m.SetColors(outc);
+            m.SetColors(col);
             return n;
         }
 
@@ -170,8 +169,8 @@ namespace FoilLab
             return true;
         }
 
-        /// <summary>A facade-set tint multiplier from an albedo: relative to a mid tan so cream / white brighten, glass and dark slabs darken.</summary>
-        public static Color Mul(Color albedo) => new Color(Mathf.Clamp(albedo.r / .42f, .35f, 1.7f), Mathf.Clamp(albedo.g / .38f, .35f, 1.7f), Mathf.Clamp(albedo.b / .32f, .35f, 1.7f), 1f);
+        /// <summary>A facade-set tint multiplier from an albedo: relative to a mid tan (capped at 1.3x) so cream brightens a little, glass and dark slabs darken.</summary>
+        public static Color Mul(Color albedo) => new Color(Mathf.Clamp(albedo.r / .42f, .35f, 1.3f), Mathf.Clamp(albedo.g / .38f, .35f, 1.3f), Mathf.Clamp(albedo.b / .32f, .35f, 1.3f), 1f);
 
         // ---- heroes -----------------------------------------------------------------------------------------------------------------------
 
@@ -194,14 +193,47 @@ namespace FoilLab
             WallMul = new Color(.55f, .62f, .75f, 1f), HasGlass = true, Glass = new Color(.008f, .022f, .05f, 1f), HasStone = true, Stone = new Color(.20f, .24f, .30f, 1f), Refl = .95f,
         };
 
-        /// <summary>The override for a hero by name (prefix match; names come from the FLHS bake), or false.</summary>
+        // facade families (linear): wall = multiplier on the vertex colours of stone / concrete / sand / stucco walls, glass = pane tint, stone = spandrel / precast tint
+        static HeroTint Fam(Color wall, Color glass, Color stone, float refl = .9f) => new HeroTint { WallMul = wall, HasGlass = true, Glass = glass, HasStone = true, Stone = stone, Refl = refl };
+        static Color K(float r, float g, float b, float a = 1f) => new Color(r, g, b, a);
+        static readonly HeroTint BlueGlass = Fam(K(.78f, .86f, 1f), K(.016f, .034f, .070f), K(.30f, .33f, .38f, .85f));
+        static readonly HeroTint GreyGlass = Fam(K(.80f, .82f, .84f), K(.030f, .036f, .042f), K(.34f, .35f, .36f, .85f));
+        static readonly HeroTint TealGlass = Fam(K(.72f, .88f, .90f), K(.008f, .046f, .052f), K(.25f, .32f, .33f, .85f));
+        static readonly HeroTint GreenGlass = Fam(K(.75f, .88f, .80f), K(.014f, .056f, .042f), K(.24f, .29f, .26f, .85f));
+        static readonly HeroTint DarkGlass = Fam(K(.45f, .46f, .48f), K(.006f, .008f, .011f), K(.14f, .15f, .16f));
+        static readonly HeroTint Concrete = Fam(K(.68f, .68f, .67f), K(.020f, .028f, .036f), K(.40f, .40f, .39f, .85f), .8f);
+        static readonly HeroTint PaleGranite = Fam(K(.85f, .85f, .83f), K(.030f, .036f, .042f), K(.58f, .58f, .56f, .85f));
+        static readonly HeroTint Cream = Fam(K(.92f, .90f, .84f), K(.020f, .034f, .052f), K(.58f, .54f, .47f), .8f);
+        static readonly HeroTint Tan = Fam(K(1f, .92f, .78f), K(.020f, .034f, .052f), K(.60f, .52f, .40f), .8f);
+        static readonly HeroTint HyattCream = new HeroTint { WallMul = K(.98f, 1f, 1.06f) };   // pale beige precast (x the sand tint; a warm multiplier here read copper in golden-hour sun); glazing and spandrels keep the Look() defaults
+        static readonly HeroTint SeaportPlaster = new HeroTint { WallMul = K(1.40f, 1.40f, 1.38f) };   // white plaster
+
+        // name prefix -> look, first match wins (tall downtown towers by their real facade: glass-dominant mix, grey concrete, pale cream precast, few tan)
+        static readonly (string prefix, HeroTint t)[] Named =
+        {
+            ("Harbor Club", HarborClub), ("Downtown Tower Pacific Hwy North", Grande), ("Downtown Tower Pacific Hwy South", Grande), ("Hilton San Diego Bayfront", Hilton),
+            ("Manchester Grand Hyatt", HyattCream), ("Seaport Village", SeaportPlaster),
+            ("One America Plaza", PaleGranite), ("Emerald Plaza", GreenGlass), ("Symphony Towers", GreyGlass), ("Marriott Marquis", BlueGlass), ("InterContinental", BlueGlass),
+            ("Omni San Diego", Cream), ("Imperial Bank Tower", DarkGlass), ("Wells Fargo Plaza", GreyGlass), ("Advanced Equities Plaza", BlueGlass), ("Koll Center", Concrete),
+            ("First National Bank Center", GreyGlass), ("AT&T", Concrete), ("West (Broadway tower)", GreyGlass), ("Tower 180", BlueGlass), ("NBC San Diego", Concrete),
+            ("Rise", TealGlass), ("Navy Region", Concrete), ("BD Navy Broadway", Concrete), ("Core", GreyGlass), ("Vida", Cream), ("Park Place", Cream),
+            ("Downtown Tower Pacific Hwy at Broadway", Cream), ("Downtown Tower Broadway curved", BlueGlass), ("Downtown Tower Ash and Kettner", Cream),
+            ("Downtown Slab Kettner", Concrete), ("Downtown Stepped Tower", GreyGlass),
+            ("Pinnacle Tower", BlueGlass), ("Pinnacle on the Park", GreenGlass), ("Park 12", GreyGlass), ("K1 San Diego", BlueGlass), ("Spire", BlueGlass), ("The Legend", GreyGlass),
+            ("The Alexan", Concrete), ("The Mark", Cream), ("Icon", GreyGlass), ("Strata", Concrete), ("800 Broadway", Concrete), ("Park & Market", Cream), ("Marriott Gaslamp", Cream),
+            ("The Torrey", Cream), ("Savina", Cream), ("Sapphire Tower", BlueGlass), ("Simone", Concrete), ("Vantage Pointe", Cream), ("Andia", Cream), ("Meridian", Cream),
+            ("Horizons Tower", Cream), ("Ariel Suites", Cream), ("Lane Field", Cream), ("Treo", Cream), ("CityFront Terrace", Cream), ("Ralphs", Concrete), ("Allegro", Cream),
+            ("Carter & Keep Courthouse", Cream), ("San Diego Central Courthouse", Cream), ("County Administration Center", Tan), ("Metropolitan Correctional", Concrete),
+            ("Harbor Drive Parking", Concrete), ("Hilton Bayfront Parking", Concrete), ("Union-Tribune", Concrete),
+        };
+
+        /// <summary>The override for a hero by name (prefix match, first hit; names come from the FLHS bake), or false.</summary>
         public static bool Hero(string name, out HeroTint t)
         {
             t = null; if (!Enabled || name == null) return false;
-            if (name.StartsWith("Harbor Club")) t = HarborClub;
-            else if (name.StartsWith("Downtown Tower Pacific Hwy North") || name.StartsWith("Downtown Tower Pacific Hwy South") || name.Contains("Grande")) t = Grande;
-            else if (name.StartsWith("Hilton San Diego Bayfront")) t = Hilton;
-            return t != null;
+            if (name.Contains("Grande")) { t = Grande; return true; }
+            foreach (var e in Named) if (name.StartsWith(e.prefix)) { t = e.t; return true; }
+            return false;
         }
     }
 }

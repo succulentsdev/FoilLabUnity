@@ -21,7 +21,7 @@ namespace FoilLab
         {
             switch (lake)
             {
-                case "sandiego": return new VenueAtmosphere(1.8f, 380f, new Color(0.84f, 0.91f, 1.0f), 0.1f);
+                case "sandiego": return new VenueAtmosphere(2.1f, 380f, new Color(0.84f, 0.91f, 1.0f), 0.1f);
                 // Garda: mountains 3.5-25 km away (world m). Surface mfp 20 km -> veil 1-exp(-d/20 km): 7 % at 1.4 km, 41 % at 10.5 km (15 km geo), 65 % at 21 km
                 // (30 km geo), plus the PB sky's own share. Haze layer 5 km deep (scale height ~720 m) so summits at ~1 km are clearer than the bases.
                 case "garda": return new VenueAtmosphere(1f, 5000f, new Color(0.88f, 0.92f, 1.0f), null, 20000f, 42000f, new Color(0.90f, 0.95f, 1.0f));

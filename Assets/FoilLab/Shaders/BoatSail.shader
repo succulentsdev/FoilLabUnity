@@ -43,15 +43,15 @@ Shader "FoilLab/BoatSail"
             float _Roughness, _EnvIntensity, _SailTrans, _SailLobe, _Cull, _SailFilm, _SrcBlend, _DstBlend, _ZWrite;
         CBUFFER_END
         #include "Include/FoilLabSailWindow.hlsl"
-        float _FlSailTime;
+        float _FlSailTime, _FlSailTimePrev;
         // the window in the sail's own coordinates (x = height fraction, y = chord fraction, z = chord m); aspect = chord m / luff m
         float4 FL_WindowB(float3 sail) { float4 b = _SailWindowB; b.z = max(sail.z * _SailBand.w, 1e-3) / max(_SailGeo.x, 1e-3); return b; }
 
         // Breathing, leech flutter and luffing share displacement across colour, depth and shadow passes.
-        float3 FL_SailDisplace(float3 positionOS, float3 normalOS, float3 sail)
+        float3 FL_SailDisplaceAt(float3 positionOS, float3 normalOS, float3 sail, float time)
         {
             float sv = sail.x, sf = saturate(sail.y), ch = sail.z;
-            float P = _SailMotion.x, tt = _FlSailTime + _SailMotion.z;
+            float P = _SailMotion.x, tt = time + _SailMotion.z;
             float belly = sin(3.14159265 * sf) * (0.35 + 0.65 * sv * (1.0 - 0.4 * sv));
             float br = P * (0.55 * sin(tt * 1.7 + sv * 1.3) + 0.3 * sin(tt * 2.9 + 0.7) + 0.15 * sin(tt * 5.3 + sf * 2.0));
             float lm = smoothstep(0.8, 1.0, sf) * (0.4 + 0.6 * sv);
@@ -67,6 +67,7 @@ Shader "FoilLab/BoatSail"
             float displacement = ch * 0.011 * belly * br + 0.016 * fl + ch * 0.014 * luff + twist;
             return positionOS + sn * displacement * smoothstep(0.0, 0.15, sf);
         }
+        float3 FL_SailDisplace(float3 positionOS, float3 normalOS, float3 sail) { return FL_SailDisplaceAt(positionOS, normalOS, sail, _FlSailTime); }
         ENDHLSL
 
         Pass
@@ -222,7 +223,11 @@ Shader "FoilLab/BoatSail"
                 Light L = GetMainLight(dd.shadowCoord);
                 // Bias toward the illuminated side even when viewing the transmitting side of the cloth.
                 float3 shadowNormal = dot(clothNormal, L.direction) < 0.0 ? -clothNormal : clothNormal;
-                float visibility = FL_SunVisibility(i.positionCS, i.positionWS, shadowNormal);
+                // look the shadow up just off the cloth on the sun's side: sampled on the (displaced, double-sided) sheet itself it shadowed
+                // itself in crawling, texel-blocky streaks that morphed as the sail flexed; a few cm (more with distance, as cascade texels
+                // grow) clears its own depth while the mast, the other sail and the crew still shadow it
+                float shOff = 0.05 + 0.004 * length(GetWorldSpaceViewDir(i.positionWS));
+                float visibility = FL_SunVisibility(i.positionCS, i.positionWS + (shadowNormal + L.direction) * (0.5 * shOff), shadowNormal);
                 FL_DirectOcclusion = visibility * ao.y;
                 float3 c = UniversalFragmentPBR(dd, sd).rgb;
                 FL_DirectOcclusion = 1.0;
@@ -334,7 +339,11 @@ Shader "FoilLab/BoatSail"
             #include "Include/FoilLabHDRP.hlsl"
             #include "Include/FoilLabMotionVectors.hlsl"
             struct MVAttributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float3 sail : TEXCOORD1; };
-            FL_MVVaryings VertMV(MVAttributes IN) { return FL_MVVertex(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail)); }
+            // the flutter's own motion: the same displacement at last frame's sail time, so TAA reprojects the cloth instead of trailing it
+            FL_MVVaryings VertMV(MVAttributes IN)
+            {
+                return FL_MVVertexMoved(FL_SailDisplace(IN.positionOS, IN.normalOS, IN.sail), FL_SailDisplaceAt(IN.positionOS, IN.normalOS, IN.sail, _FlSailTimePrev));
+            }
             float4 FragMV(FL_MVVaryings i) : SV_Target0 { return FL_MVEncode(i); }
             ENDHLSL
         }

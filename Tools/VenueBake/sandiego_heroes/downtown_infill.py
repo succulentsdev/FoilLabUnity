@@ -192,7 +192,7 @@ def _el_electra(name, lat, lon, ring0, H, seed=3):
     def wq(g, e, u0, u1, z0, z1, o):
         h.quad(g, PT(e, u0, o, z0), PT(e, u1, o, z0), PT(e, u1, o, z1), PT(e, u0, o, z1))
     # ---- tower body: dark recessed glazing on every side, brick base on the water faces -----------------------------------------------------------------------
-    h.prism("darkglass", ring, SK, hs, top=False)
+    h.prism("darkglass", ring, pod, hs, top=False)                        # (starts on the brick base: the two walls were coplanar and z-fought)
     h.prism("terracotta", ring, SK, pod, top=False)                      # the preserved SDG&E brick base
     for e in W:
         a, b, L, t, n, i = e

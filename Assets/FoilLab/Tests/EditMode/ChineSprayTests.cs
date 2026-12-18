@@ -102,6 +102,92 @@ namespace FoilLab.Tests
             Assert.Less(rowX, liveX - 0.5);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnreleasedRowsCollapseAtTheLiveEdge(bool reentering)
+        {
+            var spray = new ChineSpray(1);
+            var hull = Hull();
+            double t = 1;
+            if (reentering)
+            {
+                t = Run(spray, 1, 8, 0.5);
+                var dry = hull;
+                dry.Wet = false;
+                spray.Step(t, 0, 1, dry, Stations(1, 8, 8 * t), 1);
+                t += 1.0 / 90;
+            }
+
+            var stations = Stations(1, 8, x0: 100);
+            for (int c = 0; c < C; c++)
+                stations[c].Edge += new V3(0, 1, 40);
+            spray.Step(t, 0, 1, hull, stations, 1);
+
+            Assert.IsTrue(spray.Live[1]);
+            for (int i = 0; i < ChineSpray.PerSheet; i++)
+            {
+                int vertex = ChineSpray.PerSheet + i;
+                V3 edge = stations[i % C].Edge;
+                Assert.Less((spray.Root[vertex] - edge).Length, 0.001, $"Root at vertex {i}");
+                Assert.Less((spray.Position[vertex] - edge).Length, 0.05, $"Position at vertex {i}");
+                if (i < C) continue;
+                var livePosition = spray.Position[ChineSpray.PerSheet + i % C];
+                Assert.Less((spray.Position[vertex] - livePosition).Length, 0.001, $"Collapse at vertex {i}");
+                Assert.AreEqual(0.0, spray.Uv1[vertex * 4], $"Opacity at vertex {i}");
+            }
+        }
+
+        static (double lift, double spread) FineBowEnvelope(double speed, bool impact = false)
+        {
+            var spray = new ChineSpray(1);
+            var hull = Hull();
+            double lift = 0, spread = 0;
+            for (int frame = 0; frame <= 54; frame++)
+            {
+                double t = frame / 90.0;
+                var stations = Stations(1, speed, x0: speed * t, flare: 0.10);
+                // A short wave impact loads only the middle stations on this side of the bow.
+                if (impact && frame >= 18 && frame < 30)
+                    for (int c = C / 2 - 2; c <= C / 2 + 2; c++)
+                        stations[c].Down = 1.3;
+                spray.Step(t, 0, 1, hull, stations, 1);
+                int start = ChineSpray.PerSheet;
+                for (int i = start; i < start + ChineSpray.PerSheet; i++)
+                {
+                    int q = i * 4;
+                    if (spray.Uv1[q] <= 0) continue;
+                    lift = Math.Max(lift, spray.Uv1[q + 2]);
+                    spread = Math.Max(spread, spray.Position[i].z - spray.Root[i].z);
+                }
+            }
+            return (lift, spread);
+        }
+
+        [Test]
+        public void FineBowThrowsAHigherAndWiderSheetAtSpeed()
+        {
+            var slow = FineBowEnvelope(1.55);
+            var medium = FineBowEnvelope(4.6);
+            var fast = FineBowEnvelope(8.2);
+
+            Assert.Less(slow.lift, 0.035);
+            Assert.Less(slow.spread, 0.09);
+            Assert.Greater(medium.lift, slow.lift);
+            Assert.Greater(medium.spread, slow.spread);
+            Assert.Greater(fast.lift, Math.Max(0.15, medium.lift));
+            Assert.Greater(fast.spread, Math.Max(0.55, medium.spread));
+        }
+
+        [Test]
+        public void LocalWaveImpactThrowsAHigherAndWiderSheet()
+        {
+            var calm = FineBowEnvelope(4.6);
+            var impact = FineBowEnvelope(4.6, impact: true);
+
+            Assert.Greater(impact.lift, calm.lift + 0.15);
+            Assert.Greater(impact.spread, calm.spread + 0.15);
+        }
+
         [Test]
         public void SteppingAllocatesNothing()
         {
@@ -111,7 +197,8 @@ namespace FoilLab.Tests
             for (int i = 0; i < 30; i++) spray.Step(i / 60.0, 0, 1, hull, stations, 1);
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 30; i < 300; i++) spray.Step(i / 60.0, 0, 1, hull, stations, 1);
-            Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            Assert.AreEqual(before, after);
         }
     }
 }

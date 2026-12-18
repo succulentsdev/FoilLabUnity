@@ -227,6 +227,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (!_voy || _hud.Length == 0) return;
             if (_voyageStyle == null)
             {

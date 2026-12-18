@@ -48,6 +48,9 @@ LEVELS = {"near": (1600, 1024, 15, -0.2), "mid": (8000, 1024, 13, -1.0), "wide":
 # vector-tile zoom and raster px per tile for the water mask of each level
 WATER_Z = {"near": (14, 1024), "mid": (12, 1024), "wide": (12, 1024), "far": (9, 512)}
 WATER_CLASSES = {"ocean", "lake", "river", "dock"}
+# Per-venue despike patches [lat, lon, radius m] for a level: the z10 terrarium tile holds 0.4-1.9 km spikes over San Diego's Coronado Islands (real summits 190-225 m; one
+# needle read 2.35 deg tall from the bay, 35 km south). Inside the circle any texel more than 60 m above the same point sampled two zooms finer takes the finer value.
+DESPIKE = {"sandiego": {"far": [(32.405, -117.245, 6000.0)]}}
 
 
 def geo_to_latlon(a, x, z):
@@ -129,6 +132,13 @@ def bake(vid, preview, only=None):
         gx, gz = np.meshgrid(c, c)  # rows run along +z
         lat, lon = geo_to_latlon(a, gx, gz)
         h = sample(lat, lon, z)
+        for la0, lo0, rad in DESPIKE.get(vid, {}).get(name, []):
+            dist = np.hypot((lat - la0) * (R_EARTH * np.pi / 180), (lon - lo0) * (R_EARTH * np.pi / 180) * np.cos(np.radians(la0)))
+            sel = np.where(dist < rad)
+            if sel[0].size:
+                fine = sample(lat[sel], lon[sel], z + 2)
+                print(f"    despike {name}: {int((h[sel] - fine > 60.0).sum())} texels")
+                h[sel] = np.where(h[sel] - fine > 60.0, fine, h[sel])
         ci = n // 2
         osm = water_mask(lat, lon, wz, wres)
         lab, _ = ndi.label(osm)

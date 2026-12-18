@@ -21,7 +21,7 @@ namespace SailingSim.UI
         sealed class CamBtn { public string Id; public Image Box, Border; public RectTransform IconOff, IconOn; public TMP_Text Label; public bool Hover; public int State = -1; }
         readonly List<CamBtn> _camBtns = new List<CamBtn>();
         RectTransform _menuBtn, _cams, _tele, _hint;
-        float _menuW, _camsW, _teleW;
+        float _menuW, _hideW, _camsW, _teleW;
 
         // live numbers
         HelmNumber _nSpeed, _nRide, _nPitch, _nRoll, _nLift, _nRake, _nRud, _nWind, _nShift;
@@ -48,6 +48,17 @@ namespace SailingSim.UI
             UIKit.Place(_menuBtn, Vector2.zero, Vector2.zero, new Vector2(Edge, Edge), new Vector2(_menuW, 40));
             var mh = mb.gameObject.AddComponent<SiteKit.Hover>(); mh.UseColours = true; mh.Box = mb; mh.Normal = th.Panel; mh.Hot = th.PanelHi;
             SiteKit.Clickable(mb.gameObject, () => { if (_host != null) _host.OpenMenu(); });
+
+            // Hide UI: clears every overlay for clean recording; H shows it again
+            var hb = HelmKit.Panel(_root, "HideUi", th, true, true);
+            var hl = HelmKit.Text(hb.transform, th.CapsLabels ? "HIDE UI (H)" : "Hide UI (H)", HelmTextRole.Label, th, th.Text);
+            hl.fontSize = 13; hl.fontStyle = FontStyles.Bold;
+            float hw = TextW(hl, hl.text);
+            _hideW = hw + 24;
+            SiteKit.At(hl.rectTransform, 12, 0, hw + 4, 40);
+            UIKit.Place(hb.rectTransform, Vector2.zero, Vector2.zero, new Vector2(Edge + _menuW + 12, Edge), new Vector2(_hideW, 40));
+            var hh = hb.gameObject.AddComponent<SiteKit.Hover>(); hh.UseColours = true; hh.Box = hb; hh.Normal = th.Panel; hh.Hot = th.PanelHi;
+            SiteKit.Clickable(hb.gameObject, HideAll);
 
             // "`  Controls": a quiet reminder above the menu button
             var hint = HelmKit.Text(_root, th.CapsLabels ? "`  CONTROLS" : "`  Controls", HelmTextRole.Caption, th, HelmTheme.A(th.Text, 0.42f), TextAlignmentOptions.MidlineLeft, "Hint");
@@ -80,7 +91,7 @@ namespace SailingSim.UI
             var kt = HelmKit.Text(key.transform, "C", HelmTextRole.Caption, th, th.TextDim, TextAlignmentOptions.Center); kt.fontSize = 11; UIKit.Stretch(kt.rectTransform);
             x += 22 + 8;
             _camsW = x;
-            UIKit.Place(_cams, Vector2.zero, Vector2.zero, new Vector2(Edge + _menuW + 12, Edge), new Vector2(_camsW, 42));
+            UIKit.Place(_cams, Vector2.zero, Vector2.zero, new Vector2(Edge + _menuW + 12 + _hideW + 12, Edge), new Vector2(_camsW, 42));
 
             BuildTele();
         }
@@ -206,7 +217,7 @@ namespace SailingSim.UI
             float W = _root.rect.width; bool pn = _dev && _panelOpen;
             if (W == _lw && pn == _lpn && _dev == _ldev && _dockKey == 0) return;
             _lw = W; _lpn = pn; _ldev = _dev; _dockKey = 0;
-            float left = Edge + _menuW + 12 + (_dev ? _camsW + 12 : 0);
+            float left = Edge + _menuW + 12 + _hideW + 12 + (_dev ? _camsW + 12 : 0);
             float right = W - Edge - (pn ? PanelW + Edge : 0);
             bool fits = right - left >= _teleW;
             Vector2 pos = fits ? new Vector2(Mathf.Clamp(Mathf.Floor((W - _teleW) / 2), left, right - _teleW), Edge)

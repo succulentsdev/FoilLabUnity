@@ -156,7 +156,6 @@ namespace FoilLab
 
         static readonly WakeBlade[] _blades = new WakeBlade[MaxPoints];
         static readonly WakeBlob[] _blobScratch = new WakeBlob[MaxBlobs];
-        static readonly double[] _draftLP = new double[4];   // low-passed transom draft per hull (stops foam switching on/off each wave)
 
         /// <summary>Footprint (hull segments, strut points) for the window whose corner is texel (ox, oz). The blade positions
         /// use the pose RenderWaterPose.FromOutput(sim.Out); pass a pose to match a Unity-interpolated hull transform.</summary>
@@ -183,7 +182,7 @@ namespace FoilLab
             int blades = FindBlades(d, sim, pose);
             int cap = Math.Min(MaxBlobs, blobs.Length / 3);
             WakeSpectralSourcesCore.BuildBlobs(d.RenderHullSections, d.HullFxCount, new ReadOnlySpan<WakeBlade>(_blades, 0, blades), d.BoatFwdX, d.BoatFwdZ,
-                dt, dx, ox, oz, new Span<WakeBlob>(_blobScratch, 0, cap), out count, _draftLP);
+                dt, dx, ox, oz, new Span<WakeBlob>(_blobScratch, 0, cap), out count, d.TransomDraft);
             for (int k = 0; k < count; k++)
             {
                 var b = _blobScratch[k];
@@ -208,6 +207,7 @@ namespace FoilLab
             int n = 0;
             for (int pass = 0; pass < 2; pass++)
             {
+                if (pass == 0 && !WaterUniformDriver.HasMainWakeBlades(sim)) continue;
                 var list = pass == 0 ? sim.MainSegments : sim.RudderSegments;
                 for (int i = 0; i < list.Count && n < _blades.Length; i++)
                 {

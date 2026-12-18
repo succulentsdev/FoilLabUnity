@@ -65,6 +65,24 @@ def cc_strip(h, g, a, b, z0, z1, hint, off=0.0):
 
 def cc_box(h, g, x0, x1, y0, y1, z0, z1, top=True): h.box(g, x0, x1, y0, y1, z0, z1, top)
 
+def cc_tree(h, x, y, ht, R):
+    """A bayfront tree: 5-sided trunk and two stacked foliage cones (dense green crown)."""
+    w = ht * 0.30; z0 = ht * 0.30
+    for k in range(5):
+        a1 = k * 1.2566; a2 = (k + 1) * 1.2566
+        h.poly("wood", [(x + 0.14 * math.cos(a1), y + 0.14 * math.sin(a1), 0.0), (x + 0.14 * math.cos(a2), y + 0.14 * math.sin(a2), 0.0), (x + 0.08 * math.cos(a2), y + 0.08 * math.sin(a2), z0 + 0.5), (x + 0.08 * math.cos(a1), y + 0.08 * math.sin(a1), z0 + 0.5)], (math.cos(a1 + 0.6), math.sin(a1 + 0.6), 0))
+    for (zb, rr, zt) in ((z0, w * 1.05, ht * 0.82), (z0 + ht * 0.28, w * 0.75, ht)):
+        rr *= 0.85 + R.random() * 0.3
+        for k in range(6):
+            a1 = k * 1.0472 + 0.3; a2 = a1 + 1.0472
+            p1 = (x + rr * math.cos(a1), y + rr * math.sin(a1), zb); p2 = (x + rr * math.cos(a2), y + rr * math.sin(a2), zb)
+            h.poly("foliage", [p1, p2, (x, y, zt)], (math.cos(a1 + 0.52), math.sin(a1 + 0.52), 0.5))
+
+def cc_mast(h, x, y, ht):
+    """A slim white mast with a spreader, standing among the trees (the marina rigging reads against the green)."""
+    h.beam("paint", (x, y, 0.0), (x, y, ht), 0.09)
+    h.beam("paint", (x - 0.7, y, ht * 0.7), (x + 0.7, y, ht * 0.7), 0.04)
+
 def convention():
     import random as _rnd
     R = _rnd.Random(1989)               # seeded, deterministic
@@ -192,7 +210,7 @@ def convention():
     sx0, sx1, sy0, sy1 = -127.0, -17.0, -6.0, 86.0
     nc, nr = 3, 3; dx, dy = (sx1 - sx0) / nc, (sy1 - sy0) / nr
     rows_e = (ZC, ZC + 3.0, ZC + 4.8)          # eave z per row (front to back)
-    rows_a = (21.5, 24.5, 26.5)                # apex z per row
+    rows_a = (27.0, 30.5, 33.5)                # apex z per row (taller white peaks, reads from the water)
     for j in range(nr):
         ye0, ye1 = sy0 + dy * j, sy0 + dy * (j + 1)
         ze, za = rows_e[j], rows_a[j]
@@ -278,3 +296,23 @@ def convention():
     for q in poles: h.box("metal", q[0] - 0.12, q[0] + 0.12, q[1] - 0.12, q[1] + 0.12, 0.0, 7.0, top=True)
     for u in range(12, 232, 44):
         q = PS(u, 6.0); h.box("metal", q[0] - 0.12, q[0] + 0.12, q[1] - 0.12, q[1] + 0.12, 0.0, 7.0, top=True)
+    # ---- dense green tree / mast strip along the waterline (two staggered rows in front of the concourse, the Sails walkway and the expansion hall) ----
+    TR = _rnd.Random(2001); ntree = 0
+    def strip(P_, u0, u1, n_, d0, step, rows=2):
+        nonlocal ntree
+        k = 0; u = u0
+        while u < u1:
+            for r in range(rows):
+                q = P_(u + (step * 0.5 if r else 0.0), d0 + r * 3.4 + TR.uniform(-0.5, 0.5))
+                if k % 7 == 3 and r == 0: cc_mast(h, q[0], q[1], 9.0 + TR.random() * 5.0)
+                else: cc_tree(h, q[0], q[1], 6.5 + TR.random() * 3.5, TR); ntree += 1
+            u += step; k += 1
+    # straight bayfront (-199.5,-66.3) -> (-114,-71) and the NW diagonal (-305,40) -> (-199.5,-66.3)
+    def line_P(p0, p1):
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]; L = math.hypot(dx, dy); nx_, ny_ = dy / L, -dx / L
+        if ny_ > 0 or (abs(ny_) < 1e-6 and nx_ > 0): nx_, ny_ = -nx_, -ny_
+        return (lambda u, d: (p0[0] + dx / L * u + nx_ * d, p0[1] + dy / L * u + ny_ * d)), L
+    Pa, La = line_P((-199.5, -66.3), (-114.0, -71.0)); strip(Pa, 2.0, La - 2.0, 0, 9.0, 4.2)
+    Pb, Lb = line_P((-305.0, 40.0), (-199.5, -66.3)); strip(Pb, 4.0, Lb - 2.0, 0, 9.0, 4.4)
+    Pc, Lc = line_P((-101.0, -78.0), (-71.0, -78.0)); strip(Pc, 1.0, Lc - 1.0, 0, 9.5, 4.2)
+    strip(PS, 6.0, LS - 6.0, 0, 15.0, 4.6)

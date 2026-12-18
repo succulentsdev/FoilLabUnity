@@ -257,7 +257,7 @@ namespace FoilLab
                 double pz = pos.z + _stb.z * sgn * halfBeam + (_rand.Next() - 0.5) * 0.3;
                 double size = mist ? DropSize(d50 * 2.5) : DropSize(d50);
                 double life = mist ? 0.5 + 0.5 * _rand.Next() : 0.7 + 0.7 * _rand.Next();
-                Emit(px, pos.y + 0.03, pz, ox * h + _vel.x * keep, Math.Sin(el) * sp, oz * h + _vel.z * keep, _t, life, size, mist ? 0.6 : 1.0);
+                Emit(px, pos.y + 0.03, pz, ox * h + _vel.x * keep, Math.Sin(el) * sp, oz * h + _vel.z * keep, _t, life, size, mist ? -0.13 : -0.8);
             }
         }
 

@@ -1,0 +1,566 @@
+{
+ "entries": [
+  {
+   "id": "_doc",
+   "kind": "none",
+   "asset": "",
+   "_note": "kinds: field, single, berth, line, moving. asset = VenuePropLibrary prop id (add new models via Editor/VenuePropImporter.cs); fallback = id used when asset is not imported yet. lat/lon decimal degrees, headingDeg/sideDeg compass bearings, lengthM real metres, speedKn knots. Entries whose assets are missing are skipped."
+  },
+  {
+   "id": "shelter_island_moorings",
+   "kind": "field",
+   "lat": 32.7165,
+   "lon": -117.2165,
+   "radiusM": 320,
+   "count": 28,
+   "spacingM": 30,
+   "minShoreM": 25,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 1,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "shelter_island_south_anchorage",
+   "kind": "field",
+   "lat": 32.709,
+   "lon": -117.2185,
+   "radiusM": 260,
+   "count": 16,
+   "spacingM": 34,
+   "minShoreM": 25,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 2,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "glorietta_bay_moorings",
+   "kind": "field",
+   "lat": 32.6745,
+   "lon": -117.1755,
+   "radiusM": 170,
+   "count": 14,
+   "spacingM": 26,
+   "minShoreM": 20,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 3,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "coronado_tidelands_anchorage",
+   "kind": "field",
+   "lat": 32.6935,
+   "lon": -117.1735,
+   "radiusM": 230,
+   "count": 10,
+   "spacingM": 36,
+   "minShoreM": 25,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 4,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "harbor_island_east_anchorage",
+   "kind": "field",
+   "lat": 32.7215,
+   "lon": -117.195,
+   "radiusM": 230,
+   "count": 12,
+   "spacingM": 34,
+   "minShoreM": 25,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 5,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "south_bay_anchorage",
+   "kind": "field",
+   "lat": 32.656,
+   "lon": -117.123,
+   "radiusM": 300,
+   "count": 10,
+   "spacingM": 40,
+   "minShoreM": 25,
+   "headingDeg": 250,
+   "headingJitterDeg": 14,
+   "seed": 6,
+   "mix": [
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 55,
+     "lenMin": 8,
+     "lenMax": 14
+    },
+    {
+     "asset": "j80_sailboat",
+     "weight": 8,
+     "lenMin": 8,
+     "lenMax": 8
+    },
+    {
+     "asset": "motor_yacht_small",
+     "weight": 22,
+     "lenMin": 9.5,
+     "lenMax": 15
+    },
+    {
+     "asset": "dinghy_wooden",
+     "weight": 5,
+     "lenMin": 3,
+     "lenMax": 4.5
+    },
+    {
+     "asset": "motor_yacht_40m",
+     "weight": 3,
+     "lenMin": 28,
+     "lenMax": 40
+    },
+    {
+     "asset": "sailboat_cruiser",
+     "weight": 7,
+     "lenMin": 14,
+     "lenMax": 18
+    }
+   ]
+  },
+  {
+   "id": "sea_lions_haulout",
+   "kind": "field",
+   "lat": 32.72,
+   "lon": -117.21,
+   "radiusM": 200,
+   "count": 4,
+   "spacingM": 6,
+   "minShoreM": 30,
+   "headingDeg": 0,
+   "headingJitterDeg": 180,
+   "seed": 9,
+   "mix": [
+    {
+     "asset": "sea_lion",
+     "weight": 1,
+     "lenMin": 2.2,
+     "lenMax": 2.8
+    }
+   ]
+  },
+  {
+   "id": "sea_buoy_SD",
+   "kind": "single",
+   "asset": "channel_buoy",
+   "lat": 32.65,
+   "lon": -117.23,
+   "scaleMul": 3.2,
+   "yOffset": -0.3,
+   "ignoreKeepOut": true
+  },
+  {
+   "id": "main_channel_marks",
+   "kind": "line",
+   "asset": "channel_buoy",
+   "radiusM": 110,
+   "spacingM": 650,
+   "minShoreM": 40,
+   "laneClearM": 30,
+   "route": [
+    {
+     "lat": 32.66,
+     "lon": -117.235
+    },
+    {
+     "lat": 32.68,
+     "lon": -117.232
+    },
+    {
+     "lat": 32.699,
+     "lon": -117.2315
+    },
+    {
+     "lat": 32.704,
+     "lon": -117.215
+    },
+    {
+     "lat": 32.709,
+     "lon": -117.195
+    },
+    {
+     "lat": 32.711,
+     "lon": -117.183
+    }
+   ]
+  },
+  {
+   "id": "bridge_channel_marks",
+   "kind": "line",
+   "asset": "channel_buoy",
+   "radiusM": 90,
+   "spacingM": 520,
+   "minShoreM": 40,
+   "laneClearM": 30,
+   "seed": 2,
+   "route": [
+    {
+     "lat": 32.706,
+     "lon": -117.178
+    },
+    {
+     "lat": 32.699,
+     "lon": -117.166
+    },
+    {
+     "lat": 32.6897,
+     "lon": -117.1527
+    },
+    {
+     "lat": 32.672,
+     "lon": -117.14
+    }
+   ]
+  },
+  {
+   "id": "pier3_nw_destroyer",
+   "kind": "berth",
+   "asset": "destroyer_modern",
+   "lat": 32.682163,
+   "lon": -117.130095,
+   "sideDeg": 324,
+   "headingDeg": 234,
+   "searchM": 50
+  },
+  {
+   "id": "pier2_nw_frigate",
+   "kind": "berth",
+   "asset": "frigate",
+   "lat": 32.683515,
+   "lon": -117.13104,
+   "sideDeg": 324,
+   "headingDeg": 234,
+   "searchM": 50
+  },
+  {
+   "id": "coronado_ferry",
+   "kind": "moving",
+   "asset": "ferry_coronado",
+   "fallback": "cda_tour_boat",
+   "lengthM": 38,
+   "speedKn": 9,
+   "dwellS": 45,
+   "snap": true,
+   "route": [
+    {
+     "lat": 32.7118,
+     "lon": -117.1738
+    },
+    {
+     "lat": 32.704,
+     "lon": -117.1735
+    },
+    {
+     "lat": 32.6998,
+     "lon": -117.1722
+    }
+   ]
+  },
+  {
+   "id": "harbor_cruise",
+   "kind": "moving",
+   "asset": "harbor_cruise_boat",
+   "fallback": "cda_tour_boat",
+   "lengthM": 30,
+   "speedKn": 7,
+   "dwellS": 30,
+   "phase": 0.4,
+   "route": [
+    {
+     "lat": 32.7122,
+     "lon": -117.179
+    },
+    {
+     "lat": 32.716,
+     "lon": -117.19
+    },
+    {
+     "lat": 32.7195,
+     "lon": -117.203
+    },
+    {
+     "lat": 32.718,
+     "lon": -117.212
+    }
+   ]
+  },
+  {
+   "id": "patrol_boat",
+   "kind": "moving",
+   "asset": "patrol_boat",
+   "fallback": "motor_yacht_small",
+   "lengthM": 11,
+   "speedKn": 14,
+   "dwellS": 10,
+   "phase": 0.7,
+   "route": [
+    {
+     "lat": 32.705,
+     "lon": -117.215
+    },
+    {
+     "lat": 32.699,
+     "lon": -117.23
+    },
+    {
+     "lat": 32.68,
+     "lon": -117.231
+    }
+   ]
+  },
+  {
+   "id": "sportfisher_outbound",
+   "kind": "moving",
+   "asset": "sportfisher",
+   "fallback": "motor_yacht_small",
+   "lengthM": 18,
+   "speedKn": 9,
+   "dwellS": 60,
+   "phase": 0.2,
+   "route": [
+    {
+     "lat": 32.7092,
+     "lon": -117.1745
+    },
+    {
+     "lat": 32.7105,
+     "lon": -117.19
+    },
+    {
+     "lat": 32.704,
+     "lon": -117.215
+    },
+    {
+     "lat": 32.699,
+     "lon": -117.23
+    }
+   ]
+  },
+  {
+   "id": "harbor_tug",
+   "kind": "moving",
+   "asset": "tug_harbor",
+   "lengthM": 28,
+   "speedKn": 6,
+   "dwellS": 40,
+   "phase": 0.55,
+   "route": [
+    {
+     "lat": 32.7,
+     "lon": -117.225
+    },
+    {
+     "lat": 32.708,
+     "lon": -117.2
+    },
+    {
+     "lat": 32.71,
+     "lon": -117.185
+    }
+   ]
+  },
+  {
+   "id": "fireboat",
+   "kind": "single",
+   "asset": "fireboat",
+   "lat": 32.7135,
+   "lon": -117.1722,
+   "headingDeg": 10,
+   "lengthM": 30
+  }
+ ]
+}

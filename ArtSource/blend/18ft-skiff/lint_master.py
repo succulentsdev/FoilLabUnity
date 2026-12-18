@@ -82,6 +82,31 @@ else:
         fail(f"Hull {zero} zero-area faces")
     bm.free()
 
+    # wedge side view (Grant 2026-12-18): forward of the mast step the centreline keel and the deck are each ONE straight line,
+    # no divot / hollow in the forefoot. Sampled every 0.1 m from x=0.3 to just short of the stem (the 4-5 cm forefoot round and the
+    # deck-edge round are excluded); max deviation from the straight line through the end samples must be < 1 cm.
+    from mathutils.bvhtree import BVHTree
+    _dg = bpy.context.evaluated_depsgraph_get()
+    _bvh = BVHTree.FromObject(hull, _dg)
+    _xtip = max(xs)
+    for _label, _o, _d, _x1 in (("keel", Vector((0, 0, -5.0)), Vector((0, 0, 1)), _xtip - 0.10),
+                                ("deck", Vector((0, 0, 5.0)), Vector((0, 0, -1)), _xtip - 0.06)):
+        _pts = []
+        _x = 0.3
+        while _x <= _x1 + 1e-9:
+            _h = _bvh.ray_cast(Vector((_x, 0, _o.z)), _d, 20.0)
+            if _h[0] is not None:
+                _pts.append((_x, _h[0].z))
+            _x += 0.1
+        if len(_pts) >= 5:
+            (_xa, _za), (_xb, _zb) = _pts[0], _pts[-1]
+            _dev = max(abs(z - (_za + (_zb - _za) * (x - _xa) / (_xb - _xa))) for x, z in _pts)
+            notes[f"hull_{_label}_line_max_dev_m"] = round(_dev, 4)
+            if _dev > 0.01:
+                fail(f"Hull {_label} line forward of the mast is not straight: {_dev*1000:.1f} mm off a straight line (limit 10 mm)")
+        else:
+            fail(f"Hull {_label} wedge check: too few centreline hits")
+
 # class rules
 xs_all = []
 for o in export:

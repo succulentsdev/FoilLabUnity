@@ -1,0 +1,72 @@
+{
+ "06_foils_closeup": {
+  "foil": {
+   "pixels": 10844,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 174.7
+  },
+  "hull": {
+   "pixels": 65943,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 170.7
+  }
+ },
+ "d07_main_foil": {
+  "foil": {
+   "pixels": 75184,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 175.7
+  },
+  "hull": {
+   "pixels": 0,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": null
+  }
+ },
+ "05_hero": {
+  "foil": {
+   "pixels": 2515,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 173.6
+  },
+  "hull": {
+   "pixels": 11182,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 172.5
+  }
+ },
+ "07_side_hull": {
+  "foil": {
+   "pixels": 37153,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 179.4
+  },
+  "hull": {
+   "pixels": 172014,
+   "clipped": 11,
+   "pct": 0.006,
+   "mean_lum": 171.1
+  }
+ },
+ "d02_gantry_rudder": {
+  "foil": {
+   "pixels": 63269,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 172.6
+  },
+  "hull": {
+   "pixels": 187896,
+   "clipped": 0,
+   "pct": 0.0,
+   "mean_lum": 147.7
+  }
+ }
+}

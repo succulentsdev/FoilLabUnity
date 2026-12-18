@@ -6,6 +6,8 @@ outline and resamples it into that layout (battens and seams come from the cloth
 
 Run:  python ArtSource/blend/hobie-16/make_unity_sail_textures.py
 Out:  Assets/FoilLab/Resources/SailLivery/hobie16-{main,jib}-{a,b}.png
+      Assets/FoilLab/Resources/SailLivery/hobie16-{main,jib}-rainbow-{a,b}.png  (the AI fleet's classic rainbow, after a photo of #13517;
+      the jib carries the same bands at the same heights)
 """
 import os
 import numpy as np
@@ -16,6 +18,10 @@ OUT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "Assets", "FoilLab",
 W, H = 1024, 2048          # output texture
 PPM = 360                  # metric canvas, pixels per metre
 SAIL_NUMBER = "108116"
+
+# the classic rainbow main (photo of #13517): six bands across the bottom of the sail, parallel to the foot, deep blue at the foot up to
+# yellow, each ~5% of the luff; white above; black sail number. Colours read off the photo.
+RAINBOW = dict(number="13517", bands=[(43, 62, 158), (107, 63, 160), (194, 60, 140), (226, 64, 58), (240, 138, 42), (243, 198, 44)], band_m=0.05 * 7.45, num_y=(0.375, 0.345))   # number just above the yellow band, as in the photo
 
 CLOTH = (241, 239, 231)
 SEAM = (222, 220, 211)
@@ -64,26 +70,40 @@ def patch(draw, size, x, y, r):
         draw.ellipse((px - rr, py - rr, px + rr, py + rr), fill=shade, outline=(198, 196, 187), width=2)
 
 
-def build(luff, vs, cs, side_b, main):
+def build(luff, vs, cs, side_b, main, livery=None):
     cmax = max(cs)
     size = (int(cmax * PPM) + 2, int(luff * PPM))
     img = Image.new("RGB", size, CLOTH)
     d = ImageDraw.Draw(img)
     chord = lambda y: float(np.interp(y / luff, vs, cs))
 
-    patch(d, size, 0.0, 0.0, 0.50 if main else 0.36)                 # tack
-    patch(d, size, chord(0.0), 0.0, 0.58 if main else 0.42)          # clew
-    patch(d, size, chord(luff) * 0.5, luff, 0.40 if main else 0.26)  # head
+    if livery:
+        # coloured cloth panels: the bands, then the corner patches as a darkening over them (they are the same cloth, doubled)
+        for k, col in enumerate(livery["bands"]):
+            y0, y1 = k * livery["band_m"], (k + 1) * livery["band_m"]   # metres: the jib's bands are as tall as the main's
+            d.rectangle((0, size[1] - y1 * PPM, size[0], size[1] - y0 * PPM), fill=col)
+        shade = Image.new("RGB", size, CLOTH)
+        patch(ImageDraw.Draw(shade), size, 0.0, 0.0, 0.50 if main else 0.36)
+        patch(ImageDraw.Draw(shade), size, chord(0.0), 0.0, 0.58 if main else 0.42)
+        patch(ImageDraw.Draw(shade), size, chord(luff) * 0.5, luff, 0.40 if main else 0.26)
+        mul = np.asarray(shade).astype(np.float32) / np.array(CLOTH, np.float32)
+        img = Image.fromarray(np.clip(np.asarray(img).astype(np.float32) * mul, 0, 255).astype(np.uint8))
+        d = ImageDraw.Draw(img)
+    else:
+        patch(d, size, 0.0, 0.0, 0.50 if main else 0.36)                 # tack
+        patch(d, size, chord(0.0), 0.0, 0.58 if main else 0.42)          # clew
+        patch(d, size, chord(luff) * 0.5, luff, 0.40 if main else 0.26)  # head
 
     # batten pockets and panel seams are drawn by the BoatLit cloth shader (_ClothB), so none are painted here
 
     if main:
         ink = Image.new("L", size, 0)
         y_h, y_n = (0.665, 0.455) if not side_b else (0.665, 0.395)   # numbers staggered between the sides
+        if livery: y_n = livery["num_y"][1 if side_b else 0]
         cy = luff * y_h
         ink = Image.composite(Image.new("L", size, 255), ink, text_layer(size, "H", chord(cy) * 0.50, cy, 0.52, side_b))
         cy = luff * y_n
-        ink = Image.composite(Image.new("L", size, 255), ink, text_layer(size, SAIL_NUMBER, chord(cy) * 0.52, cy, 0.30, side_b))
+        ink = Image.composite(Image.new("L", size, 255), ink, text_layer(size, livery["number"] if livery else SAIL_NUMBER, chord(cy) * 0.52, cy, 0.30, side_b))
         img = Image.composite(Image.new("RGB", size, INK), img, ink.filter(ImageFilter.GaussianBlur(0.8)))
 
     # resample the metric canvas to the parametric layout: row v, column u -> (u * chord(v), v * luff)
@@ -134,6 +154,11 @@ def main():
         for side in ("a", "b"):
             p = os.path.join(OUT, f"hobie16-{name}-{side}.png")
             build(luff, vs, cs, side == "b", is_main).save(p)
+            print("wrote", p)
+    for name, luff, vs, cs, is_main in (("main", MAIN_LUFF, MAIN_V, MAIN_C, True), ("jib", JIB_LUFF, JIB_V, JIB_C, False)):
+        for side in ("a", "b"):
+            p = os.path.join(OUT, f"hobie16-{name}-rainbow-{side}.png")
+            build(luff, vs, cs, side == "b", is_main, RAINBOW).save(p)
             print("wrote", p)
 
 

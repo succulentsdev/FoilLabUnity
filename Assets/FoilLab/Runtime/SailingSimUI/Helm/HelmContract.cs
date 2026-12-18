@@ -26,7 +26,7 @@ namespace SailingSim.UI.Helm
     public sealed class HelmVenue
     {
         public string Id, Name, Location, WaterType;          // WaterType: "Harbour", "Alpine lake", "Open bay", "Open ocean"...
-        public string ChartFile;                              // StreamingAssets/menu file for the thumbnail (e.g. chart-v-sandiego.png), may be null
+        public string ChartFile;                              // StreamingAssets/menu thumbnail (e.g. thumb-chart-v-sandiego.png), may be null
         public bool Available, Featured;
         public float DefaultWindKt, DefaultWaveM;
         public string[] Spawns = Array.Empty<string>();       // starting routes / spawn points shown as pills; index 0 = default

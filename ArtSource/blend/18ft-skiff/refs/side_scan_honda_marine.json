@@ -1,101 +1,233 @@
 {
  "photo": "Tools/BoatPipeline/workspace/18ft-skiff/refs/grant_side_honda_marine.jpg",
  "source": "Photo Grant supplied 2026-12-16 (Honda Marine, sailing under spinnaker; reference only, not committed)",
- "notes": "Hull outline hand-traced in original pixels (900x900) on 4x grid crops, good to ~2 px (~3 cm). Telephoto shot, so the fit uses a scaled orthographic camera and solves heel, pitch, yaw, scale and position. Bottom points aft of x~350 px are the waterline (the stern is immersed), drawn but not fitted. Re-checked 2026-12-16 (hull v2) on a 4x zoom: the aft deck points (x 200-350 px) sit on the near-side hull gunwale, not the rack tube or crew; (400,728) is on the short ramp where the gunwale steps up from the cockpit side deck to the raised foredeck just aft of the mast (also visible in the Appliances Online and Shaw Partners photos). No points changed.",
+ "notes": "Hull outline hand-traced in original pixels (900x900) on 4x grid crops, good to ~2 px (~3 cm). Telephoto shot, so the fit uses a scaled orthographic camera and solves heel, pitch, yaw, scale and position. Bottom points aft of x~350 px are the waterline (the stern is immersed), drawn but not fitted. Re-checked 2026-12-16 (hull v2) on a 4x zoom: the aft deck points (x 200-350 px) sit on the near-side hull gunwale, not the rack tube or crew; (400,728) is on the short ramp where the gunwale steps up from the cockpit side deck to the raised foredeck just aft of the mast (also visible in the Appliances Online and Shaw Partners photos). No points changed. 2026-12-18: deck, stem, keel (group 'bottom') and chine re-read from Grant's own outline (refs/grant_hull_lines_honda.png, template-matched into the photo at scale 1.93, offset (175,679)). His keel is one straight line from aft to the forefoot and replaces the old bottom/waterline points; deck points are his deck line. 'chine' is a check group (not fitted): the model's chine crease, projected with the solved camera, must lie on it (tools: stemfit workspace chine_check.py). Backup of the earlier trace: side_scan_honda_marine.pre-grantlines-20261218.json. Stem-top corner (604,687) and transom-top (200,778) were read within the width of Grant's drawn line (~3 px): the transom-top point is now on the extension of his aft deck line (old value 775 was 3.6 px above it).",
  "tolerance_m": 0.05,
  "points": {
   "deck": [
    [
-    200,
-    764
+    224,
+    772
    ],
    [
-    250,
-    760
+    244,
+    768
    ],
    [
-    300,
+    263,
+    763
+   ],
+   [
+    282,
+    758
+   ],
+   [
+    302,
     752
    ],
    [
-    350,
-    744
+    321,
+    748
    ],
    [
-    400,
-    728
+    341,
+    742
    ],
    [
-    450,
-    715
+    360,
+    737
    ],
    [
-    500,
-    706
+    406,
+    727
    ],
    [
-    550,
-    698
+    425,
+    723
    ],
    [
-    609,
-    691
+    444,
+    719
+   ],
+   [
+    464,
+    716
+   ],
+   [
+    483,
+    712
+   ],
+   [
+    503,
+    708
+   ],
+   [
+    522,
+    703
+   ],
+   [
+    542,
+    700
+   ],
+   [
+    561,
+    697
+   ],
+   [
+    580,
+    694
+   ],
+   [
+    600,
+    689
+   ],
+   [
+    604,
+    687
    ]
   ],
   "stem": [
    [
-    611,
-    706
+    604,
+    687
    ],
    [
-    612,
+    608,
+    700
+   ],
+   [
+    611,
+    710
+   ],
+   [
+    613,
     721
    ]
   ],
   "bottom": [
    [
-    550,
-    742
+    258,
+    817
    ],
    [
-    500,
-    752
+    284,
+    812
    ],
    [
-    450,
-    766
+    310,
+    806
    ],
    [
-    400,
-    780
+    336,
+    801
+   ],
+   [
+    362,
+    795
+   ],
+   [
+    387,
+    788
+   ],
+   [
+    413,
+    782
+   ],
+   [
+    439,
+    775
+   ],
+   [
+    465,
+    769
+   ],
+   [
+    491,
+    762
+   ],
+   [
+    517,
+    754
+   ],
+   [
+    543,
+    747
+   ],
+   [
+    569,
+    739
+   ],
+   [
+    595,
+    731
+   ],
+   [
+    613,
+    726
    ]
   ],
   "transom": [
    [
     200,
-    775
+    778
    ],
    [
     200,
     790
    ]
   ],
-  "waterline": [
+  "chine": [
    [
-    350,
-    795
+    196,
+    810
+   ],
+   [
+    222,
+    804
+   ],
+   [
+    248,
+    797
+   ],
+   [
+    274,
+    791
    ],
    [
     300,
-    807
+    785
    ],
    [
-    250,
-    814
+    326,
+    778
    ],
    [
-    200,
-    818
+    352,
+    770
+   ],
+   [
+    378,
+    764
+   ],
+   [
+    404,
+    757
+   ],
+   [
+    429,
+    750
+   ],
+   [
+    455,
+    743
+   ],
+   [
+    481,
+    738
+   ],
+   [
+    507,
+    730
    ]
   ]
  },

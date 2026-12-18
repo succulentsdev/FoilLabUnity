@@ -1,0 +1,104 @@
+{
+ "free": [
+  {
+   "object": "Deck_Wand_Linkage",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    1.996,
+    -0.0,
+    0.3019
+   ],
+   "nearest": "UPG_Wand_Pivot_Pin",
+   "gap_mm": 4.7,
+   "len": 1.6,
+   "r": 0.0589
+  },
+  {
+   "object": "Deck_Wand_Linkage",
+   "comp": 2,
+   "end": "A",
+   "tip": [
+    0.3671,
+    0.0,
+    0.3858
+   ],
+   "nearest": "Deck_Wand_Linkage#3",
+   "gap_mm": 20.6,
+   "len": 0.034,
+   "r": 0.0051
+  },
+  {
+   "object": "Tiller",
+   "comp": 2,
+   "end": "A",
+   "tip": [
+    -0.8069,
+    0.0,
+    0.5099
+   ],
+   "nearest": "Boom_Reference",
+   "gap_mm": 16.0,
+   "len": 0.14,
+   "r": 0.0157
+  },
+  {
+   "object": "UPG_Wand_Pivot_Pin",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    2.052,
+    0.0248,
+    0.2617
+   ],
+   "nearest": "UPG_Wand_Pivot_Cheeks",
+   "gap_mm": 4.0,
+   "len": 0.052,
+   "r": 0.0084
+  },
+  {
+   "object": "UPG_Wand_Pivot_Pin",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    2.052,
+    -0.0248,
+    0.2617
+   ],
+   "nearest": "UPG_Wand_Pivot_Cheeks",
+   "gap_mm": 4.0,
+   "len": 0.052,
+   "r": 0.0084
+  },
+  {
+   "object": "Wand_Paddle",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    1.4496,
+    -0.0,
+    -1.116
+   ],
+   "nearest": "Wand",
+   "gap_mm": 26.4,
+   "len": 0.14,
+   "r": 0.0238
+  },
+  {
+   "object": "Wand_Paddle",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    1.3096,
+    -0.0,
+    -1.116
+   ],
+   "nearest": "Wand",
+   "gap_mm": 91.2,
+   "len": 0.14,
+   "r": 0.0238
+  }
+ ],
+ "attached": 47,
+ "tol_m": 0.004
+}

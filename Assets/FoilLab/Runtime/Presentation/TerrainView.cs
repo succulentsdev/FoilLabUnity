@@ -157,9 +157,13 @@ namespace FoilLab
                 {
                     byte[] sp = BytesOf(shoreFieldPng, shorePngP), ss = BytesOf(shoreSdf, shoreSdfP);
                     if (sp != null && ss != null)
+                    {
                         shore = new ShoreField(EnvironmentView.DecodeShorePng(sp), ShoreField.ReadSdf(ss));
+                        CdaCarve.ApplyShore(shore);
+                    }
                 }
                 Queries = new TerrainQueries(Dem(dn, out int wn), wn, Dem(dm, out int wm), wm, Dem(df, out int wf), wf, shore);
+                CdaCarve.ApplyLevels(Queries);   // the flooded marshes read as water (props, trees, IsWater)
             }
             if (terrainShader == null) { Debug.LogWarning("TerrainView: assign the terrain bake and FoilLab/Terrain"); return; }
             byte[] bakeBytes = BytesOf(bake, activeBakePath);

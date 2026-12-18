@@ -68,6 +68,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (!visible || runner == null || runner.Sim == null) return;
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = false };
             if (Time.unscaledTime >= _nextText) { _nextText = Time.unscaledTime + 0.2f; _text = Build(runner.Sim); BuildSea(); }

@@ -1,6 +1,6 @@
 // BoatReflectionCube.cs — what the hull, deck and foils reflect besides the sky. The boat shaders sample the sky only (HDRP's sky
-// texture or _FlSpecCube), so sails, the other hull and the shore never showed in them. This renders a small cube around the boat,
-// one face per frame, of everything solid (the main camera's layers without the water / sky layer), cleared to alpha 0 so alpha is
+// texture or _FlSpecCube), so other boats and the shore never showed in them. This renders a small cube around the boat, one face
+// per frame, of everything solid except the boat itself (the main camera's layers without the water / sky layer), cleared to alpha 0 so alpha is
 // coverage. FoilLabHDRP.hlsl's GlossyEnvironmentReflection lays it over the sky reflection: sky*(1-a) + cube.rgb (premultiplied by
 // the mip filtering). No screen-space tracing, so nothing smears or ghosts; it is a cheap local probe. Rendered at a fixed exposure
 // (the same far-away Fixed-exposure volume trick as the planar mirror) and rescaled to the live exposure in the shader.
@@ -29,7 +29,7 @@ namespace FoilLab
             var main = Camera.main;
             if (main == null || !PlanarAndRefractionActive()) { Shader.SetGlobalFloat(OnId, 0f); return; }
             if (Time.frameCount >= _nextScan) { Scan(main); _nextScan = Time.frameCount + 120; }
-            if (!_have) { Shader.SetGlobalFloat(OnId, 0f); return; }
+            if (!_have || !TrackCenter()) { Shader.SetGlobalFloat(OnId, 0f); return; }
             Ensure();
             if (_rendering) return;
             _cam.transform.SetPositionAndRotation(_center, Quaternion.LookRotation(FaceFwd[_faceIdx], -FaceUp[_faceIdx]));
@@ -37,13 +37,20 @@ namespace FoilLab
             FixExposure();
             _rendering = true;
             FoilLabPipelineGlobals.BeginCapture(_hd);
+            // the boat's own parts stay out of its cube: seen from one point inside it they came back as a parallax-wrong sail and
+            // hull image that slid and morphed over the gelcoat as the boat moved, heeled and the faces updated one per frame
+            for (int i = 0; i < _boat.Length; i++) if (_boat[i] != null) _boat[i].forceRenderingOff = true;
             try
             {
                 Req.destination = _face;
                 if (RenderPipeline.SupportsRenderRequest(_cam, Req)) RenderPipeline.SubmitRenderRequest(_cam, Req);
                 Graphics.CopyTexture(_face, 0, 0, _cube, _faceIdx, 0);
             }
-            finally { _rendering = false; FoilLabPipelineGlobals.EndCapture(); }
+            finally
+            {
+                for (int i = 0; i < _boat.Length; i++) if (_boat[i] != null) _boat[i].forceRenderingOff = false;
+                _rendering = false; FoilLabPipelineGlobals.EndCapture();
+            }
             if (++_faceIdx >= 6) { _faceIdx = 0; _cube.GenerateMips(); }
             Shader.SetGlobalTexture(CubeId, _cube);
             Shader.SetGlobalFloat(OnId, 1f);
@@ -51,23 +58,41 @@ namespace FoilLab
 
         static bool PlanarAndRefractionActive() => true;
 
-        // the nearest boat: renderers on BoatLit / BoatSail materials near the camera; the cube sits at their bounds centre
+        // the nearest boat: renderers on BoatLit / BoatSail materials near the camera, rescanned now and then; the cube sits at their bounds centre
+        static readonly System.Collections.Generic.List<Renderer> Found = new System.Collections.Generic.List<Renderer>();
         static void Scan(Camera main)
         {
             var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
             Bounds b = default; bool any = false; float best = 60f;
             var cp = main.transform.position;
+            Found.Clear();
             foreach (var r in all)
             {
+                if (r.forceRenderingOff) continue;
                 var m = r.sharedMaterial;
                 if (m == null || m.shader == null) continue;
                 var n = m.shader.name;
                 if (n != "FoilLab/BoatLit" && n != "FoilLab/BoatSail") continue;
                 if (Vector3.Distance(r.bounds.center, cp) > best) continue;
                 if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                Found.Add(r);
             }
             _have = any && b.size.magnitude < 40f;   // one boat, not a fleet spread over the lake
-            if (_have) _center = Vector3.Lerp(_center, b.center, _center == Vector3.zero ? 1f : 0.5f);
+            _boat = _have ? Found.ToArray() : System.Array.Empty<Renderer>();
+        }
+
+        // follow the boat every frame (a scan every 120 frames left the capture point metres astern at speed, then jumped)
+        static bool TrackCenter()
+        {
+            Bounds b = default; bool any = false;
+            for (int i = 0; i < _boat.Length; i++)
+            {
+                var r = _boat[i];
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            if (any) _center = b.center;
+            return any;
         }
 
         static void Ensure()

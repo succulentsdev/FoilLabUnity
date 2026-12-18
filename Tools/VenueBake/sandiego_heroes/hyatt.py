@@ -379,7 +379,7 @@ def _hy_seaport(h, H):
     pr = lambda q: (q[0], q[1], zb)
     for f in ([pr(ring[4]), pr(ring[5]), (-xr, 0, H), (xr, 0, H)], [pr(ring[0]), pr(ring[1]), (xr, 0, H), (-xr, 0, H)],
               [pr(ring[5]), pr(ring[0]), (-xr, 0, H)], [pr(ring[1]), pr(ring[2]), (xr, 0, H)], [pr(ring[2]), pr(ring[3]), (xr, 0, H)], [pr(ring[3]), pr(ring[4]), (xr, 0, H)]):
-        h.poly("paint", _hy_orient(f, c))
+        h.poly("turquoise", _hy_orient(f, c))
     for x in (-xr, xr): h.box("steel", x - 0.2, x + 0.2, -0.2, 0.2, H - 0.5, H + 2.45)
     # brief-2: steel arris caps down the six hips and along the ridge, and the small teeth that crest the ridge (ref: Midway->Hyatt aerial mw902)
     for k, sx in ((0, -1), (5, -1), (1, 1), (4, 1), (2, 1), (3, 1)):

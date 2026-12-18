@@ -102,6 +102,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (!_visible || Event.current.type != EventType.Repaint) return;
             if (_style == null)
             {

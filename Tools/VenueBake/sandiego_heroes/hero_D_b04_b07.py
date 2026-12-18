@@ -161,7 +161,7 @@ def _hd_filler(h, ring, H, body, wd):
 def _hd_tower(name, lat, lon, hd, towers, fillers=(), pod=None, wbear=250.0, keep=None):
     """Hero over the true OSM rings (written in the frame of the list.json anchor: x along hd, y to its left). towers = [(ring, H, cfg)]; fillers = [(ring, H, body)] low OSM
     blocks the keep-out covers (rebuilt so no hole is left); pod = (ring or None for the tower rings, podH, body). The anchor moves to the bbox centre of all rings, the keep-out
-    is that bbox + 1 m (keep=(x0, x1, y0, y1) overrides it; a filler with a 4th element False is rebuilt but does not widen it). The tower ring is inset 1 m (OSM rings carry the cornice), so it never z-fights the podium walls."""
+    is that bbox + 1 m (keep=(x0, x1, y0, y1) overrides it; cfg inset = how far a tower ring is pulled in from its OSM ring, default 1 m (Wells Fargo's wing uses 1.6 so its walls sit inside the tower's where the plans share a line, no coplanar glass / darkglass z-fight); a filler with a 4th element False is rebuilt but does not widen it). The tower ring is inset 1 m (OSM rings carry the cornice), so it never z-fights the podium walls."""
     allr = [ccw(r) for r, _, _ in towers] + [ccw(f[0]) for f in fillers if len(f) < 4 or f[3]] + ([ccw(pod[0])] if pod and pod[0] else [])
     xs = [p[0] for r in allr for p in r]; ys = [p[1] for r in allr for p in r]
     if keep: xs = [keep[0], keep[1]]; ys = [keep[2], keep[3]]
@@ -174,7 +174,7 @@ def _hd_tower(name, lat, lon, hd, towers, fillers=(), pod=None, wbear=250.0, kee
     wd = _hd_dir(h, wbear); fl_ = [(mv(f[0]), f[1], f[2]) for f in fillers]
     for r, H, body in fl_: _hd_filler(h, r, H, body, wd)
     for r, H, cfg in towers:
-        full = mv(r); tr = _hd_off(full, -1.0); z0 = cfg.get("z0", 5.8); zs = None
+        full = mv(r); tr = _hd_off(full, -cfg.get("inset", 1.0)); z0 = cfg.get("z0", 5.8); zs = None
         if pod:
             pr = mv(pod[0]) if pod[0] else full
             if pod[0] is None:                                                             # podium on the tower's own footprint: tower body starts on its top
@@ -223,7 +223,9 @@ _hd_tower("The Torrey", 32.718155, -117.165011, 179,                            
 _hd_tower("Imperial Bank Tower", 32.717479, -117.157884, 180,                                                             # dark glass office on its 26 m base
           towers=[([(10.4, -29.9), (-23.3, -29.9), (-23.8, 27.9), (-22.3, 28.9), (8.4, 28.9), (9.9, 28.4), (10.4, 24.3), (20.9, 23.8), (21.4, 8.3), (27.9, 2.8), (36.0, -1.8), (36.0, -13.3), (10.4, -13.8)],
                    109.0, dict(kind="glass", glazing="darkglass", spandrel="stone", mull="metal", crown="stepped", crownbody="darkglass", bay=5.5))],
-          fillers=[([(67.0, -29.9), (36.4, -29.9), (36.0, -1.8), (27.9, 2.8), (21.4, 8.3), (20.9, 27.9), (66.6, 28.9)], 26.0, "stone")])
+          fillers=[([(67.0, -29.9), (36.4, -29.9), (36.0, -1.8), (27.9, 2.8), (21.4, 8.3), (20.9, 27.9), (66.6, 28.9)], 26.0, "stone"),
+                   ([(67.1, -33.4), (36.5, -33.4), (36.4, -29.9), (67.0, -29.9)], 26.0, "stone"),                                # OSM 4203: 3.5 m strip of the base (30% inside the old keep-out), rebuilt, keep-out widened to hold it
+                   ([(10.4, -29.9), (-23.3, -29.9), (-23.3, -30.9), (-22.3, -31.4), (10.4, -30.9)], 26.0, "stone")])                # OSM 4302: 1.5 m sliver on the tower's south wall rebuilt at base height, inside the keep-out
 _hd_tower("Camden Tuscany", 32.722351, -117.168916, 0,
           towers=[([(-27.7, -15.6), (28.0, -15.1), (28.0, 15.0), (-27.7, 15.5)], 45.2, dict(kind="res", body="stucco", slab="paint", crown="hip", bay=5.5))])
 _hd_tower("Allegro Towers", 32.720472, -117.168917, 0,                                                                    # tan precast tower on its 26 m podium
@@ -242,5 +244,5 @@ _hd_tower("First National Bank Center", 32.718484, -117.166874, 1,
           fillers=[([(-62.6, -18.3), (-65.7, -14.9), (-65.9, 29.3), (-43.8, 29.2), (-38.9, 33.8), (-30.4, 35.4), (3.2, 36.5), (5.3, 33.5), (13.3, 34.2), (18.4, 29.2), (18.7, -15.4), (16.2, -18.0)], 31.2, "stone")])
 _hd_tower("Wells Fargo Plaza", 32.717384, -117.160646, 126,                                                               # 101 m tower + its 88 m wing (OSM 4297 + 4289)
           towers=[([(19.8, -17.6), (-19.5, -12.1), (-37.6, 12.0), (-30.3, 17.3), (10.5, 9.8), (19.6, 16.9), (35.7, -6.1)], 101.0, dict(kind="glass", glazing="darkglass", spandrel="metal", mull="metal", crown="slant", crownbody="darkglass", bay=6.0)),
-                  ([(19.6, 16.9), (39.8, -11.8), (2.3, -39.6), (-13.8, -19.1), (-13.2, -13.1), (-19.5, -12.1), (-37.6, 12.0), (-22.6, 22.9)], 88.0, dict(kind="glass", glazing="glass", spandrel="stone", mull="metal", crown="flat", crownbody="precast", bay=6.0))],
+                  ([(19.6, 16.9), (39.8, -11.8), (2.3, -39.6), (-13.8, -19.1), (-13.2, -13.1), (-19.5, -12.1), (-37.6, 12.0), (-22.6, 22.9)], 88.0, dict(kind="glass", glazing="glass", spandrel="stone", mull="metal", crown="flat", crownbody="precast", bay=6.0, inset=1.6))],
           fillers=[([(11.0, -64.3), (-3.2, -44.8), (45.7, -8.7), (60.2, -27.9)], 11.0, "stone", False)])

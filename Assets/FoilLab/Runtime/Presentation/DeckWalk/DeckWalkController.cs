@@ -593,6 +593,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (_mode == Mode.Off && Time.unscaledTime > _toastUntil) return;
             EnsureGui();
             float W = Screen.width, H = Screen.height;

@@ -1,0 +1,6 @@
+# Seaport Village (seaport-village)
+Sources (Wikimedia Commons, refs in scratchpad blendassets/seaport-village/refs): Seaport village SD, Seaport Village JRG (Mission/Spanish revival: cream stucco, terracotta barrel tile, dark navy clapboard cottage with cupola, white seawall), Seaport village San Diego (Pier Cafe/Edgewater: dark brown shingle two-storey on the pier), Seaport village and coronado from the Midway.
+Replaces: Seaport Village, Seaport Village East Shops, Edgewater Grill and Shorebird, HL 31802638 Seaport Village Deli.
+Modelled: arcaded restaurant (arched recesses, pilasters, cornice), campanile with arched belfry, 2-storey hall with timber balcony/shutters, Dutch crow-step house with dormers, shops, navy clapboard hip-roofed hall with cupola and veranda, carousel, DEM-conforming paver promenade, seawall cap + rail, lamps, palms, barrels, umbrellas, shade trees; 3 East Shops cottages (OSM rects, 8-9 m), Deli cottage, Edgewater pier + shingle restaurant + Shorebird hall.
+Pipeline: make_textures.py (numpy, albedo + normal maps) -> sv_kit.py / sv_arch.py / build_seaport-village.py. Bevel (2 seg) applied, smooth-by-angle.
+Gaps: East Shops has 3 of the 5 OSM parts; Edgewater is a simplified rect on the OSM pier outline; no AO bake; trees/palms are simple; interiors are flat dark panes.

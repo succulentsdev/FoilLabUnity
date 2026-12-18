@@ -421,8 +421,8 @@ namespace FoilLab
             double dx = _field.Dx;
             if (sim != null)
             {
-                WakeSpectralSources.BuildFootprint(d, sim, dx, f.OriginX, f.OriginZ, _segs, _pts, out f.SegmentCount, out f.PointCount);
-                WakeSpectralSources.BuildBlobs(d, sim, f.Dt, dx, f.OriginX, f.OriginZ, _blobs, out f.BlobCount);
+                WakeSpectralSources.BuildFootprint(d, sim, d.ContactPose, dx, f.OriginX, f.OriginZ, _segs, _pts, out f.SegmentCount, out f.PointCount);
+                WakeSpectralSources.BuildBlobs(d, sim, d.ContactPose, f.Dt, dx, f.OriginX, f.OriginZ, _blobs, out f.BlobCount);
             }
             else
             {   // hulls only (no FoilSim: no blades, no deposit blobs)

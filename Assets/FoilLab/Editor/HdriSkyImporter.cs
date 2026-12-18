@@ -73,6 +73,9 @@ namespace FoilLab.EditorTools
             }
         }
 
+        // Only HDRI sky 5/12 ships (VisualPresets.Combos); every HDRI in the library is loaded with it (64 MB each), so the rest stay out.
+        static bool Shipped(string file) => file == "cloudyblueskywithyellow";
+
         // build the library once on load when it is missing (first open after the HDRIs are added)
         [InitializeOnLoadMethod]
         static void BuildIfMissing()
@@ -92,7 +95,7 @@ namespace FoilLab.EditorTools
             foreach (var g in AssetDatabase.FindAssets("t:Texture", new[] { "Assets/FoilLab/Art/Sky" }))
             {
                 string p = AssetDatabase.GUIDToAssetPath(g);
-                if (HdriSkyPostprocessor.IsSky(p)) files.Add(p);
+                if (HdriSkyPostprocessor.IsSky(p) && Shipped(Path.GetFileNameWithoutExtension(p))) files.Add(p);
             }
             var list = new List<HdriSkyPreset>();
             foreach (var path in files)

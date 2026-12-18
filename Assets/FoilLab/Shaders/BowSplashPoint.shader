@@ -7,10 +7,10 @@
 // like water instead of blowing out), no depth write.
 //
 // Host contract: bind the same ComputeBuffer the compute shader writes as the material buffer "_Particles"
-// (15000 x 48 bytes, struct layout below must match BowSplashParticles.compute exactly), set _OceanY to the
+// (48000 x 48 bytes, struct layout below must match BowSplashParticles.compute exactly), set _OceanY to the
 // mean-sea-level world y used by the compute kill and _OceanAmp to the same wave scale set on the compute
 // (material default 0.30 m), and draw procedurally with no mesh:
-//   Graphics.DrawProceduralNow(material, bounds, MeshTopology.Triangles, 15000 * 6);
+//   Graphics.DrawProceduralNow(material, bounds, MeshTopology.Triangles, 48000 * 6);
 // Six vertices per droplet (two triangles); the corner is derived from SV_VertexID. Bounds must cover the
 // spray volume around the boat or frustum culling will drop the whole draw. Queue Transparent+12 puts the
 // beads just after FineSpray (+11). Alpha fades in from 0.25..0.90 m (deck-walking through spray does not
@@ -26,6 +26,7 @@ Shader "FoilLab/BowSplashPoint"
         _FrontLit ("Front-lit level", Range(0, 1)) = 0.55
         _StretchTime ("Stretch exposure (s)", Range(0, 0.02)) = 0.006
         _MinPixels ("Min diameter (px)", Range(0.5, 4)) = 1.65
+        _MistOpacity ("Mist puff opacity", Range(0, 0.6)) = 0.15
         _OceanY ("Ocean Y (world)", Float) = 0
         _OceanAmp ("Ocean amp (m)", Float) = 0.3
     }
@@ -61,8 +62,10 @@ Shader "FoilLab/BowSplashPoint"
             float _FrontLit;
             float _StretchTime;
             float _MinPixels;
+            float _MistOpacity;
             float _OceanY;
             float _OceanAmp;
+            float _ResolveSurfaceHits;
 
             struct BowSplashVaryings
             {
@@ -70,7 +73,7 @@ Shader "FoilLab/BowSplashPoint"
                 float2 corner : TEXCOORD0;      // quad corner in [-1,1]^2, x along velocity
                 float4 shade : TEXCOORD1;       // x: alpha, y: brightness, z: broad forward scatter, w: seed
                 float3 halfway : TEXCOORD2;     // sun/view halfway vector in screen-axis space, for the glint
-                float mist : TEXCOORD3;         // 1 = fine mist (small droplet), 0 = coarse drop
+                float mist : TEXCOORD3;         // 1 = fine bead, 0 = coarse drop, 2 = mist puff (compute brightness < 0)
                 float3 fogA : TEXCOORD4;        // affine fog: fogged(colour) = colour * fogA + fogB
                 float3 fogB : TEXCOORD5;
             };
@@ -105,9 +108,12 @@ Shader "FoilLab/BowSplashPoint"
 
                 float lifeFrac = saturate(age / max(life, 1e-4));
                 // Mist (small end of the size band) swells as it disperses, after FineSpray's mist growth.
-                float mist = 1.0 - smoothstep(0.010, 0.020, p.misc.x);
-                float size = max(p.misc.x, 0.001) * (1.0 + 0.6 * lifeFrac * mist);
-                o.mist = mist;
+                // The bead band is 2..14 mm now, so the fine/coarse split sits at 6..12 mm. A puff is the
+                // compute's mist class: a soft disc that swells to ~2.6x as it disperses.
+                bool puff = p.misc.y < 0.0;
+                float mist = puff ? 1.0 : 1.0 - smoothstep(0.006, 0.012, p.misc.x);
+                float size = max(p.misc.x, 0.001) * (1.0 + (puff ? 0.75 : 0.3 * mist) * lifeFrac);
+                o.mist = puff ? 2.0 : mist;
 
                 // Projected diameter in pixels (FineSpray's bow-bead sizing), floored so distant droplets
                 // still rasterise; coverage compensates the energy the floor would otherwise add.
@@ -147,11 +153,14 @@ Shader "FoilLab/BowSplashPoint"
                 float3 sunDir = GetMainLight().direction;
                 float scatter = pow(saturate(dot(ray, sunDir)), 3.0);
 
-                float alpha = _Opacity * coverage * coverage / sqrt(stretch);
-                alpha *= lerp(1.0, 0.5, mist);                    // mist is translucent, drops are solid
+                float alpha = _Opacity * coverage * sqrt(coverage) / sqrt(stretch);
+                alpha *= lerp(1.0, puff ? 0.5 : 0.82, mist);                    // mist is translucent, drops are solid
                 alpha *= lerp(0.7, 1.0, scatter);                 // front-lit spray is more transparent
                 alpha *= smoothstep(0.0, lerp(0.015, 0.05, mist), age); // fade in off the shoulder
-                alpha *= 1.0 - smoothstep(0.72, 1.0, lifeFrac);   // life now ends at landing, fade late
+                if (puff)   // thin haze that disperses over its whole life, not a bead that lands
+                    alpha *= (_MistOpacity / max(0.5 * _Opacity, 1e-4)) * (1.0 - smoothstep(0.25, 1.0, lifeFrac));
+                else
+                    alpha *= 1.0 - smoothstep(0.72, 1.0, lifeFrac);   // life now ends at landing, fade late
                 alpha *= smoothstep(0.25, 0.90, camDist);         // near fade: no white-out on deck
                 alpha *= 1.0 - smoothstep(18.0, 35.0, camDist);   // distance fade into the 35 m cull
                 if (vel.y < 0.0)
@@ -159,7 +168,7 @@ Shader "FoilLab/BowSplashPoint"
                     // Soften into the sea against the same per-droplet kill level the compute uses
                     // (seed-spread inside the wave band), over a band that widens with wave scale.
                     float killY = _OceanY + (p.misc.z - 0.5) * 0.8 * _OceanAmp;
-                    alpha *= smoothstep(0.0, max(0.02, 0.5 * size + 0.25 * _OceanAmp), posWS.y - killY);
+                    if (_ResolveSurfaceHits < 0.5) alpha *= smoothstep(0.0, max(0.02, 0.5 * size + 0.25 * _OceanAmp), posWS.y - killY);
                 }
 
                 // Glint frame: halfway vector expressed in the quad's screen axes plus view depth, as
@@ -169,7 +178,7 @@ Shader "FoilLab/BowSplashPoint"
                 float3 screenAxis = axis.x * UNITY_MATRIX_V[0].xyz + axis.y * UNITY_MATRIX_V[1].xyz;
                 float3 screenAcross = -axis.y * UNITY_MATRIX_V[0].xyz + axis.x * UNITY_MATRIX_V[1].xyz;
                 o.halfway = float3(dot(halfway, screenAxis), dot(halfway, screenAcross), dot(halfway, -ray));
-                o.shade = float4(alpha, p.misc.y, scatter, p.misc.z);
+                o.shade = float4(alpha, abs(p.misc.y), scatter, p.misc.z);
 
                 // Affine fog coefficients from the droplet centre (header): both fog forms are
                 // colour * a + b, so the fragment pays one mad instead of the height-fog integral.
@@ -182,8 +191,18 @@ Shader "FoilLab/BowSplashPoint"
             float4 BowSplashFrag(BowSplashVaryings i) : SV_Target
             {
                 float r2 = dot(i.corner, i.corner);
+                float2 grainUV = i.corner * 6.0 + i.shade.w * 173.0;
+                float2 footprint = fwidth(grainUV);
                 clip(1.0 - r2);
-                float rim = 1.0 - smoothstep(0.6, 1.0, r2);
+                float puff = step(1.5, i.mist);
+                float mist = min(i.mist, 1.0);
+                // Resolve small mist clusters up close, fading to their mean below pixel scale.
+                float3 hashCell = frac(floor(grainUV).xyx * float3(0.1031, 0.1030, 0.0973));
+                hashCell += dot(hashCell, hashCell.yzx + 33.33);
+                float grain = frac((hashCell.x + hashCell.y) * hashCell.z);
+                float resolved = 1.0 - smoothstep(0.35, 1.0, max(footprint.x, footprint.y));
+                float rim = lerp(1.0 - smoothstep(0.6, 1.0, r2), (1.0 - r2) * (1.0 - r2), puff);
+                rim *= lerp(1.0, 3.0 * grain * grain, puff * resolved);
 
                 // Bead shading after FineSpray's bow beads: sky ambient brightening toward the rim, a sun
                 // term dominated by forward scatter when backlit, and a tight specular glint on the
@@ -191,19 +210,19 @@ Shader "FoilLab/BowSplashPoint"
                 // reads dark and glassy; backlit the sun term lifts and tints white-blue, mist more
                 // than coarse drops. Brightness (misc.y) is the compute's size-scaled per-bead variation.
                 float3 n = float3(i.corner, sqrt(saturate(1.0 - r2)));
-                float glint = pow(saturate(dot(n, i.halfway)), 24.0);
+                float glint = pow(saturate(dot(n, i.halfway)), 24.0) * (1.0 - puff);
                 Light sun = GetMainLight();
                 float3 sky = SampleSH(float3(0.0, 1.0, 0.0));
                 float broad = i.shade.z;
                 float tight = pow(broad, 6.0); // cos^18 from the vertex cos^3
                 float3 sunTint = sun.color * lerp(float3(1.0, 1.0, 1.0), float3(0.82, 0.92, 1.10), broad);
                 float3 colour = sky * lerp(0.82, 1.32, sqrt(r2)) * lerp(_FrontLit, 1.0, saturate(broad * 1.4))
-                              + sunTint * (0.06 + _BacklitGain * (0.55 * broad + 0.9 * tight) * (1.0 + 0.5 * i.mist)
-                                           + 1.9 * glint);
+                              + sunTint * (0.32 + 0.22 * mist + _BacklitGain * (0.55 * broad + 0.9 * tight) * (1.0 + 0.5 * mist)
+                                           + 2.5 * glint);
                 colour *= i.shade.y;
                 colour = colour * i.fogA + i.fogB; // fog before premultiply, as BowSheet ends
 
-                float alpha = saturate(i.shade.x * (0.55 + 0.27 * glint) * rim);
+                float alpha = saturate(i.shade.x * lerp(0.79 + 0.21 * glint, 1.0, puff) * rim);
                 // Premultiplied: rgb already carries alpha, matching Blend One OneMinusSrcAlpha.
                 return float4(colour * alpha, alpha);
             }

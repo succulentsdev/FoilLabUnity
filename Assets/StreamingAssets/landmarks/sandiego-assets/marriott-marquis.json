@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "lat": 32.7081,
+ "lon": -117.165403,
+ "replaces": [
+  "Marriott Marquis North Tower",
+  "Marriott Marquis South Tower",
+  "Marriott Marquis Meeting Hall"
+ ]
+}

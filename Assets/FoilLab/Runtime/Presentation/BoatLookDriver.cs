@@ -27,7 +27,7 @@ namespace FoilLab
             RimCol = Shader.PropertyToID("_FlRimCol"), DayRim = Shader.PropertyToID("_FlDayRim"), RimPow = Shader.PropertyToID("_FlRimPow"),
             RimSun = Shader.PropertyToID("_FlRimSun"), SailSun = Shader.PropertyToID("_FlSailSun"), SailDay = Shader.PropertyToID("_FlSailDay"),
             NavC0 = Shader.PropertyToID("_FlNavC0"), NavC1 = Shader.PropertyToID("_FlNavC1"), NavR = Shader.PropertyToID("_FlNavR"),
-            BncTime = Shader.PropertyToID("_FlBncTime"), SailTime = Shader.PropertyToID("_FlSailTime"),
+            BncTime = Shader.PropertyToID("_FlBncTime"), SailTime = Shader.PropertyToID("_FlSailTime"), SailTimePrev = Shader.PropertyToID("_FlSailTimePrev"),
             NavP0 = Shader.PropertyToID("_FlNavP0"), NavP1 = Shader.PropertyToID("_FlNavP1");
         static readonly int[] SailP = { Shader.PropertyToID("_FlSailP0"), Shader.PropertyToID("_FlSailP1") },
             SailN = { Shader.PropertyToID("_FlSailN0"), Shader.PropertyToID("_FlSailN1") },
@@ -37,6 +37,7 @@ namespace FoilLab
         [Tooltip("Sail bounce (FL_SailBounce in BoatLit): how much of the sunlit sails' light reaches the hull, tramp and crew. 0: off.")]
         [SerializeField, Range(0f, 2f)] float sailBounce = 0.8f;
 
+        float _sailTimeLast; bool _sailTimeSet;
         float _pushedK = float.NaN;   // the day factor the colour globals were last pushed for (NaN: never)
 
         // the sails as bounce emitters: the sail-cloth renderers under this object, each measured from its (dynamic) mesh in local space
@@ -151,14 +152,18 @@ namespace FoilLab
             var toSun = l != null ? -l.transform.forward : Vector3.up;
             Shader.SetGlobalVector(RimSun, toSun);
             Shader.SetGlobalVector(SailSun, toSun);
+            float st;
             if (runner != null && runner.Sim != null)
             {
-                float t = (float)runner.RenderTime;   // interpolated pose/water instant: sail flutter and caustics move with the drawn boat, reflection included
-                Shader.SetGlobalFloat(BncTime, t); Shader.SetGlobalFloat(SailTime, t);
+                st = (float)runner.RenderTime;   // interpolated pose/water instant: sail flutter and caustics move with the drawn boat, reflection included
                 runner.GetInterpolatedPose(out var pos, out var rot);
                 Shader.SetGlobalVector(NavP0, pos + rot * NavPortLocal); Shader.SetGlobalVector(NavP1, pos + rot * NavStbdLocal);
             }
-            else { Shader.SetGlobalFloat(BncTime, Time.time); Shader.SetGlobalFloat(SailTime, Time.time); }
+            else st = Time.time;
+            Shader.SetGlobalFloat(BncTime, st); Shader.SetGlobalFloat(SailTime, st);
+            // last frame's sail time, so BoatSail's motion vectors carry the flutter itself and TAA doesn't trail it
+            Shader.SetGlobalFloat(SailTimePrev, _sailTimeSet ? _sailTimeLast : st);
+            _sailTimeLast = st; _sailTimeSet = true;
             UpdateSails();
         }
     }

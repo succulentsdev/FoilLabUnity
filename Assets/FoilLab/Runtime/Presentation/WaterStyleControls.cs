@@ -231,6 +231,7 @@ namespace FoilLab
             bool real = style != Style.OriginalFoilLab;
             m.SetShaderPassEnabled("ForwardOnly", !real);
             m.SetShaderPassEnabled("SRPDefaultUnlit", real);
+            m.SetShaderPassEnabled("FoilLabWaterPrepass", real);   // the depth + motion-vector prepass belongs to the realistic pass
             if (real)
             {
                 switch (style)

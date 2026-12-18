@@ -28,6 +28,9 @@ namespace FoilLab
         public readonly float[] SeaA = new float[NS * 4], SeaB = new float[NS * 4], SeaCfg = new float[SeaField.GpuConfig];
         /// <summary>The time the water is drawn at: the interpolated render time of the boat's pose (SimRunner.RenderTime).</summary>
         public double SeaTime;
+        public RenderWaterPose ContactPose { get; private set; }
+        // Filter history belongs to the boat being displayed, not a shared solver scratch array.
+        internal readonly double[] TransomDraft = new double[FoilSim.MaxHullEmitters];
         public readonly float[] MicroA = new float[NM * 4], MicroB = new float[NM * 4];
         public readonly float[] Contacts = new float[NC * 4];
         /// <summary>rms of the sea's crest compression 1 − J (WaveModel.FoldRms): uFoldRms, the whitecap threshold's unit.</summary>
@@ -154,15 +157,18 @@ namespace FoilLab
 
         public void Update(FoilSim sim, WaveModel waves, V3 camWeb, double renderTime, RenderWaterPose pose)
         {
+            ContactPose = pose;
+            bool changedBoat = _evSim != null && (!ReferenceEquals(_evSim, sim) || !ReferenceEquals(_contactBoat, sim.Boat));
             _evSim = sim; _evWaves = waves;
             CurrentX = sim.CurrentX; CurrentZ = sim.CurrentZ;
             var o = sim.Out;
             double t = o.T;
             double dt = SimMath.Clamp(_lastT == null ? 1.0 / 60 : t - _lastT.Value, 0, 0.1);
-            Reset = _lastT != null && t < _lastT.Value - 1e-6;
+            Reset = changedBoat || (_lastT != null && t < _lastT.Value - 1e-6);
             if (Reset)   // sim time reset: env.js clearSpray(); foam.clear(); fine.clear(); wake.clear(); hullDry = 0
             {
                 _ventFlash[0] = _ventFlash[1] = 0; _ventPrev[0] = _ventPrev[1] = false;
+                Array.Clear(TransomDraft, 0, TransomDraft.Length);
                 Foam?.Clear(); Spray?.Clear(); Coupling.Reset(); _lastRender = double.NaN; _evT = double.NegativeInfinity;
             }
             _lastT = t; Dt = dt;
@@ -223,7 +229,7 @@ namespace FoilLab
             double speed = Math.Abs(o.U);
             BuildHullFx(sim, contactWaves, pose);
             _pierce.Clear();
-            BuildPiercings(sim.MainSegments, contactWaves, pose);
+            if (HasMainWakeBlades(sim)) BuildPiercings(sim.MainSegments, contactWaves, pose);
             BuildPiercings(sim.RudderSegments, contactWaves, pose);
             // stable sort by distance from the centreline (Array.prototype.sort is stable)
             for (int i = 1; i < _pierce.Count; i++)
@@ -292,8 +298,12 @@ namespace FoilLab
             // app.js S.velocity: u along the heading, w to starboard (both horizontal)
             double ch = Math.Cos(o.Heading), sh = Math.Sin(o.Heading);
             var vel = new V3(ch * o.U + sh * o.W, 0, -sh * o.U + ch * o.W);
+            SprayVelocity = vel + new V3(CurrentX, 0, CurrentZ);
             double vlen = SimMath.Hypot(vel.x, vel.z);
             double vdx = vlen > 0.2 ? vel.x / vlen : BoatFwdX, vdz = vlen > 0.2 ? vel.z / vlen : BoatFwdZ;
+            // GPU foam also needs current and wind drift when ribbon trails are absent.
+            FoamDriftX = CurrentX;
+            FoamDriftZ = -0.015 * tws + CurrentZ;
             if (Foam != null)
             {
                 double wetFade = 1 - flight;
@@ -316,7 +326,6 @@ namespace FoilLab
                         double a = (p.station == 'R' ? 0.4 : 0.65) * p.s * Smooth(0.8, 5, speed) * (1 - (1 - EnvLookData.FoamFlyingScale) * flight);
                         Foam.Feed(KeyOfPierce(p), false, p.pos.x - vdx * 0.05, p.pos.z - vdz * 0.05, vdx, vdz, a, speed, t);
                     }
-                FoamDriftX = CurrentX; FoamDriftZ = -0.015 * tws + CurrentZ;      // app.js: S.wind.trueDir = (0, 0, -1); plus the water's own drift
                 Foam.Build(t);
             }
             var fwd = new V3(BoatFwdX, 0, BoatFwdZ);
@@ -324,7 +333,7 @@ namespace FoilLab
             {
                 // the apparent wind blows the mist aft and to leeward (boat frame x bow, z starboard → web frame)
                 Spray.AirK = SprayWindGain; Spray.AirX = fwd.x * o.AirFlowX - fwd.z * o.AirFlowZ; Spray.AirZ = fwd.z * o.AirFlowX + fwd.x * o.AirFlowZ;
-                Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
+                Spray.Begin(dt, SeaTime, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
                 foreach (var p in _pierce)
                     Spray.Pierce(KeyOfPierce(p), p.pos, p.s * PierceSprayGain, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
             }
@@ -409,6 +418,49 @@ namespace FoilLab
         }
 
         // env.js "wakes": the field keeps the churn by the boat (FIELD_FOAM of it); wake.js draws the long foam trail
+        /// <summary>Other boats that leave a wake (the skyline run's AI fleet): their sims, each making bow and stern sources per hull.</summary>
+        public static readonly System.Collections.Generic.List<FoilSim> ExtraBoats = new System.Collections.Generic.List<FoilSim>();
+
+        void AddExtraBoatWakes(Span<char> id)
+        {
+            const double FIELD_FOAM = 0.6;
+            for (int b = 0; b < ExtraBoats.Count; b++)
+            {
+                var s = ExtraBoats[b]; var o2 = s != null ? s.Out : null; if (o2 == null) continue;
+                double sp = Math.Abs(o2.U); if (sp < 0.5) continue;
+                double fx = Math.Cos(o2.Heading), fz = -Math.Sin(o2.Heading), px = -fz, pz = fx;
+                double half = s.Boat.Hull.Length * 0.5, cz = s.Boat.Hull.CentreZ;
+                int hulls = cz > 0.2 ? 2 : 1;
+                // a flown hull makes no wake: each hull's height from the boat's heel (the pose against the same pose sat flat), measured
+                // above the lower hull; it fades out over the first ~0.25 m clear of the water
+                double lift0 = 0, lift1 = 0;
+                if (hulls == 2)
+                {
+                    var tilt = SimToUnity.BoatRotation(o2.Roll, o2.Heading, o2.Pitch) * UnityEngine.Quaternion.Inverse(SimToUnity.BoatRotation(0, o2.Heading, 0));
+                    var lat = SimToUnity.Point(px * cz, 0, pz * cz) - SimToUnity.Point(0, 0, 0);
+                    double y0 = (tilt * lat).y, y1 = -y0;
+                    lift0 = y0 - Math.Min(y0, y1); lift1 = y1 - Math.Min(y0, y1);
+                }
+                for (int h = 0; h < hulls; h++)
+                {
+                    double off = hulls == 2 ? (h == 0 ? cz : -cz) : 0;
+                    double wet = SimMath.Clamp(1 - ((h == 0 ? lift0 : lift1) - 0.05) / 0.25, 0, 1);
+                    if (wet <= 0) continue;
+                    for (int end = 0; end < 2; end++)
+                    {
+                        bool stern = end == 1; double along = stern ? -half : half;
+                        double x = o2.Px + fx * along + px * off, z = o2.Pz + fz * along + pz * off;
+                        id[0] = 'a'; id[1] = (char)('0' + b); id[2] = (char)('0' + h); id[3] = (char)('0' + end);
+                        double dep = 0.6 * wet;
+                        AddWakeSource((7 << 24) | (b * 8 + h * 2 + end), WakeFieldStepper.PhaseOf(id.Slice(0, 4)), x, z, 0.34,
+                            16 * dep * SimMath.Clamp(sp / 3, 0.15, 1.2),
+                            FIELD_FOAM * (stern ? 14 : 7) * dep * SimMath.Clamp((sp - 0.6) / 6, 0, 1.2),
+                            (stern ? 8 : 2) * dep * SimMath.Clamp(sp / 6, 0, 1.2), 0.25);
+                    }
+                }
+            }
+        }
+
         void BuildWakeSources(SimOutput o, V3 boatPos, double speed)
         {
             const double FIELD_FOAM = 0.6;
@@ -450,6 +502,7 @@ namespace FoilLab
                 id[0] = 'v'; id[1] = (char)('0' + i);
                 AddWakeSource((3 << 24) | i, WakeFieldStepper.PhaseOf(id.Slice(0, 2)), pos.x, pos.z, 0.35 + 0.5 * (1 - fl), 30 * fl, 30 * fl, 22 * fl, 0.2);
             }
+            if (ExtraBoats.Count > 0) AddExtraBoatWakes(id);
             double back = WakeW * 0.25;
             WakeCentreX = boatPos.x - BoatFwdX * back; WakeCentreZ = boatPos.z - BoatFwdZ * back;
         }
@@ -707,6 +760,11 @@ namespace FoilLab
         public double WhiteWater;
 
         public readonly HullSection[] RenderHullSections = new HullSection[FoilSim.MaxHullEmitters * FoilSim.SectionCount];
+        // The spray edge follows the pitched and heeled section. Keep these
+        // render-only data separate from the solver's displaced-area samples.
+        internal V3 SprayVelocity { get; private set; }
+        internal readonly V3[] SprayEdges = new V3[2 * FoilSim.MaxHullEmitters * FoilSim.SectionCount];
+        internal readonly double[] SprayExposure = new double[FoilSim.MaxHullEmitters * FoilSim.SectionCount];
         double _lastRender = double.NaN;
         BoatParams _contactBoat;
         HullWaterline _mainModel, _amaModel;
@@ -720,6 +778,10 @@ namespace FoilLab
             waves.VelocityAt(p.x, p.y, p.z, SeaTime, false, out double vx, out double vy, out double vz);
             return v - new V3(vx, vy, vz);
         }
+
+        // On the Hobie 16 the main struts represent the hulls' lateral plane. The wet
+        // hull sections already supply that wake. Only the rudders are separate blades.
+        internal static bool HasMainWakeBlades(FoilSim sim) => sim.Boat.Hydro.HullStrutArK <= 0;
 
         void BuildPiercings(IReadOnlyList<FoilSegment> segments, IWaveField waves, RenderWaterPose pose)
         {
@@ -767,6 +829,52 @@ namespace FoilLab
             double Depth(V3 p) => (waves?.HeightAt(p.x, p.z, SeaTime, false) ?? 0) - p.y;
         }
 
+        internal bool ContactSheets;
+        internal bool HobieContact { get; private set; }
+        internal readonly ChineSpray.Station[] ContactLine =
+            new ChineSpray.Station[FoilSim.MaxHullEmitters * 2 * ChineSpray.Columns];
+
+        void SolveHobieSheet(int hull, int side, RenderHullContact geometry, double stern, double bow,
+            V3 forward, V3 right, IWaveField waves)
+        {
+            int first = (2 * hull + (side > 0 ? 1 : 0)) * ChineSpray.Columns;
+            for (int c = 0; c < ChineSpray.Columns; c++)
+            {
+                // Concentrate stations at the moving wet stem, keeping the shoulder in the sheet.
+                double u = (double)c / (ChineSpray.Columns - 1);
+                double x = SimMath.Lerp(stern, bow, 0.35 + 0.648 * u * (1.52 - 0.52 * u));
+                var edge = geometry.Waterline(x, side, out double draft, out double breadth);
+                ref var station = ref ContactLine[first + c];
+                station = new ChineSpray.Station { Edge = edge };
+                if (draft < 0.002 || breadth < 0.001) continue;
+                double freeboard = geometry.FreeboardAtSide(x, draft);
+                if (freeboard <= 0.001) continue;
+                var water = new V3(0, 1, 0);
+                var relative = _velocity + V3.Cross(_angularVelocity, edge - _cg);
+                if (waves != null)
+                {
+                    waves.SampleWave(edge.x, edge.z, SeaTime, false, out var sample);
+                    water = sample.Normal;
+                    relative = relative - sample.OrbitalVelocity;
+                }
+                var skin = geometry.SurfaceNormal(x, draft, side);
+                double closing = Math.Max(0, -V3.Dot(relative, water));
+                double pressure = Math.Max(0, V3.Dot(relative, skin));
+                // Across the intersection in the wave tangent plane, then up the flared side.
+                var across = (skin - water * V3.Dot(skin, water)).Normalized;
+                var climb = (water - skin * V3.Dot(water, skin)).Normalized;
+                var jet = across * (0.8 + 0.2 * Smooth(0, 1.5, pressure))
+                    + climb * (0.58 + 0.55 * Smooth(0.1, 1.7, closing));
+                station.Wet = true;
+                station.Exposure = Smooth(0, 0.025, freeboard) * Smooth(0.001, 0.032, draft) * Smooth(0, 0.018, breadth);
+                station.Surge = V3.Dot(relative, forward);
+                station.Down = closing;
+                station.Flare = V3.Dot(skin, forward);
+                station.ContactSpeed = pressure;
+                station.Jet = (jet + right * (0.18 * side)).Normalized;
+            }
+        }
+
         void BuildHullFx(FoilSim sim, IWaveField waves, RenderWaterPose pose)
         {
             if (!ReferenceEquals(_contactBoat, sim.Boat))
@@ -785,6 +893,7 @@ namespace FoilLab
             _angularVelocity = fwd * sim.St.P + right * sim.St.Q + new V3(0, o.YawRate, 0);
             double dtR = double.IsNaN(_lastRender) ? Dt : SimMath.Clamp(SeaTime - _lastRender, 0, 0.1);
             _lastRender = SeaTime;
+            HobieContact = ContactSheets && sim.Boat.Id == "hobie16" && HullWaterlines.Enabled && _mainModel != null;
             HullFxCount = Math.Min(o.HullCount, Hulls.Length);
             for (int i = 0; i < HullFxCount; i++)
             {
@@ -816,14 +925,31 @@ namespace FoilLab
 
                     double area = 0, beam = 0;
                     V3 relative = default;
+                    int station = i * FoilSim.SectionCount + k;
+                    SprayExposure[station] = 0;
                     if (depth > 0.003)
                     {
                         geometry.Section(x, depth, out beam, out area);
                         area *= areaScale;
                         relative = RelativeVelocity(new V3(keel.x, keel.y + depth, keel.z), waves);
-                        if (geometry.DeckDepth(x) > 0) relative = new V3(relative.x, 0, relative.z);
+                        double deckDepth = geometry.DeckDepth(x);
+                        if (deckDepth > 0) relative = new V3(relative.x, 0, relative.z);
+                        SprayExposure[station] = Smooth(0.003, 0.045, depth) * (1 - Smooth(0, 0.09, deckDepth));
                     }
-                    RenderHullSections[i * FoilSim.SectionCount + k] = new HullSection {
+                    // Intersect the rolled section with the local horizontal plane.
+                    // One breadth correction per side accounts for flare at heel.
+                    double uy = Math.Max(0.35, pose.Up.y);
+                    for (int face = 0; face < 2; face++)
+                    {
+                        double side = 2 * face - 1;
+                        double draft = Math.Max(0, (depth - side * beam * pose.Right.y) / uy);
+                        double breadth = beam;
+                        if (beam > 0 && Math.Abs(draft - depth) > 0.002)
+                            geometry.Section(x, draft, out breadth, out _);
+                        var edge = keel + pose.Up * draft + pose.Right * (side * breadth);
+                        SprayEdges[2 * station + face] = new V3(edge.x, keel.y + depth, edge.z);
+                    }
+                    RenderHullSections[station] = new HullSection {
                         X = keel.x, Z = keel.z, Spacing = spacing, Area = area, HalfBeam = beam,
                         Surge = V3.Dot(fwd, relative), Sway = V3.Dot(right, relative), Down = -relative.y
                     };
@@ -862,12 +988,21 @@ namespace FoilLab
                     pierce = Smooth(0, 0.04, s.EntryDepth) * (1 - Smooth(0, 0.15, deck));
                 }
 
+                // Crossing a rising face can throw spray even at zero heave.
+                // RelativeVelocity has already removed the orbital motion.
+                double closing = s.EntryDown;
+                if (s.Wet && waves != null && s.EntryDepth > 0)
+                {
+                    waves.SampleWave(b.x, b.z, SeaTime, false, out var faceSample);
+                    var relative = (port.EntryRelativeVelocity + starboard.EntryRelativeVelocity) * 0.5;
+                    closing = Math.Max(closing, -V3.Dot(relative, faceSample.Normal));
+                }
                 var entry = BowEntry.From(s, wetLength, BowWaveGain);
                 double fr = s.HullSpeed > 0 ? SimMath.Clamp(s.Speed / s.HullSpeed, 0, 1) : 0;
                 double strength = s.Wet ? SimMath.Clamp(s.Immersion * 6, 0, 1) * fr * Smooth(0.3, 1.2, s.Speed) : 0;
                 bool live = entry.Run > 0;
                 var couplingAnchor = bowKeel;
-                Coupling.Step(i, s, SeaTime, dtR, s.Wet ? Smooth(0.35, 1.75, s.EntryDown) : 0,
+                Coupling.Step(i, s, SeaTime, dtR, s.Wet ? Smooth(0.35, 1.75, closing) : 0,
                     ref entry, ref strength, ref couplingAnchor, ref pierce);
                 if (!live) entry = default;
                 if (!s.Wet) strength = pierce = 0;
@@ -885,6 +1020,10 @@ namespace FoilLab
                     BowContactResidual = s.Wet ? geometry.Depth(bowKeel) : 0,
                     ModelWaterline = geometry.Baked
                 };
+
+                if (HobieContact && s.Wet)
+                    for (int side = -1; side <= 1; side += 2)
+                        SolveHobieSheet(i, side, geometry, sternX, bowX, fwd, right, waves);
 
                 double DraftAt(double fraction) => Math.Max(0, geometry.Depth(geometry.Keel(SimMath.Lerp(bowX, sternX, fraction))));
             }
@@ -1003,17 +1142,19 @@ namespace FoilLab
                 for (int side = -1; side <= 1; side += 2)
                 {
                     double incoming = e.Entry.SideFlow(side);
+                    if (!(incoming > 0)) continue;
                     double breaking = e.Breaking(side) * e.Pierce;
                     double speed = e.ThrowSpeed(side);
                     double film = BowFilmEnabled && !CamUnder && speed > 0.25
                         ? Math.Min(0.55 * incoming * breaking, 0.8 * e.Entry.Width * 0.32 * e.Entry.Run * speed) : 0;
                     double droplets = 0;
+                    double incidentHeight = e.Entry.Height(side);
                     // Whisker spray tears off the thin sheet climbing the stem, so a fine entry throws it at speed even
                     // when its shoulder crest is too low to break. It launches from the stem's incoming flow, not from
                     // the shoulder crest height, and stays inside that flow's energy budget.
                     double tear = Math.Max(breaking, 0.5 * e.Pierce * Smooth(1.5, 5, incomingSpeed));
                     double dropletSpeed = Math.Max(speed, Math.Min(incomingSpeed, 0.75 * incomingSpeed * (1 + 0.5 * impact)));
-                    if (Spray != null && !CamUnder && dt > 0 && dropletSpeed > 0 && tear > 0 && BowSprayGain > 0)
+                    if (!HobieContact && Spray != null && !CamUnder && dt > 0 && dropletSpeed > 0 && tear > 0 && BowSprayGain > 0)
                     {
                         double requested = (incoming - film) * tear
                             * Math.Min(0.20, BowSprayGain * (0.025 + 0.075 * impact)) * (0.25 + 0.75 * detail);
@@ -1022,14 +1163,20 @@ namespace FoilLab
                         // as the gain thins the volume, holding the bead count near its cap and defeating the
                         // gain (0.15 in splash-particle mode must mean fewer beads, not smaller ones).
                         float parcel = FoilSpray.BowParcelFor(requested / Math.Min(1.0, BowSprayGain));
+                        // Start the whiskers on the lip that is left after the
+                        // film peels away. Whole parcels rejected by the cap are
+                        // returned to the crest below.
+                        double lipHeight = incidentHeight * Math.Max(0, incoming - film - requested) / incoming;
+                        if (side < 0) e.Entry.Port = lipHeight; else e.Entry.Starboard = lipHeight;
                         droplets = Spray.BowWhisker(key, e.Lip(side, 0.045, _evWaves, SeaTime),
                             e.Lip(side, 0.16, _evWaves, SeaTime), e.Lip(side, 0.34, _evWaves, SeaTime),
                             e.Right * side, requested * dt, dropletSpeed, impact, detail, parcel) / dt;
                     }
 
                     double retained = incoming - film - droplets;
-                    double height = Math.Min(e.Entry.Height(side) * retained / incoming,
-                        retained / (e.Entry.Station * Math.Sqrt(9.81 * Math.Max(e.Entry.Width, e.EntryDepth))));
+                    // BowEntry.From already limited the pressure head to the
+                    // supplied flow. Partition it once between crest, film and spray.
+                    double height = incidentHeight * SimMath.Clamp(retained / incoming, 0, 1);
                     if (side < 0)
                     {
                         e.PortFilm = film;

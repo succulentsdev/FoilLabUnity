@@ -1,0 +1,54 @@
+{
+ "version": 1,
+ "hulls": [
+  {
+   "name": "CDA_WATERFRONT__boardwalk-boats",
+   "kind": "prop",
+   "hull": [
+    931.59,
+    47.27,
+    1111.11,
+    47.27,
+    1111.11,
+    -153.83,
+    931.59,
+    -153.83
+   ],
+   "z0": -1.14,
+   "z1": 14.91
+  },
+  {
+   "name": "CDA_WATERFRONT__boardwalk-furniture",
+   "kind": "prop",
+   "hull": [
+    944.16,
+    37.4,
+    1107.1,
+    37.4,
+    1107.1,
+    -144.51,
+    944.16,
+    -144.51
+   ],
+   "z0": 0.24,
+   "z1": 4.16
+  },
+  {
+   "name": "CDA_WATERFRONT__city-beach",
+   "kind": "prop",
+   "hull": [
+    689.18,
+    -175.18,
+    914.7,
+    -175.18,
+    914.7,
+    -257.72,
+    689.18,
+    -257.72
+   ],
+   "z0": -0.22,
+   "z1": 7.41
+  }
+ ],
+ "note": "cda-waterfront-east: props only (kind prop = ground stamp, no OSM removal)"
+}

@@ -101,7 +101,7 @@ namespace SailingSim.UI.Bridge
             ("sydney", "Sydney Harbour", "Opera House & Bridge", VenueDifficulty.Medium, WindProfile.Shifty, 14, 0.4f, new Color(0.04f, 0.30f, 0.40f), new Color(0.60f, 0.78f, 0.95f)),
             ("goldengate", "San Francisco Bay", "Golden Gate", VenueDifficulty.Hard, WindProfile.Fresh, 22, 1.0f, new Color(0.04f, 0.22f, 0.32f), new Color(0.62f, 0.70f, 0.82f)),
             ("r2ak", "Race to Alaska", "Port Townsend to Ketchikan", VenueDifficulty.Hard, WindProfile.Shifty, 14, 0.8f, new Color(0.04f, 0.22f, 0.28f), new Color(0.58f, 0.68f, 0.78f)),
-            ("sandiego", "San Diego Bay", "Coronado Bridge & Point Loma", VenueDifficulty.Easy, WindProfile.Moderate, 13, 0.4f, new Color(0.03f, 0.27f, 0.36f), new Color(0.62f, 0.78f, 0.94f)),
+            ("sandiego", "San Diego Bay", "Coronado Bridge & Point Loma", VenueDifficulty.Easy, WindProfile.Moderate, 15, 0.4f, new Color(0.03f, 0.27f, 0.36f), new Color(0.62f, 0.78f, 0.94f)),
             ("auckland", "Waitematā Harbour", "Rangitoto Channel", VenueDifficulty.Hard, WindProfile.Fresh, 18, 0.7f, new Color(0.04f, 0.26f, 0.30f), new Color(0.56f, 0.72f, 0.90f)),
             ("newport", "Newport Harbor", "East Passage", VenueDifficulty.Medium, WindProfile.Moderate, 15, 0.6f, new Color(0.04f, 0.22f, 0.30f), new Color(0.60f, 0.72f, 0.86f)),
             ("solent", "The Solent", "Cowes", VenueDifficulty.Medium, WindProfile.Shifty, 16, 0.7f, new Color(0.06f, 0.24f, 0.28f), new Color(0.62f, 0.70f, 0.80f)),
@@ -164,7 +164,7 @@ namespace SailingSim.UI.Bridge
         void OnRebuilt()
         {
             // a new boat / reset keeps the chosen wind and sea; a live boat swap keeps the boat's own heading, and Test Mode has its own sea slider
-            if (!_swapping && !FoilLabLaunch.TestMode && (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame)) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
+            if (!_swapping && !SkylineCapture.Placing && !FoilLabLaunch.TestMode && (FoilLabLaunch.Game != "fantasy" || !FoilLabLaunch.InGame)) SailingConditionsApplier.Apply(_runner, SailingSession.Conditions);
             HideOldUi();   // a rebuilt boat / venue can bring views that spawn their own Toolkit documents
             if (_adapter != null && _runner.Sim != null) _adapter.HasFoils = Info.TryGetValue(_runner.Sim.Boat.Id, out var i) ? i.foils : true;
         }
@@ -258,7 +258,7 @@ namespace SailingSim.UI.Bridge
             OnRebuilt();
             var pauseGo = new GameObject("Pause"); pauseGo.transform.SetParent(transform, false);
             var pause = pauseGo.AddComponent<PauseMenuController>();
-            pause.RestartOverride = () => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            pause.RestartOverride = RestartSession;
             if (FoilLabLaunch.Game != "fantasy") pause.RaceVsAiOverride = FoilLab.AiRaceController.ShowSetup;
             pause.ChangeBoatVenueOverride = () => { MenuMode = !Legacy; FoilLabLaunch.InGame = MenuMode; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); SceneManager.LoadScene(GameScene); };
 
@@ -273,8 +273,24 @@ namespace SailingSim.UI.Bridge
             // foil-lab's in-game HUD (SiteHud): the bottom-left dock (Menu, camera, telemetry), the right-side control
             // panel, the foil switcher, the demo card and the toasts. The older SailingHUDController stays in the
             // project but is no longer built here.
-            var siteHost = gameObject.AddComponent<SiteHudHost>();
+            var siteHost = _siteHost = gameObject.AddComponent<SiteHudHost>();
             siteHost.Begin(_runner, pause, transform);
+        }
+
+        SiteHudHost _siteHost;
+
+        // Restart without a scene reload (the reload re-processes the whole city). Build() makes a fresh sim and sea on a new clock: Rebuilt resets the
+        // camera, crew, deck walk, wetness, conditions and ends a race, and the zeroed sim time makes the water driver clear wake, foam and spray.
+        // Test Mode, the fantasy maps and a marina session that boarded another boat keep the reload.
+        void RestartSession()
+        {
+            var marina = PlayerMarina.Instance;
+            if (_runner == null || _runner.Sim == null || FoilLabLaunch.TestMode || FoilLabLaunch.Game == "fantasy" || (marina != null && marina.NeedsReload))
+            { SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); return; }
+            if (marina != null) marina.ResetForRestart();
+            if (_siteHost != null) _siteHost.ResetDemo(); else { _runner.StopDemo(); _runner.ResetBoat(); }
+            var race = FindFirstObjectByType<R2akRace>(); if (race != null) race.Restart();   // back on the course start pose, clock zero
+            var course = FindFirstObjectByType<CourseView>(); if (course != null) course.Restart();
         }
 
         int CurrentBoatIndex() => _runner != null && _runner.Sim != null ? Mathf.Max(0, System.Array.FindIndex(_boats, b => b.id == _runner.Sim.Boat.Id)) : 0;
@@ -333,14 +349,38 @@ namespace SailingSim.UI.Bridge
         {
             if (gfx != "ultra" && gfx != "high" && gfx != "mobile") gfx = DeviceGfx();
             bool fan = venue.isFantasy;
+            string lookKey = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
+            // the Helm menu already runs this venue live behind it (same graphics tier and look): keep that world instead of reloading the
+            // scene, which threw the built city away and built it all again (~10 s and ~2 GB of garbage on San Diego)
+            bool inPlace = MenuMode && !Legacy && !fan && FoilLabLaunch.InGame && !FoilLabLaunch.TestMode && FoilLabLaunch.Game == "lake"
+                && FoilLabLaunch.Lake == venue.id && FoilLabLaunch.Gfx == gfx && FoilLabLaunch.Look == lookKey && _runner != null && _runner.Sim != null;
             PlayerPrefs.SetString(Store + "boat", boat.id); PlayerPrefs.SetString(Store + "game", fan ? "fantasy" : "lake");
             if (fan) PlayerPrefs.SetString(Store + "map", venue.id); else { PlayerPrefs.SetString(Store + "lake", venue.id); PlayerPrefs.SetString(Store + "map", ""); }
             PlayerPrefs.SetString(QualityKey, gfx); PlayerPrefs.SetString(Store + "look", look == "stylized" ? "stylized" : ""); PlayerPrefs.Save();
+            if (inPlace) { SailInPlace(boat); return; }
             MenuMode = false;
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
             if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
             FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
             FoilLabBakedStream.LoadSceneWithVenue(GameScene, FoilLabLaunch.Lake, FoilLabLaunch.Map);
+        }
+
+        // Menu -> game on the world the menu already built: the Helm menu closes itself after Launch, so this drops its orbit camera and
+        // backend, gives the camera back to CameraRig, swaps in the picked boat if the preview has not, builds the sailing HUD and pause
+        // menu (BuildGame, which applies the picked conditions) and restarts the session so the boat starts on the line, clock at zero.
+        void SailInPlace(BoatProfileSO boat)
+        {
+            MenuMode = false;
+            FoilLabLaunch.Boat = boat.id;
+            int bi = System.Array.FindIndex(_boats, b => b.id == boat.id);
+            if (bi >= 0) SwapBoat(bi);   // no-op when the menu's preview already swapped it
+            var orbit = GetComponent<MenuOrbitCamera>(); if (orbit != null) { orbit.Release(); Destroy(orbit); }
+            var be = GetComponent<HelmBackend>(); if (be != null) Destroy(be);
+            _helm = null; _venueScreen = null; _askedVenues = _askedConditions = false; _timeReapplyAt = -1f;
+            var rig = FindFirstObjectByType<CameraRig>(); if (rig != null) rig.enabled = true;
+            BuildGame();
+            RestartSession();
+            Debug.Log($"[SailingSimUI] Set Sail on the live {FoilLabLaunch.Lake} world (no scene reload), boat {boat.id}");
         }
 
         // ------------------------------------------------------------------ data from the game itself

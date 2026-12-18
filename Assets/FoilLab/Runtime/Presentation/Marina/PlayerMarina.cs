@@ -455,6 +455,16 @@ namespace FoilLab
             }
         }
 
+        /// <summary>True once the player boarded another moored boat: the marina then differs from a fresh load, so Restart reloads the scene.</summary>
+        public bool NeedsReload { get; private set; }
+
+        /// <summary>The pause menu's in-place Restart: back aboard with the sheets released (the rebuilt sim has no lines of its own).</summary>
+        public void ResetForRestart()
+        {
+            if (_walker != null && _walker.Active) BackAboard();
+            ReleaseSheets();
+        }
+
         void OnRebuilt()
         {
             // a new player sim (class swap, reset, boarding): the moored boats move onto the new sea and clock; the player's lines are gone
@@ -709,6 +719,7 @@ namespace FoilLab
         /// <summary>Walk aboard a moored boat: she becomes the player's boat where she lies (lines and all); the old one stays moored.</summary>
         void Board(Boat m)
         {
+            NeedsReload = true;
             var old = _runner.Sim; var ost = old.St;
             string oldId = old.Boat.Id; double opx = ost.Px, opz = ost.Pz, opsi = ost.Psi;
             int oldSlip = SlipOf(opx, opz);
@@ -798,6 +809,7 @@ namespace FoilLab
 
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (_site == null) return;
             if (_promptStyle == null)
             {

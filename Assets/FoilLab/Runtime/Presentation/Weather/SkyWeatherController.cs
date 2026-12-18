@@ -387,6 +387,7 @@ namespace FoilLab
         float _skyLabelUntil; GUIStyle _skyLabelStyle;
         void OnGUI()
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (Time.unscaledTime > _skyLabelUntil) return;
             if (_skyLabelStyle == null) _skyLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold };
             var preset = useHdriSky && _hdriMgr != null ? _hdriMgr.Current : null;

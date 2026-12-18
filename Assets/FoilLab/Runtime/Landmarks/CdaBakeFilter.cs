@@ -53,13 +53,15 @@ namespace FoilLab
             {
                 if (e.Kind == TerrainBake.Kind.Mesh && Replaced.Contains(e.Name)) KeepTriangles(e, c => NearLookout(new Vector2(c.x, c.z)));
                 else if (e.Kind == TerrainBake.Kind.Mesh && e.Name == "landmarks.structures")
-                    KeepTriangles(e, c => { var p = new Vector2(c.x, c.z); return NearLookout(p) || !(ResortZone.Contains(p) || UnderRemovedRoof(c)); });
+                    KeepTriangles(e, c => { var p = new Vector2(c.x, c.z); return NearLookout(p) || !(ResortZone.Contains(p) || UnderRemovedRoof(c) || InAstra(p, true)); });   // + the bake's piers / boardwalks / roofs under Astra's authored ones (two layers z-fight)
+                else if (e.Kind == TerrainBake.Kind.Mesh && e.Name == "landmarks.shore" && AstraHulls().Count > 0)
+                    KeepTriangles(e, c => !InAstra(new Vector2(c.x, c.z), false));   // the bake's sand / berm / lawn drape sits a few cm from Astra's beach and promenade slabs: drop it under them, the ground shader's sand / grass takes over
                 else if (e.Kind == TerrainBake.Kind.Instanced && ZoneInstances.Contains(e.Name)) KeepInstances(e, p => !ResortZone.Contains(p));
                 else if (e.Kind == TerrainBake.Kind.Instanced && IsTree(e.Name))
                 {
                     int before = e.InstanceCount;
-                    if (CdaAstra.Enabled) { KeepInstances(e, p => false); TreesRemoved += before - e.InstanceCount; continue; }   // every bake tree goes: Astra's trees replace them
-                    KeepInstances(e, p => !city.Occupied(p.x, p.y) && !(e.Name.StartsWith("landmarks") && ResortZone.Contains(p)));
+                    bool astra = CdaAstra.Enabled;   // Astra's lidar scatter plants the forest where it has points; the bake's forest stays everywhere else (hillsides, far shores, ridge lines)
+                    KeepInstances(e, p => !city.Occupied(p.x, p.y) && !(e.Name.StartsWith("landmarks") && ResortZone.Contains(p)) && !(astra && CdaAstra.CoversTrees(p.x, p.y)));
                     TreesRemoved += before - e.InstanceCount;
                     for (int i = 0; i < e.InstanceCount; i++) { var p = InstancePos(e, i); _trees.Add(Key(p.x, p.y)); }
                 }
@@ -67,6 +69,36 @@ namespace FoilLab
                     KeepPoints(e, c => { var p = new Vector2(c.x, c.z); return !ResortZone.Contains(p) && !UnderRemovedRoof(new Vector3(c.x, 1e4f, c.z)) && !InsideAny(p, boxes); });
             }
             Debug.Log($"CdaBakeFilter: {TrianglesRemoved} bake triangles, {InstancesRemoved} props and {TreesRemoved} trees cleared for the OSM waterfront; {boxes.Count} placeholder boxes");
+        }
+
+        // Astra's authored footprints (web frame), by kind; empty without the export
+        static List<(Vector2[] poly, Rect bb, string kind)> _astra;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetAstra() { _astra = null; }
+        static List<(Vector2[] poly, Rect bb, string kind)> AstraHulls()
+        {
+            if (_astra != null) return _astra;
+            _astra = new List<(Vector2[], Rect, string)>();
+            var man = CdaAstra.Enabled ? CdaAstra.Load() : null;
+            if (man?.hulls != null)
+                foreach (var h in man.hulls)
+                {
+                    if (h.hull == null || h.hull.Length < 6) continue;
+                    var poly = new Vector2[h.hull.Length / 2];
+                    for (int i = 0; i < poly.Length; i++) poly[i] = new Vector2(h.hull[i * 2], h.hull[i * 2 + 1]);
+                    _astra.Add((poly, CdaCity.BoundsOf(poly), h.kind));
+                }
+            return _astra;
+        }
+        /// <summary>True if p is inside an authored dock / building footprint (and, with structuresOnly false, a beach / promenade one too).</summary>
+        static bool InAstra(Vector2 p, bool structuresOnly)
+        {
+            foreach (var (poly, bb, kind) in AstraHulls())
+            {
+                if (structuresOnly && kind == "ground") continue;
+                if (p.x < bb.xMin || p.x > bb.xMax || p.y < bb.yMin || p.y > bb.yMax) continue;
+                if (CdaCity.Inside(p, poly)) return true;
+            }
+            return false;
         }
 
         static bool InsideAny(Vector2 p, List<(Vector2[] hull, float top)> boxes) { foreach (var b in boxes) if (CdaCity.Inside(p, b.hull) || CdaCity.EdgeDist(p, b.hull) < 2f) return true; return false; }

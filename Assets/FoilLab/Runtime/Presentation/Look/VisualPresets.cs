@@ -6,7 +6,11 @@
 //    4 Morning Glass          9 Building Cumulus        14 Bright Overcast         19 Silver Afternoon
 //    5 Sunrise               10 Overcast Grey           15 Thin High Cloud         20 June Gloom Burn-off
 //   21 Blue Hour Dusk        22 City Night
-// F7 next look, Shift+F7 previous, Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs, by name).
+//   San Diego skyline sunsets (Shift+F7 cycles them), graded for the skyline run: the camera looks southeast down the bay at
+//   downtown (northeast) and the Coronado Bridge, so they are dated mid-December, when the sun sets in the WSW right behind the
+//   lens: it lights the towers face-on and the anti-twilight arch (pink Belt of Venus over the blue earth shadow) rises over the city.
+//   23 Skyline Gold          24 Belt of Venus          25 Fire Sky                26 Amber Haze              27 Violet Twilight
+// F7 toggles the two shipped skies (Combos: volumetric Golden Hour / HDRI 5/12 + Coastal Daytime Haze), Ctrl+F7 back to the map's own look. The pick is kept between runs (PlayerPrefs, by name).
 //
 // Each look sets every piece of state that decides the picture, so nothing left over from the map or the F2 / F3 / F8 panels
 // leaks in:
@@ -49,7 +53,13 @@ namespace FoilLab
             public float AerosolMul = 1f;         // the sky's aerosol density scale (< 1: cleaner air, a crisper horizon)
             public float AnisotropyCap = 0.95f;   // ceiling on the haze's forward scattering: lower shrinks the milky glow round the sun
             public float HazeM;                   // > 0: the fog's mean free path in metres (2500 thick haze, 30000 rain-washed); 0 = the sim's
+            public int DayOfYear;                 // > 0: the date (it sets the sun's azimuth); 0 = the clock's own
+            public double TimeScale = 1.0;        // the sim clock while the look is up: < 1 holds a sunset's light for longer (and slows the cloud drift)
         }
+
+        // the San Diego skyline sunsets (see the header), cycled by Shift+F7
+        public static readonly string[] Sunsets = { "Skyline Gold", "Belt of Venus", "Fire Sky", "Amber Haze", "Violet Twilight" };
+        const int SkylineDay = 350;   // 16 December: sunset azimuth ~241 deg, so the anti-solar point (~61 deg) stands over downtown
 
         public static readonly Look[] Looks =
         {
@@ -131,8 +141,8 @@ namespace FoilLab
                 ShadowTint = new Color(0.45f, 0.50f, 0.57f), HighlightTint = new Color(0.55f, 0.54f, 0.51f), SplitBalance = 0,
                 Blurb = "A veil of thin cloud over the whole sky: the sun a soft disc, faint shadows, a pearly sheen across the water." },
             new Look { Name = "Broken Cloud, Soft Light", Weather = WeatherKind.FairCumulus, Coverage = 0.72, Density = 0.7, SunElevationDeg = 32, ExposureComp = 0.7f,
-                AnisotropyCap = 0.7f, HazeM = 16000,
-                Contrast = 12, Saturation = 4, Temperature = 0, Vignette = 0.18f,
+                AnisotropyCap = 0.7f, HazeM = 11000,   // light coastal distance haze
+                Contrast = 12, Saturation = 4, Temperature = -4, Vignette = 0.18f,
                 ShadowTint = new Color(0.42f, 0.49f, 0.58f), HighlightTint = new Color(0.55f, 0.54f, 0.50f), SplitBalance = -5,
                 Blurb = "Mostly cloudy with gaps: light shifting on the water, grey-blue swell with bright patches where the sun breaks through." },
             new Look { Name = "Coastal Daytime Haze", Weather = WeatherKind.FairCumulus, Coverage = 0.08, SunElevationDeg = 45, ExposureComp = 0.5f,
@@ -172,6 +182,38 @@ namespace FoilLab
                 Contrast = 18, Saturation = 14, Temperature = -6, Vignette = 0.22f,
                 ShadowTint = new Color(0.44f, 0.48f, 0.60f), HighlightTint = new Color(0.60f, 0.54f, 0.46f), SplitBalance = -15,
                 Blurb = "Full night: a deep navy starry sky, the skyline ablaze with warm windows, long gold and red streaks across black water." },
+
+            // ---- San Diego skyline sunsets (Shift+F7). All held at a quarter of real time so a run keeps its light.
+            new Look { Name = "Skyline Gold", Weather = WeatherKind.FairCumulus, Coverage = 0.16, Density = 0.45, SunElevationDeg = 6, ExposureComp = 0.25f,
+                DayOfYear = SkylineDay, TimeScale = 0.25, AerosolMul = 0.85f, AnisotropyCap = 0.75f, HazeM = 16000,
+                Contrast = 16, Saturation = 14, Temperature = 16, Tint = 2, Vignette = 0.26f,
+                ShadowTint = new Color(0.30f, 0.42f, 0.64f), HighlightTint = new Color(0.82f, 0.56f, 0.28f), SplitBalance = 18,
+                LiftTint = new Color(0.93f, 0.96f, 1f), GammaTint = new Color(1f, 0.99f, 0.96f), GainTint = new Color(1f, 0.90f, 0.76f),
+                Blurb = "Low gold sun behind you, full on the towers: glass flaring copper, long blue shadows on the water, a few lit clouds." },
+            new Look { Name = "Belt of Venus", Weather = WeatherKind.Clear, SunElevationDeg = 0.3, ExposureComp = 0.45f,
+                DayOfYear = SkylineDay, TimeScale = 0.25, AerosolMul = 1.1f, AnisotropyCap = 0.8f, HazeM = 14000,
+                Contrast = 12, Saturation = 18, Temperature = 6, Tint = 10, Vignette = 0.24f,
+                ShadowTint = new Color(0.40f, 0.42f, 0.66f), HighlightTint = new Color(0.84f, 0.56f, 0.54f), SplitBalance = 8,
+                LiftTint = new Color(0.95f, 0.95f, 1f), GammaTint = new Color(1f, 0.98f, 0.99f), GainTint = new Color(1f, 0.90f, 0.86f),
+                Blurb = "The sun on the horizon behind you: a rose band over a blue earth shadow above downtown, the last pink light on the towers, a pastel bay." },
+            new Look { Name = "Fire Sky", Weather = WeatherKind.FairCumulus, Coverage = 0.48, Density = 0.5, SunElevationDeg = -0.8, ExposureComp = 0.55f,
+                DayOfYear = SkylineDay, TimeScale = 0.25, AerosolMul = 0.9f, AnisotropyCap = 0.8f, HazeM = 18000,
+                Contrast = 15, Saturation = 22, Temperature = 12, Tint = 8, Vignette = 0.3f,
+                ShadowTint = new Color(0.42f, 0.34f, 0.60f), HighlightTint = new Color(0.90f, 0.46f, 0.30f), SplitBalance = 22,
+                LiftTint = new Color(0.96f, 0.93f, 1f), GammaTint = new Color(1f, 0.97f, 0.97f), GainTint = new Color(1f, 0.84f, 0.74f),
+                Blurb = "Just after sunset: broken cloud over the city lit from below in orange and magenta, mirrored in the bay; dusky violet shadows." },
+            new Look { Name = "Amber Haze", Weather = WeatherKind.FairCumulus, Coverage = 0.1, Density = 0.4, SunElevationDeg = 3.5, ExposureComp = 0.35f,
+                DayOfYear = SkylineDay, TimeScale = 0.25, AerosolMul = 1.8f, AnisotropyCap = 0.82f, HazeM = 5500,
+                Contrast = 9, Saturation = 6, Temperature = 18, Tint = 3, Vignette = 0.24f,
+                ShadowTint = new Color(0.50f, 0.42f, 0.50f), HighlightTint = new Color(0.84f, 0.58f, 0.32f), SplitBalance = 15,
+                LiftTint = new Color(1f, 0.96f, 0.92f), GammaTint = new Color(1f, 0.98f, 0.94f), GainTint = new Color(1f, 0.88f, 0.72f),
+                Blurb = "Warm coastal haze: the towers in layered amber silhouettes fading toward the bridge, soft honeyed light on the sails." },
+            new Look { Name = "Violet Twilight", Weather = WeatherKind.FairCumulus, Coverage = 0.22, Density = 0.35, SunElevationDeg = -3.5, ExposureComp = 0.75f,
+                DayOfYear = SkylineDay, TimeScale = 0.25, AerosolMul = 1.1f, AnisotropyCap = 0.8f, HazeM = 16000,
+                Contrast = 13, Saturation = 16, Temperature = -2, Tint = 14, Vignette = 0.24f,
+                ShadowTint = new Color(0.36f, 0.38f, 0.66f), HighlightTint = new Color(0.80f, 0.52f, 0.62f), SplitBalance = 5,
+                LiftTint = new Color(0.95f, 0.94f, 1f), GammaTint = new Color(0.99f, 0.97f, 1f), GainTint = new Color(1f, 0.92f, 0.92f),
+                Blurb = "Ten minutes after sunset: violet sky with pink-edged clouds, the first windows coming on downtown, the bridge in silhouette." },
         };
 
         const string PrefKey = "FoilLab.VisualLook";   // the look's name (the old index key held the Firewatch looks at 0 and 1)
@@ -229,16 +271,36 @@ namespace FoilLab
             // Test Mode and San Diego always open on the low evening sun (Golden Hour): the saved F7 pick is global, so an old Overcast Grey
             // pick would otherwise flatten the water there. F7 still switches looks in the session; the pick is kept for the other venues.
             bool pinned = FoilLabLaunch.TestMode || FoilLabLaunch.Lake == "sandiego" || FoilLabLaunch.Lake == "cda";
-            bool sd = pinned;   // Test Mode, San Diego and Coeur d'Alene share the default look
-            string name = sd ? SanDiegoLookName : pinned ? DefaultLookName : PlayerPrefs.GetString(PrefKey, "");
-            for (int i = 0; i < Looks.Length; i++) if (Looks[i].Name == name) { Select(i, !pinned); break; }   // the default is not saved as a pick
-            if (sd) { Bind(true); if (_sky != null) _sky.SetHdriSky(SanDiegoSkyIndex); }
+            if (pinned) { SelectCombo(DefaultCombo, false); return; }   // the default is not saved as a pick
+            string name = PlayerPrefs.GetString(PrefKey, "");
+            for (int c = 0; c < Combos.Length; c++) if (Combos[c].look == name) { SelectCombo(c, false); return; }   // any other saved look: the map's own
         }
 
-        const string DefaultLookName = "Golden Hour";
-        // Default for Test Mode, San Diego and Coeur d'Alene: lighting look 16/20 (F7) under HDRI sky 5/12 (F2)
-        const string SanDiegoLookName = "Broken Cloud, Soft Light";
-        const int SanDiegoSkyIndex = 4;
+        // The two skies the game offers, which F7 toggles: Golden Hour (look 3/22) on the volumetric clouds, and Coastal Daytime Haze
+        // (look 17/22) under HDRI sky 5/12 ("Cloudy, yellow light"). That HDRI is the only one left in Resources/FoilLabHdriSky, so the other
+        // eleven 64 MB cubemaps never load. Test Mode, San Diego and Coeur d'Alene open on the haze combo.
+        static readonly (string look, bool hdri)[] Combos = { ("Golden Hour", false), ("Coastal Daytime Haze", true) };
+        const int DefaultCombo = 1;
+        int _combo = -1;
+
+        int _sunset = -1;
+        /// <summary>Shift+F7: the next San Diego skyline sunset (physical sky, no HDRI).</summary>
+        public void NextSunset()
+        {
+            _sunset = (_sunset + 1) % Sunsets.Length;
+            if (!SelectByName(Sunsets[_sunset], false)) return;
+            _combo = -1;
+            if (_sky != null) _sky.useHdriSky = false;
+            Toast($"Sunset {_sunset + 1}/{Sunsets.Length}: {Sunsets[_sunset]}\n{Looks[Current].Blurb}");
+        }
+
+        void SelectCombo(int c, bool persist)
+        {
+            if (!SelectByName(Combos[c].look, persist)) return;
+            _combo = c;
+            if (_sky == null) return;
+            if (Combos[c].hdri) _sky.SetHdriSky(0); else _sky.useHdriSky = false;
+        }
 
         void OnDestroy()
         {
@@ -339,8 +401,8 @@ namespace FoilLab
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null || !kb.f7Key.wasPressedThisFrame) return;
             if (kb.ctrlKey.isPressed) { Off(); return; }
-            int n = Looks.Length;
-            Select(kb.shiftKey.isPressed ? (Current <= 0 ? n - 1 : Current - 1) : (Current + 1) % n);
+            if (kb.shiftKey.isPressed) { NextSunset(); return; }
+            SelectCombo(_combo < 0 ? 0 : (_combo + 1) % Combos.Length, true);   // only the two combos (see Combos); Shift+F7 cycles the skyline sunsets
 #endif
         }
 
@@ -373,9 +435,10 @@ namespace FoilLab
             w.SetKind(look.Weather);
             w.CoverageOverride = look.Coverage;
             w.DensityOverride = look.Density;
+            if (look.DayOfYear > 0) w.Clock.DayOfYear = System.Math.Min(look.DayOfYear, Astro.DaysInYear(w.Clock.Year));
             SetSunElevation(w, look.SunElevationDeg, look.Morning);
-            if (look.SunElevationDeg < 0 && _sky != null) _sky.useHdriSky = false;   // dusk / night: the HDRI's sun is pinned to its photo, so the physical sky
-            w.Clock.Paused = false; w.Clock.TimeScale = 1.0;   // real time: the light holds for minutes and the clouds still drift
+            if ((look.SunElevationDeg < 0 || look.DayOfYear > 0) && _sky != null) _sky.useHdriSky = false;   // dusk / night / a dated sunset: the HDRI's sun is pinned to its photo, so the physical sky
+            w.Clock.Paused = false; w.Clock.TimeScale = look.TimeScale;   // real time: the light holds for minutes and the clouds still drift
 
             if (_water != null && _water.style == WaterStyleControls.Style.OriginalFoilLab)
                 _water.SetStyleFromProfile(WaterStyleControls.Style.Realistic_Tropical);   // the physically lit pass (F8 still cycles)
@@ -482,6 +545,7 @@ namespace FoilLab
             // volume that only has a shared profile that getter swaps in a copy, which would leave the edits below unseen
             _volume.profile = _profile;
 
+            // no depth of field: the far-only blur that was here smeared the San Diego skyline far beyond "subtle"
             _grain.intensity.Override(0f);
             _vig.smoothness.Override(0.45f);
         }

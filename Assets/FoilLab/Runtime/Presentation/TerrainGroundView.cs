@@ -50,7 +50,7 @@ namespace FoilLab
 
             ReadExact(r, buf, nv * 12);
             System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 12);
-            for (int i = 0, j = 0; i < nv; i++, j += 3) pos[i] = new Vector3(ftmp[j], ftmp[j + 1], -ftmp[j + 2]);   // web -> Unity: z mirrored
+            for (int i = 0, j = 0; i < nv; i++, j += 3) pos[i] = new Vector3(ftmp[j], CdaCarve.GroundY_At(ftmp[j], ftmp[j + 1], ftmp[j + 2]), -ftmp[j + 2]);   // web -> Unity: z mirrored; flooded marshes under the water
 
             ReadExact(r, buf, nv * 12);
             System.Buffer.BlockCopy(buf, 0, ftmp, 0, nv * 12);

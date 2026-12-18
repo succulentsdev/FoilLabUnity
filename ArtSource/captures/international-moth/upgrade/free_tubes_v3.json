@@ -1,0 +1,286 @@
+{
+ "free": [
+  {
+   "object": "Deck_Wand_Linkage",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    1.9491,
+    -0.0,
+    0.2924
+   ],
+   "nearest": "Bowsprit",
+   "gap_mm": 27.3,
+   "len": 1.553,
+   "r": 0.0676
+  },
+  {
+   "object": "Deck_Wand_Linkage",
+   "comp": 2,
+   "end": "A",
+   "tip": [
+    0.3671,
+    0.0,
+    0.3858
+   ],
+   "nearest": "Deck_Wand_Linkage#3",
+   "gap_mm": 20.6,
+   "len": 0.034,
+   "r": 0.0051
+  },
+  {
+   "object": "Gantry_Frame_Port",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -1.6191,
+    0.1497,
+    0.325
+   ],
+   "nearest": "UPG_Gantry_Mounts_Port",
+   "gap_mm": 7.9,
+   "len": 0.397,
+   "r": 0.0208
+  },
+  {
+   "object": "Gantry_Frame_Stbd",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -1.6191,
+    -0.1497,
+    0.325
+   ],
+   "nearest": "UPG_Gantry_Mounts_Stbd",
+   "gap_mm": 7.9,
+   "len": 0.397,
+   "r": 0.0208
+  },
+  {
+   "object": "Gantry_Head_Port",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    -1.997,
+    0.032,
+    0.3336
+   ],
+   "nearest": "Gantry_Frame_Port",
+   "gap_mm": 5.2,
+   "len": 0.229,
+   "r": 0.0251
+  },
+  {
+   "object": "Gantry_Head_Stbd",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    -1.997,
+    -0.032,
+    0.3336
+   ],
+   "nearest": "Gantry_Frame_Stbd",
+   "gap_mm": 5.2,
+   "len": 0.229,
+   "r": 0.0251
+  },
+  {
+   "object": "Rack_Cross_Rear_Port",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -1.1404,
+    0.0412,
+    0.3729
+   ],
+   "nearest": "UPG_Rack_Fittings_Port",
+   "gap_mm": 21.9,
+   "len": 1.355,
+   "r": 0.0285
+  },
+  {
+   "object": "Rack_Cross_Rear_Stbd",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -1.1404,
+    -0.0412,
+    0.3729
+   ],
+   "nearest": "UPG_Rack_Fittings_Stbd",
+   "gap_mm": 21.9,
+   "len": 1.355,
+   "r": 0.0285
+  },
+  {
+   "object": "Rack_Frame_Port",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -0.2005,
+    0.0412,
+    0.3809
+   ],
+   "nearest": "UPG_Rack_Fittings_Port",
+   "gap_mm": 21.9,
+   "len": 1.371,
+   "r": 0.0285
+  },
+  {
+   "object": "Rack_Frame_Stbd",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -0.2005,
+    -0.0412,
+    0.3809
+   ],
+   "nearest": "UPG_Rack_Fittings_Stbd",
+   "gap_mm": 21.9,
+   "len": 1.371,
+   "r": 0.0285
+  },
+  {
+   "object": "Rack_Outer_Port",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    -1.5587,
+    1.1,
+    1.1399
+   ],
+   "nearest": "UPG_Rack_Fittings_Port",
+   "gap_mm": 39.5,
+   "len": 0.989,
+   "r": 0.0239
+  },
+  {
+   "object": "Rack_Outer_Port",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -0.5713,
+    1.1,
+    1.1399
+   ],
+   "nearest": "UPG_Rack_Fittings_Port",
+   "gap_mm": 23.2,
+   "len": 0.989,
+   "r": 0.0239
+  },
+  {
+   "object": "Rack_Outer_Stbd",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    -1.5587,
+    -1.1,
+    1.1399
+   ],
+   "nearest": "UPG_Rack_Fittings_Stbd",
+   "gap_mm": 39.5,
+   "len": 0.989,
+   "r": 0.0239
+  },
+  {
+   "object": "Rack_Outer_Stbd",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    -0.5713,
+    -1.1,
+    1.1399
+   ],
+   "nearest": "UPG_Rack_Fittings_Stbd",
+   "gap_mm": 23.2,
+   "len": 0.989,
+   "r": 0.0239
+  },
+  {
+   "object": "Tiller",
+   "comp": 2,
+   "end": "A",
+   "tip": [
+    -0.8069,
+    0.0,
+    0.5099
+   ],
+   "nearest": "Boom_Reference",
+   "gap_mm": 16.0,
+   "len": 0.14,
+   "r": 0.0157
+  },
+  {
+   "object": "UPG_Wand_Pivot_Pin",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    2.052,
+    0.0248,
+    0.2617
+   ],
+   "nearest": "UPG_Wand_Pivot_Cheeks",
+   "gap_mm": 4.0,
+   "len": 0.052,
+   "r": 0.0084
+  },
+  {
+   "object": "UPG_Wand_Pivot_Pin",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    2.052,
+    -0.0248,
+    0.2617
+   ],
+   "nearest": "UPG_Wand_Pivot_Cheeks",
+   "gap_mm": 4.0,
+   "len": 0.052,
+   "r": 0.0084
+  },
+  {
+   "object": "UPG_Wand_Pivot_Pin",
+   "comp": 1,
+   "end": "A",
+   "tip": [
+    1.9978,
+    0.0,
+    0.3012
+   ],
+   "nearest": "Bowsprit",
+   "gap_mm": 29.8,
+   "len": 0.068,
+   "r": 0.0066
+  },
+  {
+   "object": "Wand_Paddle",
+   "comp": 0,
+   "end": "A",
+   "tip": [
+    1.4496,
+    -0.0,
+    -1.116
+   ],
+   "nearest": "Wand",
+   "gap_mm": 26.4,
+   "len": 0.14,
+   "r": 0.0238
+  },
+  {
+   "object": "Wand_Paddle",
+   "comp": 0,
+   "end": "B",
+   "tip": [
+    1.3096,
+    -0.0,
+    -1.116
+   ],
+   "nearest": "Wand",
+   "gap_mm": 91.2,
+   "len": 0.14,
+   "r": 0.0238
+  }
+ ],
+ "attached": 34,
+ "tol_m": 0.004
+}

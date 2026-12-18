@@ -46,7 +46,7 @@ namespace FoilLab
             new VenueDef
             {
                 Id = "sandiego", Name = "San Diego Bay", Sub = "Coronado Bridge and Point Loma", Place = "California, USA", Region = "North America", View = "west",
-                Lat = 32.709, Lon = -117.182, Bearing = 202.5, Wind = "WNW sea breeze 10-16 kt", SpawnLat = 32.709, SpawnLon = -117.182,
+                Lat = 32.709, Lon = -117.182, Bearing = 202.5, Wind = "WNW sea breeze 10-16 kt", SpawnLat = 32.7178, SpawnLon = -117.1815,   // off the cruise ship piers, north-west of the Midway: heads SSE (160, see SimRunner) down the waterfront past the Midway, then the Marriott marina
                 Routes = new[]
                 {
                     new VenueRoute { Name = "North Bay loop", Marks = new[] {

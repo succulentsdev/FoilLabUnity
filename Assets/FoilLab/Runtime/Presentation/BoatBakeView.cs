@@ -75,6 +75,8 @@ namespace FoilLab
         {
             // like BoatDebugView, the root is posed from the sim's interpolated pose (this component's own transform stays put)
             if (runner == null || runner.Sim == null || _root == null) return;
+            // the Hobie 14 Turbo's hull is only for the Hobie 14: if a Rebuilt handler ahead of Refresh threw, it would stay up inside another class's boat
+            if (_root.gameObject.activeSelf != (runner.Sim.Boat.Id == "hobie" && !FoilLabLaunch.DeferWorldForMenu)) Refresh();
             runner.GetInterpolatedPose(out var pos, out var rot);
             _root.SetPositionAndRotation(pos, rot);
             // rudders: boat.js turns each pivot by S.rudder = -RudderDeg (three rotation.y), clamped to +-0.6 rad

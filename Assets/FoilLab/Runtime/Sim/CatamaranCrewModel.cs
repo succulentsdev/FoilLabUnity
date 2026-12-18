@@ -52,11 +52,11 @@ namespace FoilLab.Sim
 
         // Free walking on the trampoline (RailLock scheme): velocity ramps in ~0.1 s and stops in ~0.06 s, and the position follower is stiff,
         // so the crew answers the keys at once rather than gliding (the legacy integrate-then-critically-damp pair lagged ~0.4 s)
-        public double WalkOmega { get; set; } = 26.0;
+        public double WalkOmega { get; set; } = 60.0;
         public double WalkSpeedFore { get; set; } = 3.6;   // m/s along the trampoline (deck walking is 4.3)
         public double WalkSpeedLat { get; set; } = 3.2;    // m/s across it
-        public double WalkAccelTime { get; set; } = 0.10;
-        public double WalkBrakeTime { get; set; } = 0.06;
+        public double WalkAccelTime { get; set; } = 0.001;   // keys move you at once
+        public double WalkBrakeTime { get; set; } = 0.001;
         public const double TillerForeAftNorm = -0.92;
         public const double TrapezeHangExtension = 0.85;
 
@@ -478,12 +478,12 @@ namespace FoilLab.Sim
             if (dt > 1e-5)
             {
                 double nextPx = _px, nextPy = _py, nextPz = _pz;
-                double omF = walkNow ? WalkOmega : OmegaFore, omL = walkNow ? WalkOmega : OmegaLat;
+                double omF = walkNow || railLock ? WalkOmega : OmegaFore, omL = walkNow ? WalkOmega : OmegaLat;   // rail slide is as crisp as walking
                 CameraModel.CritStep(ref nextPx, ref _vx, tx, omF, dt);
                 CameraModel.CritStep(ref nextPy, ref _vy, ty, OmegaFore, dt);
                 CameraModel.CritStep(ref nextPz, ref _vz, tz, omL, dt);
 
-                double capF = walkNow ? Math.Max(MaxSpeedFore, WalkSpeedFore * 1.3) : MaxSpeedFore;   // the legacy 2 m/s cap would clip a real walk
+                double capF = walkNow || railLock ? Math.Max(MaxSpeedFore, WalkSpeedFore * 1.3) : MaxSpeedFore;   // the legacy 2 m/s cap would clip a real walk
                 double capL = walkNow ? Math.Max(MaxSpeedLat, WalkSpeedLat * 1.3) : MaxSpeedLat;
                 double dpx = Clamp(nextPx - _px, -capF * dt, capF * dt);
                 double dpz = Clamp(nextPz - _pz, -capL * dt, capL * dt);

@@ -82,6 +82,7 @@ namespace FoilLab
             public bool Bare, HasGlb;   // Bare: no bake for the class, only a posed root for its glb (GlbBoatView)
             public readonly List<MeshRenderer> LocalCrew = new List<MeshRenderer>();
             public readonly List<MeshRenderer> BakedRenderers = new List<MeshRenderer>();
+            public readonly List<(Transform t, Vector3 top)> ShroudTops = new List<(Transform, Vector3)>();   // the shrouds' upper ends (the hounds), node-local
             public readonly List<SailFaces> Sails = new List<SailFaces>();
             // everything this model created (so releasing it frees exactly its own meshes, materials and textures)
             public readonly List<Mesh> Meshes = new List<Mesh>(); public readonly List<Material> Mats = new List<Material>(); public readonly List<Texture2D> Texs = new List<Texture2D>();
@@ -122,6 +123,7 @@ namespace FoilLab
             // (Attach runs before this call and registers ownership). No pivots: the bake's R-track rudder stays drawn.
             if (GlbHardwareDriver.Owns(_activeId, "Pivot_Rudder")) { HideBakedTrackMeshes('R'); HideBakedRuddersAtGlbPivots(); }
             if (_activeId == "imoca") HideBakedAppendages(2.0f);
+            HideBakedAtGlbBoards();
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
         }
 
@@ -141,6 +143,27 @@ namespace FoilLab
                 var c = _active.Root.InverseTransformPoint(b.center);
                 foreach (var p in stocks)
                     if (Mathf.Abs(c.x - p.x) < 0.3f && Mathf.Abs(c.z - p.z) < 0.3f) { r.enabled = false; break; }
+            }
+        }
+
+        /// <summary>The glb carries its own daggerboards/foils (nodes named Daggerboard*, e.g. the Nacra 17's): the bake's copies would draw a second set.
+        /// Hide the bake's small meshes (under 3 m across) that sit within 0.45 m of a glb board in plan and reach no higher than the board's pivot.</summary>
+        void HideBakedAtGlbBoards()
+        {
+            if (_active.Bare || _active.Root == null) return;
+            var boards = new List<Vector3>();
+            foreach (var t in _active.Root.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("Daggerboard")) boards.Add(_active.Root.InverseTransformPoint(t.position));
+            if (boards.Count == 0) return;
+            var inv = _active.Root.worldToLocalMatrix;
+            foreach (var r in _active.Root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool inGlb = false; for (var t = r.transform.parent; t != null && t != _active.Root; t = t.parent) if (t.name.StartsWith("glb-") || t.name == "CockpitKit") inGlb = true;
+                if (inGlb || !r.enabled) continue;
+                var b = r.bounds; if (b.size.magnitude > 3f) continue;
+                var c = inv.MultiplyPoint3x4(b.center);
+                foreach (var p in boards)
+                    if (Mathf.Abs(c.x - p.x) < 0.45f && Mathf.Abs(c.z - p.z) < 0.45f && c.y < p.y) { r.enabled = false; break; }
             }
         }
 
@@ -214,7 +237,7 @@ namespace FoilLab
                 var ch = go.transform.GetChild(i);
                 if (ch.name.StartsWith("glb-")) { ch.gameObject.SetActive(false); Destroy(ch.gameObject); }
             }
-            foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName || x.name == ClassSailCloth.ObjectName) Destroy(x.gameObject);   // the copy shows the baked sails at rest
+            foreach (var x in go.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName || x.name == ClassSailCloth.ObjectName || x.name == ClassSailCloth.WindowName) Destroy(x.gameObject);   // the copy shows the baked sails at rest
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = true;   // undo HideMeshes / first-person hiding
             go.SetActive(true);
             return go;
@@ -343,6 +366,16 @@ namespace FoilLab
                 mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
                 m.BakedRenderers.Add(mr);
+                {   // a shroud: a thin rod off the centreline climbing to the mast; its top vertex is the hounds the trapeze wires hang from
+                    var sm = go.GetComponent<MeshFilter>().sharedMesh; var bb = sm.bounds;
+                    if (ex != null && ex.face < 0 && sm.vertexCount <= 128 && bb.size.y > 2f && Mathf.Abs(bb.center.z) > 0.2f && bb.size.x < 0.6f)
+                    {
+                        var vs = sm.vertices; Vector3 top = vs[0], foot = vs[0];
+                        for (int q = 1; q < vs.Length; q++) { if (vs[q].y > top.y) top = vs[q]; if (vs[q].y < foot.y) foot = vs[q]; }
+                        if (id == "hobie16") ReanchorShroud(sm, foot, top, new Vector3(H16Chainplate.x, H16Chainplate.y, Mathf.Sign(foot.z) * H16Chainplate.z));
+                        m.ShroudTops.Add((go.transform, top));
+                    }
+                }
                 if (ex != null && crewNodes[ex.node]) m.LocalCrew.Add(mr);
             }
             for (int i = 0; i < m.Nodes.Length; i++) Put(m.Nodes[i], m.Rest[i]);
@@ -353,6 +386,26 @@ namespace FoilLab
             m.Root.gameObject.SetActive(false);
             _models[id] = m;
             return m;
+        }
+
+        // The Hobie 16 bake's shrouds come down to (-0.2, 0.85, ±1.055): 0.7 m aft of the mast and 0.25 m above the glb hulls (the bake's
+        // hull sat higher). The chainplates sit on the outboard sheer ~0.3 m aft of the mast step (build_hobie-16.py: sheer 0.33 + waterline 0.245, hull 1.005 + 0.2 out).
+        static readonly Vector3 H16Chainplate = new Vector3(0.19f, 0.58f, 1.20f);
+
+        /// <summary>Swing a baked rod's lower end from <paramref name="foot"/> to <paramref name="to"/>, keeping its top: each vertex keeps its
+        /// fraction along the rod and its offset round it (rotated with the rod), so the wire keeps its radius.</summary>
+        static void ReanchorShroud(Mesh sm, Vector3 foot, Vector3 top, Vector3 to)
+        {
+            Vector3 d0 = top - foot, d1 = top - to; float l0 = d0.sqrMagnitude; if (l0 < 1e-6f) return;
+            var rot = Quaternion.FromToRotation(d0, d1);
+            var vs = sm.vertices; var ns = sm.normals;
+            for (int i = 0; i < vs.Length; i++)
+            {
+                var r = vs[i] - foot; float t = Vector3.Dot(r, d0) / l0;
+                vs[i] = to + d1 * t + rot * (r - d0 * t);
+                if (ns != null && i < ns.Length) ns[i] = rot * ns[i];
+            }
+            sm.vertices = vs; if (ns != null && ns.Length == vs.Length) sm.normals = ns; sm.RecalculateBounds();
         }
 
         /// <summary>Sail materials: the cloth inset at luff and leech (the bake's u runs 0 at the luff to 1 at the leech on every row, so
@@ -372,6 +425,8 @@ namespace FoilLab
                 float panels = battens > 0.5f ? battens : 5f;   // seams fall between the battens; a jib is cut in five panels
                 var clothB = new Vector4(battens, 1f, panels, 0.009f * panels / Mathf.Max(sf.Height, 1f));   // seam half width 9 mm, as a fraction of a panel
                 bool sailJib = false; foreach (var (jn, jt) in m.Tracks) if (jt.Driver == 'J' && (m.Nodes[sf.Node] == m.Nodes[jn] || m.Nodes[sf.Node].IsChildOf(m.Nodes[jn]))) sailJib = true;
+                var prof = ClassSailCloth.Profile.For(m.Root.name);
+                if (sailJib ? prof.RigidJib : prof.RigidMain) continue;   // a wing is a rigid skin, not cloth: no weave, battens, seams or see-through
                 var fabric = SailFabric.ForClass(m.Root.name, sailJib, sf.Rs.Count > 0 ? sf.Rs[0].name : null);
                 // a class's own painted sail (Hobie 16: white Dacron, H insignia and sail number) in place of the baked one; SetTack swaps A and B as before
                 Texture2D livA = SailLivery.Texture(m.Root.name, sailJib, false), livB = SailLivery.Texture(m.Root.name, sailJib, true);
@@ -416,6 +471,27 @@ namespace FoilLab
             for (int i = 0; i < _fpHidden.Count; i++)
                 if (_fpHidden[i].renderer != null) _fpHidden[i].renderer.shadowCastingMode = _fpHidden[i].mode;
             _fpHidden.Clear();
+        }
+
+        /// <summary>World position of the hounds, where the baked shrouds meet the mast (and the trapeze wires hang from).</summary>
+        public bool TryGetHounds(out Vector3 world)
+        {
+            world = default;
+            if (_active == null || _active.ShroudTops.Count == 0) return false;
+            foreach (var (t, top) in _active.ShroudTops) world += t.TransformPoint(top);
+            world /= _active.ShroudTops.Count;
+            return true;
+        }
+
+        /// <summary>The hounds in the boat's own frame (the class root's local space). Independent of when this frame's pose lands on the
+        /// root: a world point read before ClassBoatView.LateUpdate moves the root is a frame stale, ~10 cm behind the mast at 12 kt.</summary>
+        public bool TryGetHoundsLocal(out Vector3 local)
+        {
+            local = default;
+            if (_active == null || _active.Root == null || _active.ShroudTops.Count == 0) return false;
+            foreach (var (t, top) in _active.ShroudTops) local += _active.Root.InverseTransformPoint(t.TransformPoint(top));
+            local /= _active.ShroudTops.Count;
+            return true;
         }
 
         public void SetLocalCrewReplacement(bool active)
@@ -551,8 +627,44 @@ namespace FoilLab
             foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == ClassJib.ObjectName) Destroy(x.gameObject);   // a copy's twin of another model's jib
             var baked = m.Nodes[meshIdx].GetComponentsInChildren<MeshRenderer>(true); var mf = m.Nodes[meshIdx].GetComponentInChildren<MeshFilter>(true);
             if (baked.Length == 0 || mf == null || mf.sharedMesh == null || t.S.Length == 0) return;
-            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, false, m.Root.name == "hobie16", m.Root.name == "hobie16" ? gpu : null);   // the Hobie 16 competition jib has a clear telltale window
-            if (m.Jib != null) m.JibState = 1;
+            m.Jib = ClassJib.Create(m.Nodes[groupNode].parent, t.S[0].p, mf.sharedMesh, baked, m.Root.name == "hobie16", m.Root.name == "hobie16", m.Root.name == "hobie16" ? gpu : null);   // the Hobie 16 competition jib has a clear telltale window
+            if (m.Jib != null) { m.JibState = 1; if (m.Root.name == "hobie16") AddStays(m, m.Nodes[groupNode].parent, m.Jib.Tack, m.Jib.Head); }
+        }
+
+        const string StaysName = "classStays";
+        // the Hobie 16's bow tops: where the bridle wires start (boat-local, the glb hull's stems: x 2.45, 1.0 m off the centreline, just above the deck)
+        static readonly Vector3 BowTopP = new Vector3(2.45f, 0.66f, 1.005f), BowTopS = new Vector3(2.45f, 0.66f, -1.005f);
+
+        /// <summary>The forestay (the jib's tack up to the hounds) and the two bridle cables that run from the top of each bow to the tack, thin black-steel
+        /// cylinders under the jib's parent. The bake has none of its own: without them the jib luff hung on nothing.</summary>
+        static void AddStays(Model m, Transform parent, Vector3 tack, Vector3 head)
+        {
+            foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == StaysName) { Destroy(x.gameObject); }
+            var sh = Shader.Find("FoilLab/BoatLit"); if (sh == null) return;
+            var mat = new Material(sh) { name = "class stays" };
+            var c = ((Color)new Color32(0x37, 0x41, 0x51, 255)).linear;
+            mat.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1)); mat.SetFloat("_Roughness", 0.3f); mat.SetFloat("_Metalness", 0.85f); mat.SetFloat("_EnvIntensity", 1);
+            BoatMaterialDetails.Set(mat, BoatMaterialDetails.Kind.Metal);
+            var root = new GameObject(StaysName).transform; root.SetParent(parent, false);
+            var cyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
+            void Wire(string n, Vector3 a, Vector3 b, float radius)
+            {
+                var d = b - a; float len = d.magnitude; if (len < 1e-3f) return;
+                var go = new GameObject(n); go.transform.SetParent(root, false);
+                go.transform.localPosition = (a + b) * 0.5f; go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d / len);
+                go.transform.localScale = new Vector3(radius * 2f, len * 0.5f, radius * 2f);   // the built-in cylinder is 2 m tall, 1 m across
+                go.AddComponent<MeshFilter>().sharedMesh = cyl; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            Vector3 top = head + (head - tack).normalized * 0.25f;   // the stay carries on past the sail's head to the mast
+            if (m.ShroudTops.Count > 0)
+            {
+                Vector3 w = Vector3.zero; foreach (var (t, tp) in m.ShroudTops) w += t.TransformPoint(tp);
+                top = parent.InverseTransformPoint(w / m.ShroudTops.Count);
+            }
+            Wire("forestay", tack, top, 0.0032f);
+            Wire("bridlePort", BowTopP, tack, 0.0032f);
+            Wire("bridleStbd", BowTopS, tack, 0.0032f);
         }
 
         // ---- AI race boats: a CloneModel copy (same meshes and materials, so no new GPU data), posed from its own FoilSim.
@@ -567,7 +679,7 @@ namespace FoilLab
             var src = classId != null ? Ensure(classId) : null;
             if (src == null || src.Bare || _root == null) return null;
             var go = CloneModel(classId, _root); if (go == null) return null;
-            go.name = "AI " + classId;
+            // keep the class id as the root's name: the jib, sail cloth and stays key on it (m.Root.name == "hobie16"), and an AI copy needs them too
             var m = new Model { Root = go.transform, Rest = src.Rest, Tracks = src.Tracks, Tau = src.Tau, Nodes = new Transform[src.Nodes.Length] };
             for (int i = 0; i < src.Nodes.Length; i++)
             {
@@ -575,9 +687,72 @@ namespace FoilLab
                 var c = go.transform; for (int k = path.Count - 1; k >= 0; k--) c = c.GetChild(path[k]);
                 m.Nodes[i] = c;
             }
+            foreach (var sf in src.Sails)
+            {   // the same sail faces on the copy (renderers found by path), so its main gets fabric simulation like the player's
+                var f = new SailFaces { Node = sf.Node, SwapAt = sf.SwapAt, Front = sf.Front, Back = sf.Back, A = sf.A, B = sf.B, Height = sf.Height };
+                foreach (var r in sf.Rs)
+                {
+                    var path = new List<int>(); for (var t = r.transform; t != src.Root; t = t.parent) path.Add(t.GetSiblingIndex());
+                    var c = go.transform; for (int k = path.Count - 1; k >= 0 && c != null; k--) c = c.childCount > path[k] ? c.GetChild(path[k]) : null;
+                    var mr = c != null ? c.GetComponent<MeshRenderer>() : null; if (mr != null) f.Rs.Add(mr);
+                }
+                m.Sails.Add(f);
+            }
             var inst = new AiInstance(m, go);
             if (tint) Tint(go, accent);
             _ai.Add(inst); return inst;
+        }
+
+        /// <summary>An AI copy of a class with its own animated sailor: the bake's stand-in crew figures go.</summary>
+        public void HideLocalCrew(AiInstance a, string classId)
+        {
+            var src = classId != null ? Ensure(classId) : null; if (src == null || a == null || a.Go == null) return;
+            foreach (var r in src.LocalCrew)
+            {
+                var path = new List<int>(); for (var t = r.transform; t != src.Root; t = t.parent) path.Add(t.GetSiblingIndex());
+                var c = a.Go.transform; for (int k = path.Count - 1; k >= 0 && c != null; k--) c = c.childCount > path[k] ? c.GetChild(path[k]) : null;
+                var mr = c != null ? c.GetComponent<MeshRenderer>() : null; if (mr != null) mr.enabled = false;
+            }
+        }
+
+        /// <summary>Repaint an AI copy's sails (the same geometry and textures, a different colour): main and jib separately. Cloth and jib renderers appear lazily, so call it again now and then.</summary>
+        public void Recolor(AiInstance a, Color main, Color jib, Texture mainMap = null, Texture jibMap = null, Texture mainMapB = null, Texture jibMapB = null)
+        {
+            // a two-sided livery: whichever face shows the class's stock far-side texture takes the far-side print
+            string cls = a?.Go != null ? a.Go.name : null;
+            var stockB = mainMapB != null ? SailLivery.Texture(cls, false, true) : null;
+            var stockBJib = jibMapB != null ? SailLivery.Texture(cls, true, true) : null;
+            if (a == null || a.Go == null) return;
+            // sails with a load driver (the fabric main, the furling jib) take the colour through the driver, which rewrites their block every frame
+            void Drive(SailLoadDriver d, Color want, Texture map, Texture mapB, Texture stock)
+            {
+                if (d == null) return;
+                d.Tinted = true; d.TintMap = map; d.TintMapB = mapB; d.StockB = stock; d.Tint = map != null ? Color.white : Color.Lerp(Color.white, want, 0.88f);
+            }
+            Drive(a.M.Jib?.Load, jib, jibMap, jibMapB, stockBJib);
+            foreach (var c in a.M.Cloth) Drive(c?.Load, main, mainMap, mainMapB, stockB);
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in a.Go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string n = r.gameObject.name.ToLowerInvariant(), pn = r.transform.parent != null ? r.transform.parent.name.ToLowerInvariant() : "";
+                if (n.Contains("pane") || n.Contains("window") || n.Contains("roll")) continue;
+                bool isJib = n.Contains("jib") || pn.Contains("jib"), isMain = n.Contains("sail") || n.Contains("main") || pn.Contains("main") || pn.Contains("sail");
+                if (!isJib && !isMain) continue;
+                var mat = r.sharedMaterial; if (mat == null || !mat.HasProperty("_BaseColor")) continue;
+                var want = isJib ? jib : main;
+                var map = isJib ? jibMap : mainMap;
+                if (mat.HasProperty("_BaseMap"))
+                {
+                    var shown = mat.GetTexture("_BaseMap");
+                    if (!isJib && stockB != null && shown == stockB) map = mainMapB;
+                    if (isJib && stockBJib != null && shown == stockBJib) map = jibMapB;
+                }
+                if (!r.enabled && mat.HasProperty("_BaseColor") && !n.Contains("hull")) r.enabled = true;   // a sail must never stay hidden on the copy
+                r.GetPropertyBlock(mpb);
+                if (map != null && mat.HasProperty("_BaseMap")) { mpb.SetTexture("_BaseMap", map); mpb.SetColor("_BaseColor", Color.white); }   // a printed sail: the painted texture over the cloth's own geometry
+                else mpb.SetColor("_BaseColor", Color.Lerp(mat.GetColor("_BaseColor"), want, 0.88f));
+                r.SetPropertyBlock(mpb); mpb.Clear();
+            }
         }
 
         public void RemoveAi(AiInstance a) { if (a == null) return; _ai.Remove(a); a.M.Jib?.Dispose(); if (a.Go != null) Destroy(a.Go); }

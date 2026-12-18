@@ -18,43 +18,65 @@ namespace FoilLab
             Red = new Color(.45f, .04f, .03f), Lantern = new Color(.05f, .06f, .07f), NavyGrey = new Color(.22f, .24f, .26f), DeckGrey = new Color(.12f, .12f, .13f),
             Concrete = new Color(.46f, .45f, .43f), Timber = new Color(.22f, .16f, .10f), Hull = new Color(.60f, .60f, .58f), Roof = new Color(.18f, .10f, .08f);
 
+        // startup cost per build step, logged once per Build: "[VenueProps sandiego] Heroes 3120 ms 640 MB, ..." (mono / native = heap growth in MB over the step; Unity's Mono has no per-thread allocation counter)
+        static readonly System.Diagnostics.Stopwatch StepClock = new System.Diagnostics.Stopwatch(); static string _step; static long _stepGc, _stepNative; static int _stepCollections; static System.Text.StringBuilder _steps;
+        internal static void BuildStep(string next, string label = "VenueProps")
+        {
+            long gc = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong(), nat = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong(); int gcs = GC.CollectionCount(0);   // collections: a proxy for garbage churn
+            if (_step != null) _steps.Append($"{_step} {StepClock.ElapsedMilliseconds} ms mono {(gc - _stepGc) >> 20} native {(nat - _stepNative) >> 20} gcs {gcs - _stepCollections}, ");
+            else _steps = new System.Text.StringBuilder();
+            if (next == null) { Debug.Log($"[{label}] build steps: {_steps}"); _step = null; return; }
+            _step = next; _stepGc = gc; _stepNative = nat; _stepCollections = gcs; StepClock.Restart();
+        }
+
         /// <summary>Build every prop for a venue; add(name, mesh, lodThreshold, material) parents and draws it (material null: the
         /// shared props material). Detail parts get their own textured materials made from baseMat (none when baseMat is null).</summary>
         public static void Build(VenueDef v, TerrainQueries q, Action<string, Mesh, float, Material> add, Material baseMat = null)
         {
             var g = v.Frame;
+            BuildStep("Bridges");
             foreach (var b in v.Bridges) { if (b.Name == "Coronado Bridge") continue; // drawn by the San Diego hero bake (coronado_bridge.py); the catalog entry still feeds route pier avoidance
                 var m = VenueBridges.Build(q, g, b); if (m != null) add(b.Name, m, 0.002f, null); else Debug.LogWarning($"VenueProps: {b.Name} centre is not on water"); }
-            var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id);
+            BuildStep("Load");
+            var sky = VenueSkyline.Load(v.Id); var db = VenueDetail.Load(v.Id); BuildStep("Load.DetailRead");
             var detail = db != null ? VenueDetail.Read(db) : null;
             if (detail != null && (sky == null || detail.SkylineBytes != sky.Length)) { Debug.LogWarning($"VenueProps: {v.Id} detail bake is stale against its skyline bake; rebake it"); foreach (var p in detail.Parts) { if (Application.isPlaying) UnityEngine.Object.Destroy(p.Mesh); else UnityEngine.Object.DestroyImmediate(p.Mesh); } detail = null; }
             // Blender hero landmarks (VenueHeroes): their keep-out boxes clear the skyline boxes and detail triangles they replace
-            var heroes = VenueHeroes.Load(v.Id); var keep = heroes != null ? VenueHeroes.KeepOuts(heroes, g) : null;
-            var bs = sky != null ? VenueSkyline.Read(sky) : null;
+            BuildStep("Load.Heroes"); var heroes = VenueHeroes.Load(v.Id); BuildStep("Load.KeepOuts"); var keep = heroes != null ? VenueHeroes.KeepOuts(heroes, g) : null;
+            BuildStep("Load.SkylineRead"); var bs = sky != null ? VenueSkyline.Read(sky) : null;
+            BuildStep("Skyline");
             var houses = VenueHouses.For(v.Id, keep);   // OSM house footprints that draw as instanced library houses instead of boxes / OSM2World meshes (null: off)
             if (bs != null)
             {
                 ICollection<int> skip = detail?.Covered;
-                if (keep != null) { var s = VenueHeroes.Covered(keep, bs); if (detail != null) s.UnionWith(detail.Covered); skip = s; }
+                BuildStep("Skyline.Covered"); if (keep != null) { var s = VenueHeroes.Covered(keep, bs); if (detail != null) s.UnionWith(detail.Covered); skip = s; }
                 if (houses != null) { var s = new HashSet<int>(skip ?? new int[0]); s.UnionWith(houses.SkylineBoxes(bs)); skip = s; }
-                int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null, g)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
+                BuildStep("Skyline.Facades"); int i = 0; foreach (var (m, f) in VenueSkyline.BuildFacades(q, bs, v.Id, skip, baseMat != null, g)) add("skyline " + i++, m, 0.004f, f >= 0 ? CityFacades.Material(baseMat, f) : null);
             }
+            BuildStep("Detail");
             if (detail != null)
             {
                 var mats = new Dictionary<string, Material>(); int i = 0;
                 if (keep != null) VenueHeroes.ClipBuildings(detail.Parts.ConvertAll(pt => pt.Mesh), keep);   // a hero replaces its whole OSM2World building, not just the triangles inside its box
+                BuildStep("Detail.Parts"); long tHc = 0, tKc = 0, tRc = 0, tSp = 0, t0; double tick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 bool facades = DetailFacades && baseMat != null && CityFacades.Library != null;   // false: OSM2World detail keeps its own materials / textures; the generic facade library only dresses the plain box skyline
                 bool towers = !facades && DowntownTowerFacades && v.Id == "sandiego" && baseMat != null && CityFacades.Library != null;
                 var skinned = towers ? new List<Bounds>() : null; var overlays = towers ? new List<VenueDetail.Part>() : null;
                 foreach (var p in detail.Parts)
                 {
-                    if (houses != null && houses.Clip(p.Mesh) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
-                    if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
-                    if (!facades && v.Id == "sandiego") DowntownPalette.Recolor(p.Mesh, p, g);   // mixed white / glass / dark / grey towers instead of one tan
+                    t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (houses != null && houses.Clip(p.Mesh) && p.Mesh.GetIndexCount(0) == 0) { tHc += System.Diagnostics.Stopwatch.GetTimestamp() - t0; Dispose(p.Mesh); continue; }
+                    tHc += System.Diagnostics.Stopwatch.GetTimestamp() - t0; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (keep != null && VenueHeroes.Clip(p.Mesh, keep) && p.Mesh.GetIndexCount(0) == 0) { tKc += System.Diagnostics.Stopwatch.GetTimestamp() - t0; Dispose(p.Mesh); continue; }
+                    tKc += System.Diagnostics.Stopwatch.GetTimestamp() - t0; t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (!facades && v.Id == "sandiego") DowntownPalette.Recolor(p.Mesh, p, g);
+                    tRc += System.Diagnostics.Stopwatch.GetTimestamp() - t0;   // mixed white / glass / dark / grey towers instead of one tan
                     if (towers && VenueDetail.IsWindowOverlay(p)) { overlays.Add(p); continue; }   // decals over skinned towers are dropped below, once every wall part has reported its footprints
                     if (towers && VenueDetail.IsFacadePart(p))
                     {   // downtown towers (>= 40 m, palette box): window-grid facade skin tinted by DowntownPalette; every other building in the part keeps its OSM2World look
+                        t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                         foreach (var (m, f, bk, gc) in VenueDetail.SplitFacades(p.Mesh, g, skinned)) add("detail " + i++, m, 0.004f, f < 0 ? VenueDetail.Material(baseMat, p, mats) : bk > 0 ? CityFacades.Material(baseMat, f, bk, gc) : CityFacades.Material(baseMat, f));
+                        tSp += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
                         Dispose(p.Mesh); continue;
                     }
                     if (facades && VenueDetail.IsWindowOverlay(p)) { Dispose(p.Mesh); continue; }   // the facade sets carry their own windows
@@ -65,13 +87,17 @@ namespace FoilLab
                     }
                     add("detail " + i++, p.Mesh, 0.004f, baseMat != null ? VenueDetail.Material(baseMat, p, mats) : null);
                 }
+                Debug.Log($"[VenueProps] detail parts {detail.Parts.Count}: house clip {tHc * tick:F0} ms, hero clip {tKc * tick:F0} ms, recolor {tRc * tick:F0} ms, tower facades {tSp * tick:F0} ms");
+                BuildStep("Detail.Overlays");
                 if (overlays != null) foreach (var p in overlays)
                 {
-                    if (VenueDetail.DropOverlayIn(p.Mesh, skinned) && p.Mesh.triangles.Length == 0) { Dispose(p.Mesh); continue; }
+                    if (VenueDetail.DropOverlayIn(p.Mesh, skinned) && p.Mesh.GetIndexCount(0) == 0) { Dispose(p.Mesh); continue; }
                     add("detail " + i++, p.Mesh, 0.004f, VenueDetail.Material(baseMat, p, mats));
                 }
             }
+            BuildStep("Houses");
             if (houses != null && PropInstancer.Ready is PropInstancer houseInst) Debug.Log($"VenueHouses({v.Id}): {houses.Place(houseInst, q, v.Id, add)} of {houses.Houses.Count} house footprints drawn as library houses");
+            BuildStep("Landmarks");
             var k = new MeshKit();
             switch (v.Id)
             {
@@ -84,10 +110,14 @@ namespace FoilLab
             if (k.Boxes > 0) add("landmarks", k.ToMesh(v.Id + " landmarks"), 0.0015f, null);
             if (v.Id == "sandiego") HarborLights.Clear();
             if (v.Id == "sandiego") { var mk2 = new MeshKit(); MidwayBlocks(mk2, g); add(MidwayStandIn, mk2.ToMesh("uss midway blocks"), 0.0015f, null); }
-            if (heroes != null) Debug.Log($"VenueHeroes: {v.Id} {heroes.Count} heroes, {VenueHeroes.Build(heroes.FindAll(h => h.Name != MidwayHero), q, g, add, baseMat)} tris, {keep.Count} keep-outs");
+            BuildStep("Heroes");
+            if (heroes != null) Debug.Log($"VenueHeroes: {v.Id} {heroes.Count} heroes, {VenueHeroes.Build(heroes.FindAll(h => h.Name != MidwayHero && !(v.Id == "sandiego" && SanDiegoAssets.Replaces(h.Name))), q, g, add, baseMat)} tris, {keep.Count} keep-outs");
+            BuildStep("Waterfront");
             if (v.Id == "sandiego") SanDiegoWaterfront.Build(q, g, keep, bs, add, baseMat);
+            BuildStep("Roads");
             if (v.Id == "sandiego") VenueRoads.Build(q, v.Id, keep, add);
             if (v.Id == "sandiego") { HarborLights.Emit(add); Debug.Log($"HarborLights: {HarborLights.Count} lights"); }
+            BuildStep("Marinas");
             var lanes = Lanes(v); var mk = new MeshKit();
             int boats = 0;
             var planks = SurfaceMesh.For("dock_planks", v.Id, out var plankMat);   // the library's timber decking on the marina docks (vertex-colour boxes stay under it)
@@ -102,7 +132,10 @@ namespace FoilLab
             if (v.Id == "sandiego") Debug.Log($"San Diego slips: {boats} moored boats");
             if (mk.Boxes > 0) add("marinas", mk.ToMesh(v.Id + " marinas"), 0.004f, null);
             if (planks != null && !planks.Empty) add("marina decks", planks.ToMesh(v.Id + " marina decks"), 0.004f, plankMat);
+            BuildStep("SetPiecesHarborLife");
             if (v.Id == "sandiego") SanDiegoSetPieces.Build(q, g, keep, bs, lanes);
+            if (v.Id == "sandiego") HarborLife.Build(q, g, keep, lanes);   // moorings, channel markers, extra navy berths, ambient traffic (StreamingAssets/landmarks/sandiego-harborlife.json)
+            BuildStep(null);
             var pi = PropInstancer.Active; if (pi != null) Debug.Log($"PropInstancer({v.Id}): {pi.Registered} library instances: {string.Join(", ", System.Linq.Enumerable.Select(pi.Counts(), kv => kv.Key + " " + kv.Value))}");
         }
 

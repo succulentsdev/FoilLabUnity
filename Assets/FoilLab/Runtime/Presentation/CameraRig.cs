@@ -53,6 +53,7 @@ namespace FoilLab
         // the Chase lens is the player's (Options, default 32 deg ~ 38 mm: the skyline reads big); chaseVerticalFov is the inspector's fallback
         double ChaseFov => PromoShot ? promoVerticalFov : (FoilLabSettings.ChaseFov > 1 ? FoilLabSettings.ChaseFov : chaseVerticalFov);
         const double FShoulderAz = 30;   // deg off the stern, toward the crew's side (Chase)
+        const double ChaseLookAheadS = 0.12, ChaseLookAheadMaxDeg = 10;   // Chase: the aim leads into a turn by this much of the heading rate (s), capped
         const double ChasePullBack = 1.15;   // a touch further back than the lens alone asks, so the whole boat (bows to rudders, masthead) stays in frame
         [Tooltip("Play cameras.js's opening shot on start (app.js plays it on load)")] [SerializeField] bool introOnLoad = true;
         [Tooltip("Extra clearance (m) above the wave surface for Chase / Foil / Free / Intro. Low Water uses its own chop clearance.")]
@@ -82,7 +83,7 @@ namespace FoilLab
         // Indexed by (int)Preset: Follow(0), Bow(1), Fpv(2), Orbit(3), Intro(4), LowWater(5)
         static readonly Cfg[] CFG =
         {
-            new Cfg { omega = 4.0,  hOmega = 30.0, fov = 54, minY = 0.15 },   // Follow (Chase): heading locked to the boat (was 3: it swung wide in turns)
+            new Cfg { omega = 4.0,  hOmega = 8.0,  fov = 54, minY = 0.15 },   // Follow (Chase): the heading lags the boat ~0.25 s in a steady turn (2/hOmega), so you see her rotate first; was 30 (locked, the world spun instead) and before that 3 (it swung wide)
             new Cfg { omega = 4.5,  hOmega = 9.0,  fov = 58, minY = 0.25 },   // Bow (Foil)
             new Cfg { omega = 22.0, hOmega = 12.0, fov = 72, minY = 0.08 },   // Fpv (Helm)
             new Cfg { omega = 4.0,  hOmega = 3.0,  fov = 50, minY = 0.15 },   // Orbit (Free)
@@ -172,7 +173,7 @@ namespace FoilLab
             if (GetComponent<FirstPersonSailorCamera>() == null) gameObject.AddComponent<FirstPersonSailorCamera>();
             if (GetComponent<DeckWetnessController>() == null) gameObject.AddComponent<DeckWetnessController>();
             if (GetComponent<LensDropletsController>() == null) gameObject.AddComponent<LensDropletsController>();
-            if (GetComponent<TrampolineLacingKit>() == null) gameObject.AddComponent<TrampolineLacingKit>();
+            // TrampolineLacingKit is no longer added: its lacing floated above the trampoline on the Hobie 16
         }
 
         void OnEnable()
@@ -289,7 +290,7 @@ namespace FoilLab
         static bool OverUI => PointerOverUI != null && PointerOverUI();
         bool _drag;                                          // a left-button drag that began on the view
         double _lookYaw, _lookPitch, _lookYawT, _lookPitchT;  // Follow / Foil drag look (rad)
-        double _helmYawT, _helmPitchT;                       // Helm gaze target from the cursor (deg)
+        double _helmYawT, _helmPitchT;                      // Helm gaze target from the cursor (deg)
         bool Dragging => _drag || (Gamepad.current != null && Gamepad.current.rightStick.ReadValue().sqrMagnitude > 0.09f);
 
         void Update()
@@ -599,10 +600,11 @@ namespace FoilLab
                 CritStep(ref _lr, ref _vlr, lr, om, dt);
             }
             var pos = RelToWorld(OffGet() + _tgtX, boat, _hS);
-            var tgt = RelToWorld(_tgtX, boat, _hS);
+            // Chase: aim a little into the turn (the smoothed heading rate x ChaseLookAheadS) so the bow has somewhere to go on screen
+            double lead = _active == Preset.Follow && !_intro ? Clamp(_hV * ChaseLookAheadS, -ChaseLookAheadMaxDeg * D2R, ChaseLookAheadMaxDeg * D2R) : 0;
+            var tgt = RelToWorld(_tgtX, boat, _hS + lead);
 
-            // cameras.js drag look: in Follow the drag turns the gaze (the camera stays on its path); in Foil it swings
-            // the camera round the foil. Drag right looks right, drag up looks up; eased, held until the preset changes.
+            // cameras.js drag look: the drag turns the gaze in Follow and Foil alike (the camera stays on its path). Drag right looks right, drag up looks up; eased, held until the preset changes.
             if (_active == Preset.Follow || _active == Preset.Bow)
             {
                 if (Dragging && !_intro)
@@ -620,9 +622,15 @@ namespace FoilLab
                     {
                         var r = Quaternion.AngleAxis((float)(_lookYaw * SimMath.R2D), Vector3.up) * Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler((float)(-_lookPitch * SimMath.R2D), 0, 0);
                         var nd = r * Vector3.forward * dir.magnitude;
-                        if (_active == Preset.Follow) tgt = ToWeb(pU + nd); else pos = ToWeb(tU - nd);
+                        tgt = ToWeb(pU + nd);   // both views just turn the gaze from where the camera sits (Foil used to swing the camera round the foil)
                     }
                 }
+            }
+
+            if (_active == Preset.Bow)
+            {   // zoom in / out (wheel, - / =): dolly the Foil camera along its line to the foil, 1/3 .. 3 x its distance
+                Vector3 pb = ToUnity(pos), tb = ToUnity(tgt);
+                pos = ToWeb(tb + (pb - tb) * (float)Math.Exp(_scrollZoom));
             }
 
             double floorClearance = _active == Preset.LowWater ? prof.LowWaterMinClearance : (_prevMinY > cfg.minY && _transitionT < _glideTime ? _prevMinY : cfg.minY) + Clearance;
@@ -988,8 +996,14 @@ namespace FoilLab
             if (active != Preset.Orbit && active != Preset.Intro && !_intro)
             {   // scroll wheel zooms the non-orbit views (orbit zooms by distance); narrower FOV = zoomed in. Small cats: the wheel trims the sheets
                 if (!OverUI && !CatamaranCrewController.WheelSheets) _scrollZoom = Clamp(_scrollZoom - FoilLabInput.Scroll * 0.5, -Math.Log(3.0), Math.Log(3.0));
-                target = Clamp(target * Math.Exp(_scrollZoom), 12, 100);
-                if (active == Preset.Follow && !PromoShot) target = Clamp(target, 20, 60);   // Chase: the player's lens, scroll zoom on top
+                var zkb = Keyboard.current;   // - / + (or numpad): zoom without the wheel, which trims the sheets on a small cat
+                if (zkb != null && !OverUI)
+                {
+                    double zk = ((zkb[UnityEngine.InputSystem.Key.Minus].isPressed || zkb[UnityEngine.InputSystem.Key.NumpadMinus].isPressed) ? 1 : 0) - ((zkb[UnityEngine.InputSystem.Key.Equals].isPressed || zkb[UnityEngine.InputSystem.Key.NumpadPlus].isPressed) ? 1 : 0);
+                    if (zk != 0) _scrollZoom = Clamp(_scrollZoom + zk * 0.9 * dt, -Math.Log(3.0), Math.Log(3.0));
+                }
+                target = Clamp(target * (active == Preset.Bow ? 1.0 : Math.Exp(_scrollZoom)), 12, 100);   // Foil view zooms by distance (see the drag-look block), not the lens
+                if ((active == Preset.Follow || active == Preset.Bow) && !PromoShot) target = Clamp(target, 20, 60);   // Chase / Foil: the player's lens, zoom on top
                 else if (active != Preset.Fpv) target = SailFov(target);   // sailing 45-55 deg vertical (promo 28-38): long lenses feel awful to play
             }
             else if (PromoShot && active == Preset.Orbit) target = promoVerticalFov;

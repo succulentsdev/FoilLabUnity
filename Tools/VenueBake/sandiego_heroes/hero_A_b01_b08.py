@@ -194,7 +194,15 @@ def _hx_navy():
         _hx_roof(h, p, z, plant=(H > 50))
 
 def _hx_aep():
-    h, (r,) = _hx_new("Advanced Equities Plaza", 89.0, [_HX_R["aep"]])
+    # OSM 3156 (17 m) and 3158 (15 m), the low blocks abutting the west side, lose 20-41% of their footprint to a tower-only keep-out and were deleted at runtime without a
+    # replacement: they join the keep-out (bbox) here and are rebuilt as plain bay-glazed blocks.
+    h, (r, b1, b2) = _hx_new("Advanced Equities Plaza", 89.0, [_HX_R["aep"], [(1211.6, 712.6), (1220.2, 715.7), (1220.7, 700.6), (1212.6, 699.6)], [(1212.1, 683.0), (1212.6, 699.6), (1220.7, 700.6), (1226.7, 683.0)]])
+    for _lr, _hh in ((b1, 16.6), (b2, 14.8)):
+        h.prism("precast", _lr, SK, _hh, top_g="roof")
+        for a, b, L, t, n, i in _hx_edges(_lr, thr=0.2, minlen=3.0):
+            for zz in (4.0, 8.5, 13.0):
+                if zz < _hh - 1.0:
+                    h.quad("darkglass", (a[0] + n[0] * 0.05 + t[0] * 0.8, a[1] + n[1] * 0.05 + t[1] * 0.8, zz), (b[0] + n[0] * 0.05 - t[0] * 0.8, b[1] + n[1] * 0.05 - t[1] * 0.8, zz), (b[0] + n[0] * 0.05 - t[0] * 0.8, b[1] + n[1] * 0.05 - t[1] * 0.8, zz + 2.0), (a[0] + n[0] * 0.05 + t[0] * 0.8, a[1] + n[1] * 0.05 + t[1] * 0.8, zz + 2.0))
     r = _hx_off(r, -0.4)
     z = _hx_mass(h, r, 126.0 - 13.6, lobby=10.0, fl=3.8, body="darkglass", ribbon=[("glass", 6), ("darkglass", 5)], bay=4.2, pw=1.0, pd=0.55, pier="stone", led=("stone", 0.5, 0.4), seg=4.2, crown_gap=1.5, ledge_every=3)
     c = centroid(r)

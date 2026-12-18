@@ -125,14 +125,14 @@ namespace FoilLab
         public bool Clip(Mesh m)
         {
             var b = m.bounds; if (b.max.x < _min.x || b.min.x > _max.x || -b.min.z < _min.y || -b.max.z > _max.y) return false;
-            var v = m.vertices; var idx = m.triangles; var keep = new List<int>(idx.Length);
-            for (int t = 0; t < idx.Length; t += 3)
+            var v = MeshIo.Verts(m); var idx = MeshIo.Tris(m); var keep = MeshIo.Keep; keep.Clear();
+            for (int t = 0; t < idx.Count; t += 3)
             {
                 var c = (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3f;
                 if (Covers(new Vector2(c.x, -c.z))) continue;   // Unity -> web
                 keep.Add(idx[t]); keep.Add(idx[t + 1]); keep.Add(idx[t + 2]);
             }
-            if (keep.Count == idx.Length) return false;
+            if (keep.Count == idx.Count) return false;
             m.SetTriangles(keep, 0); m.RecalculateBounds();
             return true;
         }

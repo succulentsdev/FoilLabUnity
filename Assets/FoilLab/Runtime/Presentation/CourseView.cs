@@ -71,6 +71,14 @@ namespace FoilLab
 
         void OnDestroy() { if (runner != null) runner.Stepped -= OnStep; }
 
+        /// <summary>The pause menu's in-place Restart: the autopilot starts its loop again, as on load.</summary>
+        public void Restart()
+        {
+            if (Course == null) return;
+            Course.Stop(); _handBackUntil = 0f;
+            if (autoOnLoad) { if (helm != null) helm.Manual = false; Course.Start(); }
+        }
+
         void OnStep(SimOutput o)
         {
             if (Course == null) return;

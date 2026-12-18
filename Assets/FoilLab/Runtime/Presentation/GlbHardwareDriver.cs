@@ -14,6 +14,7 @@ using UnityEngine;
 
 namespace FoilLab
 {
+    [DefaultExecutionOrder(-10)]   // poses the tiller / rudders / crossbar before SailorRigController (0) reads them and aims the extension at his hand
     public sealed class GlbHardwareDriver : MonoBehaviour
     {
         const float FurlerTurns = 8f;
@@ -26,8 +27,9 @@ namespace FoilLab
         /// <summary>The driver on the loaded glb (null when none is loaded).</summary>
         public static GlbHardwareDriver Active { get; private set; }
 
-        SimRunner _runner; string _classId;
+        SimRunner _runner; string _classId; FoilLab.Sim.FoilSim _aiSim;   // _aiSim: drives an AI boat's copy from its own sim (the player's driver owns the statics)
         public string ClassId => _classId;
+        public bool IsAi => _aiSim != null;
 
         // ---- the grabbable tiller: the tiller arm (TillerBar) and the rudder castings. CatamaranCrewController asks for their bounds to test
         // "looking at it", and lights a faint box outline round each (they sit under the rudder pivots, so the outline yaws with the rudder).
@@ -58,7 +60,7 @@ namespace FoilLab
             var groups = new List<Transform>();
             if (bar != null) groups.Add(bar);
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
-                if (t.name.StartsWith("RudderCasting")) groups.Add(t);
+                if (t.name.StartsWith("RudderCasting") || t.name.StartsWith("TillerArm_")) groups.Add(t);
             if (groups.Count == 0) return;
 
             var sh = Shader.Find("FoilLab/UnlitAdditive");
@@ -106,7 +108,7 @@ namespace FoilLab
         bool _tillerUnderRudder;   // the driven pivot already carries the tiller: yawing both would double the angle
 
         /// <summary>Find the driven nodes under holder; returns false (and adds nothing) when the glb has none.</summary>
-        public static bool Attach(GameObject holder, SimRunner runner, string classId)
+        public static bool Attach(GameObject holder, SimRunner runner, string classId, FoilLab.Sim.FoilSim aiSim = null)
         {
             Transform tiller = Find(holder.transform, "Tiller"), furler = Find(holder.transform, "Furler_Drum");
             var rudders = FindRudderPivots(holder.transform);
@@ -114,7 +116,7 @@ namespace FoilLab
             if (boom != null && boom.name != "Pivot_Boom") boom = mainsail = null;
             if (tiller == null && furler == null && rudders.Count == 0 && boom == null) return false;
             var d = holder.AddComponent<GlbHardwareDriver>();
-            d._runner = runner; d._classId = classId; d._tiller = tiller; d._furler = furler;
+            d._runner = runner; d._classId = classId; d._tiller = tiller; d._furler = furler; d._aiSim = aiSim;
             d._boom = boom; d._mainsail = mainsail;
             if (boom != null)
             {
@@ -124,9 +126,11 @@ namespace FoilLab
             if (tiller != null) d._tiller0 = tiller.localRotation;
             if (furler != null) d._furler0 = furler.localRotation;
             foreach (var r in rudders) d._rudders.Add((r, r.localRotation));
+            d.SplitTillerLinkage(holder.transform);
+            if (aiSim != null) return true;   // an AI boat's copy: no tiller grab, no ownership of the class's nodes, no rebuild of the procedural hardware
             d.BuildTillerGrab(holder.transform);
             Active = d;
-            if (tiller != null) foreach (var r in rudders) if (tiller.IsChildOf(r)) d._tillerUnderRudder = true;
+            if (tiller != null && !d._barSplit) foreach (var r in rudders) if (tiller.IsChildOf(r)) d._tillerUnderRudder = true;
             if (!_owned.TryGetValue(classId, out var set)) _owned[classId] = set = new HashSet<string>();
             if (tiller != null) set.Add("Tiller");
             if (furler != null) set.Add("Furler_Drum");
@@ -154,9 +158,106 @@ namespace FoilLab
             return found;
         }
 
+        // ---- tiller linkage. The glb bakes both tiller arms and the crossbar into ONE mesh (TillerBar) under the port rudder pivot, so yawing
+        // that pivot swings the starboard arm about the PORT stock and it leaves the starboard casting. Split the mesh into its connected
+        // pieces: each arm goes under its own stock pivot, the crossbar (+ ball joints) stays free and translates with the arm ends
+        // (a parallelogram linkage: both rudders turn the same angle, the bar stays parallel to the transom).
+        Transform _bar, _barParent, _armPivot;
+        Vector3 _barRestLocal, _armEndLocal, _armEndParent0;   // in the boat holder's space: world constants go stale the moment the boat moves or turns
+        bool _barSplit;
+
+        void SplitTillerLinkage(Transform root)
+        {
+            var bar = Find(root, "TillerBar");
+            Transform port = null, stbd = null;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            { if (t.name == "Pivot_Rudder_Port") port = t; else if (t.name == "Pivot_Rudder_Stbd") stbd = t; }
+            if (bar == null || port == null || stbd == null || !bar.IsChildOf(port)) return;
+            var mf = bar.GetComponent<MeshFilter>(); var mr = bar.GetComponent<MeshRenderer>();
+            if (mf == null || mr == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) return;
+
+            var src = mf.sharedMesh; var verts = src.vertices; var norms = src.normals; var uvs = src.uv;
+            int n = verts.Length; var uf = new int[n]; for (int i = 0; i < n; i++) uf[i] = i;
+            int Fd(int a) { while (uf[a] != a) { uf[a] = uf[uf[a]]; a = uf[a]; } return a; }
+            var tris = src.triangles;
+            for (int i = 0; i < tris.Length; i += 3) { int a = Fd(tris[i]), b = Fd(tris[i + 1]), c = Fd(tris[i + 2]); uf[b] = a; uf[Fd(c)] = a; }
+
+            Vector3 stockP = port.position, stockS = stbd.position;
+            float Plan(Vector3 w, Vector3 s) { var d = w - s; d.y = 0f; return d.magnitude; }
+            // component -> nearest stock distance of any vertex; arms and root bosses reach the stock, the crossbar and its balls do not
+            var minP = new Dictionary<int, float>(); var minS = new Dictionary<int, float>();
+            for (int i = 0; i < n; i++)
+            {
+                int r = Fd(i); var w = bar.TransformPoint(verts[i]);
+                float dp = Plan(w, stockP), ds = Plan(w, stockS);
+                minP[r] = minP.TryGetValue(r, out var a) ? Mathf.Min(a, dp) : dp;
+                minS[r] = minS.TryGetValue(r, out var b) ? Mathf.Min(b, ds) : ds;
+            }
+            const float Reach = 0.09f;
+            var side = new int[n];   // 0 crossbar, 1 port arm, 2 stbd arm
+            bool anyP = false, anyS = false;
+            for (int i = 0; i < n; i++)
+            {
+                int r = Fd(i);
+                side[i] = minP[r] < Reach && minP[r] <= minS[r] ? 1 : minS[r] < Reach ? 2 : 0;
+                if (side[i] == 1) anyP = true; else if (side[i] == 2) anyS = true;
+            }
+            if (!anyP || !anyS) return;
+
+            Mesh Sub(int which, Transform frame)
+            {
+                var map = new int[n]; for (int i = 0; i < n; i++) map[i] = -1;
+                var v = new List<Vector3>(); var nn = new List<Vector3>(); var uu = new List<Vector2>(); var tt = new List<int>();
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    if (side[tris[i]] != which) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int o = tris[i + k];
+                        if (map[o] < 0)
+                        {
+                            map[o] = v.Count;
+                            v.Add(frame.InverseTransformPoint(bar.TransformPoint(verts[o])));
+                            if (norms.Length == n) nn.Add(frame.InverseTransformDirection(bar.TransformDirection(norms[o])));
+                            if (uvs.Length == n) uu.Add(uvs[o]);
+                        }
+                        tt.Add(map[o]);
+                    }
+                }
+                var m = new Mesh { name = src.name + "_" + which }; m.SetVertices(v);
+                if (nn.Count == v.Count) m.SetNormals(nn); if (uu.Count == v.Count) m.SetUVs(0, uu);
+                m.SetTriangles(tt, 0); if (nn.Count != v.Count) m.RecalculateNormals(); m.RecalculateBounds();
+                return m;
+            }
+            GameObject Piece(string nm, Transform parent, Mesh m)
+            {
+                var go = new GameObject(nm); go.layer = bar.gameObject.layer; go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = m;
+                var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = mr.sharedMaterials;
+                r.shadowCastingMode = mr.shadowCastingMode; r.receiveShadows = mr.receiveShadows;
+                return go;
+            }
+            Piece("TillerArm_Port", port, Sub(1, port));
+            Piece("TillerArm_Stbd", stbd, Sub(2, stbd));
+
+            // the arm end that carries the crossbar: the port arm's vertex farthest from its stock
+            float far = -1f; Vector3 end = default;
+            for (int i = 0; i < n; i++)
+                if (side[i] == 1) { var w = bar.TransformPoint(verts[i]); float d = Plan(w, stockP); if (d > far) { far = d; end = w; } }
+
+            var crossbar = Sub(0, bar);   // stays in the bar's own frame
+            // crossbar keeps the glb node (and the Tiller child), moved out from under the yawing port pivot
+            bar.GetComponent<MeshFilter>().sharedMesh = crossbar;
+            _barParent = port.parent; _bar = bar;
+            bar.SetParent(_barParent, true);
+            _barRestLocal = bar.localPosition; _armPivot = port;
+            _armEndLocal = port.InverseTransformPoint(end); _armEndParent0 = _barParent.InverseTransformPoint(end);
+            _barSplit = true;
+        }
+
         void OnDestroy()
         {
-            if (_classId != null) _owned.Remove(_classId);
+            if (_aiSim == null && _classId != null) _owned.Remove(_classId);
             if (Active == this) Active = null;
             if (_outlineMat != null) Destroy(_outlineMat);
         }
@@ -178,15 +279,17 @@ namespace FoilLab
         void LateUpdate()
         {
             UpdateOutline();
-            if (_runner == null || _runner.Sim == null || !gameObject.activeInHierarchy) return;
-            var o = _runner.Sim.Out; var c = _runner.Sim.Ctl;
+            var sim = _aiSim ?? (_runner != null ? _runner.Sim : null);
+            if (sim == null || !gameObject.activeInHierarchy) return;
+            var o = sim.Out; var c = sim.Ctl;
             if (_tiller != null || _rudders.Count > 0)
             {
                 // same angle and clamp as the bake's R track (ClassBoatView.Animate) and the procedural tiller
                 float yaw = Mathf.Clamp(-(float)o.RudderDeg * Mathf.Deg2Rad, -0.6f, 0.6f);
                 var q = SimToUnity.YawLocal(yaw);
                 foreach (var (t, rest) in _rudders) if (t != null) t.localRotation = rest * q;
-                if (_tiller != null && !_tillerUnderRudder) _tiller.localRotation = _tiller0 * q;
+                if (_barSplit && _bar != null) _bar.localPosition = _barRestLocal + (_barParent.InverseTransformPoint(_armPivot.TransformPoint(_armEndLocal)) - _armEndParent0);
+                if (_tiller != null && !_tillerUnderRudder && (_tiller.parent == null || _tiller.parent.name != "TillerExtPivot")) _tiller.localRotation = _tiller0 * q;   // a sailor welds the extension to the crossbar through a pivot object and swings it himself
             }
             if (_furler != null)
             {

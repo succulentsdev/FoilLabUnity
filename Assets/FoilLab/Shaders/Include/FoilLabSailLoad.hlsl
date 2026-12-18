@@ -39,7 +39,8 @@ float FL_SLHeight(float2 uv, float4 ph)
     h += _FlSL_B.z * u * sqrt(u) * smoothstep(0.25, 1.0, v);                      // the upper leech twists off
     h += _FlSL_B.w * panel * pu;                                                  // cloth pillows between the battens
     h += _FlSL_D.x * belly * (0.35 + 0.65 * soft) * sin(ph.x - 7.5 * u + 2.2 * v) * slow;   // panel breathing, luff to leech
-    float rip = 0.65 * sin(ph.z - 21.0 * u + 6.0 * v) + 0.35 * sin(ph.w - 33.0 * u - 9.0 * v + 1.3);
+    float rk = _FlSL_F.z > 0.0 ? _FlSL_F.z : 1.0;   // ripple wavenumber scale (main 1; the jib's flaps are fewer and bigger)
+    float rip = 0.65 * sin(ph.z - 21.0 * rk * u + 6.0 * rk * v) + 0.35 * sin(ph.w - 33.0 * rk * u - 9.0 * rk * v + 1.3);
     h += _FlSL_D.y * (leech + _FlSL_F.y * luffM) * (0.5 + 0.5 * soft) * rip;      // leech ripple (and the luff's, when it lifts)
     h += _FlSL_D.z * luffM * sin(ph.z - 15.0 * u + 8.0 * v) * slow;          // luffing: the forward panel shakes ...
     h -= _FlSL_D.w * luffM * (0.5 + 0.5 * sin(3.14159265 * v));                   // ... and backwinds into a bubble

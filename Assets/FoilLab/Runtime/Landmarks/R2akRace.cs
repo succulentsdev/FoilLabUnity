@@ -144,11 +144,17 @@ namespace FoilLab
             if (_venue == null || _venue.Routes.Length < 2 || UnityEngine.InputSystem.Keyboard.current == null || !UnityEngine.InputSystem.Keyboard.current.f6Key.wasPressedThisFrame) return;
             _route = (_route + 1) % _venue.Routes.Length;
             PlayerPrefs.SetInt($"foillab.{_venue.Id}.route", _route); PlayerPrefs.Save();
+            Restart();
+            if (_panel != null) _panel.Toast($"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
+        }
+
+        /// <summary>Course and clock from scratch on the same route, boat on the start pose (the pause menu's in-place Restart; also F6).</summary>
+        public void Restart()
+        {
             for (int i = transform.childCount - 1; i >= 0; i--) Destroy(transform.GetChild(i).gameObject);
-            _poles.Clear(); _beams.Clear(); _banners.Clear(); _shownNext = -1; _clock = 0;
+            _poles.Clear(); _beams.Clear(); _banners.Clear(); _shownNext = -1; _clock = 0; _hud = "";
             if (_runner != null) _runner.Stepped -= OnStep;
             Start();
-            if (_panel != null) _panel.Toast($"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
         }
 
         void Start()
@@ -245,6 +251,7 @@ namespace FoilLab
 
         void OnGUI()   // HUD line (top centre, out of the way of the controls)
         {
+            if (SailingSim.UI.UiVisibility.Hidden) return;
             if (string.IsNullOrEmpty(_hud)) return;
             if (_style == null)
             {

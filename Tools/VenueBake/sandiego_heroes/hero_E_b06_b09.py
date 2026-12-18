@@ -1,10 +1,10 @@
 # hero_E_b06_b09.py: batch B06 (Coronado / Harbor Island / airport shore) and B09 (East Village) of Shots/MapAudit/unmodeled/list.json, ten blocks that were OSM2World flat tan extrusions.
-# B06: Andrew Mills Hall (NAB Coronado barracks, 26 m), Neyensch Printers (47 m), the unnamed 46 m office slab north of it.
+# B06: Andrew Mills Hall (NAB Coronado barracks, 26 m), the 47 m Pacific Hwy office block OSM 2501 (formerly mislabelled Neyensch Printers), the unnamed 46 m office slab north of it.
 # B09: Icon (78 m), Strata (85 m), NBC San Diego (93 m), the unnamed 55 m L-block on Park Blvd, Tower 180 (107 m).
 # Footprints are the OSM extrusions in Resources/Skylines/sandiego.bytes (rings in metres east/north of the list.json lat/lon), rotated into each hero's own frame (x along the building's
 # bearing) and re-centred on the bbox, so keep-outs are the footprint bbox + 1.5 m and the runtime drops only the OSM block each one replaces. Self-contained: private _eh_* helpers.
 # Far-field read (150-1000 m, bay side only): glazed lobby + stone cornice, a shaft in the group that carries the real colour (stucco / precast / glass), a poured slab or belt course per
-# floor(s), glass ribbons, vertical piers, then a distinct crown per tower. Heights/crowns not surveyed; Icon/Strata/Tower 180 read as cream condo slabs, NBC/Neyensch/46 m as offices.
+# floor(s), glass ribbons, vertical piers, then a distinct crown per tower. Heights/crowns not surveyed; Icon/Strata/Tower 180 read as cream condo slabs, NBC/OSM 2501/46 m as offices.
 # Budget: ~9,000 tris total.
 
 def _eh_off(ring, d):
@@ -215,8 +215,8 @@ for _k, (_x, _y) in enumerate(((2.5, 20.0), (-37.0, 33.0), (42.0, -31.0), (-10.0
     _h.obox("stucco", _x, _y, 0.0, 3.2, 2.6, _H + 1.0, _H + 4.4); _h.obox("roof", _x, _y, 0.0, 3.3, 2.7, _H + 4.4, _H + 4.8)
 _eh_clutter(_h, rect(7.0, 5.0, 25.0, -31.0), _H + 1.7, 0.6)
 
-# Neyensch Printers (Harbor Island side, Pacific Hwy): industrial-office block, grey precast with continuous darkglass ribbons, loading podium, stack + roof plant.
-_h, _r = _eh_hero("Neyensch Printers", 32.732181, -117.17337, 70,
+# OSM 2501 (47 m, 4-sided plan; the OSM way 451435832 here carries a Neyensch Printers tag but the Neyensch hero is OSM 2902 in hero_K_last6.py): industrial-office block, grey precast with continuous darkglass ribbons, loading podium, stack + roof plant.
+_h, _r = _eh_hero("Pacific Hwy printing-works office block (OSM 2501)", 32.732181, -117.17337, 70,
                   [(-33.5, 9.3), (18.7, 28.4), (32.8, -9.2), (-17.4, -28.8)])
 _wd = _eh_dir(_h.heading, 225.0)
 _H = 47.0
