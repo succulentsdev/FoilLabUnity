@@ -15,7 +15,7 @@ namespace FoilLab
         // Stations span this share of the wet length, measured from the stern.
         const double Aft = 0.35, Fore = 0.95;
         // One sea query per this many stations, interpolated between.
-        const int SeaStep = 4;
+        const int SeaStep = 8;
 
         public readonly Material Material;
         /// <summary>Scales the sheets' opacity (1 = tuned); 0 hides them.</summary>
@@ -52,7 +52,7 @@ namespace FoilLab
                         int a = s * PerSheet + r * Columns + c, b = a + Columns;
                         idx[n++] = a; idx[n++] = a + 1; idx[n++] = b + 1; idx[n++] = a; idx[n++] = b + 1; idx[n++] = b;
                     }
-            _mesh = new Mesh { name = "FoilLab Chine Spray", indexFormat = IndexFormat.UInt16 };
+            _mesh = new Mesh { name = "FoilLab Chine Spray", indexFormat = Sheets * PerSheet > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             _mesh.MarkDynamic();
             _mesh.SetVertices(_pos); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1); _mesh.SetUVs(2, _uv2);
             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
@@ -116,7 +116,9 @@ namespace FoilLab
             return (s - p) / (s + p + 0.02);
         }
 
-        // Stations from the driver's sections (stern k = 0 … bow), interpolated over the wet span.
+        // Stations from the driver's sections (stern k = 0 … bow), Catmull-Rom interpolated over the wet span so the waterline,
+        // and with it the sheet's leading edge, is a curve and not a polyline. Sections are evenly spaced, so uniform
+        // Catmull-Rom is safe; the neighbours clamp to the wet span.
         bool Gather(WaterUniformDriver d, int h, int side, in WaterUniformDriver.HullFx hull, WaveModel waves, double t)
         {
             var sec = d.RenderHullSections;
@@ -125,46 +127,43 @@ namespace FoilLab
                 if (sec[b0 + k].Area > 0 && sec[b0 + k].HalfBeam > 0) { if (lo < 0) lo = k; hi = k; }
             if (lo < 0 || hi - lo < 3) return false;
             var outward = hull.Right * side;
-            double seaA = 0, seaB = 0;
-            int seaAt = -1;
             for (int c = 0; c < Columns; c++)
             {
                 double u = (double)c / (Columns - 1);
                 double f = lo + (Aft + (Fore - Aft) * u) * (hi - lo);
                 int k = System.Math.Min((int)f, hi - 1);
                 double w = f - k;
-                var a = sec[b0 + k];
-                var b = sec[b0 + k + 1];
-                double x = a.X + (b.X - a.X) * w, z = a.Z + (b.Z - a.Z) * w;
-                double beam = a.HalfBeam + (b.HalfBeam - a.HalfBeam) * w;
-                double flare = -(Slope(sec, b0, k, lo, hi) * (1 - w) + Slope(sec, b0, k + 1, lo, hi) * w);
+                int k0 = System.Math.Max(lo, k - 1), k3 = System.Math.Min(hi, k + 2);
+                var s0 = sec[b0 + k0]; var s1 = sec[b0 + k]; var s2 = sec[b0 + k + 1]; var s3 = sec[b0 + k3];
+                double x = ChineSpray.CatmullRom(s0.X, s1.X, s2.X, s3.X, w), z = ChineSpray.CatmullRom(s0.Z, s1.Z, s2.Z, s3.Z, w);
+                double beam = System.Math.Max(0, ChineSpray.CatmullRom(s0.HalfBeam, s1.HalfBeam, s2.HalfBeam, s3.HalfBeam, w));
+                double flare = -ChineSpray.CatmullRom(Slope(sec, b0, k0, lo, hi), Slope(sec, b0, k, lo, hi),
+                                 Slope(sec, b0, k + 1, lo, hi), Slope(sec, b0, k3, lo, hi), w);
                 var edge = new V3(x, 0, z) + outward * beam;
-                // The sea at every SeaStep-th station, linear between.
-                if (c % SeaStep == 0)
-                {
-                    seaA = waves != null ? waves.HeightAt(edge.x, edge.z, t) : 0;
-                    int next = System.Math.Min(c + SeaStep, Columns - 1);
-                    if (next != c)
-                    {
-                        double un = (double)next / (Columns - 1), fn = lo + (Aft + (Fore - Aft) * un) * (hi - lo);
-                        int kn = System.Math.Min((int)fn, hi - 1);
-                        double wn = fn - kn;
-                        var an = sec[b0 + kn];
-                        var bn = sec[b0 + kn + 1];
-                        var en = new V3(an.X + (bn.X - an.X) * wn, 0, an.Z + (bn.Z - an.Z) * wn)
-                               + outward * (an.HalfBeam + (bn.HalfBeam - an.HalfBeam) * wn);
-                        seaB = waves != null ? waves.HeightAt(en.x, en.z, t) : 0;
-                    }
-                    else seaB = seaA;
-                    seaAt = c;
-                }
-                double ws = SeaStep > 0 ? (double)(c - seaAt) / SeaStep : 0;
-                double y = seaA + (seaB - seaA) * System.Math.Min(1, ws);
                 _stations[c] = new ChineSpray.Station {
-                    Edge = new V3(edge.x, y, edge.z), Wet = beam > 0.005,
-                    Surge = a.Surge + (b.Surge - a.Surge) * w, Sway = a.Sway + (b.Sway - a.Sway) * w,
-                    Down = a.Down + (b.Down - a.Down) * w, Flare = flare
+                    Edge = edge, Wet = beam > 0.005,
+                    Surge = ChineSpray.CatmullRom(s0.Surge, s1.Surge, s2.Surge, s3.Surge, w),
+                    Sway = ChineSpray.CatmullRom(s0.Sway, s1.Sway, s2.Sway, s3.Sway, w),
+                    Down = ChineSpray.CatmullRom(s0.Down, s1.Down, s2.Down, s3.Down, w), Flare = flare
                 };
+            }
+            // The sea at every SeaStep-th station (and the last), linear between.
+            double ya = 0;
+            int ca = 0;
+            for (int c = 0; c < Columns; c++)
+            {
+                if (c == 0 || c % SeaStep == 0 || c == Columns - 1)
+                {
+                    var e = _stations[c].Edge;
+                    double y = waves != null ? waves.HeightAt(e.x, e.z, t) : 0;
+                    for (int j = ca + 1; j < c; j++)
+                    {
+                        double q = (double)(j - ca) / (c - ca);
+                        _stations[j].Edge = new V3(_stations[j].Edge.x, ya + (y - ya) * q, _stations[j].Edge.z);
+                    }
+                    _stations[c].Edge = new V3(e.x, y, e.z);
+                    ya = y; ca = c;
+                }
             }
             return true;
         }

@@ -1,4 +1,4 @@
-// ChineSprayTests.cs — the chine spray sheets (ChineSpray): a fast hull shouldering water aside throws a sheet that rises
+﻿// ChineSprayTests.cs â€” the chine spray sheets (ChineSpray): a fast hull shouldering water aside throws a sheet that rises
 // and falls ballistically on the outside of each side, a slow or dry hull throws nothing, the heeled-down side throws more,
 // released rows stay where they were thrown when the hull turns, and stepping allocates nothing.
 using System;
@@ -103,15 +103,47 @@ namespace FoilLab.Tests
         }
 
         [Test]
+        public void SheetLivesAboutHalfASecond()
+        {
+            var spray = new ChineSpray(1);
+            Run(spray, 1, 7, 1.0);
+            int o = ChineSpray.PerSheet, mid = ChineSpray.Columns / 2;
+            double Life(int row) => spray.Uv0[(o + row * C + mid) * 4 + 3];
+            double Alpha(int row) => spray.Uv1[(o + row * C + mid) * 4];
+            // row r holds the release from (r - 1) ticks ago: about 0.26 s old at row 20 and still drawn, gone by the oldest row
+            Assert.Less(Life(20), 1);
+            Assert.Greater(Alpha(20), 0);
+            Assert.AreEqual(1.0, Life(ChineSpray.Rows - 1), 1e-9);
+            Assert.AreEqual(0.0, Alpha(ChineSpray.Rows - 1), 1e-12);
+            Assert.GreaterOrEqual((ChineSpray.Rows - 1.0) / ChineSpray.Hz, 0.44);
+        }
+
+        [Test]
+        public void MeshStaysWithinSixteenBitIndices()
+        {
+            Assert.Less(3 * ChineSpray.Sides * ChineSpray.PerSheet, 65536);
+        }
+
+        [Test]
+        public void CatmullRomPassesThroughAndKeepsStraightLines()
+        {
+            Assert.AreEqual(2.0, ChineSpray.CatmullRom(0, 2, 5, 9, 0), 1e-12);
+            Assert.AreEqual(5.0, ChineSpray.CatmullRom(0, 2, 5, 9, 1), 1e-12);
+            Assert.AreEqual(2.5, ChineSpray.CatmullRom(1, 2, 3, 4, 0.5), 1e-12);
+            Assert.AreEqual(2.9, ChineSpray.CatmullRom(0, 1, 2, 3, 0.9) + 1.0, 1e-12);
+        }
+
+        [Test]
         public void SteppingAllocatesNothing()
         {
             var spray = new ChineSpray(1);
             var stations = Stations(1, 7);
             var hull = Hull();
-            for (int i = 0; i < 30; i++) spray.Step(i / 60.0, 0, 1, hull, stations, 1);
+            for (int i = 0; i < 600; i++) spray.Step(i / 72.0, 0, 1, hull, stations, 1);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 30; i < 300; i++) spray.Step(i / 60.0, 0, 1, hull, stations, 1);
-            Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+            for (int i = 600; i < 900; i++) spray.Step(i / 72.0, 0, 1, hull, stations, 1);
+            long grown = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(0L, grown);
         }
     }
 }

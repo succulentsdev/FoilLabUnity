@@ -1,11 +1,11 @@
 // ChineSpray.cs — sheets of water thrown off the wetted sides of a fast hull, after chine.js in Sierra Water
 // (rehan, MIT; see Docs/THIRD_PARTY_NOTICES.md). Plain C#, web frame, no allocation per frame.
 //
-// Each hull side releases a row of parcels from stations along its forward waterline on a fixed 60 Hz clock. A released
+// Each hull side releases a row of parcels from stations along its forward waterline on a fixed 72 Hz clock. A released
 // row keeps its world position, so the sheet curves behind the hull through a turn and a passing crest moves only the
 // newest row. A parcel leaves the waterline with the outward entry speed of the water the hull is shouldering aside
 // (flare times surge, plus leeway on the side that faces it), lifted further by a downward slam. It flies ballistically
-// and tears into fragments within about a quarter of a second; ChineSpray.shader draws the tearing.
+// and tears into fragments within about half a second; ChineSpray.shader draws the tearing.
 //
 // The mesh joins neighbouring stations and consecutive release rows: row 0 is the live contact (age 0), rows 1… the
 // fixed releases from newest to oldest.
@@ -16,7 +16,11 @@ namespace FoilLab
 {
     public sealed class ChineSpray
     {
-        public const int Hz = 60, Fixed = 16, Rows = Fixed + 1, Columns = 21, Sides = 2;
+        // Rows span (Fixed - 1) / Hz + 1 / Hz = 0.458 s: the sheet's visible life (see LifeStretch). Opacity, energy and drop
+        // counts depend on time and on the position along the hull (u), never on how many rows or columns sample them.
+        public const int Hz = 72, Fixed = 33, Rows = Fixed + 1, Columns = 48, Sides = 2;
+        /// <summary>Scales how fast a parcel's film thins (life per second). 0.561 turns the old 0.25 s sheet into about 0.45 s.</summary>
+        public const double LifeStretch = 0.561;
         public const int PerSheet = Rows * Columns;
         const double G = 9.81;
 
@@ -160,7 +164,7 @@ namespace FoilLab
             p.Out = h.Right * side;
             p.IdX = 1.37 * u + 0.316 * side;
             p.IdY = -3.62 * t + 0.431 * side;
-            if (!s.Wet) { p.Alpha = 0; p.Lift = 1; p.Rate = 4.1; p.Ahead = p.Spread = 0; return; }
+            if (!s.Wet) { p.Alpha = 0; p.Lift = 1; p.Rate = 4.1 * LifeStretch; p.Ahead = p.Spread = 0; return; }
             double speed = Math.Max(0, s.Surge);
             double way = Smooth(1.04, 4.76, speed);
             double entry = Math.Max(0, speed * s.Flare) + Math.Max(0, side * s.Sway);
@@ -183,7 +187,7 @@ namespace FoilLab
             p.Ahead = (0.127 + 0.106 * u) * speed + 0.15 * pulse;
             p.Alpha = supply * (0.504 + 0.022 * speed) * (1 + 0.36 * impact) * (0.685 + 0.62 * survival);
             // Faster fans thin sooner. The detached drops continue as FoilSpray.
-            p.Rate = Math.Max(4.1, (1.58 + 0.232 * speed + 0.76 * Math.Abs(p.Spread)) * (1 - 0.35 * survival));
+            p.Rate = LifeStretch * Math.Max(4.1, (1.58 + 0.232 * speed + 0.76 * Math.Abs(p.Spread)) * (1 - 0.35 * survival));
         }
 
         /// <summary>A drop torn from a sheet: where it is and how it moves (web frame, m and m/s), and the seconds until it is
@@ -287,6 +291,13 @@ namespace FoilLab
             double ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
             double a = Hash(ix, iy), b = Hash(ix + 1, iy), c = Hash(ix, iy + 1), d = Hash(ix + 1, iy + 1);
             return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        }
+
+        /// <summary>Uniform Catmull-Rom through p1 (t = 0) and p2 (t = 1), with p0 and p3 the neighbours; exact for straight data.</summary>
+        public static double CatmullRom(double p0, double p1, double p2, double p3, double t)
+        {
+            double t2 = t * t, t3 = t2 * t;
+            return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * (p1 - p2) + p3 - p0) * t3);
         }
 
         static double Clamp(double x, double a, double b) => x < a ? a : x > b ? b : x;
