@@ -8,7 +8,7 @@ namespace FoilLab
 {
     public sealed class BowSheetView : System.IDisposable
     {
-        const int NU = 61, NV = 25, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
+        const int NU = 121, NV = 49, Wings = 2 * FoilSim.MaxHullEmitters, PerWing = NU * NV;
         const double G = 9.81;
         static readonly (double Sin, double Cos)[] SectionBasis = BuildSectionBasis();
 
@@ -61,7 +61,7 @@ namespace FoilLab
                         int a = w * PerWing + i * NV + j, b = a + NV;
                         idx[n++] = a; idx[n++] = b; idx[n++] = b + 1; idx[n++] = a; idx[n++] = b + 1; idx[n++] = a + 1;
                     }
-            _mesh = new Mesh { name = "FoilLab Bow Sheets", indexFormat = IndexFormat.UInt16 };
+            _mesh = new Mesh { name = "FoilLab Bow Sheets", indexFormat = Wings * PerWing > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             _mesh.MarkDynamic();
             _mesh.SetVertices(_pos); _mesh.SetNormals(_nrm); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1); _mesh.SetUVs(2, _root);
             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
@@ -146,7 +146,7 @@ namespace FoilLab
             double seed = w * 2.37;
             var outward = e.Right * side;
             // Eleven sea queries per side, interpolated across the finer film grid.
-            const int step = 6;
+            const int step = (NU - 1) / 10;
             var from = e.Lip(side, 0.0, waves, time, includeRidge: false);
             var to = from;
             double climb = 0.76 + 0.13 * System.Math.Max(e.Breaking(side), e.Slam);

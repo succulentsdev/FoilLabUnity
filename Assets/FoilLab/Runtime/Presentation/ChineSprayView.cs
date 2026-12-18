@@ -15,7 +15,7 @@ namespace FoilLab
         // Stations span this share of the wet length, measured from the stern.
         const double Aft = 0.35, Fore = 0.95;
         // One sea query per this many stations, interpolated between.
-        const int SeaStep = 4;
+        const int SeaStep = 8;
 
         public readonly Material Material;
         /// <summary>Scales the sheets' opacity (1 = tuned); 0 hides them.</summary>
@@ -54,7 +54,7 @@ namespace FoilLab
                         int a = s * PerSheet + r * Columns + c, b = a + Columns;
                         idx[n++] = a; idx[n++] = a + 1; idx[n++] = b + 1; idx[n++] = a; idx[n++] = b + 1; idx[n++] = b;
                     }
-            _mesh = new Mesh { name = "FoilLab Chine Spray", indexFormat = IndexFormat.UInt16 };
+            _mesh = new Mesh { name = "FoilLab Chine Spray", indexFormat = Sheets * PerSheet > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             _mesh.MarkDynamic();
             _mesh.SetVertices(_pos); _mesh.SetUVs(0, _uv0); _mesh.SetUVs(1, _uv1); _mesh.SetUVs(2, _uv2);
             _mesh.SetIndices(idx, MeshTopology.Triangles, 0, false);
@@ -119,7 +119,9 @@ namespace FoilLab
             return (s - p) / (s + p + 0.02);
         }
 
-        // Stations from the driver's sections (stern k = 0 … bow), interpolated over the wet span.
+        // Stations from the driver's sections (stern k = 0 … bow), Catmull-Rom interpolated over the wet span so the waterline,
+        // and with it the sheet's leading edge, is a curve and not a polyline. Sections are evenly spaced, so uniform
+        // Catmull-Rom is safe; the neighbours clamp to the wet span.
         bool Gather(WaterUniformDriver d, int h, int side, in WaterUniformDriver.HullFx hull, WaveModel waves, double t)
         {
             if (d.HobieContact)
@@ -134,47 +136,53 @@ namespace FoilLab
                 if (sec[b0 + k].Area > 0 && sec[b0 + k].HalfBeam > 0) { if (lo < 0) lo = k; hi = k; }
             if (lo < 0 || hi - lo < 3) return false;
             int face = side < 0 ? 0 : 1;
-            // First interpolate the two solved waterline edges independently.
-            // Dry gaps and buried stations cannot feed a new sheet.
+            // The solved waterline edges and section data are Catmull-Rom interpolated (neighbours clamped to the wet
+            // span). Exposure stays linear: it only gates which stations are wet.
             for (int c = 0; c < Columns; c++)
             {
                 double u = (double)c / (Columns - 1);
                 double f = lo + (Aft + (Fore - Aft) * u) * (hi - lo);
                 int k = System.Math.Min((int)f, hi - 1);
                 double w = f - k;
-                var a = sec[b0 + k];
-                var b = sec[b0 + k + 1];
+                int k0 = System.Math.Max(lo, k - 1), k3 = System.Math.Min(hi, k + 2);
+                var s0 = sec[b0 + k0]; var s1 = sec[b0 + k]; var s2 = sec[b0 + k + 1]; var s3 = sec[b0 + k3];
                 int j = b0 + k;
-                var edgeA = d.SprayEdges[2 * j + face];
-                var edgeB = d.SprayEdges[2 * (j + 1) + face];
+                var e0 = d.SprayEdges[2 * (b0 + k0) + face]; var e1 = d.SprayEdges[2 * j + face];
+                var e2 = d.SprayEdges[2 * (j + 1) + face]; var e3 = d.SprayEdges[2 * (b0 + k3) + face];
+                var edge = new V3(ChineSpray.CatmullRom(e0.x, e1.x, e2.x, e3.x, w), ChineSpray.CatmullRom(e0.y, e1.y, e2.y, e3.y, w),
+                                  ChineSpray.CatmullRom(e0.z, e1.z, e2.z, e3.z, w));
                 double exposed = (1 - w) * d.SprayExposure[j] + w * d.SprayExposure[j + 1];
-                double flare = -(Slope(sec, b0, k, lo, hi) * (1 - w) + Slope(sec, b0, k + 1, lo, hi) * w);
+                double beam = System.Math.Max(0, ChineSpray.CatmullRom(s0.HalfBeam, s1.HalfBeam, s2.HalfBeam, s3.HalfBeam, w));
+                double flare = -ChineSpray.CatmullRom(Slope(sec, b0, k0, lo, hi), Slope(sec, b0, k, lo, hi),
+                                 Slope(sec, b0, k + 1, lo, hi), Slope(sec, b0, k3, lo, hi), w);
                 _stations[c] = new ChineSpray.Station {
-                    Edge = edgeA + (edgeB - edgeA) * w,
-                    Wet = exposed > 0.025 && (a.HalfBeam + (b.HalfBeam - a.HalfBeam) * w) > 0.005,
-                    Surge = a.Surge + (b.Surge - a.Surge) * w, Sway = a.Sway + (b.Sway - a.Sway) * w,
-                    Down = a.Down + (b.Down - a.Down) * w, Flare = flare, Exposure = exposed
+                    Edge = edge, Wet = exposed > 0.025 && beam > 0.005,
+                    Surge = ChineSpray.CatmullRom(s0.Surge, s1.Surge, s2.Surge, s3.Surge, w),
+                    Sway = ChineSpray.CatmullRom(s0.Sway, s1.Sway, s2.Sway, s3.Sway, w),
+                    Down = ChineSpray.CatmullRom(s0.Down, s1.Down, s2.Down, s3.Down, w), Flare = flare, Exposure = exposed
                 };
             }
             if (waves == null) return true;
-            // A steep face meeting a moving hull redirects horizontal speed
-            // upward. Sample the wave normal with the height at the same point.
+            // A steep face meeting a moving hull redirects horizontal speed upward. Sample the wave normal with the height
+            // at every SeaStep-th station and the last one, linear between.
             WaveSample prior = default;
-            for (int last = 0; last < Columns; last += SeaStep)
+            int ca = 0;
+            for (int c = 0; c < Columns; c++)
             {
-                var point = _stations[last].Edge;
+                if (c != 0 && c % SeaStep != 0 && c != Columns - 1) continue;
+                var point = _stations[c].Edge;
                 waves.SampleWave(point.x, point.z, t, false, out var sample);
-                if (last == 0) prior = sample;
-                for (int c = last == 0 ? 0 : last - SeaStep + 1; c <= last; c++)
+                if (c == 0) prior = sample;
+                for (int i = c == 0 ? 0 : ca + 1; i <= c; i++)
                 {
-                    double w = 1.0 - (double)(last - c) / SeaStep;
-                    ref var station = ref _stations[c];
-                    var normal = prior.Normal + (sample.Normal - prior.Normal) * w;
-                    station.Edge = new V3(station.Edge.x, prior.Height + (sample.Height - prior.Height) * w, station.Edge.z);
+                    double q = c == ca ? 1.0 : (double)(i - ca) / (c - ca);
+                    ref var station = ref _stations[i];
+                    var normal = prior.Normal + (sample.Normal - prior.Normal) * q;
+                    station.Edge = new V3(station.Edge.x, prior.Height + (sample.Height - prior.Height) * q, station.Edge.z);
                     var horizontal = hull.Fwd * station.Surge + hull.Right * station.Sway;
                     station.Down = station.Down * normal.y - V3.Dot(horizontal, normal);
                 }
-                prior = sample;
+                prior = sample; ca = c;
             }
             return true;
         }
