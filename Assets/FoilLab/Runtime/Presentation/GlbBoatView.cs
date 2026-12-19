@@ -109,6 +109,7 @@ namespace FoilLab
             holder.transform.localPosition = new Vector3(0, e.waterlineY, 0);
             holder.transform.localRotation = Quaternion.Euler(0, 180, 0);
             SwapMaterials(holder, classId == "hobie16"); HideGlbSpars(holder.transform); SmallPartShadows.Apply(holder.transform);
+            HideCopyRig(root, holder.transform);
             if (aiSim != null)
             {   // an AI boat: the glb's own rudders, tiller and furler turn with that boat's sim, and the bake's static blades at the stocks go
                 GlbHardwareDriver.Attach(holder, null, classId, aiSim);
@@ -126,6 +127,25 @@ namespace FoilLab
             }
             holder.SetActive(true);
             return true;
+        }
+
+        /// <summary>A model copy (menu fleet row, AI boat) of a class whose glb ships its own rig (GlbMainsail): the copy still carries the bake's rig at rest
+        /// (no track info to find it by), so hide its renderers that are long in any axis: at least 35% of the glb mast's height (mast, boom, sails, stays).</summary>
+        static void HideCopyRig(Transform root, Transform glb)
+        {
+            bool ships = false; float mastH = 0f;
+            foreach (var t in glb.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "GlbMainsail") ships = true;
+                else if (t.name == "GlbMast") mastH = Mathf.Max(mastH, ClassBoatView.RootExtent(root, t.GetComponentsInChildren<Renderer>(true)).y);
+            }
+            if (!ships || mastH < 1f) return;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.transform.IsChildOf(glb) || !r.enabled) continue;
+                var e = ClassBoatView.RootExtent(root, new[] { r });
+                if (Mathf.Max(e.x, Mathf.Max(e.y, e.z)) >= 0.35f * mastH) r.enabled = false;
+            }
         }
 
         /// <summary>Some glbs (ILCA, 49er, AC75, Gitana 17, Corsair F27) carry their own static Mast and Boom, but the class bake already has an

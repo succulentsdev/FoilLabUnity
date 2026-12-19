@@ -123,8 +123,45 @@ namespace FoilLab
             // (Attach runs before this call and registers ownership). No pivots: the bake's R-track rudder stays drawn.
             if (GlbHardwareDriver.Owns(_activeId, "Pivot_Rudder")) { HideBakedTrackMeshes('R'); HideBakedRuddersAtGlbPivots(); }
             if (_activeId == "imoca") HideBakedAppendages(2.0f);
+            if (GlbHardwareDriver.Owns(_activeId, "Pivot_Boom")) HideBakedRig();
             HideBakedAtGlbBoards();
             var dbg = GetComponent<BoatDebugView>(); if (dbg != null) dbg.RebuildIfNeeded();
+        }
+
+        /// <summary>The glb ships its own animated rig (GlbMainsail under Pivot_Boom, GlbHardwareDriver swings it; the J-class Topaz): the bake's mast, boom,
+        /// sails, stays and the procedural jib / sail cloth built on them would draw a second rig. Hide what hangs off the main and jib tracks, plus every
+        /// bake renderer at least 60% as tall as the glb's mast (the static mast, forestay and shrouds), and stop the cloth simulation on the hidden sails.</summary>
+        void HideBakedRig()
+        {
+            if (_active.Bare || _active.Root == null) return;
+            HideBakedTrackMeshes('A'); HideBakedTrackMeshes('J');
+            float mastH = 0f;
+            foreach (var t in _active.Root.GetComponentsInChildren<Transform>(true))
+                if (t.name == "GlbMast") mastH = Mathf.Max(mastH, RootExtent(_active.Root, t.GetComponentsInChildren<Renderer>(true)).y);
+            if (mastH > 1f)
+                foreach (var r in _active.BakedRenderers)
+                    if (r != null && r.enabled && RootExtent(_active.Root, new[] { r }).y >= 0.6f * mastH) r.enabled = false;
+            if (_active.Jib != null) { _active.Jib.Dispose(); _active.Jib = null; }
+            foreach (var c in _active.Cloth) c.Dispose();
+            _active.Cloth.Clear();
+            _active.JibState = 2; _active.ClothTried = true;   // Animate builds neither again
+        }
+
+        /// <summary>The size (model-local axes) the renderers' meshes span, whatever the model's pose.</summary>
+        internal static Vector3 RootExtent(Transform root, IEnumerable<Renderer> rs)
+        {
+            var inv = root.worldToLocalMatrix; var lo = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity); var hi = -lo;
+            foreach (var r in rs)
+            {
+                var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+                var m = inv * r.transform.localToWorldMatrix; var mb = mf.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
+                }
+            }
+            return hi.x > lo.x ? hi - lo : Vector3.zero;
         }
 
         /// <summary>A bake whose rudders are static (no 'R' track: the Hobie 16's unnamed blades on the root node) would stay drawn beside the

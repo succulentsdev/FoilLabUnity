@@ -8,6 +8,8 @@
 //   "Furler_Drum"   spins about the forestay with Out.JibFurl (furlerTurns turns, unfurled to furled)
 //   "Pivot_Boom"    with a "GlbMainsail" child (the Moth): yawed about the gooseneck by Out.MainAngle, the sail mirrored in z to put its camber
 //                   to leeward; BoatDebugView then drops its stand-in sail
+//   "Pivot_Jib"     with a "GlbJib" child (the J-class genoa): yawed by Out.JibAngle about its own up axis, which the glb aims along the headstay,
+//                   the jib's camber mirrored to leeward like the main's. Owns(classId, "Pivot_Jib") tells ClassBoatView to drop the bake's jib.
 // Added by GlbBoatView after a glb loads. Static Owns() lets HardwareAnimator skip a part the glb already draws.
 using System.Collections.Generic;
 using UnityEngine;
@@ -98,8 +100,9 @@ namespace FoilLab
                 _outline.Add(lr);
             }
         }
-        Transform _tiller, _furler, _boom, _mainsail;
-        Quaternion _tiller0, _furler0, _boom0;
+        Transform _tiller, _furler, _boom, _mainsail, _jibPivot, _jib;
+        Quaternion _tiller0, _furler0, _boom0, _jib0;
+        float _jibSide = 1f;
         readonly List<Transform> _sailParts = new List<Transform>();
         float _sailSide = 1f;   // GlbMainsail's z scale: its camber is modelled bulging to +z (starboard) and mirrored when the clew is to port
         /// <summary>The glb draws its own mainsail (GlbMainsail under Pivot_Boom), so the stand-in sail is not needed.</summary>
@@ -114,10 +117,13 @@ namespace FoilLab
             var rudders = FindRudderPivots(holder.transform);
             Transform mainsail = Find(holder.transform, "GlbMainsail"), boom = mainsail != null ? mainsail.parent : null;   // the sail hangs off Pivot_Boom
             if (boom != null && boom.name != "Pivot_Boom") boom = mainsail = null;
-            if (tiller == null && furler == null && rudders.Count == 0 && boom == null) return false;
+            Transform jib = Find(holder.transform, "GlbJib"), jibPivot = jib != null ? jib.parent : null;   // the genoa hangs off Pivot_Jib, at the tack
+            if (jibPivot != null && jibPivot.name != "Pivot_Jib") jibPivot = jib = null;
+            if (tiller == null && furler == null && rudders.Count == 0 && boom == null && jibPivot == null) return false;
             var d = holder.AddComponent<GlbHardwareDriver>();
             d._runner = runner; d._classId = classId; d._tiller = tiller; d._furler = furler; d._aiSim = aiSim;
-            d._boom = boom; d._mainsail = mainsail;
+            d._boom = boom; d._mainsail = mainsail; d._jibPivot = jibPivot; d._jib = jib;
+            if (jibPivot != null) d._jib0 = jibPivot.localRotation;
             if (boom != null)
             {
                 d._boom0 = boom.localRotation;
@@ -136,6 +142,7 @@ namespace FoilLab
             if (furler != null) set.Add("Furler_Drum");
             if (rudders.Count > 0) set.Add("Pivot_Rudder");
             if (boom != null) set.Add("Pivot_Boom");
+            if (jibPivot != null) set.Add("Pivot_Jib");
             var hw = FindFirstObjectByType<HardwareAnimator>();
             if (hw != null) hw.RebuildNow();   // drop the procedural tiller / drum the glb now covers
             return true;
@@ -306,6 +313,14 @@ namespace FoilLab
                 float clewZ = (float)System.Math.Sin(am);
                 if (Mathf.Abs(clewZ) > 0.02f) _sailSide = Mathf.Sign(clewZ);
                 foreach (var t in _sailParts) { var s = t.localScale; if (s.z != _sailSide * Mathf.Abs(s.z)) { s.z = _sailSide * Mathf.Abs(s.z); t.localScale = s; } }
+            }
+            if (_jibPivot != null)
+            {   // the genoa turns about the headstay (Pivot_Jib's local up) by the jib sheet angle, camber to the clew's side
+                double aj = o.JibAngle;
+                _jibPivot.localRotation = _jib0 * SimToUnity.YawLocal(aj);
+                float jibClewZ = (float)System.Math.Sin(aj);
+                if (Mathf.Abs(jibClewZ) > 0.02f) _jibSide = Mathf.Sign(jibClewZ);
+                var js = _jib.localScale; if (js.z != _jibSide * Mathf.Abs(js.z)) { js.z = _jibSide * Mathf.Abs(js.z); _jib.localScale = js; }
             }
         }
     }

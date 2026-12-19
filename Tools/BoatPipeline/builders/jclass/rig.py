@@ -1,7 +1,9 @@
 """TOPAZ (J8, 2015, Hoek Design / Holland Jachtbouw) carbon Bermudan sloop rig: visual reference + dimension source.
 
-build(bpy, cad, P) puts everything in collection RIG_REFERENCE (never ships; the Unity class bake animates
-mast/boom/sails itself), named Rig_*. Pivot_Mast / Pivot_Boom empties go to PIVOTS.
+build(bpy, cad, P) puts everything in collection RIG_REFERENCE (reference renders, never ships), named Rig_*, and then
+calls ship(): pivot-local, merged-by-material copies named Glb* in EXPORT_RIG under Pivot_Mast / Pivot_Boom / Pivot_Jib,
+which is what `export --ship-rig` puts in the GLB for Unity's GlbHardwareDriver to swing (see ship()).
+Pivot_Mast / Pivot_Boom empties go to PIVOTS.
 Blender frame here: +X bow, +Y PORT (gltf z_stbd = -Y), +Z up. B(x, up, stbd) maps gltf-style coords in.
 Returns a dict of dimensions (also what RIG_DIMENSIONS.md lists). See ArtSource/blend/j-class/RIG_DIMENSIONS.md.
 """
@@ -189,9 +191,15 @@ def apply_sail_set(bpy, which=None):
         raise ValueError(f"sail_set must be one of {SAIL_SETS}")
     if col:
         col["sail_set"] = which
+    ex = bpy.data.collections.get("EXPORT_RIG")
+    if ex:
+        ex["sail_set"] = which
+        for ob in ex.objects:
+            if ob.name in ("GlbMainsail", "GlbSailBattens", "GlbJib"):
+                ob["sail_set"] = which
     idx = {"racing_black": 0, "cream": 1}[which]   # material slot order: 0 racing, 1 cream
     for ob in bpy.data.objects:
-        if ob.type == "MESH" and ob.name.startswith("Rig_Sail"):
+        if ob.type == "MESH" and (ob.name.startswith("Rig_Sail") or ob.name in ("GlbMainsail", "GlbSailBattens", "GlbJib")):
             for p in ob.data.polygons:
                 p.material_index = idx
     return which
@@ -355,5 +363,187 @@ def build(bpy, cad, P):
         headstay_tack=g(tack_g), headstay_hound=g(D(mx + 0.4, MAST_HOUND_FWD)),
         total_area=total, spreaders_h=SPREADER_H, pivots=pivots,
     )
+    ship(bpy, cad, P)
     print(f"[rig] areas main {a_main:.1f} genoa {a_gen2:.1f} staysail {a_stay:.1f} total {total:.1f} m2 (target {TARGET_AREA})")
     return dim
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Shipped rig (EXPORT_RIG). Unity contract (GlbHardwareDriver): a GlbMainsail child of Pivot_Boom is yawed by the main sheet angle with
+# its camber mirrored to leeward (GlbMainsail and GlbSail* nodes, camber modelled to glTF +z = Blender -Y); a GlbJib child of Pivot_Jib
+# is yawed by the jib angle about the headstay (Pivot_Jib's local up IS the headstay). Everything is authored in pivot-local space
+# (parent inverse identity) so a node's transform is the pivot's and the mesh sits where it does in the world.
+GLB_GROUPS = (   # (node, pivot, source objects (prefix match when ending in *), mirror camber to +z, material class)
+    ("GlbMast", "Pivot_Mast", ("Rig_Mast",), False),
+    ("GlbMastheadCap", "Pivot_Mast", ("Rig_MastheadCap",), False),
+    ("GlbSpreaders", "Pivot_Mast", ("Rig_Spreader*", "Rig_JumperStrut"), False),
+    ("GlbSpinnakerPole", "Pivot_Mast", ("Rig_SpinnakerPole_Stowed",), False),
+    ("GlbShrouds", "Pivot_Mast", ("Rig_Shroud*", "Rig_JumperStay*"), False),
+    ("GlbBackstays", "Pivot_Mast", ("Rig_Backstay", "Rig_Runner*", "Rig_Checkstay*"), False),
+    ("GlbHeadstay", "Pivot_Mast", ("Rig_Headstay",), False),
+    ("GlbBoom", "Pivot_Boom", ("Rig_Boom",), False),
+    ("GlbBoomHardware", "Pivot_Boom", ("Rig_Gooseneck", "Rig_Vang"), False),
+    ("GlbMainSheet", "Pivot_Boom", ("Rig_MainSheet",), False),
+    ("GlbMainsail", "Pivot_Boom", ("Rig_Sail_Main",), True),
+    ("GlbSailBattens", "Pivot_Boom", ("Rig_Sail_Main_Batten*",), True),
+    ("GlbJib", "Pivot_Jib", ("Rig_Sail_Genoa",), True),
+)
+GENOA_SHEET_Y = 1.9   # rig.build()'s genoa clew offset to leeward; the shipped genoa is centred (the jib angle sheets it)
+SAIL_NODES = ("GlbMainsail", "GlbSailBattens", "GlbJib")
+
+
+def _sail_texture(bpy, name, base, tape, seam, n_seams, seam_w_px, stripes=(), stripe_w=0.0045, w=256, h=2048):
+    """Panel seams (horizontal, UV v), luff/leech/foot tape (UV u/v edges) and optional stripes as a packed image: the GLB cannot carry
+    rig.py's node-built seams, so they are baked here with numpy."""
+    import numpy as np
+    img = bpy.data.images.get(name)
+    if img is not None:
+        bpy.data.images.remove(img)
+    img = bpy.data.images.new(name, w, h, alpha=False)
+    u = (np.arange(w) + 0.5) / w
+    v = (np.arange(h) + 0.5) / h
+    col = np.empty((h, w, 4), np.float32)
+    col[...] = (*base, 1.0)
+    period = h / n_seams
+    seam_rows = (np.arange(h) % period) < seam_w_px
+    col[seam_rows] = (*seam, 1.0)
+    tape_m = np.zeros((h, w), bool)
+    tape_m[:, (u < 0.010) | (u > 0.990)] = True
+    tape_m[v < 0.004, :] = True
+    for c in stripes:
+        tape_m[np.abs(v - c) < stripe_w, :] = True
+    col[tape_m] = (*tape, 1.0)
+    img.pixels.foreach_set(col.ravel())
+    import os, tempfile   # a generated image does not survive a save: write a PNG, reload it and pack that
+    path = os.path.join(tempfile.gettempdir(), name + ".png")
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+    img = bpy.data.images.load(path)
+    img.name = name
+    img.colorspace_settings.name = "sRGB"
+    img.pack()
+    return img
+
+
+def _glb_sail_mat(bpy, name, img, rough, sheen):
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial"); bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = 0.0
+    for nm in ("Sheen Weight", "Sheen"):
+        if nm in bsdf.inputs:
+            bsdf.inputs[nm].default_value = sheen
+            break
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    m.use_backface_culling = False
+    return m
+
+
+def ship(bpy, cad, P=None):
+    """Create/replace the EXPORT_RIG Glb* nodes from the Rig_* reference objects (idempotent; works at build time and on the saved
+    master). Rig_* stay in RIG_REFERENCE for the reference renders; EXPORT_RIG holds the only copy that ships."""
+    import bmesh
+    import numpy as np
+    from mathutils import Matrix, Vector
+
+    ex = cad.ensure_collection("EXPORT_RIG")
+    pv = cad.ensure_collection("PIVOTS")
+    for ob in [o for o in bpy.data.objects if o.name.startswith("Glb") or o.name == "Pivot_Jib"]:
+        bpy.data.objects.remove(ob, do_unlink=True)
+
+    # Pivot_Jib: at the headstay tack, local up along the headstay (so a yaw about local y is a turn about the stay), identity about y otherwise.
+    hs = bpy.data.objects["Rig_Headstay"]
+    pts = np.array([hs.matrix_world @ v.co for v in hs.data.vertices])
+    lo = pts[pts[:, 2] < pts[:, 2].min() + 0.05].mean(axis=0)
+    hi = pts[pts[:, 2] > pts[:, 2].max() - 0.05].mean(axis=0)
+    tack, head = Vector(lo), Vector(hi)
+    zax = (head - tack).normalized(); yax = Vector((0.0, 1.0, 0.0)); xax = yax.cross(zax).normalized()
+    rot = Matrix(((xax.x, yax.x, zax.x), (xax.y, yax.y, zax.y), (xax.z, yax.z, zax.z)))
+    pj = bpy.data.objects.new("Pivot_Jib", None)
+    pj.empty_display_type = "PLAIN_AXES"; pj.empty_display_size = 0.3
+    pj.rotation_mode = "QUATERNION"; pj.rotation_quaternion = rot.to_quaternion(); pj.location = tack
+    pv.objects.link(pj)
+    bpy.context.view_layer.update()
+
+    # sail materials/textures (cream default, racing black optional): slot 0 racing, slot 1 cream (apply_sail_set's order)
+    img_r = _sail_texture(bpy, "Glb_SailTex_Racing", (0.060, 0.066, 0.092), (0.80, 0.82, 0.85), (0.075, 0.082, 0.112), 16, 1.5,
+                          stripes=(0.19, 0.40, 0.60, 0.80))
+    img_c = _sail_texture(bpy, "Glb_SailTex_Cream", (0.87, 0.83, 0.71), (0.93, 0.91, 0.84), (0.66, 0.61, 0.48), 26, 2.5)
+    sail_mats = [_glb_sail_mat(bpy, "Glb_Sail_Racing", img_r, 0.42, 0.6), _glb_sail_mat(bpy, "Glb_Sail_Cream", img_c, 0.72, 0.25)]
+    pocket = [bpy.data.materials["Rig_SailPocket_Racing"], bpy.data.materials["Rig_SailPocket_Cream"]]
+
+    sail_set = bpy.data.collections["RIG_REFERENCE"].get("sail_set", "cream") if "RIG_REFERENCE" in bpy.data.collections else "cream"
+    made = {}
+    for node, pivot_name, srcs, mirror in GLB_GROUPS:
+        piv = bpy.data.objects[pivot_name]
+        objs = []
+        for pat in srcs:
+            objs += [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("Rig_") and
+                     (o.name.startswith(pat[:-1]) if pat.endswith("*") else o.name == pat)]
+        objs = sorted(set(objs), key=lambda o: o.name)
+        if not objs:
+            print(f"[rig.ship] {node}: no sources {srcs}")
+            continue
+        inv = piv.matrix_world.inverted()
+        bm = bmesh.new()
+        mats = []
+        for o in objs:
+            me = o.data.copy()
+            me.transform(inv @ o.matrix_world)
+            for slot, m in enumerate(o.data.materials):
+                if m not in mats:
+                    mats.append(m)
+            remap = {i: mats.index(m) for i, m in enumerate(o.data.materials)}
+            for pgn in me.polygons:
+                pgn.material_index = remap.get(pgn.material_index, 0)
+            bm.from_mesh(me)
+            bpy.data.meshes.remove(me)
+        if node in SAIL_NODES:
+            if node == "GlbSailBattens":
+                mats = list(pocket)
+            else:
+                mats = list(sail_mats)
+        bm.verts.ensure_lookup_table()
+        if node == "GlbJib":
+            uv = bm.loops.layers.uv.active
+            # undo rig.build()'s clew offset to leeward: y -= u * sheet * (1 - 0.5 v) (every loop of a vertex shares one uv)
+            seen = set()
+            for f in bm.faces:
+                for lp in f.loops:
+                    if lp.vert.index in seen:
+                        continue
+                    seen.add(lp.vert.index)
+                    u, v = lp[uv].uv
+                    lp.vert.co.y -= u * GENOA_SHEET_Y * (1.0 - 0.5 * v)
+        if mirror:
+            for vtx in bm.verts:
+                vtx.co.y = -vtx.co.y
+            bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+        me = bpy.data.meshes.new(node)
+        bm.to_mesh(me); bm.free()
+        for m in mats:
+            me.materials.append(m)
+        me.update()
+        ob = bpy.data.objects.new(node, me)
+        ex.objects.link(ob)
+        ob.parent = piv
+        ob.matrix_parent_inverse = Matrix.Identity(4)
+        for pgn in me.polygons:
+            pgn.use_smooth = False
+        made[node] = ob
+    for nm in SAIL_NODES:
+        if nm in made:
+            made[nm]["sail_set"] = sail_set
+            made[nm]["sail_sets"] = "cream,racing_black"
+    ex["sail_set"] = sail_set
+    ex["sail_sets"] = "cream,racing_black"
+    apply_sail_set(bpy, sail_set)
+    bpy.context.view_layer.update()
+    return made
