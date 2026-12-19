@@ -66,6 +66,8 @@ namespace FoilLab
                 catch (Exception ex) { Debug.LogWarning("SanDiegoAssets: " + id + ": " + ex.Message); if (holder != null) UnityEngine.Object.Destroy(holder); continue; }
                 if (holder == null) return;
                 var rs = holder.GetComponentsInChildren<Renderer>(true);
+                // glTFast leaves its meshes CPU-readable: a second copy of every vertex in RAM (sv_buildings alone 32 MB). Static landmarks: nothing reads them back
+                foreach (var mf in holder.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null && mf.sharedMesh.isReadable) mf.sharedMesh.UploadMeshData(true);
                 foreach (var r in rs) { r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true; }
                 if (rs.Length > 0) { var lod = holder.AddComponent<LODGroup>(); lod.SetLODs(new[] { new LOD(Cut, rs) }); lod.RecalculateBounds(); }
                 holder.SetActive(true); Loaded++;
