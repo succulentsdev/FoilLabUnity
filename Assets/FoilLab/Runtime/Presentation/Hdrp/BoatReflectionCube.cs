@@ -21,7 +21,7 @@ namespace FoilLab
         static Camera _cam; static HDAdditionalCameraData _hd;
         static RenderTexture _cube, _face;
         static GameObject _expGo; static Exposure _expFixed; static VolumeProfile _expProf;
-        static Renderer[] _boat; static int _nextScan, _faceIdx; static Vector3 _center; static bool _have, _rendering;
+        static Renderer[] _boat; static int _core, _nextScan, _faceIdx; static Vector3 _center; static bool _have, _rendering;
         static readonly RenderPipeline.StandardRequest Req = new RenderPipeline.StandardRequest();
 
         public static void Tick()
@@ -79,6 +79,21 @@ namespace FoilLab
                 Found.Add(r);
             }
             _have = any && b.size.magnitude < 40f;   // one boat, not a fleet spread over the lake
+            if (_have)
+            {   // then anything else inside the boat's own box, whatever its shader (sails, lines, fittings, crew on other shaders): seen from the
+                // capture point inside the boat it can only come back parallax-wrong, as ghosts smeared over the hulls and trampoline.
+                // Size-capped so a pier, the terrain or the sea that merely overlaps the box still reflects.
+                var box = b; box.Expand(1f); float cap = b.size.magnitude * 1.25f;
+                int n = Found.Count; _core = n;
+                foreach (var r in all)
+                {
+                    if (r.forceRenderingOff || r is ParticleSystemRenderer) continue;
+                    var rb = r.bounds;
+                    if (!box.Contains(rb.center) || rb.size.magnitude > cap || Found.IndexOf(r, 0, n) >= 0) continue;
+                    Found.Add(r);
+                }
+            }
+            if (!_have) _core = 0;
             _boat = _have ? Found.ToArray() : System.Array.Empty<Renderer>();
         }
 
@@ -103,7 +118,7 @@ namespace FoilLab
         static bool TrackCenter()
         {
             Bounds b = default; bool any = false;
-            for (int i = 0; i < _boat.Length; i++)
+            for (int i = 0; i < _core && i < _boat.Length; i++)   // the boat-shader parts only: what else shares its box doesn't move the capture point
             {
                 var r = _boat[i];
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
