@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Throttled Blender: use in place of D:/Blender/blender.exe in bash scripts.
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$(dirname "$0")/blender-throttled.ps1")" "$@"

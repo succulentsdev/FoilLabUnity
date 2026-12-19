@@ -3,6 +3,6 @@
 cd "$(dirname "$0")"
 SAMPLES=${SAMPLES:-96}; RES=${RES:-512}
 python sim_mesh.py 0 15 & python sim_mesh.py 16 31 & python sim_mesh.py 32 47 & python sim_mesh.py 48 63 & wait
-/d/Blender/blender.exe --background --python render_blender.py -- 0 63 $SAMPLES $RES &&
-/d/Blender/blender.exe --background --python convert_exr.py -- 0 63 &&
+/c/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp/Tools/BlenderThrottle/blender --background --python render_blender.py -- 0 63 $SAMPLES $RES &&
+/c/Users/Grant/Desktop/FoilLabUnity/FoilLab-hdrp/Tools/BlenderThrottle/blender --background --python convert_exr.py -- 0 63 &&
 python pack_atlas.py
