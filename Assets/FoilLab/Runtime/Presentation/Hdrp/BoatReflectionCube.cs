@@ -65,23 +65,38 @@ namespace FoilLab
         {
             if (_litSh == null) _litSh = Shader.Find("FoilLab/BoatLit");
             if (_sailSh == null) _sailSh = Shader.Find("FoilLab/BoatSail");
-            var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            // every renderer type, not only MeshRenderer: the first-person arms and crew (SkinnedMeshRenderer) and the tiller rope and
+            // trapeze wires (LineRenderer) sit ~1 m from the capture point and came back as a huge smear over the gelcoat
+            var all = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
             Bounds b = default; bool any = false; float best = 60f;
             var cp = main.transform.position;
             Found.Clear();
             foreach (var r in all)
             {
-                if (r.forceRenderingOff) continue;
-                var m = r.sharedMaterial;
-                if (m == null || m.shader == null) continue;
-                var sh = m.shader;   // compared by reference: shader.name allocated a string per renderer (~4,600 in San Diego)
-                if (sh != _litSh && sh != _sailSh) continue;
+                if (r.forceRenderingOff || !IsBoatPart(r)) continue;
                 if (Vector3.Distance(r.bounds.center, cp) > best) continue;
                 if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
                 Found.Add(r);
             }
             _have = any && b.size.magnitude < 40f;   // one boat, not a fleet spread over the lake
             _boat = _have ? Found.ToArray() : System.Array.Empty<Renderer>();
+        }
+
+        // any slot on BoatLit / BoatSail (a multi-material GLB part can carry the boat shader past slot 0); compared by reference:
+        // shader.name allocated a string per renderer (~4,600 in San Diego)
+        static readonly System.Collections.Generic.List<Material> Mats = new System.Collections.Generic.List<Material>();
+        static bool IsBoatPart(Renderer r)
+        {
+            if (r is ParticleSystemRenderer) return false;
+            r.GetSharedMaterials(Mats);
+            for (int i = 0; i < Mats.Count; i++)
+            {
+                var m = Mats[i];
+                if (m == null) continue;
+                var sh = m.shader;
+                if (sh != null && (sh == _litSh || sh == _sailSh)) return true;
+            }
+            return false;
         }
 
         // follow the boat every frame (a scan every 120 frames left the capture point metres astern at speed, then jumped)
