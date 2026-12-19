@@ -31,7 +31,7 @@ namespace FoilLab
             if (Time.frameCount >= _nextScan) { Scan(main); _nextScan = Time.frameCount + 120; }
             if (!_have || !TrackCenter()) { Shader.SetGlobalFloat(OnId, 0f); return; }
             Ensure();
-            if (_rendering) return;
+            if (_rendering || (Time.frameCount & 1) == 1) return;   // one face every 2nd frame: a full HDRP camera render is several ms of CPU
             _cam.transform.SetPositionAndRotation(_center, Quaternion.LookRotation(FaceFwd[_faceIdx], -FaceUp[_faceIdx]));
             _cam.cullingMask = main.cullingMask & ~(ExcludeLayer >= 0 ? 1 << ExcludeLayer : 0);
             FixExposure();
@@ -59,9 +59,12 @@ namespace FoilLab
         static bool PlanarAndRefractionActive() => true;
 
         // the nearest boat: renderers on BoatLit / BoatSail materials near the camera, rescanned now and then; the cube sits at their bounds centre
+        static Shader _litSh, _sailSh;
         static readonly System.Collections.Generic.List<Renderer> Found = new System.Collections.Generic.List<Renderer>();
         static void Scan(Camera main)
         {
+            if (_litSh == null) _litSh = Shader.Find("FoilLab/BoatLit");
+            if (_sailSh == null) _sailSh = Shader.Find("FoilLab/BoatSail");
             var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
             Bounds b = default; bool any = false; float best = 60f;
             var cp = main.transform.position;
@@ -71,8 +74,8 @@ namespace FoilLab
                 if (r.forceRenderingOff) continue;
                 var m = r.sharedMaterial;
                 if (m == null || m.shader == null) continue;
-                var n = m.shader.name;
-                if (n != "FoilLab/BoatLit" && n != "FoilLab/BoatSail") continue;
+                var sh = m.shader;   // compared by reference: shader.name allocated a string per renderer (~4,600 in San Diego)
+                if (sh != _litSh && sh != _sailSh) continue;
                 if (Vector3.Distance(r.bounds.center, cp) > best) continue;
                 if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
                 Found.Add(r);

@@ -29,7 +29,7 @@ namespace FoilLab
 
         const double H = 1.0 / FoilSim.Hz;
         const float SlowKt = 3f, ReachAboard = 6.5f, ReachAshore = 4.5f, TieReach = 8f, AlongsideGap = 2.2f;
-        const float FenderOn = 160f, FenderOff = 260f, StepFar = 2500f;
+        const float FenderOn = 160f, FenderOff = 260f, StepFar = 400f;   // was 2500 m: that held all of San Diego bay, so both moored boats ran the full sim (~3 ms) everywhere
         static readonly ProfilerMarker MkMoored = new ProfilerMarker("FoilLab.Marina.MooredStep"), MkUpdate = new ProfilerMarker("FoilLab.Marina.Update");
         static readonly (int slip, string cls)[] Residents = { (1, "corsairF27"), (2, "hobie16") };
 
