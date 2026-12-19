@@ -73,6 +73,10 @@ namespace FoilLab.Sim
         public double JibArea = 34.44 * SimMath.FT2;  // 3.20 m²
         public V3 MainCE = new V3(-0.15, 3.18, 0);
         public V3 JibCE = new V3(1.15, 2.55, 0);
+        // Downwind headsail (skiff gennaker): above GennakerFromTwa of true wind the jib slot is replaced by this larger, higher, further-forward
+        // sail, blended in over GennakerSpanDeg (the crew hoist it by the course, not the apparent wind). 0 area = none (every other class).
+        public double GennakerArea = 0, GennakerFromTwa = 100, GennakerSpanDeg = 20;
+        public V3 GennakerCE = new V3(1.6, 3.2, 0);
         public double CeAftX = 0.25;               // helm balance (dynamic yaw only)
     }
 

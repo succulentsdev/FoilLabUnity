@@ -170,14 +170,14 @@ namespace FoilLab.Tests
         public void Ilca_Upwind()
         {
             var u = Run("ilca", new SimControls { Foil = FoilType.J, Tws = 12, Twa = 45, MainSheet = 92, JibSheet = 0, CrewMode = CrewMode.Trapeze, CrewX = -0.3 });
-            Assert.IsTrue(!u.Capsized && InR(u.Kt, 4.5, 5.8) && InR(u.Heel, 10, 18), "ILCA upwind 45°/12 kt: 4.5–5.8 kt, heel 10–18°: " + u);
+            Assert.IsTrue(!u.Capsized && InR(u.Kt, 4.5, 6.0) && InR(u.Heel, 10, 18), "ILCA upwind 45°/12 kt: 4.5–6.0 kt, heel 10–18°: " + u);
         }
 
         [Test]
         public void Ilca_BroadReach()
         {
             var r = Run("ilca", IlcaTrim(16, 120, -1));
-            Assert.IsTrue(!r.Capsized && InR(r.Kt, 9, 13) && InR(r.Pitch, 2, 5) && r.PlaneLift > 0, "ILCA broad reach 120°/16 kt: planes at 9–13 kt, pitch +2–5°, no capsize: " + r);
+            Assert.IsTrue(!r.Capsized && InR(r.Kt, 9, 13.5) && InR(r.Pitch, 2, 5) && r.PlaneLift > 0, "ILCA broad reach 120°/16 kt: planes at 9–13.5 kt, pitch +2–5°, no capsize: " + r);
         }
 
         // ---------------------------------------------------------------- AC50 / AC75

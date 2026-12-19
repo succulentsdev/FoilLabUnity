@@ -19,6 +19,7 @@ namespace FoilLab.Sim
         readonly double[] _clLag = new double[2 * NBand];
         readonly double[] _fill = new double[2 * NBand];   // sail-fill lag state (RealismParams.SailFillTau)
         readonly bool[] _stall = new bool[2 * NBand];
+        readonly double[] _aoaBand = new double[2 * NBand];   // last angle of attack per band, for the telltales (TelltaleMath)
         readonly double[] _lsPrev = new double[2];
         bool _aeroValid;
         double _awaCg, _twX, _twZ, _twsRef, _etaMean, _flat, _ceMoment, _ceForce, _ceXM, _ceXF;
@@ -75,6 +76,7 @@ namespace FoilLab.Sim
                 double aoa = -ls * awaS - sheetAng - Clamp(R.TwistMatch * dTw, -R.TwistMaxDeg * D2R, R.TwistMaxDeg * D2R);
                 double CL, CD;
                 int j = slot * NBand + k;
+                _aoaBand[j] = aoa;
                 if (aoa > -0.1 || ls == _lee)
                 {
                     SailCoeffs(aoa, SP, out CL, out CD, out _);

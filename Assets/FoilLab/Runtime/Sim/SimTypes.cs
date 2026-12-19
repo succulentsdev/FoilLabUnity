@@ -185,6 +185,11 @@ namespace FoilLab.Sim
         public readonly double[] LiftSide = new double[2], WetSide = new double[2], Cant = new double[2], VentK = new double[2];
         public readonly bool[] Ventilating = new bool[2], VentRudder = new bool[2];
         public double Aws, Awa, Tws, MainAngle, JibAngle, Ease, MainLuff, JibLuff, MainLoad, JibLoad, JibFurl;
+        /// <summary>Telltale flow per height band, foot to head (TelltaleMath): per-band apparent wind in Realism, the CG-level angle
+        /// on every band in Legacy. JibFlow is invalid while the jib is furled away.</summary>
+        public readonly SailFlow[] MainFlow = new SailFlow[3], JibFlow = new SailFlow[3];
+        /// <summary>Sail-angle change that puts each sail on its best angle of attack, degrees: + ease, − trim in.</summary>
+        public double MainEaseDeg, JibEaseDeg;
         /// <summary>0 none, 1 a tack (sails crossing close to the wind), 2 a gybe (running: the boom swings across fast).</summary>
         public int Maneuver;
         /// <summary>How fast the main boom is swinging, rad/s (0 when set): audio / VFX read it for the flog and the gybe slam.</summary>

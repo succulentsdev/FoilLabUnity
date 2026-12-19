@@ -70,6 +70,19 @@ namespace FoilLab.Sim
         public double TrapezeExtension { get; private set; }   // [0 crouched at rail, 1 full outboard wire]
         public double WireBlend { get; private set; }          // [0 stowed, 1 hooked on active trapeze wire]
         public double CrouchBlend { get; private set; }        // [0 upright, 1 crouched]
+        // Stepping in off the wire (the player's crew, RailLock): a short keyed move from the crouched wire spot to sat on the rail.
+        // StepIn runs 0 -> 1 (-1 = not stepping): crouched still (to StepLegStart), the lead (forward) leg onto the trampoline, then the
+        // trailing leg, then down onto the rail. The body follows a fixed path, not a spring, so first person rides it exactly.
+        public const double StepInSeconds = 0.9, StepLegStart = 0.25, StepLegTime = 0.25, StepTrailLag = 0.22;
+        public double StepIn { get; private set; } = -1;
+        public bool SteppingIn => StepIn >= 0;
+        /// <summary>Lead / trailing leg progress 0 (on the rail edge, as on the wire) -> 1 (planted on the trampoline).</summary>
+        public double StepLeadLeg => SteppingIn ? Smooth01((StepIn - StepLegStart) / StepLegTime) : 0;
+        public double StepTrailLeg => SteppingIn ? Smooth01((StepIn - StepLegStart - StepTrailLag) / StepLegTime) : 0;
+        /// <summary>Where the feet were on the wire when the step began (boat-local, web frame).</summary>
+        public V3 StepFromFeet { get; private set; }
+        V3 _stepFrom;
+        static double Smooth01(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
         public bool IsCrouching => CrouchBlend > 0.2;
         public bool IsCrossing { get; private set; }
         public bool CanHookTrapeze { get; private set; }
@@ -93,6 +106,7 @@ namespace FoilLab.Sim
 
         public void Reset(BoatParams boat, int tackSide, CrewMode initialMode = CrewMode.Tramp, double initialCrewX = -0.6)
         {
+            StepIn = -1;
             ActiveSide = tackSide < 0 ? -1 : 1;
             _lastSimTackSide = ActiveSide;
             ForeAftNorm = Clamp(Finite(initialCrewX, -0.6), -1.0, 1.0);
@@ -249,12 +263,13 @@ namespace FoilLab.Sim
                 }
                 else if (Stance == CatamaranCrewStance.Trapeze)
                 {
+                    if (railLock) { StepIn = 0; _stepFrom = new V3(_px, _py, _pz); StepFromFeet = FeetLocal; }   // the player's crew steps in, leg by leg
                     Stance = CatamaranCrewStance.Hiking;
                     LateralNorm = ActiveSide * 0.85;
                     TrapezeExtension = 0.0;
                     _inboardHoldT = 0.0;
                 }
-                else if (nearWireNow)
+                else if (nearWireNow && !SteppingIn)
                 {
                     int side = Stance == CatamaranCrewStance.Hiking ? ActiveSide : (LateralNorm >= 0.0 ? 1 : -1);
                     ActiveSide = side;
@@ -464,18 +479,36 @@ namespace FoilLab.Sim
                 }
 
                 double wantWire = Stance == CatamaranCrewStance.Trapeze && !IsCrossing ? 1.0 : 0.0;
-                double wk = 1.0 - Math.Exp(-dt / 0.14);
+                double wk = railLock ? 1.0 : 1.0 - Math.Exp(-dt / 0.14);   // the player's crew (RailLock): no easing, the pose is there at once
                 WireBlend += (wantWire - WireBlend) * wk;
 
                 double wantCrouch = (cmd.CrouchHeld || _pullingInFromTrapeze) ? 1.0 : 0.0;
-                double ck = 1.0 - Math.Exp(-dt / 0.08);
+                if (SteppingIn) wantCrouch = Math.Max(wantCrouch, StepIn < StepLegStart ? 1.0 : 1.0 - Smooth01((StepIn - StepLegStart) / (1.0 - StepLegStart)));   // crouched, rising as you sit
+                double ck = railLock ? 1.0 : 1.0 - Math.Exp(-dt / 0.08);
                 CrouchBlend += (wantCrouch - CrouchBlend) * ck;
             }
 
             UpdateHounds(boat);
             ComputeTargets(boat, out double tx, out double ty, out double tz);
 
-            if (dt > 1e-5)
+            if (railLock && dt > 1e-5)
+            {   // the player's crew: the body is where the keys put it, no follower lag and no glide between stances (first person rides it)
+                if (SteppingIn)
+                {   // stepping in off the wire: a fixed path from the crouched wire spot to the rail seat, dipping as the legs come across
+                    StepIn = Stance == CatamaranCrewStance.Hiking && !IsCrossing ? StepIn + dt / StepInSeconds : -1;
+                    if (StepIn >= 1) StepIn = -1;
+                    else if (StepIn >= 0)
+                    {
+                        double move = Smooth01((StepIn - StepLegStart * 0.5) / (1.0 - StepLegStart * 0.5)), dip = Math.Sin(Math.PI * Math.Min(1.0, StepIn / 0.85));
+                        tx = _stepFrom.x + (tx - _stepFrom.x) * move;
+                        tz = _stepFrom.z + (tz - _stepFrom.z) * move;
+                        ty = _stepFrom.y + (ty - _stepFrom.y) * Smooth01(StepIn) - 0.08 * dip;
+                    }
+                }
+                _vx = (tx - _px) / dt; _vy = (ty - _py) / dt; _vz = (tz - _pz) / dt;
+                _px = tx; _py = ty; _pz = tz;
+            }
+            else if (dt > 1e-5)
             {
                 double nextPx = _px, nextPy = _py, nextPz = _pz;
                 double omF = walkNow || railLock ? WalkOmega : OmegaFore, omL = walkNow ? WalkOmega : OmegaLat;   // rail slide is as crisp as walking

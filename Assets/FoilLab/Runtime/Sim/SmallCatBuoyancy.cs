@@ -37,9 +37,9 @@ namespace FoilLab.Sim
             BaseTotalMass = 395 * SimMath.LB,
             BaseIpitch = 330.0,
             BaseIroll = 200.0,
-            DesignDraft = 0.29,
-            HalfBeam = 0.175,
-            Stations = 11,
+            DesignDraft = 0.172,   // model hull's level draft at 191 kg (the hull itself comes from the model: Realism.HullFromModel); the section law's 0.29 was a fat stand-in
+            HalfBeam = 0.171,
+            Stations = 15,
             RockerK = 0.62,
             SectionQ = 0.72,
             ChineK = 0.55,
@@ -95,14 +95,14 @@ namespace FoilLab.Sim
         {
             ClassId = "nacra17",
             DryBoatMass = 141.0,
-            DefaultCrewMass = 80.0,
-            DesignMass = 221.0,
+            DefaultCrewMass = 130.0,   // two sailors: the class sails mixed pairs of ~130 kg together (constants.js); 80 kg floated her 50 kg light
+            DesignMass = 271.0,
             BaseTotalMass = 271.0,
             BaseIpitch = 760.0,
             BaseIroll = 446.0,
-            DesignDraft = 0.31,
-            HalfBeam = 0.172,
-            Stations = 11,
+            DesignDraft = 0.19,   // model hull's level draft at 271 kg (Realism.HullFromModel); was 0.31 on the section law
+            HalfBeam = 0.176,
+            Stations = 15,
             RockerK = 0.75,
             SectionQ = 0.65,
             ChineK = 0.50,
@@ -118,7 +118,7 @@ namespace FoilLab.Sim
             TrampHalfZ = 1.03,
             RailZ = 1.19,
             MinCrewMass = 0.0,
-            MaxCrewMass = 240.0,
+            MaxCrewMass = 260.0,
         };
 
         /// <summary>True for a class whose realistic hull is its only hull (Hobie 16).</summary>

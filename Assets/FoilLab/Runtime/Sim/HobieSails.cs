@@ -55,7 +55,7 @@ namespace FoilLab.Sim
         static readonly double[] BattenV = { 0.12, 0.25, 0.38, 0.51, 0.63, 0.75, 0.86, 0.94 };
         public const int BattenSeg = 12, RollRows = 20, RollSides = 10;
         const double BattenW = 0.018, BattenOff = 0.0045;
-        static readonly double[] TelltaleV = { 0.42, 0.62, 0.8 };
+        public static readonly double[] TelltaleV = { 0.42, 0.62, 0.8 };
         public readonly float[] BattenPos, BattenNormal, RollPos, RollNormal, RollColor;
         public readonly int[] BattenIndex, RollIndex;
         public readonly Rod[] Telltales = new Rod[3];

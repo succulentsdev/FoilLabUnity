@@ -154,8 +154,9 @@ namespace FoilLab.Tests
             WaveModel w = null;
             if (s.Waves.HasValue) { w = new WaveModel(s.Waves.Value); w.SetMode(WaveMode.Chop); }
             BoatClasses.CorsairF27WebRigLayout = s.Boat == "corsairF27";   // the traces were run with the web build's F27 rig layout; the shipped F27 has the mast and board moved aft
+            BoatClasses.JClassWebRainbow = s.Boat == "jclass";   // the jclass trace was run with the web build's Rainbow numbers; the shipped J-Class is Topaz
             try { RunTrace(s, cols, rows, w); }
-            finally { BoatClasses.CorsairF27WebRigLayout = false; }
+            finally { BoatClasses.CorsairF27WebRigLayout = false; BoatClasses.JClassWebRainbow = false; }
         }
 
         static void RunTrace(Scenario s, string[] cols, List<double[]> rows, WaveModel w)

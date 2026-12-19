@@ -38,6 +38,7 @@ CLASSES = [
     ('ac40', 'ac40', 'Hull', False, None),
     ('ac50', 'ac50', 'Hull', True, None),
     ('f50', 'f50', 'Hull', True, None),
+    ('ac72', 'ac72', 'Hull', True, None),       # 34th AC cat; its glb is plain (the AC75's is Draco, which this script cannot read)
     ('imoca', 'imoca', 'Hull', False, None),
 ]
 

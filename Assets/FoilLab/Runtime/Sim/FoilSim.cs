@@ -34,6 +34,8 @@ namespace FoilLab.Sim
         public double CurrentX, CurrentZ;
         double _cu, _cw;   // the current in the heading frame (as U / W), this step
         public DirectCrewInput DirectCrew;
+        /// <summary>s: how fast the player's crew weight (DirectCrew) reaches the physics. The drawn crew and first person use DirectCrew itself, at once.</summary>
+        public const double DirectCrewTau = 0.2;
         bool _rz;   // Model == Realism (or SmallCatRealistic) for the step in progress
         bool _lastCtlSmallCatRealistic;
 
@@ -520,7 +522,8 @@ namespace FoilLab.Sim
             }
             // crew moves smoothly (≈0.6 s), keeping the origin fixed while the CG shifts
             var cTarget = CrewGeom();
-            double kc = dt > 0 ? 1 - Math.Exp(-dt / (DirectCrew.Active ? 0.06 : (_rz ? Boat.Realism.CrewTau : 0.25))) : 1;
+            // the player's crew (DirectCrew) moves at once on screen; its weight reaches the hull over DirectCrewTau, so a stance change is not a jolt
+            double kc = dt > 0 ? 1 - Math.Exp(-dt / (DirectCrew.Active ? DirectCrewTau : (_rz ? Boat.Realism.CrewTau : 0.25))) : 1;
             double c0 = Math.Cos(st.Th), s0 = Math.Sin(st.Th), c1 = Math.Cos(st.Ph), s1 = Math.Sin(st.Ph);
             double originY = st.Yc - V3.Rot(st.CgB, c0, s0, c1, s1).y;
             st.Crew = new CrewPos { x = Lerp(st.Crew.x, cTarget.x, kc), y = Lerp(st.Crew.y, cTarget.y, kc), z = Lerp(st.Crew.z, cTarget.z, kc), lever = cTarget.lever };
@@ -843,6 +846,12 @@ namespace FoilLab.Sim
                 jibCE = new V3(tackX + furl * (jibCE.x - tackX), jibCE.y * (1 - JibFurlCeDrop * (1 - furl)), jibCE.z);
                 jibArea *= 1 - JibFurlShapeLoss * 4 * furl * (1 - furl);
             }
+            if (Boat.Rig.GennakerArea > 0)
+            {   // skiff gennaker: hoisted by the course (true wind angle), it replaces the jib's area and centre downwind
+                double gt = Clamp((Math.Abs(twaS) * R2D - Boat.Rig.GennakerFromTwa) / Math.Max(1, Boat.Rig.GennakerSpanDeg), 0, 1), gw = gt * gt * (3 - 2 * gt);
+                jibArea = Lerp(jibArea, Boat.Rig.GennakerArea * furl, gw);
+                jibCE = new V3(Lerp(jibCE.x, Boat.Rig.GennakerCE.x, gw), Lerp(jibCE.y, Boat.Rig.GennakerCE.y, gw), jibCE.z);
+            }
             jibArea *= jibFill;
             _drive = 0; _sideF = 0;
             double twistK = 1 - H.TwistCE * Clamp(st.Ease / (40 * D2R), 0, 1);
@@ -927,6 +936,13 @@ namespace FoilLab.Sim
             o.FoilDrag = _foilDrag; o.Drive = _drive; o.SideF = _sideF;
             o.Aws = aws; o.Awa = awa; o.Tws = tws; o.MainAngle = mainDraw; o.JibAngle = jibDraw; o.Maneuver = st.Maneuver; o.BoomSwingRate = st.MainSwing ? Math.Abs(st.BoomVel) : 0; o.GybeSlam = slamNow || st.SlamT < 0.1; o.Ease = st.Ease;
             o.MainLuff = mainLuff; o.JibLuff = jibLuff;
+            for (int k = 0; k < o.MainFlow.Length; k++)
+            {   // telltales: Realism has a real angle per band; Legacy sees the CG-level angle on all of them
+                double am = _rz ? _aoaBand[k] : awaAbs - dMain, aj = _rz ? _aoaBand[NBand + k] : awaAbs - dJib;
+                o.MainFlow[k] = TelltaleMath.Flow(am, _rz ? _stall[k] : am > SP.AlphaPeak, SP);
+                o.JibFlow[k] = furl > 0.02 ? TelltaleMath.Flow(aj, _rz ? _stall[NBand + k] : aj > SP.AlphaPeak, SP) : default;
+            }
+            o.MainEaseDeg = TelltaleMath.EaseDeg(o.MainFlow); o.JibEaseDeg = TelltaleMath.EaseDeg(o.JibFlow);
             _loadPrev = Clamp(mainCL / SP.ClMax, 0, 1);
             o.MainLoad = Clamp(mainCL / SP.ClMax, 0, 1); o.JibLoad = Clamp(jibCL / SP.ClMax, 0, 1);
             o.JibFurl = furl;
