@@ -51,6 +51,8 @@ namespace SailingSim.UI
         /// <summary>The boat row's source, set with <see cref="UseCarousel"/>.</summary>
         IFleetStage _fleetStage; FleetEntry[] _fleet; Func<int> _currentBoat; Action<int> _boatPicked; bool _testMode;
         FleetUI _fleetUi;
+        int _previewBoat = -1;   // the boat the carousel is looking at; it is only swapped in when SWITCH BOAT is pressed
+        UIButtonFx _switchBtn; TMP_Text _switchLabel;
 
         /// <summary>Put the boat carousel in the overlay (rebuilds the main page). currentBoat: the index in <paramref name="fleet"/> of the boat
         /// being sailed; boatPicked: called with the picked index, the host swaps the boat live.</summary>
@@ -111,7 +113,7 @@ namespace SailingSim.UI
             IsOpen = true; _inSettings = false;
             _prevScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;
-            if (_fleetUi != null && _currentBoat != null) _fleetUi.Select(_currentBoat(), true);
+            if (_fleetUi != null && _currentBoat != null) { _previewBoat = _currentBoat(); _fleetUi.Select(_previewBoat, true); RefreshSwitch(); }
             if (pauseAudio) AudioListener.pause = true;
             UIAnimator.SetVisible(_mainGroup, true); UIAnimator.SetVisible(_settingsGroup, false);
             UIAnimator.Fade(_overlay, 1f, 0.28f);
@@ -162,8 +164,25 @@ namespace SailingSim.UI
         void BoatPicked(int i)
         {
             if (_fleet == null || i < 0 || i >= _fleet.Length) return;
+            // browsing only moves the carousel: the live boat (sim swap, model build, glb load) changes on SWITCH BOAT
+            _previewBoat = i;
             _fleetUi?.Select(i, false);
-            _boatPicked?.Invoke(i);
+            RefreshSwitch();
+        }
+
+        void SwitchBoat()
+        {
+            if (_previewBoat < 0 || _currentBoat == null || _previewBoat == _currentBoat()) return;
+            _boatPicked?.Invoke(_previewBoat);
+            RefreshSwitch();
+        }
+
+        void RefreshSwitch()
+        {
+            if (_switchBtn == null || _fleet == null) return;
+            bool same = _previewBoat < 0 || _currentBoat == null || _previewBoat == _currentBoat();
+            _switchBtn.gameObject.SetActive(!same);
+            if (!same && _previewBoat < _fleet.Length) _switchLabel.text = "SWITCH TO " + _fleet[_previewBoat].Name.ToUpperInvariant();
         }
 
         void QuitPressed()
@@ -253,7 +272,14 @@ namespace SailingSim.UI
             _fleetUi = FleetUI.Build(holder, W - 2 * Pad, StageH, _fleetStage, _fleet, BoatPicked);
             _fleetUi.Gate = _overlay;
             holder.sizeDelta = new Vector2(W - 2 * Pad, _fleetUi.Height);
-            float h = 112 + _fleetUi.Height + 24;
+            float h = 112 + _fleetUi.Height + 16;
+
+            // the commit button: shown only while the carousel is on a boat other than the one being sailed
+            var sw = UIKit.Rect("SwitchRow", main); SiteKit.At(sw, Pad, h, W - 2 * Pad, 60);
+            _switchBtn = Btn(sw, "SWITCH BOAT", BtnStyle.Primary, SwitchBoat); _switchLabel = _switchBtn.label;
+            ((RectTransform)_switchBtn.transform).sizeDelta = new Vector2(W - 2 * Pad, 60);
+            h += 60 + 12;
+            RefreshSwitch();
 
             // Race vs AI in Normal mode and the Test / Look-Dev switch, in every build
             bool race = !_testMode && RaceVsAiOverride != null, modeSwitch = true;   // Test / Look-Dev stays in every build (dev tool)
