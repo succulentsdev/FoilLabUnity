@@ -300,6 +300,7 @@ namespace SailingSim.UI.Bridge
                 SailingSession.RaceOnLaunch = false;
                 if (!test && FoilLabLaunch.Game != "fantasy") FoilLab.AiRaceController.ShowSetup();
             }
+            else if (!test) HowToSailCard.ShowFirstTime(transform);   // first time on the water (a race-from-menu start waits for the next sail)
         }
 
         System.Action<string> _toastSink;

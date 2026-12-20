@@ -94,6 +94,7 @@ namespace SailingSim.UI
 
         void Update()
         {
+            if (HowToSailCard.IsOpen) return;   // its Esc closes the card, not this menu
             if (UIInput.WasPressed(UIKey.Escape))
             {
                 if (!IsOpen) Open();
@@ -141,6 +142,7 @@ namespace SailingSim.UI
         }
 
         void RaceVsAi() { Close(); RaceVsAiOverride?.Invoke(); }
+        void HowToSail() { Close(); HowToSailCard.Show(transform); }
 
         void ChangeBoatVenue()
         {
@@ -255,7 +257,7 @@ namespace SailingSim.UI
 
             // Race vs AI in Normal mode; the Test / Look-Dev switch only in the editor and development builds
             bool race = !_testMode && RaceVsAiOverride != null, modeSwitch = _testMode || Debug.isDebugBuild;
-            int count = 4 + (race ? 1 : 0) + (modeSwitch ? 1 : 0) + (_testMode ? 0 : 1), rows = (count + 1) / 2;
+            int count = 4 + (race ? 1 : 0) + (modeSwitch ? 1 : 0) + (_testMode ? 0 : 2), rows = (count + 1) / 2;
             float listH = rows * 60 + (rows - 1) * 12;
             var list = UIKit.Rect("Buttons", main); SiteKit.At(list, Pad, h, W - 2 * Pad, listH);
             var grid = list.gameObject.AddComponent<GridLayoutGroup>();
@@ -263,6 +265,7 @@ namespace SailingSim.UI
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 2;
             Btn(list, "RESUME", BtnStyle.Primary, Close);
             if (race) _raceBtn = Btn(list, "RACE VS AI", BtnStyle.Secondary, RaceVsAi);
+            if (!_testMode) Btn(list, "HOW TO SAIL", BtnStyle.Secondary, HowToSail);
             if (modeSwitch) Btn(list, _testMode ? "SWITCH TO NORMAL MODE" : "SWITCH TO TEST MODE", BtnStyle.Secondary, ModeSwitch);
             Btn(list, "SETTINGS", BtnStyle.Secondary, () => ShowSettings(true));
             Btn(list, "MAIN MENU", BtnStyle.Secondary, ChangeBoatVenue);
