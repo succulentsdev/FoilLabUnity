@@ -20,8 +20,9 @@ namespace FoilLab
             string uri = path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
                 ? path
                 : new Uri(path).AbsoluteUri;
-            if (!await gltf.Load(uri)) return false;
-            return await gltf.InstantiateMainSceneAsync(parent);
+            if (!await gltf.Load(uri) || parent == null || !await gltf.InstantiateMainSceneAsync(parent)) { gltf.Dispose(); return false; }
+            GlbAssetOwner.On(parent.gameObject).Import = gltf;   // disposed when the holder is destroyed
+            return true;
         }
     }
 }

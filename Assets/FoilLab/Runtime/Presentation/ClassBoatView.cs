@@ -676,9 +676,13 @@ namespace FoilLab
         /// cylinders under the jib's parent. The bake has none of its own: without them the jib luff hung on nothing.</summary>
         static void AddStays(Model m, Transform parent, Vector3 tack, Vector3 head)
         {
-            foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == StaysName) { Destroy(x.gameObject); }
+            foreach (var x in m.Root.GetComponentsInChildren<Transform>(true)) if (x.name == StaysName)
+            {   // the old stays' material goes with them (it is also in m.Mats, so FreeAssets frees the last one)
+                var old = x.GetComponentInChildren<MeshRenderer>(true); if (old != null && old.sharedMaterial != null) { m.Mats.Remove(old.sharedMaterial); Destroy(old.sharedMaterial); }
+                Destroy(x.gameObject);
+            }
             var sh = Shader.Find("FoilLab/BoatLit"); if (sh == null) return;
-            var mat = new Material(sh) { name = "class stays" };
+            var mat = new Material(sh) { name = "class stays" }; m.Mats.Add(mat);
             var c = ((Color)new Color32(0x37, 0x41, 0x51, 255)).linear;
             mat.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1)); mat.SetFloat("_Roughness", 0.3f); mat.SetFloat("_Metalness", 0.85f); mat.SetFloat("_EnvIntensity", 1);
             BoatMaterialDetails.Set(mat, BoatMaterialDetails.Kind.Metal);

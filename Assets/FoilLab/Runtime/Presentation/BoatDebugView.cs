@@ -21,9 +21,13 @@ namespace FoilLab
         Mesh _foils, _sails;
         Vector3[] _foilVerts, _sailVerts;
         Transform _crew;
+        readonly Dictionary<Color, Material> _genMats = new Dictionary<Color, Material>();   // stand-in materials, made once
+        readonly List<Mesh> _meshes = new List<Mesh>();   // this build's meshes, destroyed on the next Rebuild
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Rebuild; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Rebuild; }
+        void OnDestroy() { FreeMeshes(); foreach (var m in _genMats.Values) if (m != null) Destroy(m); _genMats.Clear(); }
+        void FreeMeshes() { foreach (var m in _meshes) if (m != null) Destroy(m); _meshes.Clear(); }
         void Start() { if (!FoilLabLaunch.DeferWorldForMenu && runner != null && runner.Sim != null) Rebuild(); }
 
         /// <summary>BoatBakeView calls this after it shows or hides the baked hull.</summary>
@@ -32,10 +36,12 @@ namespace FoilLab
         Material Mat(Material m, Color c)
         {
             if (m != null) return m;
+            if (_genMats.TryGetValue(c, out var cached) && cached != null) return cached;
             var sh = Shader.Find("FoilLab/BoatLit");   // three's lighting + tone mapping
             var mat = new Material(sh);
             var lc = c.linear;
             if (mat.HasProperty("_BaseColor")) mat.SetVector("_BaseColor", new Vector4(lc.r, lc.g, lc.b, 1));
+            _genMats[c] = mat;
             return mat;
         }
 
@@ -50,7 +56,7 @@ namespace FoilLab
         {
             var go = new GameObject(name);
             go.transform.SetParent(_root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh; _meshes.Add(mesh);
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             return go.transform;
         }
@@ -58,6 +64,7 @@ namespace FoilLab
         void Rebuild()
         {
             if (_root != null) Destroy(_root.gameObject);
+            FreeMeshes();
             _root = new GameObject("BoatDebug").transform;
             _root.SetParent(transform, false);
             var sim = runner.Sim; var b = sim.Boat;

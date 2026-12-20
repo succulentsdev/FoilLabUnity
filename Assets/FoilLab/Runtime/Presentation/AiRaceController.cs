@@ -44,7 +44,7 @@ namespace FoilLab
         int _hPlace = -1, _hSec = int.MinValue, _hDist = -1, _hBrg = int.MinValue, _hGap = int.MinValue, _hStage = -2, _hCount = -1; bool _hOcs, _hOver;
         float _hBear = float.NaN; string[] _results = Array.Empty<string>(); bool _showResults;
 
-        void OnDestroy() { Teardown(); if (_inst == this) _inst = null; }
+        void OnDestroy() { Teardown(); if (_inst == this) _inst = null; if (_beep != null) Destroy(_beep); if (_gun != null) Destroy(_gun); }
 
         // ================================================================== setup / start / stop
         const string Pref = "foillab.race.";

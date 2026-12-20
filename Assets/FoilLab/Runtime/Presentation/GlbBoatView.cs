@@ -33,7 +33,6 @@ namespace FoilLab
 
         readonly Dictionary<string, GameObject> _loaded = new Dictionary<string, GameObject>();
         readonly HashSet<string> _loading = new HashSet<string>(), _failed = new HashSet<string>();
-        readonly List<Material> _mats = new List<Material>();
         Manifest _man;
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; if (classView != null) classView.ModelReleased += Forget; }
@@ -47,7 +46,6 @@ namespace FoilLab
         }
         void Awake() { if (manifest != null) _man = JsonUtility.FromJson<Manifest>(manifest.text); }
         void Start() { if (!FoilLabLaunch.DeferWorldForMenu) Refresh(); }
-        void OnDestroy() { foreach (var m in _mats) if (m != null) Destroy(m); }
 
         async void Refresh()
         {
@@ -185,6 +183,7 @@ namespace FoilLab
             var sh = boatShader != null ? boatShader : Shader.Find("FoilLab/BoatLit");
             var cache = new Dictionary<Material, Material>();
             Material fallback = null;
+            var owned = GlbAssetOwner.On(go).Materials;   // freed with the holder (ClassBoatView.ReleaseUnused, fleet teardown)
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var src = r.sharedMaterials; var dst = new Material[src.Length];
@@ -193,7 +192,7 @@ namespace FoilLab
                     var s = src[i];
                     if (s == null)
                     {
-                        if (fallback == null) { fallback = new Material(sh) { name = "glb-fallback" }; _mats.Add(fallback); }
+                        if (fallback == null) { fallback = new Material(sh) { name = "glb-fallback" }; owned.Add(fallback); }
                         dst[i] = fallback;
                         continue;
                     }
@@ -214,7 +213,7 @@ namespace FoilLab
                         m.SetFloat("_EnvIntensity", 1);
                         SpecialSurface(m, s.name);
                         if (liveHobieHull && s.name == "Livery_Hull") m.SetFloat("_LiveHullWet", 1);
-                        _mats.Add(m); cache[s] = m;
+                        owned.Add(m); cache[s] = m;
                     }
                     dst[i] = m;
                 }

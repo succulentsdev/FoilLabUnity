@@ -42,7 +42,7 @@ namespace FoilLab
         readonly Texture2D _rlt, _bbf, _ncm, _mv;
         float _carry;
         int _cursor, _frame;
-        bool _clearPending = true, _wasOn;
+        bool _clearPending = true, _wasOn, _strideWarned;
         static bool _warned, _warnedNcm, _warnedMv;
 
         static readonly int IdParticles = Shader.PropertyToID("_Particles"), IdEmitters = Shader.PropertyToID("_Emitters");
@@ -106,13 +106,18 @@ namespace FoilLab
         public void Clear() { _clearPending = true; _carry = 0f; _wasOn = false; }
 
         /// <summary>Per frame, after the droplet emitters are uploaded. emitters: the droplet pool's emitter buffer
-        /// (stride 32 or 48 B, read from its own stride); cumulative: posStrength.w is a running total (GatherSpray) rather
+        /// (SplashEmitter, stride 48 B; anything else is refused); cumulative: posStrength.w is a running total (GatherSpray) rather
         /// than a per-emitter rate; dropletRate: the droplet pool's emission rate (per s) this frame; sourceVel: the
         /// emitter velocity in Unity world xz (what BowSplashParticles gets as _SourceVelocity); wind: true wind, Unity xz.</summary>
         public void Push(ComputeBuffer emitters, int emitterCount, bool cumulative, float dropletRate, float dt,
                          Vector3 sourceVel, Vector3 wind, float oceanAmp, Bounds bounds, bool underwater)
         {
             if (!Supported || emitters == null) return;
+            if (emitters.stride != 48)
+            {   // the kernel reads SplashEmitter (48 B); any other layout would be misread
+                if (!_strideWarned) { Debug.LogWarning("SprayClumpView: emitter buffer stride " + emitters.stride + " B, expected 48; clumps off"); _strideWarned = true; }
+                return;
+            }
             if (!Enabled || Gain <= 0f || underwater) { _wasOn = false; return; }
             if (!_wasOn) { _clearPending = true; _carry = 0f; }
             _wasOn = true;
@@ -135,7 +140,6 @@ namespace FoilLab
             if (emitterCount <= 0) emit = 0;
 
             cs.SetInt("_EmitterCount", emitterCount);
-            cs.SetInt("_EmitterStride", Mathf.Max(2, emitters.stride / 16));
             cs.SetInt("_EmitterCumulative", cumulative ? 1 : 0);
             cs.SetInt("_EmitStart", _cursor);
             cs.SetInt("_EmitCount", emit);

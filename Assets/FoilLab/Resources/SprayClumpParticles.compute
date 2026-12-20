@@ -2,9 +2,9 @@
 // emitters as BowSplashParticles (2..14 mm droplets). SprayClumpView hands over the droplet pool's emitter buffer, so
 // the clumps leave the same lip / chine / appendage sources in proportion to the same strengths.
 //
-// Emitter buffer: the droplet pool's StructuredBuffer, read here as raw float4s so both layouts work:
-//   _EmitterStride = 2: { posStrength, velSpread }               (32 B)
-//   _EmitterStride = 3: { posStrength, velSpread, segment }      (48 B; segment.xyz = vector to the next wet station)
+// Emitter buffer: the droplet pool's StructuredBuffer of SplashEmitter (48 B: posStrength, velSpread, segment; segment.xyz =
+// vector to the next wet station). It is declared with that struct so the shader's stride matches the buffer's: D3D takes the
+// view's stride from the buffer, and reading a 48 B buffer as float4s is undefined. SprayClumpView refuses any other stride.
 // posStrength.w is the CUMULATIVE rate when _EmitterCumulative = 1 (WakeParticleView.GatherSpray) or the plain
 // per-emitter rate when 0 (older packing). velSpread.xyz = mean launch velocity m/s, w = jitter m/s.
 //
@@ -27,7 +27,8 @@ struct ClumpParticle
 };
 
 RWStructuredBuffer<ClumpParticle> _Particles;
-StructuredBuffer<float4> _Emitters;
+struct SplashEmitter { float4 posStrength; float4 velSpread; float4 segment; };
+StructuredBuffer<SplashEmitter> _Emitters;
 
 float _DeltaTime;
 float _OceanY;
@@ -36,7 +37,6 @@ float4 _WindVelocity;     // xyz: true wind, w: entrainment
 float4 _SourceVelocity;
 uint _ParticleCount;
 uint _EmitterCount;
-uint _EmitterStride;
 uint _EmitterCumulative;
 uint _EmitStart;
 uint _EmitCount;
@@ -76,7 +76,7 @@ ClumpParticle ClDead(uint slot)
     return p;
 }
 
-float4 EmitterStrength(uint i) { return _Emitters[i * _EmitterStride]; }
+float4 EmitterStrength(uint i) { return _Emitters[i].posStrength; }
 
 bool ClSpawn(uint slot, out ClumpParticle p)
 {
@@ -110,8 +110,8 @@ bool ClSpawn(uint slot, out ClumpParticle p)
         }
     }
 
-    float4 e1 = _Emitters[chosen * _EmitterStride + 1u];
-    float3 seg = _EmitterStride >= 3u ? _Emitters[chosen * _EmitterStride + 2u].xyz : float3(0.0, 0.0, 0.0);
+    float4 e1 = _Emitters[chosen].velSpread;
+    float3 seg = _Emitters[chosen].segment.xyz;
     float3 start = EmitterStrength(chosen).xyz;
     float spread = max(e1.w, 0.0);
     float baseVy = e1.y;
