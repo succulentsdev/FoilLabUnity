@@ -1,6 +1,6 @@
 // CompassTextureImporter.cs - the HUD wind compass layers (Resources/HUD/Compass/<style>/*.png, baked by ArtSource/blend/hud-compass):
 // UI colour art with soft alpha edges that the HUD rotates. sRGB, alpha is transparency (no dark fringes), trilinear mips so the 1024
-// renders stay smooth at ~250 px, clamped, BC7 (CompressedHQ) so the zone gradient does not band.
+// renders stay smooth at ~250 px, clamped (the tape's drum skin repeats), BC7 (CompressedHQ) so the zone gradient does not band.
 using UnityEditor;
 using UnityEngine;
 
@@ -17,10 +17,15 @@ namespace FoilLab
             ti.alphaSource = TextureImporterAlphaSource.FromInput;
             ti.alphaIsTransparency = true;
             ti.mipmapEnabled = true;
-            ti.wrapMode = TextureWrapMode.Clamp;
+            // the horizontal tape's drum skin (tape/band.png) is 360 deg wide and wraps around the drum: it repeats in U and keeps its
+            // full 4096 px width (11 px a degree); the tape housing is 2048 wide
+            bool tape = assetPath.Replace('\\', '/').Contains("/Compass/tape/");
+            bool band = tape && assetPath.EndsWith("band.png");
+            ti.wrapModeU = band ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            ti.wrapModeV = TextureWrapMode.Clamp;
             ti.filterMode = FilterMode.Trilinear;
-            ti.anisoLevel = 0;
-            ti.maxTextureSize = 1024;
+            ti.anisoLevel = band ? 4 : 0;
+            ti.maxTextureSize = band ? 4096 : tape ? 2048 : 1024;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
             ti.npotScale = TextureImporterNPOTScale.None;
         }

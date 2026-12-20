@@ -8,6 +8,7 @@ def stack(d, awa, twa, size):
     out = Image.new("RGBA", (size, size))
     # Unity rotates a RectTransform by -angle (clockwise for + starboard); PIL rotates counter-clockwise for +angle
     for name, ang in (("base", 0), ("zones", awa), ("needle", awa), ("marker", twa), ("overlay", 0)):
+        if not os.path.exists(os.path.join(d, name + ".png")): continue   # some forms have no overlay
         im = L(name)
         if ang: im = im.rotate(-ang, resample=Image.BICUBIC)
         out = Image.alpha_composite(out, im)

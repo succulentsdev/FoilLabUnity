@@ -9,8 +9,10 @@
 // The colour under the bow lubber is where the boat is sailing now. Because the ring follows the apparent wind, it swings forward as the
 // boat speeds up, so the player keeps the bow in the green by following it. A Broadcast slab under the dial names the point of sail and
 // gives AWA, true and apparent wind speed; a cue line above it says the one thing to do now.
-// Five styles (Resources/HUD/Compass/<style>/): broadcast (default), brass, titanium, night, ceramic. Click the dial to cycle;
-// the pick persists ("foillab.hud.compass"); FOILLAB_COMPASS=<style> overrides it.
+// Styles (Resources/HUD/Compass/<style>/): broadcast (default), brass, titanium, night, ceramic (build_compass.py); halo, blades, pearls,
+// lens (build_forms.py: bezel-less and new forms, same five layers, some without an overlay); and tape, a horizontal compass at top
+// centre: a baked drum skin that slides under a baked carbon window (DrumTapeGraphic). Click the compass to cycle; the pick persists
+// ("foillab.hud.compass"); FOILLAB_COMPASS=<style> overrides it.
 using System;
 using SailingSim.UI.Helm;
 using TMPro;
@@ -36,10 +38,13 @@ namespace SailingSim.UI
 
     public sealed class WindCompass : MonoBehaviour, IPointerClickHandler
     {
-        public static readonly string[] Styles = { "broadcast", "brass", "titanium", "night", "ceramic" };
+        public static readonly string[] Styles = { "broadcast", "brass", "titanium", "night", "ceramic", "halo", "blades", "pearls", "lens", "tape" };
+        const string TapeStyle = "tape";
         const string PrefKey = "foillab.hud.compass";
         static readonly Vector2 Half = new Vector2(0.5f, 0.5f);
         const float Size = 248f, Edge = 16f, SlabH = 58f, Gap = 6f;
+        // tape: housing.png covers 6.0 x 2.26 Blender units at 100 px a unit; its window is 5.24 x 1.38 (build_forms.py)
+        const float TapeW = 600f, TapeH = 226f, WinW = 524f, WinH = 138f, TapeTop = 92f, TapeSlabW = 340f;
 
         // apparent-wind zone edges, degrees off the bow (match the ring's colour stops in build_compass.py: 0.115..0.84 x 180)
         public const float NoGo = 24f, CloseHauled = 40f, ReachFrom = 52f, ReachTo = 135f, Running = 150f;
@@ -47,7 +52,8 @@ namespace SailingSim.UI
         Func<WindReading?> _read;
         HelmTheme _t;
         Canvas _canvas; CanvasGroup _group;
-        RectTransform _dial, _zones, _needle, _marker;
+        RectTransform _dial, _zones, _needle, _marker, _slab, _tape, _twDiamond;
+        RawImage _housing; DrumTapeGraphic _drum;
         RawImage[] _layers = new RawImage[5];
         Image _slabEdge;
         TextMeshProUGUI _awa, _point, _speeds, _cue;
@@ -76,8 +82,7 @@ namespace SailingSim.UI
             _group = _canvas.gameObject.AddComponent<CanvasGroup>(); _group.interactable = false; _group.alpha = 0f;
 
             // readout slab under the dial: accent edge, AWA number, point of sail, wind speeds
-            var slab = HelmKit.Panel(_canvas.transform, "Slab", _t, false, false, true);
-            UIKit.Place(slab.rectTransform, Vector2.right, Vector2.right, new Vector2(-Edge, Edge), new Vector2(Size, SlabH));
+            var slab = HelmKit.Panel(_canvas.transform, "Slab", _t, false, false, true); _slab = slab.rectTransform;
             _slabEdge = slab.transform.Find("Edge") != null ? slab.transform.Find("Edge").GetComponent<Image>() : null;
             var cap = HelmKit.Text(slab.transform, "AWA", HelmTextRole.Caption, _t, _t.TextDim); cap.fontSize = 10;
             HelmKit.At(cap.rectTransform, 14, 8, 60, 14);
@@ -100,10 +105,24 @@ namespace SailingSim.UI
             _zones = _layers[1].rectTransform; _needle = _layers[2].rectTransform; _marker = _layers[3].rectTransform;
             _layers[0].gameObject.AddComponent<ClickRelay>().Target = this;
 
+            // the tape: drum (curved skin) in the window, a true-wind diamond on it, then the housing (frame, glass, lubber) over both
+            _tape = UIKit.Rect("Tape", _canvas.transform);
+            UIKit.Place(_tape, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -TapeTop), new Vector2(TapeW, TapeH));
+            var drumRt = UIKit.Rect("Drum", _tape);
+            UIKit.Place(drumRt, Half, Half, Vector2.zero, new Vector2(WinW, WinH));
+            _drum = drumRt.gameObject.AddComponent<DrumTapeGraphic>(); _drum.raycastTarget = false;
+            var dia = new GameObject("TrueWind", typeof(RectTransform), typeof(Image));
+            _twDiamond = (RectTransform)dia.transform; _twDiamond.SetParent(drumRt, false);
+            _twDiamond.sizeDelta = new Vector2(11, 11); _twDiamond.localEulerAngles = new Vector3(0, 0, 45);
+            var dimg = dia.GetComponent<Image>(); dimg.color = Color.white; dimg.raycastTarget = false;
+            var ol = dia.AddComponent<Outline>(); ol.effectColor = new Color(0, 0, 0, 0.85f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+            var hrt = UIKit.Rect("Housing", _tape); UIKit.Stretch(hrt);
+            _housing = hrt.gameObject.AddComponent<RawImage>();
+            _housing.gameObject.AddComponent<ClickRelay>().Target = this;
+
             // cue line above the dial, right-aligned
             _cue = HelmKit.Text(_canvas.transform, "", HelmTextRole.Label, _t, _t.Warn, TextAlignmentOptions.MidlineRight, "Cue");
             _cue.fontSize = 14;
-            UIKit.Place(_cue.rectTransform, Vector2.right, Vector2.right, new Vector2(-Edge, Edge + SlabH + Gap + Size + 8), new Vector2(560, 24));
 
             ApplyStyle(StoredStyle());
         }
@@ -112,11 +131,28 @@ namespace SailingSim.UI
         {
             if (i == _style) return;
             _style = i;
-            string[] names = { "base", "zones", "needle", "marker", "overlay" };
-            for (int k = 0; k < 5; k++)
+            bool tape = Styles[i] == TapeStyle;
+            _dial.gameObject.SetActive(!tape); _tape.gameObject.SetActive(tape);
+            if (tape)
             {
-                var tex = Resources.Load<Texture2D>("HUD/Compass/" + Styles[i] + "/" + names[k]);
-                _layers[k].texture = tex; _layers[k].enabled = tex != null;
+                _housing.texture = Resources.Load<Texture2D>("HUD/Compass/tape/housing");
+                _drum.Skin = Resources.Load<Texture2D>("HUD/Compass/tape/band");
+                float under = TapeTop + TapeH - 16f;   // the housing PNG has 20 px of drop-shadow margin under the frame
+                UIKit.Place(_slab, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -under), new Vector2(TapeSlabW, SlabH));
+                _cue.alignment = TextAlignmentOptions.Center;
+                UIKit.Place(_cue.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -(under + SlabH + 6)), new Vector2(560, 24));
+            }
+            else
+            {
+                string[] names = { "base", "zones", "needle", "marker", "overlay" };
+                for (int k = 0; k < 5; k++)
+                {
+                    var tex = Resources.Load<Texture2D>("HUD/Compass/" + Styles[i] + "/" + names[k]);
+                    _layers[k].texture = tex; _layers[k].enabled = tex != null;
+                }
+                UIKit.Place(_slab, Vector2.right, Vector2.right, new Vector2(-Edge, Edge), new Vector2(Size, SlabH));
+                _cue.alignment = TextAlignmentOptions.MidlineRight;
+                UIKit.Place(_cue.rectTransform, Vector2.right, Vector2.right, new Vector2(-Edge, Edge + SlabH + Gap + Size + 8), new Vector2(560, 24));
             }
         }
 
@@ -152,6 +188,15 @@ namespace SailingSim.UI
             var za = new Vector3(0, 0, -_awaS);   // + starboard = clockwise
             _zones.localEulerAngles = za; _needle.localEulerAngles = za;
             _marker.localEulerAngles = new Vector3(0, 0, -_twaS);
+            if (_tape.gameObject.activeSelf)
+            {
+                // the tape under the lubber is the bow: its coordinate is minus the apparent wind angle (wind from starboard shows right)
+                _drum.CentreDeg = -_awaS;
+                float x = _drum.XOf(Mathf.DeltaAngle(0f, _twaS));
+                bool on = !float.IsNaN(x);
+                if (_twDiamond.gameObject.activeSelf != on) _twDiamond.gameObject.SetActive(on);
+                if (on) _twDiamond.anchoredPosition = new Vector2(x, -WinH * 0.5f + 9f);
+            }
 
             float abs = Mathf.Abs(Mathf.DeltaAngle(0f, _awaS));
             int awaI = Mathf.RoundToInt(abs);
