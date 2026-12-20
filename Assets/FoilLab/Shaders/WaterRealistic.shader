@@ -78,6 +78,7 @@ Shader "FoilLab/WaterRealistic"
         _AwaySunReflCut ("Down-sun sky reflection cut", Range(0, 0.7)) = 0.4
         _AwaySunBodyLift ("Off-sun emerald body lift", Range(0, 4)) = 1.5
         _AwaySunFaceContrast ("Down-sun wave-face light contrast", Range(0, 1)) = 0.6
+        _AwaySunSheen ("Down-sun sheen: 0 = white haze (old), 1 = water-coloured teal", Range(0, 1)) = 1
         _WVCapThr ("Whitecap threshold (σ of crest compression)", Range(0.5, 5)) = 1.8
         _WVCapCoverage ("Whitecap breakup coverage (0 sparse, 1 nearly all over-threshold crests)", Range(0, 1)) = 0.5
         _WVStreakLen ("Trailing foam streak length (x downwind)", Range(1, 12)) = 4
@@ -155,7 +156,7 @@ Shader "FoilLab/WaterRealistic"
             float _WVSSSInt, _WVSSSPow, _WVCapThr, _WVBreakScale, _WVLaceContrast, _WVCapSmooth, _WVTrailOpacity;
             float _WVCapCoverage, _WVStreakLen, _WVCapDebug, _WVWindCouple, _WVSpecAA, _WVRoughFloor, _WVTurbidity;
             float4 _WVSSSColor;
-            float _SkySSSInt, _AwaySunReflCut, _AwaySunFaceContrast, _AwaySunBodyLift;
+            float _SkySSSInt, _AwaySunReflCut, _AwaySunFaceContrast, _AwaySunBodyLift, _AwaySunSheen;
             float4 _FLWakeHandover;    // global from WakeParticleView: x,y = trail-age span where baked grains hand the trail back to this lace, z = on
             float _WakeParticleMode;   // global (Shader.SetGlobalFloat), not a material property: 0/unset = legacy surface foam, 1 = wake particles carry the white foam
 
@@ -504,6 +505,114 @@ Shader "FoilLab/WaterRealistic"
                 float web = 1.0 - smoothstep(0.03 * width, 0.16 * width, FLV_Voro(q).y);
                 web = saturate((web - 0.5) * contrast + 0.5);
                 return lerp(web, 0.42, smoothstep(0.2, 0.7, footprintCells));
+            }
+
+            // ---- baked wake foam map: expanding open cells ----------------------------------------------------------------
+            // _FLFoamMap (WakeParticleView + WakeFoamMap.compute): R = foam coverage 0..1, G = mean grain age / 16 s premultiplied by
+            // A, A = 1 where the bake put foam. Window in world xz (Unity frame): xy = uv (0,0), z = 1 / window m, w = on.
+            // Wanted: the foam as whole Voronoi cells: small and mostly closed (white, pinholes) where the foam is dense and young, opening
+            // into thin white borders round dark holes toward the trail's edge and with age, the cell size growing from ~0.2 to ~0.95 m.
+            float4 _FLFoamMapXf;
+            TEXTURE2D(_FLFoamMap); SAMPLER(sampler_FLFoamMap);
+            float4 FLFM_Sample(float2 xz)
+            {
+                float2 uv = (xz - _FLFoamMapXf.xy) * _FLFoamMapXf.z;
+                float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+                return SAMPLE_TEXTURE2D_LOD(_FLFoamMap, sampler_FLFoamMap, saturate(uv), 0.0) * inside;
+            }
+            // One octave: warped Voronoi at cell size `scale` m. distM = ~distance to the nearest cell border in metres; off1/off2 = the
+            // nearest and second-nearest sites as world offsets from the pixel (m), h1/h2 = their stable 0..1 ids.
+            void FLFM_Octave(float2 q, float scale, float seed, out float distM, out float2 off1, out float h1, out float2 off2, out float h2)
+            {
+                float2 p = q / scale + seed * float2(13.7, 7.9);
+                p += 0.8 * (float2(noised(p * 0.28).x, noised(p * 0.28 + 7.3).x) - 0.5);       // broad warp 0.4 cell: curved borders, no slivers
+                p += 0.24 * (float2(noised(p * 0.9 + 19.1).x, noised(p * 0.9 + 31.7).x) - 0.5);  // finer warp 0.12 cell: curl
+                float2 n = floor(p), f = p - n;
+                float d1 = 8.0, d2 = 8.0; float2 s1 = 0.0, s2 = 0.0;
+                [unroll] for (int j = -1; j <= 1; j++)
+                [unroll] for (int k = -1; k <= 1; k++)
+                {
+                    float2 g = float2(k, j);
+                    float2 site = g + 0.1 + 0.8 * FLV_H2(n + g + seed * 31.0);
+                    float2 r = site - f;
+                    float d = dot(r, r);
+                    if (d < d1) { d2 = d1; s2 = s1; d1 = d; s1 = n + site; } else if (d < d2) { d2 = d; s2 = n + site; }
+                }
+                distM = 0.5 * (sqrt(d2) - sqrt(d1)) * scale;
+                off1 = (s1 - p) * scale; off2 = (s2 - p) * scale;
+                h1 = hash12(s1 + seed * 5.3); h2 = hash12(s2 + seed * 5.3);
+            }
+            // a cell stays when the map's coverage at its centre is past a per-cell threshold (the rim follows whole cells)
+            float FLFM_Keep(float2 xz, float2 off, float h)
+            {
+                float c = FLFM_Sample(xz + off).r;
+                float thr = 0.08 + 0.05 * (h - 0.5);
+                return smoothstep(thr - 0.02, thr + 0.02, c);
+            }
+            // foam 0..1 at world xz; q = the same point in the water frame (drift removed). opacity / air are for the composite.
+            float FL_FoamMap(float2 xz, float2 q, float footprint, float dist, out float opacity, out float air)
+            {
+                opacity = 1.0; air = 0.0;
+                if (_FLFoamMapXf.w < 0.5 || dist > 260.0) return 0.0;
+                float4 s = FLFM_Sample(xz);
+                float ageS = 16.0 * s.g / max(s.a, 1e-3);
+                float reach = s.a;
+                [branch] if (s.a < 0.95)
+                {   // a cell centre up to ~0.9 m away may keep this pixel's border: look around, and take the age from the best tap
+                    float bestA = s.a, ageBest = ageS;
+                    [unroll] for (int t = 0; t < 8; t++)
+                    {
+                        float a = 0.7853982 * t;
+                        float4 u = FLFM_Sample(xz + float2(cos(a), sin(a)) * (t & 1 ? 0.65 : 0.9));
+                        reach = max(reach, u.a);
+                        if (u.a > bestA) { bestA = u.a; ageBest = 16.0 * u.g / max(u.a, 1e-3); }
+                    }
+                    if (reach < 0.5) return 0.0;
+                    ageS = lerp(ageBest, ageS, saturate(s.a * 4.0));
+                }
+                float cov = s.r;
+                // openness mostly by age (photo: strand loops across the whole trail from ~1.3 s), plus the thin outskirts
+                float edgeO = 1.0 - smoothstep(0.25, 0.8, cov);
+                float o = saturate(smoothstep(0.4, 1.9, ageS) + 0.45 * edgeO);   // 0 small closed cells .. 1 big open cells
+                float c = lerp(0.20, 0.90, smoothstep(0.3, 4.0, ageS)) * lerp(1.0, 1.25, edgeO);
+                // octaves 0.25, 0.5, 1.0 m, crossfaded in log2(cell size); the distance fields are blended, then thresholded once
+                float t = clamp(log2(c), -2.0, -0.001) + 2.0;
+                float ia = t >= 1.0 ? 1.0 : 0.0;
+                float wB = smoothstep(0.0, 1.0, t - ia);
+                float sA = ia > 0.5 ? 0.5 : 0.25;
+                float dA, dB, hA1, hA2, hB1, hB2; float2 oA1, oA2, oB1, oB2;
+                FLFM_Octave(q, sA, ia, dA, oA1, hA1, oA2, hA2);
+                FLFM_Octave(q, sA * 2.0, ia + 1.0, dB, oB1, hB1, oB2, hB2);
+                // per border (symmetric in the two cells' ids): open foam loses some borders, so holes merge into irregular
+                // shapes instead of an even net, and each border gets its own thickness
+                float bA = frac(sin((hA1 + hA2) * 91.7 + hA1 * hA2 * 13.1) * 43758.5);
+                float bB = frac(sin((hB1 + hB2) * 91.7 + hB1 * hB2 * 13.1) * 43758.5);
+                float dropF = 0.14 * o;
+                dA += 9.0 * step(bA, dropF);
+                dB += 9.0 * step(bB, dropF);
+                float hw = lerp(0.28, 0.035, o);                                            // border half-width, cell units (never solid)
+                float hwBase = max(max(hw * c, 0.015) * lerp(0.7, 1.3, noised(q * 2.0 + 5.1).x), 0.8 * footprint); // varies along the border; never under ~1.6 px wide (thin films vanished, leaving bare nodes)
+                // signed foam distance per octave (< 0 = foam): the border band, plus the corners outside a round hole in each cell,
+                // so junctions fill in (thick nodes, thin curved films between, rounder holes) instead of a polygon net
+                float rA = sA * lerp(0.38, 0.55, o) * (0.85 + 0.3 * hA1);
+                float rB = 2.0 * sA * lerp(0.38, 0.55, o) * (0.85 + 0.3 * hB1);
+                float sdA = min(dA - hwBase * lerp(0.75, 1.3, bA), rA - length(oA1) + 9.0 * step(bA, dropF));
+                float sdB = min(dB - hwBase * lerp(0.75, 1.3, bB), rB - length(oB1) + 9.0 * step(bB, dropF));
+                float sd = lerp(sdA, sdB, wB);
+                float aa = 0.5 * footprint + 0.002;
+                float web = 1.0 - smoothstep(-aa, aa, sd);
+                // the nearest cell decides (max with the neighbour left loose border stubs floating outside the trail)
+                float keepA = FLFM_Keep(xz, oA1, hA1);
+                float keepB = FLFM_Keep(xz, oB1, hB1);
+                float foam = web * lerp(keepA, keepB, wB);
+                // cells under ~3 px blur to their mean coverage (border share ~3.6 hw of the area)
+                float cellPix = c / max(footprint, 1e-4);
+                foam = lerp(foam, saturate(3.6 * hw) * saturate(cov * 4.0), 1.0 - smoothstep(1.0, 3.0, cellPix));
+                foam *= 1.0 - smoothstep(140.0, 260.0, dist);
+                float young = smoothstep(0.25, 0.6, ageS);   // none beside the hulls ahead of the transoms; the 3D grains carry the core
+                opacity = lerp(1.0, 0.92, smoothstep(2.0, 8.0, ageS));
+                air = cov * 0.25 * (1.0 - o) * young;
+                return saturate(foam) * young;
             }
 
             // Particle mode only: the dark centre trough lane astern of each wet hull. The foam particles are born
@@ -1335,6 +1444,17 @@ Shader "FoilLab/WaterRealistic"
                 wakeAir *= lerp(1.0, lerp(airKeep, 1.0, laceBack), particleMode);
                 if (_WakeDebug == 0.0)
                     wakeAir = max(wakeAir, particleMode * (0.09 * contactFroth + 0.12 * breakerFoam));
+                // Baked wake: expanding open cells from the foam map (WakeFoamMap.compute); the 3D grains only carry the young core
+                float mapOpacity = 1.0, mapW = 0.0;
+                [branch] if (_FLFoamMapXf.w > 0.5 && _WakeDebug == 0.0)
+                {
+                    float mapAir;
+                    float2 qMap = posWS.xz - float2(uWakeMaskDrift.x, -uWakeMaskDrift.y) * uTime;   // water frame (drift is in the web frame)
+                    float mapFoam = FL_FoamMap(posWS.xz, qMap, footprint, dist, mapOpacity, mapAir) * saturate(_WakeFoam);
+                    wakeFoam = max(wakeFoam, mapFoam);
+                    wakeAir = max(wakeAir, mapAir * saturate(_WakeFoam));
+                    mapW = saturate(mapFoam / max(wakeFoam, 1e-4));
+                }
                 // intersection foam fades out much sooner than the rest (and at grazing angles): along a gently shelving far shore a
                 // long run of shallow water drew it as one bright line at the waterline
                 float interFade = (1.0 - smoothstep(80.0, 400.0, dist)) * smoothstep(0.02, 0.15, NdotV);
@@ -1396,7 +1516,11 @@ Shader "FoilLab/WaterRealistic"
                 {   // art direction: broad wrap-diffuse sun sheen on wave faces turned toward the sun, tinted by the live sun colour (works down-sun too)
                     float wrapL = saturate(dot(N, L) * 0.5 + 0.5);
                     float slopeK = lerp(0.35, 1.0, saturate(length(slopeTot) * 3.0));
-                    float3 sheen = sunCol * (wrapL * wrapL * wrapL) * slopeK * INV_PI * 0.35 * _SunSheenStrength
+                    // Down-sun nearly every visible face is sun-facing, so a white sheen (~0.11 sun, ~8x the body) covered the whole sea
+                    // in pale haze. Light leaving the water there is the column's own colour: tint it teal and drop it below the body.
+                    float awaySheen = saturate(_AwaySunSheen) * offSun;
+                    float3 sheenTint = lerp(1.0.xxx, liftHue * 0.55, awaySheen) * lerp(1.0, 0.5, awaySheen * awaySun);
+                    float3 sheen = sunCol * sheenTint * (wrapL * wrapL * wrapL) * slopeK * INV_PI * 0.35 * _SunSheenStrength
                                  * smoothstep(0.0, 0.18, L.y) * (1.0 - smoothstep(600.0, 3000.0, dist));
                     col += ToneMap(sheen) * (1.0 - saturate(F * _ReflStrength) * 0.5);
                 }
@@ -1413,7 +1537,7 @@ Shader "FoilLab/WaterRealistic"
                 // tinted by the sun (warm at sunset), slightly brighter while fresh
                 float wakeShare = saturate(wakeFoam / max(foam, 1e-4));
                 float roughSun = FL_WaterF(dot(V, H)) * FL_WaterLobe(nh, NdotV, NdotL, 0.656) * smoothstep(-0.01, 0.06, L.y);
-                float foamDiffuse = lerp(0.70, 1.12, wl.foamTexture) * lerp(0.77, 1.0, wl.youth);
+                float foamDiffuse = lerp(lerp(0.70, 1.12, wl.foamTexture) * lerp(0.77, 1.0, wl.youth), 1.12, mapW);
                 foamLit *= lerp(1.0, foamDiffuse, wakeShare);
                 foamLit += sunCol * roughSun * 0.5 * wakeShare;
                 {   // hull foam: bright bubble walls, darker hollows, and fine specks catching the sun
@@ -1424,7 +1548,7 @@ Shader "FoilLab/WaterRealistic"
                     foamLit += sunCol * (roughSun * 0.5 + 0.25 * NdotL * hullTex.sparkle / hc) * hullShare;
                 }
                 // Wet strands retain some water reflection. Newly churned clumps cover more of it.
-                float wakeOpacity = lerp(0.70, 0.94, saturate(0.65 * wl.youth + 0.35 * wl.foamTexture));
+                float wakeOpacity = lerp(lerp(0.70, 0.94, saturate(0.65 * wl.youth + 0.35 * wl.foamTexture)), mapOpacity, mapW);
                 col *= 1.0 - 0.38 * laceDark;   // dark Voronoi pore centres (particle mode; x1.0 in legacy mode)
                 col = lerp(col, ToneMap(foamLit), foam * lerp(0.92, wakeOpacity, wakeShare));
                 // whitecaps: matte lit lace (warm in sun, cool slate in shade through the sun and sky terms, never flat white)
