@@ -159,11 +159,13 @@ namespace SailingSim.UI
             _results = scrim.rectTransform; UIKit.Stretch(_results);
         }
 
-        public void ShowResults(string headline, string[] rows, Action onRematch, Action onFreeSail)
+        /// <summary>footer: one muted line under the table (the player's record at these settings), or null.</summary>
+        public void ShowResults(string headline, string[] rows, Action onRematch, Action onFreeSail, string footer = null)
         {
             _onRematch = onRematch; _onFreeSail = onFreeSail;
             for (int i = _results.childCount - 1; i >= 0; i--) Destroy(_results.GetChild(i).gameObject);
-            float w = 560, h = 150 + rows.Length * 40 + 86;
+            float fh = string.IsNullOrEmpty(footer) ? 0 : 34;
+            float w = 560, h = 150 + rows.Length * 40 + fh + 86;
             var card = SiteKit.Box(_results, "Card", 18, Card, SiteKit.Line, true).rectTransform;
             UIKit.Place(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(w, h));
             var eye = SiteKit.Caps(card, "Results", 12, SiteKit.Accent, 0.14f, true); SiteKit.At(eye.rectTransform, 40, 30, w - 80, 18);
@@ -176,6 +178,7 @@ namespace SailingSim.UI
                 if (you) { var hl = SiteKit.Box(card, "You", 8, SiteKit.AccentSoft, UIKit.Clear); SiteKit.At(hl.rectTransform, 28, y, w - 56, 36); }
                 _rows[i] = SiteKit.Text(card, rows[i], 17, you ? SiteKit.Ink : SiteKit.Ink2, you); SiteKit.At(_rows[i].rectTransform, 40, y, w - 80, 36);
             }
+            if (fh > 0) { var f = SiteKit.Text(card, footer, 15, SiteKit.Muted); SiteKit.At(f.rectTransform, 40, 120 + rows.Length * 40, w - 80, 28); }
             float by = h - 76, bw = (w - 80 - 12) / 2;
             var re = UIKit.Button(card, "Rematch", "REMATCH", BtnStyle.Primary, new Vector2(bw, 52), () => _onRematch?.Invoke(), 18);
             SiteKit.At((RectTransform)re.transform, 40, by, bw, 52);

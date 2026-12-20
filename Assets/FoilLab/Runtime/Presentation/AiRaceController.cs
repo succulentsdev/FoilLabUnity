@@ -47,14 +47,22 @@ namespace FoilLab
         void OnDestroy() { Teardown(); if (_inst == this) _inst = null; }
 
         // ================================================================== setup / start / stop
+        const string Pref = "foillab.race.";
         void OpenSetup()
         {
             if (_ui == Ui.Setup) return;
+            _format = Mathf.Clamp(PlayerPrefs.GetInt(Pref + "format", _format), 0, Formats.Length - 1); _skill = Mathf.Clamp(PlayerPrefs.GetInt(Pref + "skill", _skill), 0, Skills.Length - 1);
+            _laps = Mathf.Clamp(PlayerPrefs.GetInt(Pref + "laps", _laps), 0, LapNames.Length - 1); _preIdx = Mathf.Clamp(PlayerPrefs.GetInt(Pref + "pre", _preIdx), 0, PreNames.Length - 1);
             _prevScale = Time.timeScale > 0 ? Time.timeScale : 1; Time.timeScale = 0; _ui = Ui.Setup;
             Ui2.HideResults();
             Ui2.ShowSetup("Race vs AI", new[] { "Format", "Difficulty", "Laps", "Pre-start" }, new[] { Formats, Skills, LapNames, PreNames },
                 new[] { _format, _skill, _laps, _preIdx },
-                pick => { _format = pick[0]; _skill = pick[1]; _laps = pick[2]; _preIdx = pick[3]; Begin(); },
+                pick =>
+                {
+                    _format = pick[0]; _skill = pick[1]; _laps = pick[2]; _preIdx = pick[3];
+                    PlayerPrefs.SetInt(Pref + "format", _format); PlayerPrefs.SetInt(Pref + "skill", _skill); PlayerPrefs.SetInt(Pref + "laps", _laps); PlayerPrefs.SetInt(Pref + "pre", _preIdx); PlayerPrefs.Save();
+                    Begin();
+                },
                 CloseSetup);
         }
         void CloseSetup() { if (_ui != Ui.Setup) return; _ui = Ui.None; Time.timeScale = _prevScale; if (_ui2 != null) _ui2.HideSetup(); }
@@ -315,7 +323,22 @@ namespace FoilLab
             _showResults = true;
             int me = 0; for (int i = 0; i < d.Count; i++) if (d.Boats[i].IsPlayer) me = d.Boats[i].Place;
             string head = d.Player != null && d.Player.Finished(d.Course) ? (me == 1 ? "You won!" : "You finished " + Ordinal(me)) : "Race over";
-            Ui2.ShowResults(head, _results, Begin, () => Stop(true));
+            Ui2.ShowResults(head, _results, Begin, () => Stop(true), Record(d.Player != null && d.Player.Finished(d.Course), me, d.Player != null ? d.Player.FinishTime : 0));
+        }
+
+        // the player's record per venue, boat, format, difficulty and laps (PlayerPrefs): races, wins, best place, best time
+        string Record(bool finished, int place, double time)
+        {
+            string k = $"{Pref}{FoilLabLaunch.Lake}.{FoilLabLaunch.Boat}.{_format}.{_skill}.{_laps}.";
+            int races = PlayerPrefs.GetInt(k + "races", 0) + 1, wins = PlayerPrefs.GetInt(k + "wins", 0) + (finished && place == 1 ? 1 : 0);
+            int bestPlace = PlayerPrefs.GetInt(k + "place", 0); float bestTime = PlayerPrefs.GetFloat(k + "time", 0);
+            bool newBest = finished && (bestTime <= 0 || time < bestTime);
+            if (finished && (bestPlace == 0 || place < bestPlace)) bestPlace = place;
+            if (newBest) bestTime = (float)time;
+            PlayerPrefs.SetInt(k + "races", races); PlayerPrefs.SetInt(k + "wins", wins); PlayerPrefs.SetInt(k + "place", bestPlace); PlayerPrefs.SetFloat(k + "time", bestTime); PlayerPrefs.Save();
+            string s = $"{Skills[_skill]}, {LapNames[_laps]}: {wins} win{(wins == 1 ? "" : "s")} from {races}";
+            if (bestTime > 0) s += newBest && races > 1 ? $"  ·  new best time {Clock(bestTime)}" : $"  ·  best {Clock(bestTime)}";
+            return s;
         }
 
         void PushHud() { if (_ui2 != null) _ui2.SetHud(_l1, _l2, _hBear, _warn); }
