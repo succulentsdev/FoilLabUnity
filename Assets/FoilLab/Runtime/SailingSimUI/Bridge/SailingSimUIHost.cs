@@ -287,6 +287,9 @@ namespace SailingSim.UI.Bridge
             var siteHost = _siteHost = gameObject.AddComponent<SiteHudHost>();
             siteHost.Begin(_runner, pause, transform);
 
+            // the wind dial: true wind arrow, no-go wedge, point of sail and the one cue to act on (not in the look-dev sandbox)
+            if (!test) WindInstrument.Create(transform, ReadWind);
+
             // race and time-trial messages (start, OCS, splits, new best, finish) go to the live HUD's toast
             var siteHud = GetComponentInChildren<SiteHud>(true) ?? FindFirstObjectByType<SiteHud>(FindObjectsInactive.Include);
             if (siteHud != null) FoilLab.GameToast.Sink = _toastSink = siteHud.Toast;
@@ -309,6 +312,21 @@ namespace SailingSim.UI.Bridge
             if (_dev) return;   // the dev FoilLabHud is on and handles them itself
             if (_keysHelm == null) { _keysHelm = FindFirstObjectByType<ManualHelm>(); if (_keysHelm == null) return; }
             FoilLab.GameHotkeys.Poll(_keysHelm);
+        }
+
+        // AirFlowX/Z is the apparent air velocity in the boat frame (+x bow, +z starboard): the apparent wind comes FROM -AirFlow, the true
+        // wind from -AirFlow minus the boat's own velocity (U surge, W sway; current ignored)
+        WindReading? ReadWind()
+        {
+            var o = _runner != null && _runner.Sim != null ? _runner.Sim.Out : null;
+            if (o == null) return null;
+            if (_keysHelm == null) _keysHelm = FindFirstObjectByType<ManualHelm>();
+            return new WindReading
+            {
+                TwaDeg = Mathf.Atan2((float)(-o.AirFlowZ - o.W), (float)(-o.AirFlowX - o.U)) * Mathf.Rad2Deg,
+                WindKt = (float)o.WindKt, BoatKt = (float)(o.U / SimMath.KT), MainEaseDeg = (float)o.MainEaseDeg, Capsized = o.Capsized,
+                TrimByHand = _keysHelm != null && _keysHelm.Manual && _keysHelm.Level != ManualHelm.Assist.Full,
+            };
         }
 
         SiteHudHost _siteHost;
