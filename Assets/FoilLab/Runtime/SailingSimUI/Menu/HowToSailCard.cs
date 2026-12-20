@@ -41,7 +41,7 @@ namespace SailingSim.UI
             ("Read the wind", "The dial bottom-right shows where the wind comes from (orange arrow). Your boat is the white shape, bow up."),
             ("Stay out of the red", "You cannot sail straight into the wind. Inside the red wedge the sails flap and the boat stops. Fastest is across the wind (beam reach)."),
             ("Steer, then sheet", "Steer with A / D. On Full assists the crew trims the sails for you; Shift adds power, Ctrl eases off. Press 2 or 3 to trim yourself."),
-            ("If you stop or tip over", "Stuck head to wind (\"in irons\")? Steer hard one way and hold it until the sails fill. If you capsize the crew rights the boat in a few seconds."),
+            ("If you stop or tip over", "Stuck head to wind (\"in irons\")? Steer hard one way and hold it until the sails fill. If you capsize the crew rights the boat in a few seconds. Backspace resets you in open water."),
         };
 
         static readonly (string action, string keys)[] Keys =
@@ -53,6 +53,7 @@ namespace SailingSim.UI
             ("Assists: Full / Sport / Sim", "1 / 2 / 3"),
             ("Camera  ·  hide HUD", "C  ·  H"),
             ("Pause  ·  restart  ·  race vs AI", "Esc"),
+            ("Stuck or aground: reset", "Backspace  ·  pad View"),
         };
 
         Canvas _canvas; float _prevScale = 1f;
