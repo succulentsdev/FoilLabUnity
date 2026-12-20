@@ -52,9 +52,9 @@ namespace SailingSim.UI.Helm
                 {
                     Id = id, Name = "Broadcast", Tagline = "Race-broadcast telemetry",
                     Scrim = new Color(0, 0, 0, 0.55f),
-                    Panel = new Color(0.02f, 0.027f, 0.035f, 0.84f), PanelHi = new Color(0.08f, 0.09f, 0.11f, 0.92f),
-                    Line = new Color(1, 1, 1, 0.10f), LineHi = Hex("#FFD21A"),
-                    Text = Hex("#FFFFFF"), TextDim = Hex("#A7ADB5"), TextFaint = Hex("#5D646E"),
+                    Panel = new Color(0.016f, 0.02f, 0.027f, 0.86f), PanelHi = new Color(0.075f, 0.085f, 0.105f, 0.94f),
+                    Line = new Color(1, 1, 1, 0.085f), LineHi = Hex("#FFD21A"),
+                    Text = Hex("#FFFFFF"), TextDim = Hex("#B4BAC2"), TextFaint = Hex("#6B727C"),
                     Accent = Hex("#FFD21A"), AccentInk = Hex("#0A0A0A"), AccentSoft = new Color(1f, 0.82f, 0.1f, 0.14f),
                     Accent2 = Hex("#FF3B3B"), Good = Hex("#29E07A"), Warn = Hex("#FF9F1A"), Danger = Hex("#FF3B3B"),
                     Corner = HelmCorner.Square, Radius = 0, RadiusSmall = 0, AccentEdge = true, CapsLabels = true, LabelTracking = 6f,
@@ -101,7 +101,7 @@ namespace SailingSim.UI.Helm
         }
 
         // ------------------------------------------------------------------ current theme
-        const string PrefKey = "foillab.ui.theme";
+        const string PrefKey = "foillab.ui.theme", MigrateKey = "foillab.ui.theme.broadcastDefault";
         static HelmTheme _current;
         public static event Action<HelmTheme> Changed;
 
@@ -116,7 +116,12 @@ namespace SailingSim.UI.Helm
                 var env = Environment.GetEnvironmentVariable("FOILLAB_UI_THEME");
                 HelmThemeId id;
                 if (!string.IsNullOrEmpty(env) && TryParse(env, out id)) { }
-                else id = (HelmThemeId)Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, 2);
+                else
+                {
+                    // Broadcast is the house style (Grant's pick, 2026-12-20): move every older saved pick over to it once
+                    if (PlayerPrefs.GetInt(MigrateKey, 0) == 0) { PlayerPrefs.SetInt(PrefKey, (int)HelmThemeId.Broadcast); PlayerPrefs.SetInt(MigrateKey, 1); PlayerPrefs.Save(); }
+                    id = (HelmThemeId)Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, (int)HelmThemeId.Broadcast), 0, 2);
+                }
                 return _current = Create(id);
             }
         }

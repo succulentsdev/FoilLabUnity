@@ -287,8 +287,9 @@ namespace SailingSim.UI.Bridge
             var siteHost = _siteHost = gameObject.AddComponent<SiteHudHost>();
             siteHost.Begin(_runner, pause, transform);
 
-            // the wind dial: true wind arrow, no-go wedge, point of sail and the one cue to act on (not in the look-dev sandbox)
-            if (!test) WindInstrument.Create(transform, ReadWind);
+            // the wind compass: point-of-sail ring on the apparent wind, true wind chevron, AWA readout and the one cue to act on
+            // (not in the look-dev sandbox)
+            if (!test) WindCompass.Create(transform, ReadWind);
 
             // race and time-trial messages (start, OCS, splits, new best, finish) go to the live HUD's toast
             var siteHud = GetComponentInChildren<SiteHud>(true) ?? FindFirstObjectByType<SiteHud>(FindObjectsInactive.Include);
@@ -325,6 +326,8 @@ namespace SailingSim.UI.Bridge
             return new WindReading
             {
                 TwaDeg = Mathf.Atan2((float)(-o.AirFlowZ - o.W), (float)(-o.AirFlowX - o.U)) * Mathf.Rad2Deg,
+                AwaDeg = Mathf.Atan2((float)-o.AirFlowZ, (float)-o.AirFlowX) * Mathf.Rad2Deg,
+                AppKt = (float)(System.Math.Sqrt(o.AirFlowX * o.AirFlowX + o.AirFlowZ * o.AirFlowZ) / SimMath.KT),
                 WindKt = (float)o.WindKt, BoatKt = (float)(o.U / SimMath.KT), MainEaseDeg = (float)o.MainEaseDeg, Capsized = o.Capsized,
                 TrimByHand = _keysHelm != null && _keysHelm.Manual && _keysHelm.Level != ManualHelm.Assist.Full,
             };

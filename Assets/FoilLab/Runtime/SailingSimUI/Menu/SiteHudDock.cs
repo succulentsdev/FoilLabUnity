@@ -16,6 +16,7 @@ namespace SailingSim.UI
     public sealed partial class SiteHud
     {
         static readonly (string id, string label)[] Cams = { ("follow", "Follow"), ("bow", "Foil"), ("fpv", "Helm"), ("orbit", "Orbit") };
+        const float CompassW = 248f;   // WindCompass.Size
         const float TeleH = 96f, LiftBarW = 118f, LiftBarMax = 150f, TillBarW = 200f, TillBarN = 120f;
 
         sealed class CamBtn { public string Id; public Image Box, Border; public RectTransform IconOff, IconOn; public TMP_Text Label; public bool Hover; public int State = -1; }
@@ -139,7 +140,14 @@ namespace SailingSim.UI
             // SPEED: the hero
             float c0 = Cell("Speed", 250);
             _nSpeed = Num(c0 + 12, 20, 180, 68, 1, null, out _tSpeedTxt);
-            Unit(_tele, c0 + 198, 56, "kt", 15);
+            if (th.Id == HelmThemeId.Broadcast)
+            {
+                // broadcast hero number: italic like the title type, unit in the signal colour, a short accent tab over the cell
+                _tSpeedTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
+                var u = Unit(_tele, c0 + 196, 56, "KTS", 14); u.color = th.Accent;
+                var tab = HelmKit.Fill(_tele, "Tab", th.Accent); SiteKit.At(tab.rectTransform, c0 + 16, 0, 40, 3);
+            }
+            else Unit(_tele, c0 + 198, 56, "kt", 15);
 
             // RIDE (cm) + state chip
             float c1 = Cell("Ride", 150);
@@ -218,7 +226,7 @@ namespace SailingSim.UI
             if (W == _lw && pn == _lpn && _dev == _ldev && _dockKey == 0) return;
             _lw = W; _lpn = pn; _ldev = _dev; _dockKey = 0;
             float left = Edge + _menuW + 12 + _hideW + 12 + (_dev ? _camsW + 12 : 0);
-            float right = W - Edge - (pn ? PanelW + Edge : 0);
+            float right = W - Edge - (pn ? PanelW + Edge : CompassW + 12);   // the wind compass owns the bottom-right corner
             bool fits = right - left >= _teleW;
             Vector2 pos = fits ? new Vector2(Mathf.Clamp(Mathf.Floor((W - _teleW) / 2), left, right - _teleW), Edge)
                                : new Vector2(Edge, Edge + 42 + 10);   // no room: the plate sits above the dock

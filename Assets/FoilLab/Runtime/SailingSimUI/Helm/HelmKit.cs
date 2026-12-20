@@ -38,6 +38,15 @@ namespace SailingSim.UI.Helm
         public static Image Panel(Transform parent, string name, HelmTheme t, bool small = false, bool raycast = true, bool accentEdge = false)
         {
             var img = UIKit.Img(parent, name, CornerSprite(t, small), t.Panel, true, raycast);
+            if (t.Id == HelmThemeId.Broadcast)
+            {
+                // broadcast slab: a faint top-down sheen and a 1 px top highlight, so the black reads as a lit surface, not a hole
+                var sheen = SiteKit.Fill(img.transform, "Sheen", SiteKit.Gradient("helm-bc-sheen", 4, 64, (u, v) => new Color(1, 1, 1, 0.07f * Mathf.Clamp01(1f - v / 0.55f) * Mathf.Clamp01(1f - v / 0.55f))));
+                sheen.raycastTarget = false;
+                var hi = UIKit.Img(img.transform, "TopHi", null, new Color(1, 1, 1, 0.11f));
+                var hr = hi.rectTransform; hr.anchorMin = new Vector2(0, 1); hr.anchorMax = new Vector2(1, 1); hr.pivot = new Vector2(0.5f, 1);
+                hr.sizeDelta = new Vector2(0, 1); hr.anchoredPosition = Vector2.zero;
+            }
             var b = UIKit.Img(img.transform, "Border", HairSprite(t, small), t.Line, true); UIKit.Stretch(b.rectTransform);
             if (accentEdge && t.AccentEdge)
             {
