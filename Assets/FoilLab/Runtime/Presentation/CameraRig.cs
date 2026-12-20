@@ -42,6 +42,8 @@ namespace FoilLab
         [SerializeField] bool manageFov = true;
         [Tooltip("Keep helm optics steady and use a longer lens for chase and waterline views. Scroll zoom remains available.")]
         [SerializeField] bool realisticLenses = true;
+        [Tooltip("Degrees the chase lens widens at speed (0 = fixed lens).")]
+        [SerializeField] float ChaseSpeedFov = 6f;
         [SerializeField, Range(45f, 55f)] float chaseVerticalFov = 50f;
         [SerializeField, Range(45f, 55f)] float waterlineVerticalFov = 55f;
         [Tooltip("Vertical FOV for promo / cinematic / store-page shots (28-38). The chase distance scales out with it, so the framing holds while the lens tightens.")]
@@ -448,7 +450,14 @@ namespace FoilLab
         {
             if (realisticLenses)
             {
-                if (p == Preset.Follow) return ChaseFov;
+                // the chase lens widens up to 6 deg with speed (smoothstep from 6 kt over the class's span); the framing keeps the boat's size,
+                // so the camera closes in and the water and shore rush past harder: the main sense-of-speed cue from behind the boat
+                if (p == Preset.Follow)
+                {
+                    double span = prof != null && prof.SpeedFovSpanKt > 1 ? prof.SpeedFovSpanKt : 20;
+                    double k = Clamp((speedKt - 6) / span, 0, 1);
+                    return ChaseFov + (PromoShot ? 0 : ChaseSpeedFov * k * k * (3 - 2 * k));
+                }
                 if (p == Preset.LowWater) return PromoShot ? promoVerticalFov : waterlineVerticalFov;
                 if (p == Preset.Fpv)
                 {   // the player's Helm lens (Options, default 45 deg), widening a little with speed: +4 deg from 6 kt over the class's
