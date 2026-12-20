@@ -1,5 +1,6 @@
 // SailingSettings.cs - player options shared by the main menu and pause overlay. PlayerPrefs-backed.
-// Master volume drives AudioListener.volume; Music / Sfx are stored for your mixer or audio code to read.
+// Master volume drives AudioListener.volume (and is mirrored to the runtime's own "foillab.opt.vol", which re-applies it when the window
+// regains focus). Sfx is read by the boat audio (GameOptionsBridge). Music is stored only: the game has no music yet.
 using System;
 using UnityEngine;
 
@@ -14,6 +15,8 @@ namespace SailingSim.UI
         static bool _hints = true;
 
         public static event Action Changed;
+        /// <summary>Set by FoilLab.Runtime at boot: push the game's own "foillab.opt.*" options (display, camera, controls) to the engine.</summary>
+        public static Action ApplyGameOptions;
 
         public static float MasterVolume { get { Load(); return _master; } set { Load(); _master = Mathf.Clamp01(value); Commit(); } }
         public static float MusicVolume { get { Load(); return _music; } set { Load(); _music = Mathf.Clamp01(value); Commit(); } }
@@ -61,6 +64,7 @@ namespace SailingSim.UI
         static void Apply()
         {
             AudioListener.volume = _master;
+            PlayerPrefs.SetFloat("foillab.opt.vol", _master);   // one master volume: the runtime's focus handler restores this value
             if (_quality >= 0 && _quality < QualitySettings.names.Length && _quality != QualitySettings.GetQualityLevel())
                 QualitySettings.SetQualityLevel(_quality, true);
         }
@@ -78,6 +82,10 @@ namespace SailingSim.UI
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { _loaded = false; Changed = null; }
+        static void ResetStatics() { _loaded = false; Changed = null; ApplyGameOptions = null; }
+
+        // after the runtime's own BeforeSceneLoad options pass, so the saved master volume holds from the first frame of the menu
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot() { Load(); }
     }
 }
