@@ -35,6 +35,9 @@ namespace FoilLab.Sim
         public bool TillerInteract;
         /// <summary>The player is looking at the tiller (or, with no model to look at, standing at its station): E may grab it.</summary>
         public bool TillerTarget;
+        /// <summary>Auto-crew lean (RailLock only; UseAutoLean off = the keys decide), 0..1. 0 sat out on the rail (hiked), 1 fully out on the wire. The crew moves to it at once: the caller rate-limits it.</summary>
+        public bool UseAutoLean;
+        public double AutoLean;
     }
 
     public sealed class CatamaranCrewModel
@@ -59,6 +62,9 @@ namespace FoilLab.Sim
         public double WalkBrakeTime { get; set; } = 0.001;
         public const double TillerForeAftNorm = -0.92;
         public const double TrapezeHangExtension = 0.85;
+        /// <summary>The crew's lean now, 0..1: 0 = sat out on the rail (hiked), 1 = fully out on the trapeze wire. Only these two positions.</summary>
+        public double LeanLevel => IsCrossing || Stance != CatamaranCrewStance.Trapeze ? 0.0
+            : Clamp(TrapezeExtension / TrapezeHangExtension, 0.0, 1.0);
 
         public bool AtTiller { get; private set; }
         public bool NearTiller { get; private set; }
@@ -307,6 +313,23 @@ namespace FoilLab.Sim
                 }
             }
 
+            // Auto-crew: sat out on the rail (hiked) or out on the trapeze wire. Lean 0..1 is the wire extension: the weight moves out along the wire
+            bool autoLean = railLock && cmd.UseAutoLean && !IsCrossing && !SteppingIn && !AtTiller && Stance != CatamaranCrewStance.OnTrampoline;
+            double leanCrouch = 0.0;
+            if (autoLean)
+            {
+                double L = Clamp(Finite(cmd.AutoLean, 0.0), 0.0, 1.0);
+                if (Stance != CatamaranCrewStance.Trapeze && L >= 0.02)
+                {   // hook on
+                    Stance = CatamaranCrewStance.Trapeze; LateralNorm = ActiveSide; _inboardHoldT = 0.0;
+                }
+                else if (Stance == CatamaranCrewStance.Trapeze && L < 0.005)
+                {   // unhook back onto the rail
+                    Stance = CatamaranCrewStance.Hiking; LateralNorm = ActiveSide; TrapezeExtension = 0.0; _inboardHoldT = 0.0;
+                }
+                if (Stance == CatamaranCrewStance.Trapeze) TrapezeExtension = L * TrapezeHangExtension;
+            }
+
             if (dt > 0.0)
             {
                 bool trapRailRelative = Stance == CatamaranCrewStance.Trapeze && !IsCrossing && cmd.RailRelativeTrapeze;
@@ -415,8 +438,9 @@ namespace FoilLab.Sim
                             if (railLock)
                             {   // hung out on the wire; Ctrl crouches (draws you in toward the rail), release to hang out again; E unhooks
                                 _pullingInFromTrapeze = false;
-                                TrapezeExtension = MoveToward(TrapezeExtension, cmd.CrouchHeld ? 0.0 : TrapezeHangExtension,
-                                    (cmd.CrouchHeld ? WireRetractSpeed : WireExtendSpeed) * dt);
+                                if (!autoLean)
+                                    TrapezeExtension = MoveToward(TrapezeExtension, cmd.CrouchHeld ? 0.0 : TrapezeHangExtension,
+                                        (cmd.CrouchHeld ? WireRetractSpeed : WireExtendSpeed) * dt);
                                 _inboardHoldT = 0.0;
                                 break;
                             }
@@ -482,7 +506,7 @@ namespace FoilLab.Sim
                 double wk = railLock ? 1.0 : 1.0 - Math.Exp(-dt / 0.14);   // the player's crew (RailLock): no easing, the pose is there at once
                 WireBlend += (wantWire - WireBlend) * wk;
 
-                double wantCrouch = (cmd.CrouchHeld || _pullingInFromTrapeze) ? 1.0 : 0.0;
+                double wantCrouch = autoLean ? leanCrouch : (cmd.CrouchHeld || _pullingInFromTrapeze) ? 1.0 : 0.0;
                 if (SteppingIn) wantCrouch = Math.Max(wantCrouch, StepIn < StepLegStart ? 1.0 : 1.0 - Smooth01((StepIn - StepLegStart) / (1.0 - StepLegStart)));   // crouched, rising as you sit
                 double ck = railLock ? 1.0 : 1.0 - Math.Exp(-dt / 0.08);
                 CrouchBlend += (wantCrouch - CrouchBlend) * ck;

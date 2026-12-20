@@ -1,5 +1,5 @@
-// CatamaranCrewController.cs — Interactive 2D WASD trampoline, Ctrl crouch, rail-relative A/D trapeze rail-walking,
-// W/S wire extension, and world-anchored [E] interact prompt on the trapeze wire, scoped exclusively to small beach
+// CatamaranCrewController.cs — The small-cat crew under the player's weight control: S out / W in (trampoline, rail, wire), Q / E aft / fore,
+// Ctrl crouch, A/D always the tiller (ManualHelm), and a world-anchored interact prompt on the trapeze wire, scoped exclusively to small beach
 // catamarans ("hobie", "hobie16", "nacra17"). Auto-hooks into scenes with SimRunner without modifying FoilLab.unity.
 using FoilLab.Sim;
 using UnityEngine;
@@ -15,14 +15,16 @@ namespace FoilLab
         public static bool ManualOverrideActive => ActiveInstance != null && ActiveInstance.IsSmallCatActive && ActiveInstance.ManualCrewActive;
         /// <summary>A small cat is the active boat: Ctrl never sheets (it steps off the rail / crouches) and the mouse wheel sheets.</summary>
         public static bool SmallCatActiveNow => ActiveInstance != null && ActiveInstance.IsSmallCatActive;
-        /// <summary>Crew in hand and off the rail, free on the trampoline (not at the tiller): WASD walk, nobody is steering or trimming.</summary>
-        public static bool PlayerWalking => ManualOverrideActive && ActiveInstance._model.Stance == CatamaranCrewStance.OnTrampoline && !ActiveInstance._model.AtTiller;
-        /// <summary>The player has the boat: sat on the rail, trapezed, at the tiller, or the auto crew has it. A/D steer, the wheel sheets.</summary>
-        public static bool HelmingNow => SmallCatActiveNow && !PlayerWalking;
-        /// <summary>Right mouse held: the wheel zooms the camera instead of trimming the sheets.</summary>
-        public static bool WheelZoomsCamera => Mouse.current != null && Mouse.current.rightButton.isPressed;
-        /// <summary>The wheel trims the sheets: small cat, steering from the rail / trapeze / tiller, right mouse not held.</summary>
-        public static bool WheelSheets => HelmingNow && !WheelZoomsCamera;
+        /// <summary>A small cat is sailing: you always have the tiller extension (A/D) and the main (the wheel), wherever the crew is.</summary>
+        public static bool HelmingNow => SmallCatActiveNow;
+        /// <summary>The wheel trims the main: small cat, the player sailing her (RMB steering included: zoom is on - / =).</summary>
+        public static bool WheelSheets => HelmingNow;
+
+        // Lean (see CatAutoLean): 0 sat out on the rail (hiked) .. 1 out on the trapeze wire. HUD and camera read these.
+        public static bool LeanValid { get; private set; }
+        public static float LeanNow { get; private set; }
+        public static float LeanNeed { get; private set; }
+        public static bool LeanAutoDriven { get; private set; }
 
         [Header("References")]
         [SerializeField] SimRunner runner;
@@ -39,18 +41,22 @@ namespace FoilLab
         [SerializeField] bool showCrewFigure = true;
 
         [Header("Configurable Controls")]
-        [SerializeField] Key foreKey = Key.W;
-        [SerializeField] Key aftKey = Key.S;
-        [SerializeField] Key portKey = Key.A;
-        [SerializeField] Key starboardKey = Key.D;
-        [SerializeField] Key slideLeftKey = Key.Q;    // on the rail / wire: Q slides you screen-left, E screen-right (camera-relative, so it holds on both tacks)
-        [SerializeField] Key slideRightKey = Key.E;
+        // A/D are always the tiller (ManualHelm); the crew is on S (out) / W (in) and Q / E (aft / fore), in every view
+        [SerializeField] Key outKey = Key.S;    // always out: trampoline -> rail -> wire
+        [SerializeField] Key inKey = Key.W;     // always in: wire -> rail -> trampoline, and on across it to the far side
+        [SerializeField] Key aftKey = Key.Q;
+        [SerializeField] Key foreKey = Key.E;
         [SerializeField] Key trapezeInteractKey = Key.F;
-        [SerializeField] Key crouchKey = Key.LeftCtrl;
+        [SerializeField] Key outAltKey = Key.LeftShift;   // Shift: out, like S (rail -> wire, and out across the trampoline)
+        [SerializeField] Key outAltKey2 = Key.RightShift;
+        [SerializeField] Key crouchKey = Key.LeftCtrl;   // Ctrl: in, like W (hold to come in off the wire, tap off the rail); crouches on the trampoline
         [SerializeField] Key altCrouchKey = Key.RightCtrl;
         [SerializeField] Key crossTrampolineKey = Key.R;   // Space is the mainsheet dump (ManualHelm)
 
         readonly CatamaranCrewModel _model = new CatamaranCrewModel();
+        readonly CatAutoLean _lean = new CatAutoLean();
+        bool _leanOutHeld, _leanInHeld;   // the player's lean keys while the auto-crew has the weight (Shift / Ctrl, or S / W without the realistic controls)
+        double _rollRateLee;
         Transform _visRoot, _figure, _vest, _head, _hips, _ringTrStbd, _ringTrPort;
         readonly Transform[] _thighs = new Transform[2], _shins = new Transform[2];
         readonly Transform[] _upperArms = new Transform[2], _forearms = new Transform[2], _hands = new Transform[2];
@@ -62,9 +68,11 @@ namespace FoilLab
         bool _initializedForBoat;
         string _activeClassId;
         bool _pendingInteractTrap, _pendingCrouchPress, _pendingCross, _heldCrouch;
-        bool _pendingStepOff, _pendingTiller, _pendingSnapRail, _ctrlLatch;
+        bool _pendingStepOff, _pendingTiller, _ctrlLatch;
         CameraRig.Preset _prevPreset = CameraRig.Preset.Follow;
         float _heldForeAft, _heldLateral;
+        const float WireHoldS = 0.4f;   // hold out (S / Shift) this long to go out on the wire, in (W / Ctrl) to come in off it
+        float _outHoldT, _inHoldT;
 
         bool _promptVisibleThisFrame, _promptTrapezed, _promptIsJib;
         string _promptTillerText;
@@ -192,8 +200,8 @@ namespace FoilLab
             if (runner != null && runner.Settings != null && runner.Settings.controls != null)
                 _jibFurlTarget = runner.Settings.controls.JibFurl > 0.5 ? 1f : 0f;
             _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
-            _pendingStepOff = _pendingTiller = _pendingSnapRail = _ctrlLatch = false;
-            _heldForeAft = _heldLateral = 0f;
+            _pendingStepOff = _pendingTiller = _ctrlLatch = false;
+            _heldForeAft = _heldLateral = 0f; _outHoldT = _inHoldT = 0f;
             _promptVisibleThisFrame = false;
             if (rigView == null) rigView = FindFirstObjectByType<BoatRigView>();
             if (runner == null || runner.Sim == null) { _initializedForBoat = false; return; }
@@ -210,6 +218,9 @@ namespace FoilLab
             _model.Reset(runner.Sim.Boat, o != null && o.CrewSide != 0 ? o.CrewSide : 1,
                 o != null ? o.CrewMode : runner.Sim.Ctl.CrewMode,
                 runner.Sim.Ctl.CrewX);
+            _lean.Reset(_model.LeanLevel);
+            _leanOutHeld = _leanInHeld = false; _rollRateLee = 0;
+            LeanValid = false;
             _initializedForBoat = true;
             runner.Sim.DirectCrew = manualCrewActive ? _model.ToDirectCrewInput(runner.Sim.Boat) : default;
         }
@@ -230,41 +241,63 @@ namespace FoilLab
             if (!LiveGameplayActive)
             {
                 _pendingInteractTrap = _pendingCrouchPress = _pendingCross = _heldCrouch = false;
-                _pendingStepOff = _pendingTiller = _pendingSnapRail = _ctrlLatch = _tillerLook = _tillerGrabOk = false;
-                _heldForeAft = _heldLateral = 0f;
+                _pendingStepOff = _pendingTiller = _ctrlLatch = _tillerLook = _tillerGrabOk = false;
+                _heldForeAft = _heldLateral = 0f; _outHoldT = _inHoldT = 0f;
+                if (runner != null && runner.Sim != null) runner.Sim.CrewBalanceInput = 0.0;
+                _leanOutHeld = _leanInHeld = false;
                 return;
             }
             if (!_initializedForBoat || !string.Equals(_activeClassId, runner.Sim.Boat.Id, System.StringComparison.OrdinalIgnoreCase))
                 OnBoatRebuilt();
 
-            // Rail-locked scheme. On the rail (sat out or trapezed) and at the tiller, A/D steer and the wheel sheets (ManualHelm); Q/E slide you
-            // screen-left / right along the rail (RailSlide), R crosses the trampoline, Space dumps the main. W climbs: wire -> rail -> 1st-person WASD walking; S goes back down: rail -> wire (F also hooks / unhooks).
-            // Ctrl crouches on the wire (weight inboard). Walking, WASD move you, Ctrl crouches, F takes the tiller (or furls the jib); walk into the rail to sit on it again.
+            // Rail-locked scheme, the same in every view. A/D steer and the wheel trims the main wherever you are (ManualHelm). S always takes
+            // you out (trampoline -> rail -> wire), W always in (wire -> rail -> trampoline); on the trampoline W / S walk you across: S toward
+            // the windward rail (walk into it and you sit on it), W away from it, through the centre to the far rail, which is a cross.
+            // Q / E move you aft / fore: scooch along the rail, shuffle on the wire, walk on the trampoline. R crosses outright, Ctrl crouches
+            // (on the wire it draws you in), F hooks / unhooks or takes the tiller / furls the jib, Space dumps the main.
             var kb = Keyboard.current;
-            float fa = (KeyHeld(kb, foreKey) ? 1f : 0f) - (KeyHeld(kb, aftKey) ? 1f : 0f);
-            float slide = (KeyHeld(kb, slideRightKey) ? 1f : 0f) - (KeyHeld(kb, slideLeftKey) ? 1f : 0f);   // screen-right +
+            // Arcade (default): the crew finds the weight spot itself; no crew keys. Realistic: Shift out, Ctrl in / crouch, W S Q E shuffle along
+            // the rail relative to the camera (see CameraRelativeShuffle). Shift / Ctrl + wheel are the main / jib sheets (ManualHelm), so a wheel
+            // turn while one is held cancels its crew action until it is let go.
+            bool realistic = FoilLabSettings.RealisticControls;
+            if (!realistic && manualCrewActive) EnableManualCrew(false);
+            bool rawShift = realistic && KeyHeld(kb, outAltKey, outAltKey2), rawCtrl = realistic && KeyHeld(kb, crouchKey, altCrouchKey);
+            if (FoilLabInput.Scroll != 0f) { if (rawShift) _shiftScrolled = true; if (rawCtrl) _ctrlScrolled = true; }
+            if (!rawShift) _shiftScrolled = false;
+            if (!rawCtrl) _ctrlScrolled = false;
+            bool shiftHeld = rawShift && !_shiftScrolled;
+            float foreAft = 0f, outAmt = shiftHeld ? 1f : 0f;   // foreAft +1 toward the bow; outAmt +1 toward the windward rail (out), -1 in
+            float latMove = 0f;   // the move keys' push toward / away from the windward rail: these (not Shift / Ctrl) take the weight from the auto-crew
+            if (realistic) { CameraRelativeMove(kb, out foreAft, out float lat); latMove = lat; outAmt = Mathf.Clamp(outAmt + lat, -1f, 1f); }
+            float inOut = outAmt > 0.5f ? 1f : outAmt < -0.5f ? -1f : 0f;       // +1 out
+            // Lean while the auto-crew has the weight: Shift out / Ctrl in (realistic), or S out / W in (arcade). The auto-crew keeps its lean for a few
+            // seconds after the key is let go, so a gust you can see coming can be met before the hull lifts. (The sim's own balance lever is not used.)
+            runner.Sim.CrewBalanceInput = 0.0;
+            if (realistic) { _leanOutHeld = shiftHeld; _leanInHeld = rawCtrl && !_ctrlScrolled; }
+            else { _leanOutHeld = KeyHeld(kb, Key.S); _leanInHeld = KeyHeld(kb, Key.W); }
             bool wasManual = manualCrewActive;
-            bool upPressed = KeyPressed(kb, foreKey), downPressed = KeyPressed(kb, aftKey);
-            float lat = (KeyHeld(kb, starboardKey) ? 1f : 0f) - (KeyHeld(kb, portKey) ? 1f : 0f);
+            bool latIn = inOut < 0f;
+            bool inPressed = latIn && !_prevLatIn;
+            _prevLatIn = latIn;
             bool interactE = KeyPressed(kb, trapezeInteractKey);
-            bool ctrlHeld = KeyHeld(kb, crouchKey, altCrouchKey);
-            bool ctrlPressed = KeyPressed(kb, crouchKey) || KeyPressed(kb, altCrouchKey);
-            bool cross = KeyPressed(kb, crossTrampolineKey);
+            bool ctrlHeld = rawCtrl && !_ctrlScrolled;
+            bool ctrlPressed = realistic && (KeyPressed(kb, crouchKey) || KeyPressed(kb, altCrouchKey));
+            bool cross = realistic && KeyPressed(kb, crossTrampolineKey);
             if (!ctrlHeld) _ctrlLatch = false;
+            bool outHeld = inOut > 0f, inHeld = ctrlHeld || latIn;
+            float pOut = _outHoldT, pIn = _inHoldT;
+            _outHoldT = outHeld ? _outHoldT + Time.deltaTime : 0f;
+            _inHoldT = inHeld ? _inHoldT + Time.deltaTime : 0f;
+            bool outFire = pOut < WireHoldS && _outHoldT >= WireHoldS, inFire = pIn < WireHoldS && _inHoldT >= WireHoldS;
 
             if (KeyPressed(kb, Key.Tab)) ToggleFirstPerson();
 
             bool jibToggle = interactE && JibPromptAvailable();
             if (jibToggle) _jibFurlTarget = _jibFurlTarget > 0.5f ? 0f : 1f;
 
-            // taking the crew from the auto-crew: put them on the rail first, so the rail commands below have a rail to act on
-            bool takeCrew = !manualCrewActive && (fa != 0f || slide != 0f || cross || ctrlPressed || (interactE && !jibToggle));
-            if (takeCrew)
-            {
+            // a move key (W S Q E), cross or interact takes the crew from the auto-crew; from then on the weight is yours. Shift / Ctrl alone only lean
+            if (!manualCrewActive && (Mathf.Abs(latMove) > 0.5f || foreAft != 0f || cross || (interactE && !jibToggle)))
                 EnableManualCrew(true);
-                if (_model.Stance == CatamaranCrewStance.OnTrampoline)
-                    _model.SnapToRail(runner.Sim.St.TackSide);
-            }
 
             bool onTramp = _model.Stance == CatamaranCrewStance.OnTrampoline;
             _tillerAnchorU = default;
@@ -272,15 +305,13 @@ namespace FoilLab
             _tillerLook = look && !_model.AtTiller;
             if (manualCrewActive)
             {
-                if (onTramp && cameraRig != null && cameraRig.Current != CameraRig.Preset.Fpv)
-                    _pendingSnapRail = true;   // walking and tillering are 1st person; leaving it sits you back on the rail
-
-                // W climbs the ladder (wire -> rail -> walking), S goes back down (rail -> wire); taps only, and not on the frame the crew was taken
+                // the wire is a press and hold (WireHoldS) either way, so a tap never throws you out or pulls you in by accident;
+                // in off the rail onto the trampoline is a tap (W or Ctrl). Not on the frame the crew was taken
                 if (wasManual && !_model.IsCrossing)
                 {
-                    if (upPressed && _model.Stance == CatamaranCrewStance.Trapeze) _pendingInteractTrap = true;
-                    else if (upPressed && _model.Stance == CatamaranCrewStance.Hiking) { _pendingStepOff = true; EnterFirstPerson(); }
-                    else if (downPressed && _model.Stance == CatamaranCrewStance.Hiking) _pendingInteractTrap = true;
+                    if (inFire && _model.Stance == CatamaranCrewStance.Trapeze) _pendingInteractTrap = true;   // in off the wire, onto the rail
+                    else if ((inPressed || ctrlPressed) && _model.Stance == CatamaranCrewStance.Hiking) _pendingStepOff = true;   // in off the rail, onto the trampoline
+                    else if (outFire && _model.Stance == CatamaranCrewStance.Hiking) _pendingInteractTrap = true;   // out onto the wire
                 }
                 if (interactE && !jibToggle)
                 {
@@ -290,47 +321,38 @@ namespace FoilLab
                 if (cross && !onTramp) _pendingCross = true;
             }
 
-            if (manualCrewActive && onTramp && !_model.AtTiller && cameraRig != null && cameraRig.Current == CameraRig.Preset.Fpv && (fa != 0f || lat != 0f))
-            {   // walking is relative to where you look: W goes toward the view, D to its right
-                float y = (float)(cameraRig.HeadYawDeg * Mathf.Deg2Rad), cy = Mathf.Cos(y), sy = Mathf.Sin(y);
-                float rf = fa * cy - lat * sy, rr = fa * sy + lat * cy;
-                float m = Mathf.Sqrt(rf * rf + rr * rr);
-                if (m > 1f) { rf /= m; rr /= m; }
-                fa = rf; lat = rr;
-            }
-            if (!onTramp) fa = RailSlide(slide);   // on the rail / wire: Q / E slide you screen-left / right along it
-            else _slideDir = 0;
-            _heldForeAft = fa;
-            _heldLateral = onTramp ? lat : 0f;   // A/D are the rudder; they strafe only on the open trampoline
-            _heldCrouch = ctrlHeld && !_ctrlLatch && _model.Stance != CatamaranCrewStance.Hiking;   // crouch on the wire (draws you in, weight inboard) or the tramp
+            int windward = runner.Sim.St.TackSide < 0 ? -1 : 1;   // the side the crew sits out on (SnapToRail's side)
+            _heldForeAft = foreAft;
+            _heldLateral = onTramp && !_model.AtTiller ? outAmt * windward : 0f;   // trampoline: toward the windward rail (camera-relative move or Shift), or away from it
+            // crouch on the trampoline; on the wire, holding in (W / Ctrl) crouches you in toward the rail while the hold runs, then the unhook
+            // steps you in (CatamaranCrewModel.StepIn). Let go early and you straighten back out on the wire
+            _heldCrouch = (ctrlHeld && !_ctrlLatch && onTramp) || (inHeld && _model.Stance == CatamaranCrewStance.Trapeze && !_model.IsCrossing);
         }
 
-        int _slideDir;   // +1: screen-right is toward the bow; latched while Q / E are held so a camera swing mid-slide can't reverse it
+        bool _shiftScrolled, _ctrlScrolled, _prevLatIn;
 
-        /// <summary>Q / E (screen-left / right, slideRight +1 = right) to a fore-aft slide (+1 = toward the bow), from where the camera looks.
-        /// Facing across the boat, screen-right is the bow on one tack and the stern on the other; looking along the boat (the rail view
-        /// eased to the bow), E slides toward where you look and Q away.</summary>
-        float RailSlide(float slideRight)
+        /// <summary>The move keys as a push on the screen (up = into it, right = right), then onto the boat: foreAft +1 toward the bow, lateral +1
+        /// toward the windward rail. Keys: W S Q E, or W A S D with native WASD (FoilLabSettings.NativeWasd). Looking forward W goes forward, looking
+        /// aft W goes aft, looking out over the windward rail W goes out. The boat's windward rail is side TackSide (SnapToRail's side).</summary>
+        void CameraRelativeMove(Keyboard kb, out float foreAft, out float lateral)
         {
-            if (slideRight == 0f) { _slideDir = 0; return 0f; }
-            if (_slideDir == 0)
-            {
-                _slideDir = 1;
-                var cam = Camera.main;
-                if (cam != null && runner != null)
-                {
-                    runner.GetInterpolatedPose(out _, out var br);
-                    Vector3 bow = br * SimToUnity.Point(1, 0, 0); bow.y = 0f;
-                    Vector3 rt = cam.transform.right, fw = cam.transform.forward; rt.y = 0f; fw.y = 0f;
-                    if (bow.sqrMagnitude > 1e-6f && rt.sqrMagnitude > 1e-6f && fw.sqrMagnitude > 1e-6f)
-                    {
-                        bow.Normalize();
-                        float dr = Vector3.Dot(rt.normalized, bow), df = Vector3.Dot(fw.normalized, bow);
-                        _slideDir = Mathf.Abs(dr) > 0.35f ? (dr > 0f ? 1 : -1) : (df >= 0f ? 1 : -1);
-                    }
-                }
-            }
-            return slideRight * _slideDir;
+            foreAft = lateral = 0f;
+            if (kb == null) return;
+            bool native = FoilLabSettings.NativeWasd;
+            float x = (KeyHeld(kb, native ? Key.D : Key.E) ? 1f : 0f) - (KeyHeld(kb, native ? Key.A : Key.Q) ? 1f : 0f);
+            float y = (KeyHeld(kb, Key.W) ? 1f : 0f) - (KeyHeld(kb, Key.S) ? 1f : 0f);
+            if (x == 0f && y == 0f) return;
+            var cam = Camera.main;
+            if (cam == null || runner == null) { foreAft = y; lateral = x; return; }
+            runner.GetInterpolatedPose(out _, out var br);
+            int windward = runner.Sim.St.TackSide < 0 ? -1 : 1;
+            Vector3 bow = br * Vector3.right, outward = br * Vector3.back * windward, cf = cam.transform.forward, cr = cam.transform.right;
+            bow.y = outward.y = cf.y = cr.y = 0f;
+            if (bow.sqrMagnitude < 1e-4f || cf.sqrMagnitude < 1e-4f || cr.sqrMagnitude < 1e-4f) { foreAft = y; lateral = x; return; }   // camera straight up / down
+            Vector3 move = cf.normalized * y + cr.normalized * x;
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            foreAft = Vector3.Dot(move, bow.normalized);
+            lateral = Vector3.Dot(move, outward.normalized);
         }
 
         const float TillerReach = 3.4f, TillerLookSlackM = 0.18f, TillerLookConeDeg = 9f;
@@ -396,20 +418,12 @@ namespace FoilLab
             if (!manualCrewActive)
             {
                 _pendingInteractTrap = _pendingCrouchPress = _pendingCross = false;
-                _pendingStepOff = _pendingTiller = _pendingSnapRail = false;
-                int side = o.CrewSide != 0 ? o.CrewSide : sim.St.TackSide;
-                _model.SetStance((CatamaranCrewStance)Mathf.Clamp((int)o.CrewMode, 0, 2), side);
-                _model.SetNormalizedPosition(sim.Ctl.CrewX, side * 0.85, o.CrewMode == CrewMode.Trapeze ? 0.9 : 0.0);
-                _model.Step(sim.Boat, side, default, dt);
-                sim.DirectCrew = default;
+                _pendingStepOff = _pendingTiller = false;
+                StepAutoCrew(sim, o, dt);
                 return;
             }
+            UpdateLeanReadout(sim, o, dt, false);
 
-            if (_pendingSnapRail)
-            {
-                _pendingSnapRail = false;
-                if (_model.Stance == CatamaranCrewStance.OnTrampoline) _model.SnapToRail(sim.St.TackSide);
-            }
 
             var cmd = new CatamaranCrewCommand
             {
@@ -442,6 +456,65 @@ namespace FoilLab
                 runner.Settings.controls.CrewMode = direct.Mode;
                 runner.Settings.controls.CrewX = direct.ForeAftNorm;
             }
+        }
+
+        // The auto-crew: locked to the rail (or the wire), the weight moving slowly (CatAutoLean). It leans out only as the windward hull flies or is
+        // on the edge of it; the player's lean keys override it and are held a few seconds. The pose drives the sim (DirectCrew), so the weight on the
+        // boat and the body on screen are the same continuous thing.
+        void StepAutoCrew(FoilSim sim, SimOutput o, double dt)
+        {
+            if (o == null) return;
+            int side = sim.St.TackSide < 0 ? -1 : 1;
+            if (_model.Stance == CatamaranCrewStance.OnTrampoline && !_model.IsCrossing)
+            {   // taking the weight from a walk on the trampoline, or the boat's first step: sit on the windward rail
+                _model.SnapToRail(side);
+                _lean.Reset(0.0);
+            }
+            UpdateLeanReadout(sim, o, dt, true);
+            double target = CatAutoLean.ForeAftTarget(o.SpeedKt, o.BowImmersion);
+            var cmd = new CatamaranCrewCommand
+            {
+                RailLock = true,
+                AutoCrossOnTack = autoCrossOnTack,
+                ForeAftInput = CatAutoLean.ForeAftInput(_model.ForeAftNorm, target),
+                UseAutoLean = true,
+                AutoLean = _lean.Lean,
+                BoatSpeedKt = o.SpeedKt,
+            };
+            _model.Step(sim.Boat, sim.St.TackSide, in cmd, dt);
+            var direct = _model.ToDirectCrewInput(sim.Boat);
+            sim.DirectCrew = direct;
+            if (runner.Settings != null && runner.Settings.controls != null)
+            {
+                runner.Settings.controls.CrewMode = direct.Mode;
+                runner.Settings.controls.CrewX = direct.ForeAftNorm;
+            }
+        }
+
+        /// <summary>Feeds CatAutoLean from the boat's heel and the windward hull's immersion and publishes the lean for the HUD / camera.
+        /// drive false: the player's manual crew has the weight; the lean just follows the model.</summary>
+        void UpdateLeanReadout(FoilSim sim, SimOutput o, double dt, bool drive)
+        {
+            if (o == null) return;
+            var st = sim.St;
+            int side = st.TackSide < 0 ? -1 : 1;
+            double heelLee = -st.Ph * side * SimMath.R2D;
+            _rollRateLee = -st.P * side * SimMath.R2D;
+            var cs = o.Contacts;
+            double depth = 0.0;
+            if (cs != null)
+                for (int i = 0; i < cs.Length; i++)
+                    if (cs[i].Depth > depth && (cs[i].Local.z >= 0.0) == (side > 0)) depth = cs[i].Depth;
+            var inp = new CatLeanInput
+            {
+                HeelLeeDeg = heelLee, RollRateLeeDegS = _rollRateLee,
+                WindwardWet01 = Mathf.Clamp01((float)(depth / 0.06)),
+                PlayerOut = _leanOutHeld, PlayerIn = _leanInHeld,
+            };
+            _lean.Step(in inp, dt, drive, _model.LeanLevel);
+            LeanValid = true; LeanAutoDriven = drive;
+            LeanNow = (float)(drive ? _lean.Lean : _model.LeanLevel);
+            LeanNeed = (float)_lean.Need;
         }
 
         void LateUpdate()
@@ -514,7 +587,7 @@ namespace FoilLab
 
             var boat = runner.Sim.Boat;
             var o = runner.Sim.Out;
-            var cgWeb = new Vector3((float)o.CrewX, (float)o.CrewY, (float)o.CrewZ);
+            var cgWeb = new Vector3((float)_model.Pos.x, (float)_model.Pos.y, (float)_model.Pos.z);   // the drawn crew is the model's instant pose (the physics' weight trails it)
             var feetWeb = new Vector3((float)_model.FeetLocal.x, (float)_model.FeetLocal.y, (float)_model.FeetLocal.z);
             var bodyU = SimToUnity.Point(cgWeb.x, cgWeb.y, cgWeb.z);
             var feetU = SimToUnity.Point(feetWeb.x, feetWeb.y, feetWeb.z);

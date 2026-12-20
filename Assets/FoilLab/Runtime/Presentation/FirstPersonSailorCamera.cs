@@ -16,24 +16,50 @@ namespace FoilLab
     {
         /// <summary>Eye anchor for a posture, boat-local web frame. side = +1 starboard / -1 port (the windward side the crew is on).</summary>
         public static Vector3 Anchor(SailorPosture p, int side, double centreZ, double railZ, double deckY, double tramY,
-            double crewX, double heelDemand01, double wireExt01)
+            double crewX, double heelDemand01, double wireExt01, double lean01 = -1.0)
         {
             float s = side < 0 ? -1f : 1f;
             switch (p)
             {
                 case SailorPosture.Hiking:
-                    // over the windward rail, low, leaning further out as the righting demand rises
+                    // sat out on the rail, low, leaning further out as the righting demand rises
                     return new Vector3((float)crewX, (float)(deckY + 0.72), s * (float)(railZ + 0.10 + 0.22 * heelDemand01));
                 case SailorPosture.Trapeze:
                 {
                     double e = wireExt01 < 0 ? 0 : wireExt01 > 1 ? 1 : wireExt01;
                     // 1.1-1.4 m outboard of the hull centreline, 0.85-1.05 m above the rail; the body arcs aft/up on the wire
-                    return new Vector3((float)(crewX - 0.12 * e), (float)(deckY + 0.85 + 0.20 * e), s * (float)(centreZ + 1.10 + 0.30 * e));
+                    var wire = new Vector3((float)(crewX - 0.12 * e), (float)(deckY + 0.85 + 0.20 * e), s * (float)(centreZ + 1.10 + 0.30 * e));
+                    if (lean01 < 0.0) return wire;
+                    // auto-crew: the head moves slowly from the hiked POV out to the trapeze POV as the lean goes out
+                    double t = lean01 / 0.35; t = t > 1.0 ? 1.0 : t < 0.0 ? 0.0 : t * t * (3.0 - 2.0 * t);
+                    var hike = new Vector3((float)crewX, (float)(deckY + 0.72), s * (float)(railZ + 0.10 + 0.22 * heelDemand01));
+                    return Vector3.Lerp(hike, wire, (float)t);
                 }
                 default:
                     // seated inboard of the windward rail / side-stay, 0.75-0.90 m over the trampoline
                     return new Vector3((float)crewX, (float)(tramY + 0.82), s * (float)(railZ * 0.62));
             }
+        }
+
+        /// <summary>Acceleration- and jerk-limited follower for the eye (boat-local metres): it heads for the target at a speed that lets it stop
+        /// there, but its acceleration is capped and itself changes at a capped rate, so a sudden move of the target can never snap the view.</summary>
+        public static void ComfortStep(ref Vector3 pos, ref Vector3 vel, ref Vector3 acc, Vector3 target, float dt,
+            float maxSpeed, float maxAccel, float maxJerk)
+        {
+            if (dt <= 0f) return;
+            Vector3 err = target - pos;
+            float d = err.magnitude;
+            Vector3 vDes = Vector3.zero;
+            if (d > 1e-5f)
+            {
+                float sp = Mathf.Min(maxSpeed, Mathf.Min(Mathf.Sqrt(Mathf.Max(0.01f, maxAccel) * d), 4.5f * d));   // linear near the target, a braking curve far from it
+                vDes = err / d * sp;
+            }
+            Vector3 aDes = Vector3.ClampMagnitude((vDes - vel) / 0.08f, maxAccel);
+            acc += Vector3.ClampMagnitude(aDes - acc, maxJerk * dt);
+            acc = Vector3.ClampMagnitude(acc, maxAccel);
+            vel += acc * dt;
+            pos += vel * dt;
         }
 
         /// <summary>Camera roll to keep: 1 = hull roll fully followed, 0 = level horizon. share = 1 - HorizonLockStrength.</summary>
@@ -66,6 +92,16 @@ namespace FoilLab
         [Tooltip("Eye move time between anchors (s). Smaller = snappier body, larger = heavier.")]
         [Range(0.05f, 0.8f)] public float postureSmoothTime = 0.22f;
 
+        [Header("Comfort limit (head movement)")]
+        [Tooltip("Cap the eye's acceleration and jerk in the boat, so a fast gust response or a posture change can never snap the view. Off = the old critically damped spring.")]
+        public bool comfortLimit = true;
+        [Tooltip("Top eye speed (m/s) in the boat frame. Walking the trampoline is ~3 m/s.")]
+        [Range(1f, 8f)] public float comfortMaxSpeed = 4f;
+        [Tooltip("Eye acceleration cap (m/s^2).")]
+        [Range(2f, 30f)] public float comfortMaxAccel = 10f;
+        [Tooltip("Eye jerk cap (m/s^3): how fast the acceleration itself may change.")]
+        [Range(20f, 400f)] public float comfortMaxJerk = 120f;
+
         [Header("Horizon / head")]
         [Tooltip("1 = camera roll fully level with the world horizon, 0 = bolted to the hull. ~0.8 keeps 20% of the heel.")]
         [Range(0f, 1f)] public float HorizonLockStrength = 0.8f;
@@ -88,7 +124,7 @@ namespace FoilLab
         [Range(0f, 2f)] public float WindBuffet = 1f;
 
         // --- state ---
-        Vector3 _localU, _localVel;       // smoothed eye, boat-local Unity frame
+        Vector3 _localU, _localVel, _localAcc;       // smoothed eye, boat-local Unity frame
         bool _wasActive;
         float _yawLook, _yawLookVel;
         Vector3 _prevFwd; bool _havePrev;
@@ -134,7 +170,7 @@ namespace FoilLab
             if (!_wasActive)
             {
                 _havePos = false; _lag = Vector3.zero; _lagVel = Vector3.zero; _lastFov = -1f; _fovBoost = 0f;   // entering: start the springs where the rig left the camera so the move in is a glide
-                _localU = inv * (cam.transform.position - posU); _localVel = Vector3.zero; _yawLook = 0; _yawLookVel = 0; _wasActive = true;
+                _localU = inv * (cam.transform.position - posU); _localVel = Vector3.zero; _localAcc = Vector3.zero; _yawLook = 0; _yawLookVel = 0; _wasActive = true;
             }
 
             if (prof != null)
@@ -144,14 +180,16 @@ namespace FoilLab
                 int side = o.CrewSide != 0 ? (o.CrewSide < 0 ? -1 : 1) : 1;
                 double heelDemand = Mathf.Clamp01((float)(System.Math.Abs(o.Roll) * SimMath.R2D / 12.0));
                 var a = FirstPersonMath.Anchor(posture, side, boat.Hull.CentreZ, prof.RailZ, boat.Hull.DeckY, boat.Hull.TramY,
-                    o.CrewX, heelDemand, o.TrapezeExtension);
+                    o.CrewX, heelDemand, o.TrapezeExtension,
+                    CatamaranCrewController.LeanValid ? CatamaranCrewController.LeanNow : -1.0);
                 // While crossing the trampoline the crew model's own lateral position drives the eye, so a tack is a walk, not a jump.
                 if (posture == SailorPosture.Seated && postureOverride == SailorPosture.Auto)
                     a.z = (float)(Mathf.Clamp((float)o.CrewLateralNorm, -1f, 1f) * prof.RailZ * 0.62);
 
                 Vector3 targetU = new Vector3(a.x, a.y, -a.z);
                 targetU += Sway(o, posture, Time.time);
-                _localU = Vector3.SmoothDamp(_localU, targetU, ref _localVel, postureSmoothTime, Mathf.Infinity, dt);
+                if (comfortLimit) FirstPersonMath.ComfortStep(ref _localU, ref _localVel, ref _localAcc, targetU, dt, comfortMaxSpeed, comfortMaxAccel, comfortMaxJerk);
+                else _localU = Vector3.SmoothDamp(_localU, targetU, ref _localVel, postureSmoothTime, Mathf.Infinity, dt);
                 cam.transform.position = posU + rotU * (_localU + MotionOffset(Time.time));
             }
             else cam.transform.position += rotU * MotionOffset(Time.time);
