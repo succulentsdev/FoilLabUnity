@@ -271,7 +271,7 @@ namespace SailingSim.UI.Bridge
             var pause = pauseGo.AddComponent<PauseMenuController>();
             pause.RestartOverride = RestartSession;
             if (FoilLabLaunch.Game != "fantasy") pause.RaceVsAiOverride = FoilLab.AiRaceController.ShowSetup;
-            pause.ChangeBoatVenueOverride = () => { MenuMode = !Legacy; FoilLabLaunch.InGame = MenuMode; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); SceneManager.LoadScene(GameScene); };
+            pause.ChangeBoatVenueOverride = () => { MenuMode = !Legacy; FoilLabLaunch.InGame = MenuMode; FoilLabLaunch.TestMode = false; FoilLabBakedStream.ClearCache(); LoadingScreen.Show("Back to the dock", "Boats and venues", () => SceneManager.LoadScene(GameScene)); };
 
             // the boat carousel in the pause overlay (Normal and Test Mode alike): the menu's own row, picking swaps the live boat in place
             _gameFleet = gameObject.AddComponent<FleetStage>();
@@ -382,7 +382,7 @@ namespace SailingSim.UI.Bridge
             MenuMode = false;
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = true; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Boat = boat.id;
             FoilLabLaunch.Lake = "cda"; FoilLabLaunch.Map = null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
-            SceneManager.LoadScene(GameScene);
+            LoadingScreen.Show("Test Mode", boat.DisplayName + "  ·  look-dev water", () => SceneManager.LoadScene(GameScene));
         }
 
         // Launches and menu round-trips always load the GAME scene. Reloading "the active scene" sent a launch started from LookDev_Sailing
@@ -415,7 +415,8 @@ namespace SailingSim.UI.Bridge
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = fan ? "fantasy" : "lake"; FoilLabLaunch.Boat = boat.id;
             if (!fan) FoilLabLaunch.Lake = venue.id; else if (string.IsNullOrEmpty(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "cda";
             FoilLabLaunch.Map = fan ? venue.id : null; FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || look != "stylized" ? "default" : "stylized";
-            FoilLabBakedStream.LoadSceneWithVenue(GameScene, FoilLabLaunch.Lake, FoilLabLaunch.Map);
+            string lake = FoilLabLaunch.Lake, map = FoilLabLaunch.Map;
+            LoadingScreen.Show(venue.DisplayName, boat.DisplayName, () => FoilLabBakedStream.LoadSceneWithVenue(GameScene, lake, map));
         }
 
         // Menu -> game on the world the menu already built: the Helm menu closes itself after Launch, so this drops its orbit camera and
