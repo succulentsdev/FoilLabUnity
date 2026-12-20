@@ -94,7 +94,7 @@ namespace SailingSim.UI
 
         void Update()
         {
-            if (HowToSailCard.IsOpen) return;   // its Esc closes the card, not this menu
+            if (HowToSailCard.IsOpen || RaceUi.Modal) return;   // their Esc closes them, not this menu
             if (UIInput.WasPressed(UIKey.Escape))
             {
                 if (!IsOpen) Open();

@@ -1,7 +1,8 @@
 // AiRaceController.cs — "Race vs AI": a windward-leeward race (Match 1v1 or Fleet 1v3) against physics-driven boats of the player's class.
 // All rules, timing and AI live in FoilLab.Sim (RaceDirector / AiSailorController, pure C#); this is the Unity shell: the setup window, the
-// course marks, the AI boats' lightweight views (clones of the class model, see ClassBoatView.CreateAi), countdown audio and a small HUD.
-// The AI boats step inside SimRunner.Stepped (the player's own 120 Hz tick), so nothing here adds a camera, a reflection probe or a canvas.
+// course marks, the AI boats' lightweight views (clones of the class model, see ClassBoatView.CreateAi) and countdown audio. The setup card,
+// race HUD and results are SailingSim.UI.RaceUi (one overlay canvas). The AI boats step inside SimRunner.Stepped (the player's own 120 Hz
+// tick), so nothing here adds a camera or a reflection probe.
 using System;
 using System.Collections.Generic;
 using FoilLab.Sim;
@@ -33,19 +34,30 @@ namespace FoilLab
         SimRunner _runner; ClassBoatView _view; FoilLabPanel _panel; RaceDirector _dir; RaceCourse _course; bool _running;
         readonly List<ClassBoatView.AiInstance> _views = new List<ClassBoatView.AiInstance>();
         readonly List<Proxy> _proxies = new List<Proxy>();
-        GameObject _marks; Material _markMat, _yelMat; Texture2D _bgTex;
+        GameObject _marks; Material _markMat, _yelMat;
+        SailingSim.UI.RaceUi _ui2;
+        SailingSim.UI.RaceUi Ui2 { get { if (_ui2 == null) _ui2 = SailingSim.UI.RaceUi.Create(transform); return _ui2; } }
         AudioSource _audio; AudioClip _beep, _gun;
 
         // ---- HUD (strings rebuilt only when a shown number changes)
-        string _l1 = "", _l2 = "", _warn = "", _big = "";
+        string _l1 = "", _l2 = "", _warn = "";
         int _hPlace = -1, _hSec = int.MinValue, _hDist = -1, _hBrg = int.MinValue, _hGap = int.MinValue, _hStage = -2, _hCount = -1; bool _hOcs, _hOver;
-        float _bigUntil, _flashUntil; GUIStyle _hud, _bigStyle, _warnStyle, _btn, _h1; string[] _results = Array.Empty<string>(); bool _showResults;
+        float _hBear = float.NaN; string[] _results = Array.Empty<string>(); bool _showResults;
 
-        void OnDestroy() { Teardown(); if (_bgTex != null) Destroy(_bgTex); if (_inst == this) _inst = null; }
+        void OnDestroy() { Teardown(); if (_inst == this) _inst = null; }
 
         // ================================================================== setup / start / stop
-        void OpenSetup() { if (_ui == Ui.Setup) return; _prevScale = Time.timeScale > 0 ? Time.timeScale : 1; Time.timeScale = 0; _ui = Ui.Setup; }
-        void CloseSetup() { if (_ui != Ui.Setup) return; _ui = Ui.None; Time.timeScale = _prevScale; }
+        void OpenSetup()
+        {
+            if (_ui == Ui.Setup) return;
+            _prevScale = Time.timeScale > 0 ? Time.timeScale : 1; Time.timeScale = 0; _ui = Ui.Setup;
+            Ui2.HideResults();
+            Ui2.ShowSetup("Race vs AI", new[] { "Format", "Difficulty", "Laps", "Pre-start" }, new[] { Formats, Skills, LapNames, PreNames },
+                new[] { _format, _skill, _laps, _preIdx },
+                pick => { _format = pick[0]; _skill = pick[1]; _laps = pick[2]; _preIdx = pick[3]; Begin(); },
+                CloseSetup);
+        }
+        void CloseSetup() { if (_ui != Ui.Setup) return; _ui = Ui.None; Time.timeScale = _prevScale; if (_ui2 != null) _ui2.HideSetup(); }
 
         void Begin()
         {
@@ -108,9 +120,10 @@ namespace FoilLab
             BuildMarks(course, lit, line);
             EnsureAudio();
             _dir.Begin(_preIdx == 0 ? 30 : 60);
-            _running = true; _showResults = false; _hPlace = _hSec = _hDist = _hBrg = _hGap = int.MinValue; _hStage = -2; _hCount = -1;
+            _running = true; _showResults = false; _hBear = float.NaN; _hPlace = _hSec = _hDist = _hBrg = _hGap = int.MinValue; _hStage = -2; _hCount = -1;
             _runner.Stepped += OnStep; _runner.Rebuilt += OnRebuilt;
             CloseSetup();
+            Ui2.HideResults(); Ui2.ShowHud(() => Stop(true));
             GameToast.Show(_panel, $"Race vs AI — {Formats[_format].Replace("  ", " ")}, {Skills[_skill]}, {LapNames[_laps]}. Start in {(_preIdx == 0 ? 30 : 60)} s.");
         }
 
@@ -127,6 +140,7 @@ namespace FoilLab
         {
             if (_runner != null) { _runner.Stepped -= OnStep; _runner.Rebuilt -= OnRebuilt; }
             _running = false; _dir = null; _showResults = false;
+            if (_ui2 != null) { _ui2.HideHud(); _ui2.HideResults(); }
             if (_view != null) for (int i = 0; i < _views.Count; i++) _view.RemoveAi(_views[i]);
             _views.Clear();
             for (int i = 0; i < _proxies.Count; i++) if (_proxies[i] != null) Destroy(_proxies[i].Root);
@@ -156,9 +170,9 @@ namespace FoilLab
         {
             switch (e.Kind)
             {
-                case RaceEventKind.Cue: Beep(false); _big = e.Arg <= 10 ? e.Arg.ToString() : e.Arg + " s"; _bigUntil = Time.unscaledTime + 0.9f; break;
-                case RaceEventKind.Gun: Beep(true); _big = "GO!"; _bigUntil = Time.unscaledTime + 1.4f; break;
-                case RaceEventKind.Ocs: if (_dir.Boats[e.Boat].IsPlayer) { _flashUntil = Time.unscaledTime + 3; GameToast.Show(_panel, "OCS — over the line early. Dip back below it and restart."); } break;
+                case RaceEventKind.Cue: Beep(false); Ui2.ShowBig(e.Arg <= 10 ? e.Arg.ToString() : e.Arg + " s", 0.9f); break;
+                case RaceEventKind.Gun: Beep(true); Ui2.ShowBig("GO!", 1.4f); break;
+                case RaceEventKind.Ocs: if (_dir.Boats[e.Boat].IsPlayer) { GameToast.Show(_panel, "OCS — over the line early. Dip back below it and restart."); } break;
                 case RaceEventKind.OcsCleared: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Clear — you are back behind the line."); break;
                 case RaceEventKind.Started: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Started!"); break;
                 case RaceEventKind.MarkTouched: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Mark touched."); break;
@@ -272,6 +286,8 @@ namespace FoilLab
             d.NextTarget(p, out double dist, out double rel, out int st);
             int dm = (int)dist, brg = (int)Math.Round(rel), gap = (int)Math.Round(p.GapSec);
             bool ocs = p.Start == StartStatus.Ocs, over = p.OverEarly && d.Clock < 0;
+            float bear = p.Finished(c) ? float.NaN : (float)-rel;   // rel: + to port; the arrow wants + to starboard
+            if (float.IsNaN(bear) != float.IsNaN(_hBear) || (!float.IsNaN(bear) && Mathf.Abs(Mathf.DeltaAngle(bear, _hBear)) > 1f)) { _hBear = bear; if (_ui2 != null) _ui2.SetHud(_l1, _l2, _hBear, _warn); }
             if (place == _hPlace && sec == _hSec && dm == _hDist && brg == _hBrg && gap == _hGap && st == _hStage && ocs == _hOcs && over == _hOver && d.Count == _hCount) return;
             _hPlace = place; _hSec = sec; _hDist = dm; _hBrg = brg; _hGap = gap; _hStage = st; _hOcs = ocs; _hOver = over; _hCount = d.Count;
             string lap = c.Laps > 1 && st >= 0 ? "  ·  lap " + Math.Min(c.Laps, st / 2 + 1) + "/" + c.Laps : "";
@@ -282,6 +298,7 @@ namespace FoilLab
             string gapS = place == 1 ? (d.Count > 1 ? "leading" : "") : "+" + gap + " s to leader";
             _l2 = p.Finished(c) ? "" : target + "  " + dm + " m  ·  " + side + (gapS.Length > 0 ? "  ·  " + gapS : "");
             _warn = ocs ? "OCS — dip back below the line, then restart" : over ? "OVER THE LINE — get back before the gun" : "";
+            PushHud();
         }
 
         void BuildResults()
@@ -296,62 +313,11 @@ namespace FoilLab
                 _results[i] = Ordinal(i + 1) + "   " + (b.IsPlayer ? "You" : b.Name) + "   " + tm + (i > 0 && b.Finished(d.Course) && order[0] != null && order[0].Finished(d.Course) ? "   +" + (b.FinishTime - order[0].FinishTime).ToString("0.0") + " s" : "");
             }
             _showResults = true;
+            int me = 0; for (int i = 0; i < d.Count; i++) if (d.Boats[i].IsPlayer) me = d.Boats[i].Place;
+            string head = d.Player != null && d.Player.Finished(d.Course) ? (me == 1 ? "You won!" : "You finished " + Ordinal(me)) : "Race over";
+            Ui2.ShowResults(head, _results, Begin, () => Stop(true));
         }
 
-        void Styles()
-        {
-            if (_hud != null) return;
-            _bgTex = new Texture2D(1, 1); _bgTex.SetPixel(0, 0, new Color(0.047f, 0.078f, 0.11f, 0.72f)); _bgTex.Apply();
-            _hud = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold, padding = new RectOffset(14, 14, 5, 5) };
-            _hud.normal.background = _bgTex; _hud.normal.textColor = Color.white;
-            _h1 = new GUIStyle(_hud) { fontSize = 20 };
-            _warnStyle = new GUIStyle(_hud) { fontSize = 15 }; _warnStyle.normal.textColor = new Color(1f, 0.45f, 0.35f);
-            _bigStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 72, fontStyle = FontStyle.Bold }; _bigStyle.normal.textColor = Color.white;
-            _btn = new GUIStyle(GUI.skin.button) { fontSize = 15, fontStyle = FontStyle.Bold };
-        }
-
-        void OnGUI()
-        {
-            if (SailingSim.UI.UiVisibility.Hidden) return;
-            Styles();
-            if (_ui == Ui.Setup) { DrawSetup(); return; }
-            if (!_running) return;
-            float w = Screen.width;
-            GUI.Label(new Rect(w / 2 - 260, 8, 520, 30), _l1, _h1);
-            if (_l2.Length > 0) GUI.Label(new Rect(w / 2 - 260, 40, 520, 24), _l2, _hud);
-            if (_warn.Length > 0 && (Time.unscaledTime < _flashUntil || ((int)(Time.unscaledTime * 3) & 1) == 0)) GUI.Label(new Rect(w / 2 - 260, 68, 520, 26), _warn, _warnStyle);
-            if (Time.unscaledTime < _bigUntil) GUI.Label(new Rect(w / 2 - 200, Screen.height * 0.28f, 400, 110), _big, _bigStyle);
-            if (GUI.Button(new Rect(w - 130, 10, 116, 30), "EXIT RACE", _btn)) { Stop(true); return; }
-            if (_showResults)
-            {
-                float h = 70 + _results.Length * 28; var r = new Rect(w / 2 - 220, Screen.height * 0.5f - h / 2, 440, h);
-                GUI.Box(r, GUIContent.none, _hud);
-                GUI.Label(new Rect(r.x, r.y + 6, r.width, 30), "RESULTS", _h1);
-                for (int i = 0; i < _results.Length; i++) GUI.Label(new Rect(r.x + 20, r.y + 42 + i * 28, r.width - 40, 26), _results[i], _hud);
-                float by = r.yMax + 8;
-                if (GUI.Button(new Rect(r.x, by, 212, 38), "REMATCH", _btn)) Begin();
-                if (GUI.Button(new Rect(r.x + 228, by, 212, 38), "FREE SAIL", _btn)) Stop(true);
-            }
-        }
-
-        void DrawSetup()
-        {
-            float w = 460, h = 400; var r = new Rect((Screen.width - w) / 2, (Screen.height - h) / 2, w, h);
-            GUI.Box(r, GUIContent.none, _hud);
-            GUI.Label(new Rect(r.x, r.y + 8, w, 34), "RACE VS AI", _h1);
-            float y = r.y + 54;
-            _format = Row(r, ref y, "Format", Formats, _format);
-            _skill = Row(r, ref y, "Difficulty", Skills, _skill);
-            _laps = Row(r, ref y, "Laps", LapNames, _laps);
-            _preIdx = Row(r, ref y, "Pre-start", PreNames, _preIdx);
-            if (GUI.Button(new Rect(r.x + 20, r.yMax - 100, w - 40, 40), "START RACE", _btn)) Begin();
-            if (GUI.Button(new Rect(r.x + 20, r.yMax - 52, w - 40, 36), "CANCEL", _btn)) CloseSetup();
-        }
-
-        int Row(Rect r, ref float y, string label, string[] opts, int sel)
-        {
-            GUI.Label(new Rect(r.x + 20, y, r.width - 40, 22), label, _hud);
-            int v = GUI.Toolbar(new Rect(r.x + 20, y + 24, r.width - 40, 30), sel, opts, _btn); y += 64; return v;
-        }
+        void PushHud() { if (_ui2 != null) _ui2.SetHud(_l1, _l2, _hBear, _warn); }
     }
 }
