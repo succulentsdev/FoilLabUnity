@@ -432,6 +432,19 @@ FLVoronoiLace FL_VoronoiLace(float2 pw, float density, float youth, float t, flo
     FLW_LaceScale(wp, 2.7, float2(0.892, 0.452), float2(-53.0, 17.0),
         lerp(0.010, 0.068, widthK), surviveK * 0.92, footprint, fStrand, fJunction, fPore, fCentre);
 
+    // aged, thinning trail: a large ~2.2 m web takes over from the coarse one, so the patches grow and drift apart with
+    // dark water between them. A crossfade between fixed scales (not a rescale) so the pattern never crawls; fresh
+    // water near the hulls and transom keeps the small cells and the blanket below.
+    float grow = saturate(smoothstep(0.25, 0.85, 1.0 - youth) + 0.5 * (1.0 - smoothstep(0.05, 0.45, density)) * smoothstep(0.1, 0.4, 1.0 - youth));
+    [branch] if (grow > 0.01)
+    {
+        float bStrand, bJunction, bPore, bCentre;
+        FLW_LaceScale(wp, 0.45, float2(0.809, 0.588), float2(-17.0, 63.0),
+            lerp(0.010, 0.040, widthK), surviveK, footprint, bStrand, bJunction, bPore, bCentre);
+        cStrand = lerp(cStrand, bStrand, grow); cJunction = lerp(cJunction, bJunction, grow);
+        cPore = lerp(cPore, bPore, grow); cCentre = lerp(cCentre, bCentre, grow);
+        fStrand *= lerp(1.0, 0.6 + 0.4 * (1.0 - bPore), grow);   // the fine web clears out of the big pores
+    }
     // fresh, dense water (right along the hulls and in the first metres of the wake) is a dense foam blanket, not a web: the big coarse cells
     // fade out and the pores close up, leaving only fine bubbly breakup; the lace appears further out as density and youth fall
     float solid = smoothstep(0.45, 0.90, density) * smoothstep(0.30, 0.75, youth);

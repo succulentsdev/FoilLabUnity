@@ -1,0 +1,180 @@
+// HullRollParticles.compute - the pool of hull-side foam rolls (HullRollView / HullRoll.shader).
+//
+// The host (CPU) picks where each card is born along the wet waterline and uploads those births (_Spawns, three float4
+// each). This kernel writes them into the ring of slots, advects them with the water (a world-fixed velocity: the
+// water's drift plus a slow outward creep), and every frame sets each card's y to the drawn sea height at its xz, so
+// the roll rides the waves, the bow ridge and the local hull water rather than the hull.
+//
+// Spawn record (3 x float4):   A = x, z, vx, vz (world, m/s)    B = width m, life s, seed 0..1, birth offset s (0..dt)
+//                              C = outward x, outward z (unit), flipbook phase 0..1, 0
+// Particle (3 x float4, 48 B): posAge   = world xyz (y = still water under the card), age s (< 0 or >= life = dead)
+//                              velLife  = vx, vz, life s, width m
+//                              misc     = seed, outward x, outward z, phase
+//
+// Sea height: FL_FoamSeaHeight, copied verbatim from WakeFoamParticles.compute (base sea FFT / Sea / legacy +
+// wake pressure field); the host binds the same set WakeParticleView.BindSea binds. See that file's header.
+#pragma kernel Init
+#pragma kernel Simulate
+
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "../Shaders/Include/FoilLabGerstner.hlsl"
+#include "../Shaders/Include/FoilLabFft.hlsl"
+
+struct RollParticle
+{
+    float4 posAge;
+    float4 velLife;
+    float4 misc;
+};
+
+RWStructuredBuffer<RollParticle> _Particles;
+StructuredBuffer<float4> _Spawns;
+
+uint _ParticleCount;
+uint _SpawnStart;
+uint _SpawnCount;
+float _Dt;
+float _OceanY;
+float _SeaStickOn;
+float _WakeDebug;
+float _SurfaceLift;
+
+#include "../Shaders/Include/FoilLabWaterPressure.hlsl"
+
+// ---- sea height, copied from WakeFoamParticles.compute (keep in step) ----
+bool FL_FoamStickDisp(float2 q, float spacing, out float3 d, out float3 jac)
+{
+    d = 0.0;
+    jac = 0.0;
+    if (FL_FftOn())
+    {
+        float f0, f1, depth;
+        FL_FftFactors(q, f0, f1, depth);
+        float2 lm = q - uGridOffset;
+        float w = uFft[0].y;
+        float k0 = f0 * (1.0 - smoothstep(1.5 / uFft[1].x, 4.0 / uFft[1].x, spacing));
+        float k1 = f1 * (1.0 - smoothstep(1.5 / uFft[2].x, 4.0 / uFft[2].x, spacing));
+        if (k0 != 0.0 && uFft[1].w > 0.5)
+        {
+            float2 g = FL_FftGrid(0, lm);
+            int n = (int)uFft[1].w;
+            float4 D = FL_FftBilerp(_FftD0_0, _FftD0_1, g, n, w);
+            float4 N = FL_FftBilerp(_FftN0_0, _FftN0_1, g, n, w);
+            d += k0 * D.xyz;
+            jac += k0 * float3(N.z, D.w, N.w);
+        }
+        if (k1 != 0.0 && uFft[2].w > 0.5)
+        {
+            float2 g = FL_FftGrid(1, lm);
+            int n = (int)uFft[2].w;
+            float4 D = FL_FftBilerp(_FftD1_0, _FftD1_1, g, n, w);
+            float4 N = FL_FftBilerp(_FftN1_0, _FftN1_1, g, n, w);
+            d += k1 * D.xyz;
+            jac += k1 * float3(N.z, D.w, N.w);
+        }
+        return true;
+    }
+    if (FL_SeaOn())
+    {
+        float fw, fs, depth;
+        FL_SeaFactors(q, fw, fs, depth);
+        d = FL_SeaDispF(q - uSeaCfg2.xy, fw, fs, spacing);
+        return false;
+    }
+    if (uWaveB[0].w > 0.0)
+        d = FL_WaveDisp(q, spacing) * FL_WaveAtten(q);
+    return false;
+}
+
+bool FL_FoamSeaActive()
+{
+    return FL_FftOn() || FL_SeaOn() || uWaveB[0].w > 0.0;
+}
+
+float FL_FoamBaseSeaHeight(float2 X, float spacing)
+{
+    if (!FL_FoamSeaActive()) return 0.0;
+    float2 q = X;
+    float3 d = 0.0, jac = 0.0;
+    bool converged = false;
+    [loop] for (int i = 0; i < 6; i++)
+    {
+        bool jacValid = FL_FoamStickDisp(q, spacing, d, jac);
+        float2 r = q + d.xz - X;
+        if (dot(r, r) < 1e-6) { converged = true; break; }
+        float2 step = r;
+        if (jacValid)
+        {
+            float a = 1.0 + jac.x, b = jac.y, c = 1.0 + jac.z;
+            float det = a * c - b * b;
+            if (det > 0.05) step = float2(c * r.x - b * r.y, a * r.y - b * r.x) / det;
+        }
+        float sl = length(step);
+        if (sl > 8.0) step *= 8.0 / sl;
+        q -= step;
+    }
+    if (!converged)
+    {
+        float3 jacUnused;
+        bool jacValidUnused = FL_FoamStickDisp(q, spacing, d, jacUnused);
+    }
+    return d.y;
+}
+
+float FL_FoamSeaHeight(float2 worldXZ)
+{
+    float2 X = float2(worldXZ.x, -worldXZ.y);
+    float y = _OceanY + FL_PressureHeight(X, 0.0, _WakeDebug);
+    if (_SeaStickOn > 0.5)
+        y += FL_FoamBaseSeaHeight(X, 0.0);
+    return y;
+}
+
+RollParticle RollDead()
+{
+    RollParticle p;
+    p.posAge = float4(0.0, -1000.0, 0.0, -1.0);
+    p.velLife = float4(0.0, 0.0, 1.0, 0.3);
+    p.misc = float4(0.0, 1.0, 0.0, 0.0);
+    return p;
+}
+
+[numthreads(256, 1, 1)]
+void Init(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount) return;
+    _Particles[id] = RollDead();
+}
+
+[numthreads(256, 1, 1)]
+void Simulate(uint id : SV_DispatchThreadID)
+{
+    if (id >= _ParticleCount || _ParticleCount == 0u) return;
+
+    RollParticle p = _Particles[id];
+
+    uint offset = (id + _ParticleCount - (_SpawnStart % _ParticleCount)) % _ParticleCount;
+    if (offset < min(_SpawnCount, _ParticleCount))
+    {
+        float4 a = _Spawns[offset * 3u];
+        float4 b = _Spawns[offset * 3u + 1u];
+        float4 c = _Spawns[offset * 3u + 2u];
+        p.posAge = float4(a.x, 0.0, a.y, -b.w);          // negative age = birth later in this frame
+        p.velLife = float4(a.z, a.w, b.y, b.x);
+        p.misc = float4(b.z, c.x, c.y, c.z);
+    }
+    else if (p.posAge.w < 0.0 || p.posAge.w >= p.velLife.z)
+    {
+        _Particles[id] = p;
+        return;
+    }
+
+    float stepDt = _Dt + min(0.0, p.posAge.w);
+    float age = max(0.0, p.posAge.w);
+    p.posAge.xz += p.velLife.xy * max(0.0, stepDt);
+    age += max(0.0, stepDt);
+    p.posAge.y = FL_FoamSeaHeight(p.posAge.xz) + _SurfaceLift;
+    p.posAge.w = age;
+    if (age >= p.velLife.z) p.posAge.w = -1.0;
+    _Particles[id] = p;
+}

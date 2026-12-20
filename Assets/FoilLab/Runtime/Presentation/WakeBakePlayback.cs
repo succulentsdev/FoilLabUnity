@@ -25,9 +25,18 @@ namespace FoilLab
         /// <summary>Grain radius range, m (seed-spread), and how long past the baked age the trail takes to shrink away.</summary>
         public static Vector2 Radius = new Vector2(0.006f, 0.011f);
         public static float FadeSeconds = 3.5f;
+        /// <summary>Share of the bake's own foam relief (z above its still water) kept on the drawn sea; format 2 only.</summary>
+        public static float Relief = 1f;
         /// <summary>Ageing applied on top of the bake: the trail's width grows by this share per second, wanders sideways
         /// by up to this many metres per second, and thins to this share of its grains by the end.</summary>
-        public static float WidenPerSecond = 0.30f, MeanderPerSecond = 0.035f, EndShare = 0.22f;
+        /// <summary>Turbulent mixing: whole 3 cm patches drift sideways at random, spread (m) = this * sqrt(age s).
+        /// About sqrt(2Kt) for an eddy diffusivity K of ~0.05 m^2/s behind a small fast hull.</summary>
+        public static float DiffusePerRootSecond = 0.12f;   // edge fraying only; the width comes from the coherent patch displacement in CSBake
+        /// <summary>Voronoi break-up of the aged trail: cell size (m) of the young pattern and of the large one that
+        /// takes over with age and toward the edges. Fresh foam behind the transom has no gaps.</summary>
+        /// (Border lace: four geometric lattices from CellSmall to CellBig; strands are the cell borders, interiors bare water.)
+        public static float CellSmall = 0.22f, CellBig = 1.25f;
+        public static float WidenPerSecond = 0.80f /* now the TOTAL extra lateral stretch by ~3 s (1 -> 1.8), not per second */, MeanderPerSecond = 0.035f, EndShare = 0.22f;
         public float TrailSeconds => _sets.Count > 0 ? _sets[0].MaxAge + FadeSeconds : 1f;
         /// <summary>Only hulls this slender use the Hobie bake; a beamier boat keeps the procedural foam.</summary>
         public const double MaxHalfBeam = 0.32;
@@ -76,6 +85,8 @@ namespace FoilLab
         public ComputeBuffer Points => _points;
         public ComputeBuffer Cells => _cells;
         public int CellCount { get; private set; }
+        /// <summary>Cache format of the loaded sets: 1 (bit 15 of the tag = spray) or 2 (bits 15..14 kind: foam/bubble/spray).</summary>
+        public int Format { get; private set; } = 1;
         /// <summary>(cellLen, yHalf, zMin, zRange) of the bake's quantisation; identical for every set by construction.</summary>
         public Vector4 Quant { get; private set; }
 
@@ -92,7 +103,14 @@ namespace FoilLab
                 foreach (var f in files)
                 {
                     var b = File.ReadAllBytes(f);
-                    if (b.Length < 48 || b[0] != 'F' || b[1] != 'L' || b[2] != 'W' || b[3] != 'K' || BitConverter.ToUInt32(b, 4) != 1) continue;
+                    if (b.Length < 48 || b[0] != 'F' || b[1] != 'L' || b[2] != 'W' || b[3] != 'K') continue;
+                    int ver = (int)BitConverter.ToUInt32(b, 4);
+                    if (ver != 1 && ver != 2) continue;
+                    if (_sets.Count > 0 && ver != Format)
+                    {
+                        Debug.LogWarning($"[FoilLab] Wake bake: skipping {Path.GetFileName(f)} (format {ver}, loaded sets are format {Format})");
+                        continue;
+                    }
                     var s = new Set
                     {
                         Speed = BitConverter.ToSingle(b, 8), CellLen = BitConverter.ToSingle(b, 12), DtAge = BitConverter.ToSingle(b, 16),
@@ -108,6 +126,7 @@ namespace FoilLab
                     var pts = new uint[s.Count * 2];   // two uints per point: (x | y << 16, z | tag << 16)
                     Buffer.BlockCopy(b, 48 + tableLen * 4, pts, 0, s.Count * 8);
                     all.Add(pts);
+                    if (_sets.Count == 0) Format = ver;
                     total += s.Count;
                     _sets.Add(s);
                 }

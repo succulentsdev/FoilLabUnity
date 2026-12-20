@@ -156,6 +156,7 @@ Shader "FoilLab/WaterRealistic"
             float _WVCapCoverage, _WVStreakLen, _WVCapDebug, _WVWindCouple, _WVSpecAA, _WVRoughFloor, _WVTurbidity;
             float4 _WVSSSColor;
             float _SkySSSInt, _AwaySunReflCut, _AwaySunFaceContrast, _AwaySunBodyLift;
+            float4 _FLWakeHandover;    // global from WakeParticleView: x,y = trail-age span where baked grains hand the trail back to this lace, z = on
             float _WakeParticleMode;   // global (Shader.SetGlobalFloat), not a material property: 0/unset = legacy surface foam, 1 = wake particles carry the white foam
 
             // ---- uniforms the existing C# drivers already feed (same names as FoilLab/Water) ---------------------
@@ -1321,6 +1322,9 @@ Shader "FoilLab/WaterRealistic"
                 float particleMode = saturate(_WakeParticleMode);
                 float freshFoam = smoothstep(0.12, 0.78, wl.youth);
                 float churnKeep = 0.10 + 0.24 * freshFoam * smoothstep(0.04, 0.60, wl.density);
+                // Baked wake: grains carry only the churned zone behind the transom; further back the lace returns.
+                float laceBack = _FLWakeHandover.z > 0.5 ? smoothstep(_FLWakeHandover.x, _FLWakeHandover.y, 1.0 - wl.youth) : 0.0;
+                churnKeep = lerp(churnKeep, 1.0, laceBack);
                 wakeFoam *= lerp(1.0, churnKeep, particleMode) * (1.0 - 0.65 * troughLane);
                 if (_WakeDebug == 0.0)
                     wakeFoam = max(wakeFoam, max(breakerFoam, 0.64 * contactFroth));
@@ -1328,7 +1332,7 @@ Shader "FoilLab/WaterRealistic"
                 // Pockets of entrained air are visible through the gaps in the
                 // foam. The local froth falls away before the detached wake.
                 float airKeep = 0.10 + 0.31 * smoothstep(0.12, 0.78, wl.density);
-                wakeAir *= lerp(1.0, airKeep, particleMode);
+                wakeAir *= lerp(1.0, lerp(airKeep, 1.0, laceBack), particleMode);
                 if (_WakeDebug == 0.0)
                     wakeAir = max(wakeAir, particleMode * (0.09 * contactFroth + 0.12 * breakerFoam));
                 // intersection foam fades out much sooner than the rest (and at grazing angles): along a gently shelving far shore a

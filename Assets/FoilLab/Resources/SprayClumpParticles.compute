@@ -42,6 +42,7 @@ uint _EmitStart;
 uint _EmitCount;
 uint _FrameSeed;
 float _SizeScale;         // 1 = tuned
+float _LigamentShare;   // share of clumps drawn as stretched torn ligaments (SprayClumpView.LigamentShare; 0 = none, 2026-12-19)
 float _SpeedScale;        // 1 = tuned
 
 float ClHash(uint slot, uint stream)
@@ -122,8 +123,8 @@ bool ClSpawn(uint slot, out ClumpParticle p)
     // Log-normal about 11 cm (sigma ~0.5), clamped 5..30 cm: lots of fist-to-head sized blobs, a few big slabs.
     float size = clamp(0.11 * exp(1.4 * ClJitter(slot, 25u)), 0.05, 0.30) * _SizeScale;
     float sizeN = saturate((size / max(_SizeScale, 1e-3) - 0.05) / 0.25);   // 0 small .. 1 big (heavy, slow)
-    // About one in three is a torn ligament: long and thin along its velocity, a little faster.
-    float lig = ClHash(slot, 26u) < 0.34 ? lerp(0.45, 1.0, ClHash(slot, 30u)) : 0.0;
+    // A share (_LigamentShare, was one in three) are torn ligaments: long and thin along their velocity.
+    float lig = ClHash(slot, 26u) < _LigamentShare ? lerp(0.45, 1.0, ClHash(slot, 30u)) : 0.0;
 
     float comp = ClHash(slot, 16u);
     float vyShape = comp < 0.55 ? lerp(0.40, 0.80, comp / 0.55) : lerp(0.80, 1.20, (comp - 0.55) / 0.45);

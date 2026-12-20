@@ -6,8 +6,12 @@
 // same lip / chine / appendage sources with the same strengths and the same sea-kill logic. Hook-up lives in
 // WakeParticleView (it creates, pushes, clears and disposes this).
 //
-// Textures (Resources/, 2048x2048, 8x8 frames, linear): FoilLabSprayClumps_RLT.png and FoilLabSprayClumps_BBF.png, channels
+// Textures (Resources/, 2048 or 4096 square, 8x8 frames, linear): FoilLabSprayClumps_RLT.png and FoilLabSprayClumps_BBF.png, channels
 // described in SprayClump.shader. If either is missing the shader draws a procedural lumpy blob and one warning is logged.
+// Optional third atlas FoilLabSprayClumps_NCM.png (linear; rg = card-front normal, b = clear-water mask, a = coverage): bound as
+// _NCM with _HasNCM = 1; absent = the old all-white look and one log line.
+// Optional FoilLabSprayClumps_MV.png (linear; rg = flow f -> f+1 in cell uv, 0.5 + flow/0.25): bound as _MV with _HasMV = 1 for flow-guided
+// frame blending; absent = plain crossfade and one log line. Shader knobs: _FlowStrength, _DetailStrength, _DetailScale.
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -25,6 +29,8 @@ namespace FoilLab
         public static float Gain = 1f;
         /// <summary>Diameter multiplier (1 = 5..30 cm) and launch speed multiplier (1 = tuned).</summary>
         public static float SizeScale = 1f, SpeedScale = 1f;
+        /// <summary>Share of clumps drawn as stretched torn ligaments. 0 since 2026-12-19: the spikes read fake; foam stays rolling and bubbly (was 0.34).</summary>
+        public static float LigamentShare = 0f;
 
         public bool Supported { get; private set; }
         public readonly Material Material;
@@ -33,16 +39,16 @@ namespace FoilLab
         readonly ComputeShader _cs;
         readonly ComputeBuffer _particles;
         readonly int _kInit, _kSim, _layer;
-        readonly Texture2D _rlt, _bbf;
+        readonly Texture2D _rlt, _bbf, _ncm, _mv;
         float _carry;
         int _cursor, _frame;
         bool _clearPending = true, _wasOn;
-        static bool _warned;
+        static bool _warned, _warnedNcm, _warnedMv;
 
         static readonly int IdParticles = Shader.PropertyToID("_Particles"), IdEmitters = Shader.PropertyToID("_Emitters");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Enabled = true; Gain = 1f; SizeScale = 1f; SpeedScale = 1f; _warned = false; }
+        static void ResetStatics() { Enabled = true; Gain = 1f; SizeScale = 1f; SpeedScale = 1f; LigamentShare = 0f; _warned = false; _warnedNcm = false; _warnedMv = false; }
 
         public SprayClumpView(int layer, ComputeShader cs, Shader shader)
         {
@@ -77,6 +83,24 @@ namespace FoilLab
                 Debug.LogWarning("[FoilLab] Spray clump flipbooks not found (Resources/FoilLabSprayClumps_RLT.png, _BBF.png): using the procedural blob stand-in.");
             }
             Material.SetFloat("_HasTex", tex ? 1f : 0f);
+
+            _ncm = Resources.Load<Texture2D>("FoilLabSprayClumps_NCM");
+            bool ncm = tex && _ncm != null;
+            if (ncm)
+            {
+                Material.SetTexture("_NCM", _ncm);
+                if (UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(_ncm.graphicsFormat) && !_warnedNcm)
+                { _warnedNcm = true; Debug.LogWarning("[FoilLab] FoilLabSprayClumps_NCM is imported as sRGB: untick sRGB (it holds linear normals)."); }
+            }
+            else if (!_warnedNcm) { _warnedNcm = true; Debug.Log("[FoilLab] FoilLabSprayClumps_NCM not found: spray clumps stay all white foam."); }
+            Material.SetFloat("_HasNCM", ncm ? 1f : 0f);
+
+            // Optional flow atlas FoilLabSprayClumps_MV: rg = 0.5 + flow/0.25 (cell uv per frame step), a = coverage.
+            _mv = Resources.Load<Texture2D>("FoilLabSprayClumps_MV");
+            bool mv = tex && _mv != null;
+            if (mv) Material.SetTexture("_MV", _mv);
+            else if (!_warnedMv) { _warnedMv = true; Debug.Log("[FoilLab] FoilLabSprayClumps_MV not found: spray clump frames crossfade without flow."); }
+            Material.SetFloat("_HasMV", mv ? 1f : 0f);
         }
 
         public void Clear() { _clearPending = true; _carry = 0f; _wasOn = false; }
@@ -121,6 +145,7 @@ namespace FoilLab
             cs.SetFloat("_OceanAmp", oceanAmp);
             cs.SetFloat("_SizeScale", SizeScale);
             cs.SetFloat("_SpeedScale", SpeedScale);
+            cs.SetFloat("_LigamentShare", LigamentShare);
             cs.SetVector("_WindVelocity", new Vector4(wind.x, 0f, wind.z, 0.6f));
             cs.SetVector("_SourceVelocity", new Vector4(sourceVel.x, 0f, sourceVel.z, 0f));
             cs.SetBuffer(_kSim, IdParticles, _particles);

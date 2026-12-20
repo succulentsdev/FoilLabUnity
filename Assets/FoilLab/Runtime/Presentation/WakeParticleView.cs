@@ -45,11 +45,16 @@ namespace FoilLab
         /// F2-F12 are all taken). Off: no emit, no step, no draw; buffers stay allocated and are cleared on the
         /// way back on, so the comparison is against the pre-particle wake with nothing stale popping in.</summary>
         public static bool Enabled = true;
+        /// <summary>Baked wake: the 3D grains thin out between these shares of the trail age (0 at the transom, 1 at the
+        /// tail) and the water shader's lace takes the trail over across the same span. Off = grains the whole way.</summary>
+        public static bool HandoverEnabled = true;
+        public static float HandoverStart = 0.0f, HandoverEnd = 0.02f;   // DIAG: lace everywhere (was 0.15 / 0.40)
+        static readonly int HandoverId = Shader.PropertyToID("_FLWakeHandover");
         /// <summary>Emission multipliers (1 = tuned).</summary>
         public float FoamGain = 1f, SplashGain = 1f;
         /// <summary>Legacy field, kept so the owner's assignment still compiles. Splash is independent of
-        /// BowSheetView.Gain (in particle mode the sheet ribbon is suppressed to 0.25, which must not quarter
-        /// the droplets replacing it); SplashGain alone scales splash. This value is ignored.</summary>
+        /// BowSheetView.Gain (the sheet stays at 1 in particle mode: it is the clear water under the foam);
+        /// SplashGain alone scales splash. This value is ignored.</summary>
         public float BowSheetGain = 1f;
         /// <summary>The owner's FFT upload, assigned before Push (after its Update for the frame) so foam can
         /// stick to the spectral sea: BindSea calls FftOceanUpload.Apply on both foam kernels. Null while an
@@ -64,6 +69,8 @@ namespace FoilLab
         public readonly Material FoamMaterial, SplashMaterial;
         /// <summary>Mid-size clump layer fed by the droplet emitters (SprayClumpView); null when unsupported.</summary>
         public readonly SprayClumpView Clumps;
+        /// <summary>Hull-side foam rolls (HullRollView); null when unsupported.</summary>
+        public readonly HullRollView HullRolls;
         /// <summary>Particles emitted last Push (diagnostics / HUD).</summary>
         public int EmittedFoam, EmittedSplash;
 
@@ -181,6 +188,7 @@ namespace FoilLab
                 SplashMaterial.SetBuffer(WakeParticleIds._Particles, _splashParticles);
                 Clumps = new SprayClumpView(layer, Resources.Load<ComputeShader>("SprayClumpParticles"), null);
             }
+            HullRolls = new HullRollView(layer, Resources.Load<ComputeShader>("HullRollParticles"), null);
         }
 
         // WakeFoamParticles.compute's recommended values (header block), except _BandAspect: segment
@@ -225,7 +233,7 @@ namespace FoilLab
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Enabled = true; _enableGen = 0; }
+        static void ResetStatics() { Enabled = true; _enableGen = 0; HandoverEnabled = true; HandoverStart = 0.15f; HandoverEnd = 0.40f; }
 
         /// <summary>Clear both pools on the next Push. The owner calls this whenever particle mode goes off
         /// for a reason Push cannot see (it is only called while the mode is on: wave wake off, HDRP ocean,
@@ -276,6 +284,7 @@ namespace FoilLab
                     _splashCs.Dispatch(_kSplashInit, (SplashCapacity + 255) / 256, 1, 1);
                     Clumps?.Clear();
                 }
+                HullRolls?.Clear();
                 _foamCursor = _splashCursor = 0;
                 _clearPending = false;
             }
@@ -289,11 +298,13 @@ namespace FoilLab
                 PushSplash(d, sprays, splashRate, dt, bounds);
             }
             if (SupportedFoam) PushFoam(d, waves, cam, count, foamRate, dt, bounds);
+            HullRolls?.Push(d, waves, FftUpload, dt, bounds);
         }
 
         // Called after EnvironmentView has packed the current wet hulls, before either pool runs.
         public void SetSurface(int hulls, Vector4[] bow, Vector4[] span, float debug, ComputeBuffer landings)
         {
+            HullRolls?.SetSurface(hulls, bow, span, debug);
             if (!SupportedFoam) return;
             var cs = _foamCs;
             cs.SetFloat("_FLBowCount", hulls);
@@ -355,8 +366,11 @@ namespace FoilLab
                 int total = _bake.Build(d, dt, new Vector2((float)d.FoamDriftX, (float)-d.FoamDriftZ), FoamCapacity);
                 cs.SetInt("_BakeTotal", total);
                 cs.SetInt("_BakeCellCount", _bake.CellCount);
+                cs.SetInt("_BakeFormat", _bake.Format);
+                cs.SetFloat("_BakeRelief", WakeBakePlayback.Relief);
                 cs.SetVector("_BakeQuant", _bake.Quant);
                 cs.SetVector("_BakeRadius", WakeBakePlayback.Radius);
+                cs.SetVector("_BakeSpread", new Vector4(WakeBakePlayback.DiffusePerRootSecond, WakeBakePlayback.CellSmall, WakeBakePlayback.CellBig, 0f));
                 cs.SetVector("_BakeAging", new Vector4(_bake.TrailSeconds, WakeBakePlayback.WidenPerSecond, WakeBakePlayback.MeanderPerSecond, WakeBakePlayback.EndShare));
                 EmittedFoam = total;
                 if (total > 0)
@@ -373,6 +387,10 @@ namespace FoilLab
                 cs.Dispatch(_kFoamUpdate, (FoamCapacity + 63) / 64, 1, 1);
             }
             cs.Dispatch(_kFoamArgs, 1, 1, 1);
+            if (FoamMaterial != null) FoamMaterial.SetFloat("_BakeLook", baked ? 1f : 0f);
+            // 3D grains near the stern, the water shader's lace further back: both read this over the same trail ages.
+            bool handover = baked && HandoverEnabled && FoamGain > 0f;
+            Shader.SetGlobalVector(HandoverId, new Vector4(HandoverStart, Mathf.Max(HandoverEnd, HandoverStart + 0.01f), handover ? 1f : 0f, 0f));
             if (FoamGain > 0f)   // noReflect: foam lies on reflecting surface, mirror inclusion halos
                 Graphics.RenderMeshIndirect(Params(FoamMaterial, bounds, _layer), _quad, _foamArgs, 1);
         }
@@ -472,6 +490,22 @@ namespace FoilLab
                     Segment = Vel(segment, d.HobieContact ? 2 : 1)
                 };
             }
+            // Torn finger tips of the bow sheet (BowSheetView.TipPos/TipVel, Unity world, ground-frame
+            // velocity): droplets leave the lip. Rate ~ tip thickness * speed.
+            if (BowSheetView.TipCount > 0 && Time.frameCount - BowSheetView.TipFrame <= 2)
+                for (int t = 0; t < BowSheetView.TipCount && n < _sheetData.Length; t++)
+                {
+                    var tp = BowSheetView.TipPos[t];
+                    var tv = BowSheetView.TipVel[t];
+                    double flux = 70000.0 * tp.w * tv.w * SplashGain;
+                    if (flux < 1) continue;
+                    rate += (float)flux;
+                    _sheetData[n++] = new SplashEmitter {
+                        PosStrength = new Vector4(tp.x, tp.y, tp.z, rate),
+                        VelSpread = new Vector4(tv.x, tv.y, tv.z, 0.2f + 0.25f * tv.w),
+                        Segment = new Vector4(0, 0, 0, 1)
+                    };
+                }
             rate = Mathf.Min(30000f, rate);
             return n;
         }
@@ -683,6 +717,7 @@ namespace FoilLab
             _foamEmitterPos?.Release(); _foamEmitterVel?.Release(); _foamArgs?.Release();
             _splashParticles?.Release(); _splashEmitters?.Release();
             Clumps?.Dispose();
+            HullRolls?.Dispose();
             if (_dummyTex != null) Object.Destroy(_dummyTex);
             if (_quad != null) Object.Destroy(_quad);
             if (FoamMaterial != null) Object.Destroy(FoamMaterial);

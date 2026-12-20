@@ -12,6 +12,16 @@ Shader "FoilLab/BowSheet"
         [NoScaleOffset] _FoamDetail ("Foam detail (FoilLabSprayFoam)", 2D) = "gray" {}
         _FoamDetailTile ("Foam detail tile (m)", Range(0.2, 3)) = 0.8
         _FoamDetailAmount ("Foam detail amount", Range(0, 1.5)) = 1
+        [Header(Clear sheet (needs thickness in UV2))]
+        _ClearTint ("In-scatter tint (linear)", Color) = (0.02, 0.10, 0.09, 1)
+        _AbsorbLen ("Absorption length (m)", Range(0.005, 0.2)) = 0.03
+        _ScatterLen ("In-scatter length (m)", Range(0.005, 0.2)) = 0.02
+        _GlintRough ("Glint roughness", Range(0.01, 0.2)) = 0.045
+        _GlintStrength ("Glint strength", Range(0, 4)) = 1
+        _GlintMax ("Glint energy cap", Range(1, 60)) = 18
+        _TearThreshold ("Tear thickness (m)", Range(0.0002, 0.006)) = 0.0015
+        _AerNoiseScale ("Aeration edge noise scale (1/m)", Range(2, 80)) = 14
+        _FoamAlpha ("Aerated alpha", Range(0.3, 1)) = 0.9
         [HideInInspector] _FoamDetailOn ("Foam detail bound", Float) = 0
     }
     SubShader
@@ -40,6 +50,8 @@ Shader "FoilLab/BowSheet"
             float _Brightness, _Opacity, _FoamAmount;
             uniform float uTime, uTM, uAtmExposure;
             float _FLUseRealisticPressure, _WakeDebug;
+            float4 _ClearTint;
+            float _AbsorbLen, _ScatterLen, _GlintRough, _GlintStrength, _GlintMax, _TearThreshold, _AerNoiseScale, _FoamAlpha;
 
             struct Attr
             {
@@ -47,7 +59,8 @@ Shader "FoilLab/BowSheet"
                 float3 normalOS : NORMAL;
                 float4 uv0 : TEXCOORD0;
                 float4 uv1 : TEXCOORD1;
-                float4 rootWS : TEXCOORD2;   // absolute Unity position of the sheet section's root
+                float4 sheet : TEXCOORD2;    // thickness (m), aeration 0..1, tear random per column, arc fraction (hull 0 .. impact 1); all zero = old mesh
+                float4 rootWS : TEXCOORD3;   // absolute Unity position of the sheet section's root
             };
             struct V2F
             {
@@ -57,6 +70,7 @@ Shader "FoilLab/BowSheet"
                 float4 uv0 : TEXCOORD2;   // u along the sheet, v root → lip, metres along, signed face coordinate
                 float4 uv1 : TEXCOORD3;   // amplitude 0…1, base radius (m), hull speed (m/s), seed
                 float fog : TEXCOORD4;
+                float4 sheet : TEXCOORD5;
             };
 
             V2F Vert(Attr v)
@@ -75,7 +89,7 @@ Shader "FoilLab/BowSheet"
                 }
                 o.positionCS = TransformWorldToHClip(o.posWS);
                 o.nWS = normalize(v.normalOS);                     // the object sits at the origin, unrotated
-                o.uv0 = v.uv0; o.uv1 = v.uv1;
+                o.uv0 = v.uv0; o.uv1 = v.uv1; o.sheet = v.sheet;
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -106,6 +120,72 @@ Shader "FoilLab/BowSheet"
                 return GlossyEnvironmentReflection(R, rough, 1.0);
             }
 
+            // Thickness-driven sheet: clear water with fresnel sky + glints, teal in-scatter, aerated white foam,
+            // torn into fingers near the lip. Premultiplied: out = rgb + dst * (1 - alpha), so the scene shows through by alpha.
+            float4 ClearSheet(V2F i, float3 outward, float3 V, float folds, float cell, float grain)
+            {
+                float th = i.sheet.x, aer = i.sheet.y, tr = i.sheet.z, arc = saturate(i.sheet.w);
+                float3 pw = i.posWS;
+                float2 wp = pw.xz + pw.y * 0.7;   // world space: does not swim with the camera
+
+                // Tearing: thin / far along the arc, the lip breaks into fingers ending in points, plus holes.
+                float effThr = _TearThreshold * (1 + 2 * arc * arc);
+                float tearAmt = saturate(1 - th / effThr);
+                float reach = lerp(0.62, 1.0, tr) + 0.10 * (vnoise(wp * 5.0) - 0.5);
+                float d = reach - arc;                                    // distance to this finger's tip along the arc
+                float s = abs(frac(i.uv0.z * 18 + tr * 7.3) - 0.5) * 2;   // 0 finger centre .. 1 finger edge
+                float tipW = lerp(1.5, saturate(d * 4), tearAmt);
+                clip(tipW - s - 0.001);
+                float holes = fbm(wp * 55 + tr * 9.0);
+                clip(holes - tearAmt * 0.55 * (0.4 + arc) - 0.001);
+                float tip = tearAmt * (1 - smoothstep(0.0, 0.18, d));     // finger tips are aerated
+
+                // Aeration mask with a noisy edge (two octaves, world space).
+                float an = 0.65 * vnoise(wp * _AerNoiseScale) + 0.35 * vnoise(wp * _AerNoiseScale * 2.7 + 5.2);
+                float aerEff = saturate(aer + 0.45 * smoothstep(0.75, 1.0, arc) + 0.6 * tip);
+                float m = smoothstep(0.47, 0.53, aerEff * 1.05 + (an - 0.5) * 0.7 - 0.0);
+
+                float3 N = normalize(outward + float3(cell - 0.5, folds - 0.5, 0.5 - grain) * 0.03);
+                float3 Nf = normalize(outward + float3(cell - 0.5, folds - 0.5, 0.5 - grain) * 0.30);
+                Light ml = GetMainLight(TransformWorldToShadowCoord(pw));
+                float3 L = ml.direction, sun = ml.color * ml.shadowAttenuation;
+                float3 up = float3(0, 1, 0);
+                float skyk = saturate(0.5 + 0.5 * N.y);
+                float3 amb = SampleSH(up) * lerp(0.32, 1, skyk);
+
+                // Clear water.
+                float NV = saturate(dot(N, V));
+                float F = 0.02 + 0.98 * pow(1 - NV, 5);
+                float T = (1 - F) * exp(-th / _AbsorbLen);
+                float3 R = reflect(-V, N);
+                float3 H = normalize(L + V);
+                float NH = saturate(dot(N, H)), NL = saturate(dot(N, L));
+                float a2 = pow(max(_GlintRough, 0.01), 4);
+                float dd = NH * NH * (a2 - 1) + 1;
+                float D = a2 / (3.14159 * dd * dd);
+                float Fh = 0.02 + 0.98 * pow(1 - saturate(dot(H, V)), 5);
+                float glint = min(D * Fh * 0.25 / max(NV * max(NL, 0.05), 0.05), _GlintMax) * NL * _GlintStrength;
+                float3 clearRGB = F * SkyAt(R, 0.1) + sun * glint
+                                + _ClearTint.rgb * amb * (1 - exp(-th / _ScatterLen));
+                float clearA = 1 - T;
+
+                // Aerated white foam.
+                float wrap = saturate((dot(Nf, L) + 0.4) / 1.4);
+                float3 foamLit = (amb + sun * (0.075 + 0.6 * wrap)) * _FoamColor.rgb * 1.1 * (0.85 + 0.3 * grain);
+                float foamA = _FoamAlpha * lerp(1.0, 0.8, tearAmt * (1 - tip));
+
+                float4 pm = float4(lerp(clearRGB, foamLit * foamA, m), lerp(clearA, foamA, m));
+                // Soft landing: no hard line where the sheet meets the sea.
+                float land = 1 - 0.9 * smoothstep(0.88, 1.0, arc);
+                float hullFade = smoothstep(0.0, 0.02, i.uv0.x) * (1 - smoothstep(0.85, 1, i.uv0.x));
+                float a = pm.a * land * hullFade * saturate(i.uv1.x * 4 + 0.001);
+                float3 unp = pm.rgb / max(pm.a, 1e-3);
+                unp = ToneMap(unp);
+                unp = MixFog(unp, i.fog);
+                unp = FL_HdrpFog(unp, pw);
+                return float4(unp * a, a);
+            }
+
             float4 Frag(V2F i) : SV_Target
             {
                 float u = i.uv0.x, v = i.uv0.y, amp = i.uv1.x, seed = i.uv1.w;
@@ -128,6 +208,9 @@ Shader "FoilLab/BowSheet"
                 float rim = 1 - smoothstep(0.01, 0.047 + aa, abs(film));
                 float coverage = smoothstep(-aa,aa,film);
                 float edge = smoothstep(0,0.018,u) * (1-smoothstep(0.75,1,u)) * smoothstep(0.0,0.10,v);
+
+                [branch] if (i.sheet.x > 0.0)
+                    return ClearSheet(i, outward, V, folds, cell, grain);
 
                 float3 N = normalize(outward + float3(cell-0.5, folds-0.5, 0.5-grain) * lerp(0.1, 0.36, v));
                 Light ml = GetMainLight(TransformWorldToShadowCoord(i.posWS));

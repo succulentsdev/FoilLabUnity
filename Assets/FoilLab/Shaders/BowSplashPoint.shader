@@ -29,6 +29,9 @@ Shader "FoilLab/BowSplashPoint"
         _MistOpacity ("Mist puff opacity", Range(0, 0.6)) = 0.15
         _OceanY ("Ocean Y (world)", Float) = 0
         _OceanAmp ("Ocean amp (m)", Float) = 0.3
+        _ClearGain ("Clear-bead share (0 = old white beads)", Range(0, 1)) = 1
+        _GlintStrength ("Clear-bead sun glint", Range(0, 4)) = 1
+        _GlintRoughness ("Clear-bead glint roughness", Range(0.02, 0.5)) = 0.08
     }
     SubShader
     {
@@ -66,6 +69,7 @@ Shader "FoilLab/BowSplashPoint"
             float _OceanY;
             float _OceanAmp;
             float _ResolveSurfaceHits;
+            float _ClearGain, _GlintStrength, _GlintRoughness;
 
             struct BowSplashVaryings
             {
@@ -76,6 +80,9 @@ Shader "FoilLab/BowSplashPoint"
                 float mist : TEXCOORD3;         // 1 = fine bead, 0 = coarse drop, 2 = mist puff (compute brightness < 0)
                 float3 fogA : TEXCOORD4;        // affine fog: fogged(colour) = colour * fogA + fogB
                 float3 fogB : TEXCOORD5;
+                nointerpolation float3 axA : TEXCOORD6;   // quad axes in world space: along velocity, across, toward camera
+                nointerpolation float3 axB : TEXCOORD7;
+                nointerpolation float3 axC : TEXCOORD8;
             };
 
             BowSplashVaryings BowSplashVert(uint vertexID : SV_VertexID)
@@ -179,6 +186,7 @@ Shader "FoilLab/BowSplashPoint"
                 float3 screenAcross = -axis.y * UNITY_MATRIX_V[0].xyz + axis.x * UNITY_MATRIX_V[1].xyz;
                 o.halfway = float3(dot(halfway, screenAxis), dot(halfway, screenAcross), dot(halfway, -ray));
                 o.shade = float4(alpha, abs(p.misc.y), scatter, p.misc.z);
+                o.axA = screenAxis; o.axB = screenAcross; o.axC = -ray;
 
                 // Affine fog coefficients from the droplet centre (header): both fog forms are
                 // colour * a + b, so the fragment pays one mad instead of the height-fog integral.
@@ -223,6 +231,35 @@ Shader "FoilLab/BowSplashPoint"
                 colour = colour * i.fogA + i.fogB; // fog before premultiply, as BowSheet ends
 
                 float alpha = saturate(i.shade.x * lerp(0.79 + 0.21 * glint, 1.0, puff) * rim);
+
+                // Clear water bead (not for mist puffs): a refracting sphere reads as a see-through lens, not a white dot.
+                // Schlick F (F0 0.02) over a sky reflection along reflect(-V, N), a sharp GGX sun glint and a faint teal
+                // in-scatter; alpha ~0.2 through the middle and rising toward the rim with the Fresnel term.
+                float k = _ClearGain * (1.0 - puff);
+                if (k > 0.0)
+                {
+                    float3 N = normalize(i.axA * n.x + i.axB * n.y + i.axC * n.z);
+                    float3 V = i.axC;
+                    float NdV = saturate(dot(N, V));
+                    float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
+                    float3 refl = SampleSH(reflect(-V, N));
+                    float3 amb = SampleSH(float3(0.0, 1.0, 0.0));
+                    float3 H = normalize(sun.direction + V);
+                    float NdH = saturate(dot(N, H)), NdL = saturate(dot(N, sun.direction)), VdH = saturate(dot(V, H));
+                    float ga = max(_GlintRoughness, 0.02); ga *= ga;
+                    float ga2 = ga * ga;
+                    float dd = NdH * NdH * (ga2 - 1.0) + 1.0;
+                    float D = ga2 / (PI * dd * dd);
+                    float Fh = 0.02 + 0.98 * pow(1.0 - VdH, 5.0);
+                    float spec = min(D * Fh * 0.25 / max(NdV, 0.05), 8.0) * saturate(NdL * 4.0);
+                    float3 teal = float3(0.02, 0.10, 0.09) * amb * 0.3;
+                    float af = F + (1.0 - F) * 0.2;
+                    float3 cc = (F * refl + sun.color * spec * _GlintStrength + (1.0 - F) * teal) / af;
+                    cc = cc * i.fogA + i.fogB;
+                    float baseA = saturate(i.shade.x * rim);
+                    float alphaC = baseA * af;
+                    return float4(lerp(colour * alpha, cc * alphaC, k), lerp(alpha, alphaC, k));
+                }
                 // Premultiplied: rgb already carries alpha, matching Blend One OneMinusSrcAlpha.
                 return float4(colour * alpha, alpha);
             }

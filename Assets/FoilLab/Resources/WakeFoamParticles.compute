@@ -1009,8 +1009,45 @@ struct BakeCell
 StructuredBuffer<BakeCell> _BakeCells;
 StructuredBuffer<uint> _BakePoints;   // two per point: x | y << 16, z | tag << 16 (16-bit unorm each)
 uint _BakeCellCount, _BakeTotal;
+int _BakeFormat;                      // cache format: 1 (spray bit 15) or 2 (kind in bits 15..14)
+float _BakeRelief;                    // share of the bake's foam relief kept (format 2)
 float4 _BakeQuant;                    // cellLen, yHalf, zMin, zRange
 float2 _BakeRadius;                   // grain radius range, m
+float4 _FLWakeHandover;               // global: x,y = trail-age span where grains hand over to the shader lace, z = on
+float4 _BakeSpread;                   // x: turbulent sideways spread (m per sqrt s); y, z: Voronoi break-up cell sizes (m), young / aged
+float2 FL_BkHash22(float2 p)
+{
+    float3 q = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.xx + q.yz) * q.zy);
+}
+// half of F2 - F1 in cell units: ~distance to the nearest Voronoi border (0 on it)
+// tang: unit direction of that border (perpendicular to site2 - site1), in the same (warped) lattice axes as p
+float FL_BkCellEdge(float2 p, out float2 tang)
+{
+    float2 i = floor(p), f = p - i;
+    float d1 = 8.0, d2 = 8.0;
+    float2 r1 = float2(1.0, 0.0), r2 = float2(0.0, 1.0);
+    [unroll] for (int y = -1; y <= 1; y++)
+    [unroll] for (int x = -1; x <= 1; x++)
+    {
+        float2 c = float2(x, y);
+        float2 r = c + 0.15 + 0.7 * FL_BkHash22(i + c) - f;
+        float d = dot(r, r);
+        if (d < d1) { d2 = d1; r2 = r1; d1 = d; r1 = r; } else if (d < d2) { d2 = d; r2 = r; }
+    }
+    float2 dd = r2 - r1;
+    tang = normalize(float2(-dd.y, dd.x) + float2(1e-6, 0.0));
+    return 0.5 * (sqrt(d2) - sqrt(d1));
+}
+// warped border function at a lattice-space point (same warp CSBake uses), for the numeric border direction
+float FL_BkEdgeWarped(float2 p0)
+{
+    float2 q0 = p0 + 0.55 * float2(FL_FoamNoiseD(p0 + 3.1).x, FL_FoamNoiseD(p0 - 7.3).x)
+                   + 0.25 * float2(FL_FoamNoiseD(p0 * 2.5 + 11.7).x, FL_FoamNoiseD(p0 * 2.5 - 19.2).x);
+    float2 t;
+    return FL_BkCellEdge(q0, t);
+}
 float4 _BakeAging;                    // full trail age (s), lateral widening per s, meander m per s, share of grains left at the end
 
 #pragma kernel CSBake
@@ -1032,8 +1069,19 @@ void CSBake(uint id : SV_DispatchThreadID)
     float y = ((a >> 16) * (2.0 / 65535.0) - 1.0) * _BakeQuant.y * c.mirror;
     float z = _BakeQuant.z + (b & 0xffffu) * (1.0 / 65535.0) * _BakeQuant.w;
     uint tag = b >> 16;
-    bool spray = (tag & 0x8000u) != 0;
-    float clump = ((tag & 0x7fffu) + 0.5) * (1.0 / 32768.0);   // shared by the grains of one 3 cm patch of water
+    // kind 0 foam, 1 bubble, 2 spray. Format 1: bit 15 spray, bits 14..0 seed. Format 2: bits 15..14 kind, bits 13..0 seed.
+    uint kind; float clump;
+    if (_BakeFormat >= 2)
+    {
+        kind = tag >> 14;
+        clump = ((tag & 0x3fffu) + 0.5) * (1.0 / 16384.0);
+    }
+    else
+    {
+        kind = (tag & 0x8000u) != 0 ? 2u : 0u;
+        clump = ((tag & 0x7fffu) + 0.5) * (1.0 / 32768.0);   // shared by the grains of one 3 cm patch of water
+    }
+    bool spray = kind == 2u, bubble = kind == 1u;
     // per-grain seed from its position at ~2.5 mm, so a grain keeps it while it sits still (the bake has no ids)
     uint hs = FL_FoamHash(((a & 0xffffu) >> 10) ^ (((a >> 16) >> 6) << 7) ^ (c.seed * 0x9e3779b9u));
     float seed = ((hs >> 8) + 0.5) * (1.0 / 16777216.0);
@@ -1041,32 +1089,195 @@ void CSBake(uint id : SV_DispatchThreadID)
     // and breaks into patches as whole 3 cm clumps drop out, so it thins to lace instead of ending as a stripe.
     float ageS = max(c.age, 0.0);
     float ageN = saturate(ageS / max(_BakeAging.x, 0.1));
-    float keep = lerp(1.0, _BakeAging.w, smoothstep(0.08, 1.0, ageN));
-    if (frac(clump * 61.803) > keep) return;
-    // Spread: turbulent mixing opens the trail fast at first (~sqrt t), then the slow linear widening.
-    float yN = saturate(abs(y) / max(_BakeQuant.y, 1e-3));   // 0 on the hull's centreline, 1 at the bake's edge
-    y *= 1.0 + _BakeAging.y * ageS + 0.55 * sqrt(ageS);
+    // (age keep / hand-over / bubble thinning drop grains further down, AFTER the lace test: strand grains are exempt)
+    // Spread: turbulent mixing opens the trail fast at first (~sqrt t), then the slow linear widening, then a burst.
+    // yN: y is the bake's lateral offset from the hull track, +-_BakeQuant.y (Y_HALF 1.3 m in make_wake_cache.py), so
+    // yN = |y| / 1.3 is ~0.15 for the real foam (it only fills ~+-0.2 m) and only reaches 1 for stray far points.
+    float yN = saturate(abs(y) / max(_BakeQuant.y, 1e-3));
+    float2 rightB = float2(c.fwd.y, -c.fwd.x);
+    float2 xz0 = c.origin + c.fwd * x + rightB * y;   // BIRTH point, before any widening: the lace pattern is read here
+    // Widening = a SMALL stretch (cells stay roundish) + a COHERENT displacement of whole patches. The foam strip is only
+    // ~0.4 m wide at birth (h0 ~ 0.2 m), so the extra width cannot come from stretching it (6:1 slits): instead each
+    // patch is carried outward as a unit by a low-frequency noise read at its BIRTH point (neighbouring grains share
+    // the offset), and dark water opens where patches part. Half-width = 0.2*S + A*bias + walk:
+    //   t=0.54 (2.5 m): S 1.03, A 0.01 -> 0.21 + 0.01 + walk 0.09 = ~0.3   (target 0.25)
+    //   t=1.3  (6 m):   S 1.27, A 0.41 -> 0.25 + 0.41 + 0.14 = ~0.8        (target 0.9)
+    //   t=2.3  (10.5 m): S 1.67, A 0.90 -> 0.33 + 0.90 + 0.18 = ~1.4       (target 1.35)
+    const float BK_DISP_END = 0.9;       // m: outward patch displacement at full age
+    const float BK_PAT_EXPAND = 2.0;     // lace pattern read with the lateral birth coordinate x2 (cells reach beyond the strip)
+    float y0 = y;
+    float stretchS = 1.0 + _BakeAging.y * smoothstep(0.2, 3.0, ageS);   // lateral stretch, 1 -> 1.8 (WidenPerSecond = total extra)
+    y *= stretchS;
+    float dispA = BK_DISP_END * smoothstep(0.4, 2.3, ageS);
+    float nB = 0.65 * FL_FoamNoiseD(xz0 * 0.55 + 17.3).x + 0.35 * FL_FoamNoiseD(xz0 * 1.2 - 9.1).x;
+    float nC = 0.65 * FL_FoamNoiseD(xz0 * 0.7 - 31.7).x + 0.35 * FL_FoamNoiseD(xz0 * 1.4 + 5.3).x;
+    float bias = 0.35 + 0.65 * smoothstep(-0.45, 0.55, nB);   // how far this patch leaves the centre: some stay, some go
+    y += dispA * (tanh(y0 / 0.08) * bias + 0.35 * nC);
+    // Turbulent mixing frays the edges: a small random sideways walk per 3 cm clump (triangular), growing as sqrt(age).
+    y += (frac(clump * 7.13 + 0.17) + frac(clump * 91.7 + 0.53) - 1.0) * _BakeSpread.x * sqrt(ageS);
     float2 right = float2(c.fwd.y, -c.fwd.x);
-    float2 xz = c.origin + c.fwd * x + right * y;
+    float2 xz = c.origin + c.fwd * x + right * y + c.fwd * (0.3 * dispA * nB);
     xz += right * (FL_FoamNoiseD(xz * 0.9 + 3.7).x * _BakeAging.z * ageS)
         + c.fwd * (FL_FoamNoiseD(xz * 1.3 + 41.0).x * 0.5 * _BakeAging.z * ageS);   // world-anchored wander, grows with age
-    // Breakup: world-anchored holes that open with age (two scales, so patches, not a lattice), and a
-    // per-grain thinning that is strongest at the trail's edges, so it frays into the water instead of a
-    // hard painted border. Thresholds rise with age: dense near the transom, lace further astern.
-    float holes = 0.65 * FL_FoamNoiseD(xz * 1.6 + 11.0).x + 0.35 * FL_FoamNoiseD(xz * 4.3 - 7.0).x;
-    float holeCut = lerp(-0.55, 0.15, smoothstep(0.0, 0.7, ageN));
+    // Border lace (the photo): behind the transom a solid white ribbon, then foam survives ONLY along the borders of a
+    // Voronoi diagram (thin curly white strands joining into loops round dark foam-free holes); cell interiors are bare
+    // water. The pattern is read at each grain's BIRTH point (xz0, before the widening above), so it is tied to the
+    // foam and the widening drags the holes sideways as the trail opens: they visibly grow, they never crawl. Holes
+    // also grow along the track: four fixed lattices (CellSmall .. CellBig, geometric), and each grain picks one by a
+    // stable random against its age, so a patch crossfades small -> big holes (no lattice is ever rescaled). Toward the
+    // trail's edge the choice leans to big cells, strands get thinner and break more often (isolated lace patches).
+    // Strand thickness is a fixed few cm in metres (so lineW in cell units shrinks as cells grow) and a world noise
+    // thickens, thins and breaks it. The borders are domain-warped by two noise octaves so they curl, not polygon.
+    const float BK_CORE_END = 0.55;      // s: solid ribbon ends (2.5 m astern at 4.6 m/s)
+    const float BK_CORE_BLEND = 0.30;    // s: ribbon -> lace cross-fade (interiors thin out, borders stay)
+    const float BK_LACE_SPAN = 3.0;      // s over which holes grow from CellSmall to CellBig
+    const float BK_STRAND_MIN = 0.012, BK_STRAND_MAX = 0.022;   // strand HALF thickness, m INCLUDING the slice: centres within 0.35 of it, slice half-width 0.75 of it
     float grain = frac(seed * 13.17);
-    if (holes < holeCut + 0.25 * (grain - 0.5)) return;
+    float laceIn = 0.0;
+    bool onBorder = false, inMask = true;
+    float strandHalf = BK_STRAND_MIN;
+    float strandCode = 0.0;   // velLife.z: 0 round ribbon grain; -(1 + angle / PI) strand slice (angle of the strand in world xz)
+    if (!spray)
+    {
+        laceIn = smoothstep(BK_CORE_END, BK_CORE_END + BK_CORE_BLEND, ageS);
+        if (laceIn > 0.0)
+        {
+            // wanted lattice from age + a smooth region noise at the birth point (0.9 cycles/m: ~1 m features), NOT a
+            // per-grain random: each area of water shows exactly one lattice, levels change across moving region borders
+            float regionN = 0.7 * FL_FoamNoiseD(xz0 * 0.9 + 53.1).x + 0.3 * FL_FoamNoiseD(xz0 * 1.9 - 27.4).x;
+            float lv = 3.0 * saturate((ageS - BK_CORE_END) / BK_LACE_SPAN) + 0.9 * yN + 0.9 * regionN;
+            float lvl = clamp(floor(lv + 0.5), 0.0, 3.0);
+            float cs = _BakeSpread.y * pow(max(_BakeSpread.z, _BakeSpread.y) / max(_BakeSpread.y, 0.02), lvl / 3.0);
+            float2 p0 = (xz0 + rightB * (y0 * (BK_PAT_EXPAND - 1.0))) / cs;
+            float2 q0 = p0 + 0.55 * float2(FL_FoamNoiseD(p0 + 3.1).x, FL_FoamNoiseD(p0 - 7.3).x)
+                           + 0.25 * float2(FL_FoamNoiseD(p0 * 2.5 + 11.7).x, FL_FoamNoiseD(p0 * 2.5 - 19.2).x);
+            float2 tang;
+            float edge = FL_BkCellEdge(q0, tang);
+            float sn = FL_FoamNoiseD(xz0 * 2.5 + 71.3).x;                       // along-strand thickness / breaks, ~0.4 m
+            float thick = lerp(BK_STRAND_MIN, BK_STRAND_MAX, smoothstep(-0.2, 0.7, sn)) * lerp(1.0, 0.6, yN);
+            float gap = smoothstep(lerp(-0.45, -0.05, yN), lerp(-0.2, 0.2, yN), sn);   // 0 = broken strand
+            float lineW = 0.6 * thick * gap / cs * (bubble ? 2.0 : 1.0);        // cell units (centre band; the slice adds its own width)
+            float lineEff = lineW * (1.0 + 0.5 * (grain - 0.5));
+            onBorder = edge < lineEff;
+            // ribbon -> lace through the pattern: holes open from the cell centres as laceIn rises (edge = distance to the
+            // border, cell units), so what is left of the ribbon shrinks onto the borders instead of scattering dots
+            inMask = edge < lerp(0.75, lineEff, laceIn);
+            if (onBorder)
+            {
+                strandHalf = thick * 0.75;
+                // numeric border direction: perp of the gradient of the warped edge function (includes the warp exactly);
+                // falls back to the analytic site-pair tangent at junctions where the gradient vanishes
+                const float eps = 0.02;
+                float2 gr = float2(FL_BkEdgeWarped(p0 + float2(eps, 0)) - FL_BkEdgeWarped(p0 - float2(eps, 0)),
+                                   FL_BkEdgeWarped(p0 + float2(0, eps)) - FL_BkEdgeWarped(p0 - float2(0, eps)));
+                if (dot(gr, gr) > 1e-6) tang = normalize(float2(-gr.y, gr.x));
+                // border direction (warp Jacobian ignored), carried to where the grain ends up: pattern lateral axis is
+                // x BK_PAT_EXPAND, the real lateral stretch is stretchS (patch displacement is rigid), so only the
+                // remaining ~stretchS / BK_PAT_EXPAND of its lateral part survives
+                float tf = dot(tang, c.fwd), tr = dot(tang, rightB) * (stretchS / BK_PAT_EXPAND);
+                float2 tw = c.fwd * tf + rightB * tr;
+                float ang = atan2(tw.y, tw.x);
+                if (ang < 0.0) ang += 3.14159265;
+                strandCode = -(1.0 + min(ang * (1.0 / 3.14159265), 0.9999));
+            }
+        }
+    }
+    // Drops, skipped for lace strand grains (they must stay unbroken; only `gap` breaks them):
+    if (!onBorder)
+    {
+        // lace interiors/ribbon: foam/bubble grains thin to at most 35% by the end, not EndShare
+        float keep = lerp(1.0, spray ? _BakeAging.w : max(_BakeAging.w, 0.65), smoothstep(0.08, 1.0, ageN));
+        if (frac(clump * 61.803) > keep) return;
+        // Hand-over: past the churned zone the trail is flat lace drawn by the water shader; grains drop out in whole
+        // 3 cm clumps across the span so the heap breaks into patches rather than fading uniformly.
+        if (!spray && _FLWakeHandover.z > 0.5
+            && frac(clump * 23.17 + 0.31) > 1.0 - smoothstep(_FLWakeHandover.x, _FLWakeHandover.y, ageN)) return;
+    }
+    // bubbles (air under the surface) die out sooner: thinning clump by clump over the last 30% of 0.6 of the trail
+    if (bubble && frac(clump * 61.803) > 1.0 - smoothstep(0.42 * _BakeAging.x, 0.6 * _BakeAging.x, ageS)) return;
+    if (!spray && laceIn > 0.0 && !onBorder)
+    {
+        // interiors: the part of the ribbon the opening holes have not reached yet stays; beyond it only a faint sprinkle
+        float sprinkle = 0.025 * (1.0 - smoothstep(0.8, 2.0, ageS)) * (1.0 - laceIn);   // none once the lace is in
+        if (!inMask && frac(seed * 17.9 + 0.4) > sprinkle) return;
+    }
+    // per-grain thinning, strongest at the trail's edges; lace strands are exempt (they must stay dense), the young
+    // ribbon keeps its middle intact
     float edgeKeep = lerp(0.85, 0.35, smoothstep(0.35, 1.0, yN)) * lerp(1.0, 0.7, ageN);
+    if (!spray) edgeKeep = onBorder ? 1.0 : lerp(edgeKeep, 1.0, (1.0 - laceIn) * (1.0 - smoothstep(0.5, 1.0, yN)));
     if (frac(seed * 29.41) > edgeKeep) return;
     // the bake's z is above ITS still water; here the sea and the hull's wave are the game's, so foam lies on
     // the drawn surface (a little of its relief kept) and only spray keeps its height
-    float lift = spray ? max(z, 0.0) : 0.35 * clamp(z, 0.0, 0.08);
+    float sea = FL_FoamSeaHeight(xz);
+    float h;
+    if (_BakeFormat < 2)
+        h = sea + _SurfaceLift + (spray ? max(z, 0.0) : 0.35 * clamp(z, 0.0, 0.08));
+    else if (bubble)
+        h = sea + max(z, -0.045);   // the water writes depth 5 cm behind its surface; deeper would never draw
+    else if (spray)
+        h = sea + _SurfaceLift + max(z, 0.0);
+    else
+        h = sea + _SurfaceLift + clamp(z, -0.035, 0.15) * _BakeRelief;
+    float radius = lerp(_BakeRadius.x, _BakeRadius.y, frac(seed * 7.31)) * (spray ? 0.8 : (bubble ? 0.6 : 1.0));
+    float flat = 0.0;
+    if (_BakeFormat >= 2)
+    {
+        // Real foam is bubbles of many sizes, not one: most grains small, some medium, and a few big bubbles cut
+        // down to low caps lying in the surface layer, with the small ones sitting between and on top of them.
+        // Sizes are relative to the tuned 6..11 mm range (mean 8.5 mm); class shares keep the covered area about
+        // the same as one size did (0.80 x 0.62^2 + 0.16 x 1.47^2 + 0.04 x 3.2^2 ~ 1.08).
+        float sizeU = frac(seed * 3.77 + clump * 17.3);
+        float rMean = 0.5 * (_BakeRadius.x + _BakeRadius.y);
+        float sizeV = frac(seed * 11.9);
+        if (sizeU < 0.04 && kind == 0u)
+        {
+            radius = rMean * lerp(2.4, 4.1, sizeV);   // ~2..3.5 cm caps
+            flat = 1.0;
+            h = sea + _SurfaceLift;                   // the cut layer: in the surface, not stacked on the pile
+        }
+        else if (sizeU < 0.20 && !spray)
+            radius = rMean * lerp(1.06, 1.88, sizeV); // ~9..16 mm
+        else
+            radius = rMean * lerp(0.41, 0.82, sizeV) * (spray ? 0.8 : 1.0);   // ~3.5..7 mm
+        // lace strand grain: one slice as wide as the strand, drawn BK strand-stretched along it by the shader
+        if (onBorder && kind == 0u)
+        {
+            radius = strandHalf * 1.0;
+            flat = 0.0;
+            h = sea + _SurfaceLift;   // (the lumps below add the mound height)
+        }
+        else strandCode = 0.0;
+    }
+    else strandCode = 0.0;
+    // Lumps: foam piles into world-anchored mounds (~8-20 cm across, up to BAKE_LUMP_H tall) that flatten as the
+    // trail ages. Grains stack on the mound and the draw shader lights them by its slope (misc.w), so the pile
+    // reads as a 3D surface, not a flat print. World-anchored: stable frame to frame, no boil.
+    float2 lumpN = float2(0.0, 0.0);
+    if (_BakeFormat >= 2 && kind == 0u && flat < 0.5)
+    {
+        const float BAKE_LUMP_H = 0.045, F1 = 9.0, F2 = 21.0;
+        float3 n1 = FL_FoamNoiseD(xz * F1 + 5.1), n2 = FL_FoamNoiseD(xz * F2 - 13.7);
+        float v = 0.7 * n1.x + 0.3 * n2.x;
+        float2 g = 0.7 * F1 * n1.yz + 0.3 * F2 * n2.yz;
+        float s = smoothstep(-0.35, 0.55, v);
+        float ds = 6.0 * saturate((v + 0.35) / 0.9) * (1.0 - saturate((v + 0.35) / 0.9)) / 0.9;
+        float amp = BAKE_LUMP_H * (1.0 - smoothstep(0.15, 0.85, ageN)) * (0.6 + 0.4 * c.scale);
+        float lumpH = amp * s * s;
+        h += lumpH;
+        z += lumpH;                                   // pile AO: mound tops lit, troughs dark
+        lumpN = -amp * 2.0 * s * ds * g;              // -dh/dxz: world normal is normalize(lumpN.x, 1, lumpN.y)
+        lumpN = clamp(lumpN, -2.5, 2.5);
+    }
     WakeFoamParticle p;
-    p.posAge = float4(xz.x, FL_FoamSeaHeight(xz) + _SurfaceLift + lift, xz.y, 3.0);   // age/life fixed mid-life: no grow-in or dissolve, the cell's scale fades it
-    p.velLife = float4(0.0, 4.0, 0.0, 10.0);
-    p.misc = float4(lerp(_BakeRadius.x, _BakeRadius.y, frac(seed * 7.31)) * c.scale * (spray ? 0.8 : 1.0),
-                    seed, lerp(0.70, 0.25, sqrt(ageN)), FL_FoamPackDir(c.fwd, 0.0));   // greys toward cyan sooner: less paint-white
+    p.posAge = float4(xz.x, h, xz.y, 3.0);   // age/life fixed mid-life: no grow-in or dissolve, the cell's scale fades it
+    // bake mode contract: x = kind (0 foam, 1 bubble, 2 spray), y = bake z (signed m, unclamped), z = 1 for a flat cap lying in the surface
+    // z = 1 flat cap; z <= -1: lace strand slice, -(1 + angle/PI) with the strand's angle (atan2(z, x), mod PI) in world xz
+    p.velLife = float4((float)kind, z, strandCode < 0.0 ? strandCode : flat, 10.0);
+    p.misc = float4(radius * c.scale,
+                    seed, lerp(0.70, 0.25, sqrt(ageN)),   // greys toward cyan sooner: less paint-white
+                    // bake grains are never updated, so misc.w carries the mound slope instead of a direction:
+                    // two 10-bit fields of -dh/dx, -dh/dz in -2.5..2.5 (the draw shader decodes it)
+                    round(saturate(lumpN.x / 5.0 + 0.5) * 1023.0) * 1024.0 + round(saturate(lumpN.y / 5.0 + 0.5) * 1023.0));
     _Particles[id] = p;
     uint at;
     InterlockedAdd(_AliveCounter[0], 1u, at);
