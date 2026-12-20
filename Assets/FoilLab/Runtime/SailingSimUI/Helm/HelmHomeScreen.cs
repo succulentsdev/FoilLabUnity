@@ -126,7 +126,7 @@ namespace SailingSim.UI.Helm
         HelmListRow[] _rows; int _focus;
         TextMeshProUGUI _cBoat, _cVenue, _cTime, _cWind;
 
-        static readonly string[] Items = { "Set sail", "Boats", "Venues & maps", "Weather & conditions", "Settings", "Quit" };
+        static readonly string[] Items = { "Set sail", "Race vs AI", "Boats", "Venues & maps", "Weather & conditions", "Settings", "Quit" };
 
         public void Build(RectTransform root, IHelmBackend backend, HelmTheme theme, IHelmNavigator nav)
         {
@@ -152,13 +152,13 @@ namespace SailingSim.UI.Helm
             // menu list
             _rows = new HelmListRow[Items.Length];
             Action<int> hover = SetFocus, click = Activate;
-            float[] ys = { 392, 512, 568, 624, 680, 764 };
+            float[] ys = { 392, 512, 568, 624, 680, 736, 820 };
             for (int i = 0; i < Items.Length; i++)
             {
                 bool primary = i == 0;
                 _rows[i] = HelmListRow.Make(root, t, "Item " + Items[i], 44, ys[i], 560, primary ? 96 : 56, Items[i], primary ? 40 : 30, primary, null, i, hover, click);
             }
-            var sep = HelmKit.Fill(root, "Quit Rule", t.Line); SiteKit.At(sep.rectTransform, 64, 748, 520, 1);
+            var sep = HelmKit.Fill(root, "Quit Rule", t.Line); SiteKit.At(sep.rectTransform, 64, 804, 520, 1);
             _rows[0].Focus = true;
 
             // setup card
@@ -212,11 +212,12 @@ namespace SailingSim.UI.Helm
         {
             switch (i)
             {
-                case 0: _nav.Launch(); break;
-                case 1: _nav.Go(HelmPage.Boats); break;
-                case 2: _nav.Go(HelmPage.Venues); break;
-                case 3: _nav.Go(HelmPage.Conditions); break;
-                case 4: _nav.Go(HelmPage.Settings); break;
+                case 0: SailingSession.RaceOnLaunch = false; _nav.Launch(); break;
+                case 1: SailingSession.RaceOnLaunch = true; _nav.Launch(); break;   // same boat and venue; the race setup opens on the water
+                case 2: _nav.Go(HelmPage.Boats); break;
+                case 3: _nav.Go(HelmPage.Venues); break;
+                case 4: _nav.Go(HelmPage.Conditions); break;
+                case 5: _nav.Go(HelmPage.Settings); break;
                 default: _b.Quit(); break;
             }
         }

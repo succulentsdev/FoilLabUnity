@@ -222,7 +222,7 @@ namespace SailingSim.UI.Bridge
         {
             string boat = PlayerPrefs.GetString(Store + "boat", "hobie16");
             string lake = PlayerPrefs.GetString(Store + "lake", "sandiego");
-            int bi = _boats.FindIndex(b => b.Id == boat); if (bi < 0) bi = 0;
+            int bi = _boats.FindIndex(b => b.Id == boat); if (bi < 0) bi = Mathf.Max(0, _boats.FindIndex(b => b.Id == "hobie16"));
             int vi = _venues.FindIndex(v => v.Id == lake && v.Available); if (vi < 0) vi = Mathf.Max(0, _venues.FindIndex(v => v.Available));
             _pick = new HelmLaunch
             {

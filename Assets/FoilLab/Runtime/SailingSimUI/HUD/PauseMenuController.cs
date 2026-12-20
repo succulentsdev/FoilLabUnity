@@ -4,7 +4,7 @@
 //
 // Boat carousel (UseCarousel): the same 3D boat row as the start menu (FleetUI over an IFleetStage) above the buttons, in Normal and in
 // Test / Look-Dev mode alike. Picking a boat calls BoatPicked at once (the host swaps the live boat, no scene reload); the buttons become
-// RESUME, SWITCH TO TEST / NORMAL MODE (ModeSwitchOverride), SETTINGS, MAIN MENU (the old "change boat / venue"), RESTART (Normal) and QUIT.
+// RESUME, RACE VS AI (Normal), SWITCH TO TEST / NORMAL MODE (editor and development builds only), SETTINGS, MAIN MENU, RESTART (Normal) and QUIT.
 //
 // Backdrop: a dark scrim + vignette. A true gaussian blur needs a render feature (URP Full Screen Pass) - assign
 // that material to "Backdrop Blur Material" if you add one and it is drawn with the scrim.
@@ -253,17 +253,22 @@ namespace SailingSim.UI
             holder.sizeDelta = new Vector2(W - 2 * Pad, _fleetUi.Height);
             float h = 112 + _fleetUi.Height + 24;
 
-            var list = UIKit.Rect("Buttons", main); SiteKit.At(list, Pad, h, W - 2 * Pad, 3 * 60 + 2 * 12);
+            // Race vs AI in Normal mode; the Test / Look-Dev switch only in the editor and development builds
+            bool race = !_testMode && RaceVsAiOverride != null, modeSwitch = _testMode || Debug.isDebugBuild;
+            int count = 4 + (race ? 1 : 0) + (modeSwitch ? 1 : 0) + (_testMode ? 0 : 1), rows = (count + 1) / 2;
+            float listH = rows * 60 + (rows - 1) * 12;
+            var list = UIKit.Rect("Buttons", main); SiteKit.At(list, Pad, h, W - 2 * Pad, listH);
             var grid = list.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2((W - 2 * Pad - 14) / 2f, 60); grid.spacing = new Vector2(14, 12);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 2;
             Btn(list, "RESUME", BtnStyle.Primary, Close);
-            Btn(list, _testMode ? "SWITCH TO NORMAL MODE" : "SWITCH TO TEST MODE", BtnStyle.Secondary, ModeSwitch);
+            if (race) _raceBtn = Btn(list, "RACE VS AI", BtnStyle.Secondary, RaceVsAi);
+            if (modeSwitch) Btn(list, _testMode ? "SWITCH TO NORMAL MODE" : "SWITCH TO TEST MODE", BtnStyle.Secondary, ModeSwitch);
             Btn(list, "SETTINGS", BtnStyle.Secondary, () => ShowSettings(true));
             Btn(list, "MAIN MENU", BtnStyle.Secondary, ChangeBoatVenue);
             if (!_testMode) Btn(list, "RESTART", BtnStyle.Ghost, Restart);
             _quitBtn = Btn(list, "QUIT TO DESKTOP", BtnStyle.Ghost, QuitPressed); _quitLabel = _quitBtn.label;
-            _card.sizeDelta = new Vector2(W, h + 3 * 60 + 2 * 12 + 40);
+            _card.sizeDelta = new Vector2(W, h + listH + 40);
         }
 
         UIButtonFx Btn(Transform parent, string text, BtnStyle style, UnityAction a)

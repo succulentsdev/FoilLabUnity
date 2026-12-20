@@ -145,7 +145,7 @@ namespace FoilLab
             _route = (_route + 1) % _venue.Routes.Length;
             PlayerPrefs.SetInt($"foillab.{_venue.Id}.route", _route); PlayerPrefs.Save();
             Restart();
-            if (_panel != null) _panel.Toast($"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
+            GameToast.Show(_panel, $"{_venue.Name}: {_venue.Routes[_route].Name} (F6: next route)");
         }
 
         /// <summary>Course and clock from scratch on the same route, boat on the start pose (the pause menu's in-place Restart; also F6).</summary>
@@ -239,12 +239,21 @@ namespace FoilLab
             }
         }
 
+        bool _held;
         void OnStep(SimOutput o)
         {
+            // Race vs AI owns the water: no clock, toasts or HUD line; afterwards the route starts clean (no teleport, the player sails on)
+            if (AiRaceController.Busy) { _held = true; _hud = ""; return; }
+            if (_held)
+            {
+                _held = false; _clock = 0; _shownNext = -1;
+                _c = MakeCourse();
+                float best = PlayerPrefs.GetFloat(BestKey, float.NaN); if (!float.IsNaN(best)) _c.Best = best;
+            }
             _clock += 1.0 / FoilSim.Hz;
             var msg = _c.Update(o.Px, o.Pz, _clock, out bool pb);
             if (pb) { PlayerPrefs.SetFloat(BestKey, (float)_c.Best); PlayerPrefs.Save(); }
-            if (msg != null && _panel != null) _panel.Toast(msg);
+            if (msg != null) GameToast.Show(_panel, msg);
             _hud = _c.Hud(o.Px, o.Pz, _clock) + (_venue != null && _venue.Routes.Length > 1 ? " · F6 next route" : "");
             ShowNext();
         }

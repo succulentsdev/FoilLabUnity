@@ -20,6 +20,9 @@ namespace FoilLab
             _inst.OpenSetup();
         }
 
+        /// <summary>A race is set up or running: the venue gate time trial (R2akRace) holds its clock, toasts and HUD line meanwhile.</summary>
+        public static bool Busy => _inst != null && (_inst._running || _inst._ui == Ui.Setup);
+
         enum Ui { None, Setup }
         Ui _ui; float _prevScale = 1;
         int _format, _skill = 1, _laps = 1, _preIdx = 1;   // setup picks: 0 Match / 1 Fleet; Club / Pro / GP; laps 1..2; 30 s / 60 s
@@ -55,7 +58,7 @@ namespace FoilLab
             {
                 const string message = "Race visuals are unavailable. Check the HDRP race materials.";
                 Debug.LogError(message, this);
-                if (panel != null) panel.Toast(message);
+                GameToast.Show(panel, message);
                 CloseSetup();
                 return;
             }
@@ -77,7 +80,7 @@ namespace FoilLab
             var spec = CourseSpec.Default(start?.x ?? sim.St.Px, start?.y ?? sim.St.Pz); spec.Laps = _laps + 1 > 2 ? 2 : _laps + 1;
             if (!RaceCourseBuilder.TryBuild(spec, clearance, depth, hazards, out var course))
             {
-                if (panel != null) panel.Toast("No open water for a race course here — try a bigger venue.");
+                GameToast.Show(panel, "No open water for a race course here — try a bigger venue.");
                 CloseSetup(); return;
             }
             Teardown();
@@ -108,7 +111,7 @@ namespace FoilLab
             _running = true; _showResults = false; _hPlace = _hSec = _hDist = _hBrg = _hGap = int.MinValue; _hStage = -2; _hCount = -1;
             _runner.Stepped += OnStep; _runner.Rebuilt += OnRebuilt;
             CloseSetup();
-            if (_panel != null) _panel.Toast($"Race vs AI — {Formats[_format].Replace("  ", " ")}, {Skills[_skill]}, {LapNames[_laps]}. Start in {(_preIdx == 0 ? 30 : 60)} s.");
+            GameToast.Show(_panel, $"Race vs AI — {Formats[_format].Replace("  ", " ")}, {Skills[_skill]}, {LapNames[_laps]}. Start in {(_preIdx == 0 ? 30 : 60)} s.");
         }
 
         void OnRebuilt() { Stop(false); }   // class / venue change or a respawn ends the race
@@ -117,7 +120,7 @@ namespace FoilLab
         void Stop(bool toast)
         {
             Teardown();
-            if (toast && _panel != null) _panel.Toast("Back to free sail.");
+            if (toast) GameToast.Show(_panel, "Back to free sail.");
         }
 
         void Teardown()
@@ -155,12 +158,12 @@ namespace FoilLab
             {
                 case RaceEventKind.Cue: Beep(false); _big = e.Arg <= 10 ? e.Arg.ToString() : e.Arg + " s"; _bigUntil = Time.unscaledTime + 0.9f; break;
                 case RaceEventKind.Gun: Beep(true); _big = "GO!"; _bigUntil = Time.unscaledTime + 1.4f; break;
-                case RaceEventKind.Ocs: if (_dir.Boats[e.Boat].IsPlayer) { _flashUntil = Time.unscaledTime + 3; if (_panel != null) _panel.Toast("OCS — over the line early. Dip back below it and restart."); } break;
-                case RaceEventKind.OcsCleared: if (_dir.Boats[e.Boat].IsPlayer && _panel != null) _panel.Toast("Clear — you are back behind the line."); break;
-                case RaceEventKind.Started: if (_dir.Boats[e.Boat].IsPlayer && _panel != null) _panel.Toast("Started!"); break;
-                case RaceEventKind.MarkTouched: if (_dir.Boats[e.Boat].IsPlayer && _panel != null) _panel.Toast("Mark touched."); break;
+                case RaceEventKind.Ocs: if (_dir.Boats[e.Boat].IsPlayer) { _flashUntil = Time.unscaledTime + 3; GameToast.Show(_panel, "OCS — over the line early. Dip back below it and restart."); } break;
+                case RaceEventKind.OcsCleared: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Clear — you are back behind the line."); break;
+                case RaceEventKind.Started: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Started!"); break;
+                case RaceEventKind.MarkTouched: if (_dir.Boats[e.Boat].IsPlayer) GameToast.Show(_panel, "Mark touched."); break;
                 case RaceEventKind.Finished:
-                    if (_dir.Boats[e.Boat].IsPlayer) { Beep(true); if (_panel != null) _panel.Toast("Finished — " + Ordinal(_dir.Boats[e.Boat].Place) + "!"); }
+                    if (_dir.Boats[e.Boat].IsPlayer) { Beep(true); GameToast.Show(_panel, "Finished — " + Ordinal(_dir.Boats[e.Boat].Place) + "!"); }
                     break;
             }
             if (_dir.Phase == RacePhase.Finished && !_showResults) BuildResults();

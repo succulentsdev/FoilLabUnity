@@ -39,6 +39,14 @@ namespace SailingSim.UI.Bridge
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetMenuMode() { MenuMode = false; }
 
+        // ------------------------------------------------------------------ v1.0 scope
+        // The boats and venues players see. The rest stay in the project: Test / Look-Dev mode and FOILLAB_FULL_FLEET=1 show everything,
+        // and the hidden venues read "Coming soon" in the venue list.
+        internal static readonly HashSet<string> ShipBoats = new HashSet<string> { "hobie16", "corsairF27", "nacra17", "ilca", "ac75" };
+        internal static readonly HashSet<string> ShipVenues = new HashSet<string> { "sandiego", "cda", "garda", "goldengate", "r2ak", "ocean" };
+        internal static bool FullFleet => FoilLabLaunch.TestMode || System.Environment.GetEnvironmentVariable("FOILLAB_FULL_FLEET") == "1";
+
+
         // A fresh start boots the Helm menu over the last-picked venue (San Diego by default): the launch state is set BEFORE the scene's
         // views wake, so their DeferWorldForMenu gates stay open. Skipped for the legacy menu, batch / shot tools and tests that set their own.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -52,6 +60,8 @@ namespace SailingSim.UI.Bridge
             MenuMode = true;
             FoilLabLaunch.InGame = true; FoilLabLaunch.TestMode = false; FoilLabLaunch.Game = "lake"; FoilLabLaunch.Map = null;
             FoilLabLaunch.Lake = PlayerPrefs.GetString(Store + "lake", "sandiego"); FoilLabLaunch.Boat = PlayerPrefs.GetString(Store + "boat", "hobie16");
+            if (!FullFleet && !ShipBoats.Contains(FoilLabLaunch.Boat)) FoilLabLaunch.Boat = "hobie16";   // a saved pick from before the v1.0 trim
+            if (!FullFleet && !ShipVenues.Contains(FoilLabLaunch.Lake)) FoilLabLaunch.Lake = "sandiego";
             FoilLabLaunch.Gfx = gfx; FoilLabLaunch.Look = gfx == "mobile" || PlayerPrefs.GetString(Store + "look", "") != "stylized" ? "default" : "stylized";
         }
 
@@ -144,7 +154,7 @@ namespace SailingSim.UI.Bridge
             bool fantasy = FoilLabLaunch.InGame ? FoilLabLaunch.Game == "fantasy" : PlayerPrefs.GetString(Store + "game", "lake") == "fantasy";
             string lake = fantasy ? (FoilLabLaunch.InGame ? FoilLabLaunch.Map : PlayerPrefs.GetString(Store + "map", ""))
                                   : (FoilLabLaunch.InGame ? FoilLabLaunch.Lake : PlayerPrefs.GetString(Store + "lake", "cda"));
-            SailingSession.Boat = Find(_boats, b => b.id == boat) ?? _boats[0];
+            SailingSession.Boat = Find(_boats, b => b.id == boat) ?? Find(_boats, b => b.id == "hobie16") ?? _boats[0];
             var venue = Find(_venues, v => v.id == lake && v.isFantasy == fantasy);
             if (venue == null || !venue.available) venue = _venues[0];
             if (SailingSession.Venue == null) SailingSession.Conditions = venue.DefaultConditions;
@@ -159,6 +169,7 @@ namespace SailingSim.UI.Bridge
         {
             if (_runner != null) _runner.Rebuilt -= OnRebuilt;
             if (_helm != null) _helm.Close();
+            if (_toastSink != null && FoilLab.GameToast.Sink == _toastSink) FoilLab.GameToast.Sink = null;
         }
 
         void OnRebuilt()
@@ -275,6 +286,29 @@ namespace SailingSim.UI.Bridge
             // project but is no longer built here.
             var siteHost = _siteHost = gameObject.AddComponent<SiteHudHost>();
             siteHost.Begin(_runner, pause, transform);
+
+            // race and time-trial messages (start, OCS, splits, new best, finish) go to the live HUD's toast
+            var siteHud = GetComponentInChildren<SiteHud>(true) ?? FindFirstObjectByType<SiteHud>(FindObjectsInactive.Include);
+            if (siteHud != null) FoilLab.GameToast.Sink = _toastSink = siteHud.Toast;
+
+            // the menu's "Race vs AI": straight into the race setup once on the water
+            if (SailingSession.RaceOnLaunch)
+            {
+                SailingSession.RaceOnLaunch = false;
+                if (!test && FoilLabLaunch.Game != "fantasy") FoilLab.AiRaceController.ShowSetup();
+            }
+        }
+
+        System.Action<string> _toastSink;
+
+        // P (pad X) autopilot and 1 / 2 / 3 assist level: these used to live in the old FoilLabHud, which the release UI disables
+        ManualHelm _keysHelm;
+        void GameKeys()
+        {
+            if (!FoilLabLaunch.InGame || MenuMode || Time.timeScale <= 0f) return;
+            if (_dev) return;   // the dev FoilLabHud is on and handles them itself
+            if (_keysHelm == null) { _keysHelm = FindFirstObjectByType<ManualHelm>(); if (_keysHelm == null) return; }
+            FoilLab.GameHotkeys.Poll(_keysHelm);
         }
 
         SiteHudHost _siteHost;
@@ -389,6 +423,7 @@ namespace SailingSim.UI.Bridge
             var boats = new List<BoatProfileSO>();
             foreach (var id in BoatClasses.Ids)
             {
+                if (!FullFleet && !ShipBoats.Contains(id)) continue;
                 var p = BoatClasses.Create(id);
                 Info.TryGetValue(id, out var i);
                 if (i.kt <= 0) i = new BoatInfo { kt = 20, crew = 2, agility = 5, stability = 5, difficulty = 5, foils = true, blurb = p.Sub };
@@ -415,7 +450,7 @@ namespace SailingSim.UI.Bridge
                 v.waterColor = l.water; v.skyColor = l.sky;
                 bool hasLake = l.id == "cda";
                 if (!hasLake) foreach (var tvItem in allTvs) if (tvItem.HasLake(l.id)) { hasLake = true; break; }
-                v.available = hasLake;
+                v.available = hasLake && (FullFleet || ShipVenues.Contains(l.id));
                 foreach (var loc in FoilLabLocations.All)
                     if (loc.Id == l.id) { v.hasGeo = true; v.latitude = (float)loc.Lat; v.longitude = (float)loc.Lon; v.mapSub = loc.Sub; break; }   // only lakes with baked ground in this port can be sailed
                 venues.Add(v);
@@ -442,6 +477,7 @@ namespace SailingSim.UI.Bridge
             if (_hidePass < HidePasses.Length && Time.unscaledTime - _bootAt >= HidePasses[_hidePass]) { _hidePass++; HideOldUi(); }
             // the venue profile sets the sim clock shortly after the scene loads; put the picked time of day back once
             if (_timeReapplyAt > 0f && Time.unscaledTime >= _timeReapplyAt) { _timeReapplyAt = -1f; SailingConditionsApplier.Apply(_runner, SailingSession.Conditions); }
+            GameKeys();
         }
 
         /// <summary>The old Toolkit documents (panel, HUD readout, telemetry, menu leftovers) are hidden and their components disabled; the dev ones come back with _dev.</summary>

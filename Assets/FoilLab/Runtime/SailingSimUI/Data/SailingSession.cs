@@ -22,8 +22,10 @@ namespace SailingSim.UI
         public static BoatProfileSO Boat;
         public static VenueProfileSO Venue;
         public static SailingConditions Conditions = SailingConditions.Default;
+        /// <summary>Set by the menu's "Race vs AI": the game opens the race setup as soon as it is on the water. The host clears it.</summary>
+        public static bool RaceOnLaunch;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Boat = null; Venue = null; Conditions = SailingConditions.Default; }
+        static void ResetStatics() { Boat = null; Venue = null; Conditions = SailingConditions.Default; RaceOnLaunch = false; }
     }
 }
