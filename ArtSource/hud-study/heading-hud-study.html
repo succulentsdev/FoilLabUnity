@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heading HUD study</title>
+<meta name="claude:search" content="An interactive showcase of nine sailing-simulator heading instruments: five radial compasses and four horizontal heading tapes, all driven live by heading, wind and boat-speed sliders. Each shows the no-go zone, close-hauled, reaching and running zones and the best upwind and downwind angles in a different visual style, over switchable sunlit, overcast, sunset or dark backgrounds. Resembles broadcast sailing graphics, marine wind instruments and aircraft head-up displays.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:#fff;background:#0E1116;overflow-x:clip}
+.scene{position:fixed;inset:0;z-index:-1;transition:background .4s}
+.scene i{position:absolute;left:0;right:0;top:31%;bottom:0;mix-blend-mode:overlay;background-size:640px 240px;
+ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.009 0.07' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.62'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+[data-bg=sun] .scene{background:radial-gradient(38% 30% at 68% 31%,#fff 0,#fffc 18%,#fff0 70%),radial-gradient(30% 50% at 68% 60%,#ffffffb0 0,#fff0 70%),linear-gradient(#69bde9 0,#b6e2f8 24%,#f1faff 30.5%,#a4e2f2 31.5%,#3cb4d7 44%,#1683ab 74%,#0b5d80 100%)}
+[data-bg=sun] .scene i{opacity:.7}
+[data-bg=grey] .scene{background:linear-gradient(#a7b1ba 0,#c8cfd5 29%,#d5dbe0 30.5%,#8c98a3 31.5%,#6f7c88 60%,#56626d 100%)}
+[data-bg=grey] .scene i{opacity:.3}
+[data-bg=gold] .scene{background:radial-gradient(26% 18% at 40% 30%,#fff3c4 0,#ffc46b88 40%,#ff9a5200 100%),radial-gradient(14% 55% at 40% 62%,#ffb45ccc 0,#ff7a3c00 70%),linear-gradient(#2c2c5e 0,#b4527c 17%,#ff8f52 27%,#ffd08a 30.5%,#d7744f 31.5%,#6b3a5c 52%,#2a2242 100%)}
+[data-bg=gold] .scene i{opacity:.35}
+[data-bg=lab] .scene{background:#0E1116}
+[data-bg=lab] .scene i{opacity:0}
+header{padding:28px max(16px,4vw) 18px;background:linear-gradient(#000a,#0000)}header>*{max-width:1240px;margin-inline:auto}
+h1{font:800 clamp(32px,4.4vw,50px)/1.05 Inter,sans-serif;margin:0 0 6px;text-shadow:0 1px 3px #000a}
+header p{margin:0;max-width:68ch;font-size:16px;text-shadow:0 1px 2px #000c}
+.bar{position:sticky;top:0;z-index:5;background:#0a0e13ea;border-bottom:1px solid #ffffff1f}
+.bar>div{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px max(16px,2vw);align-items:end}
+.bar label.s{display:grid;font-size:13px;color:#c8d0d8;flex:1 1 150px}
+.bar output{float:right;color:#fff;font:600 13px 'JetBrains Mono',monospace}
+input[type=range]{width:100%;accent-color:#FFD60A;height:30px;margin:0}
+.seg{display:flex;flex-wrap:wrap;align-items:center;gap:0;font-size:13px;color:#c8d0d8}
+.seg span{margin-right:8px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{padding:9px 11px;border:1px solid #ffffff38;margin-left:-1px;cursor:pointer;color:#e6ebef;min-height:40px}
+.seg label:first-of-type{border-radius:6px 0 0 6px}.seg label:last-of-type{border-radius:0 6px 6px 0}
+.seg input:checked+label{background:#FFD60A;color:#111;border-color:#FFD60A;font-weight:600}
+.seg input:focus-visible+label,.live:focus-within{outline:2px solid #fff;outline-offset:2px}
+.live{display:flex;align-items:center;gap:8px;font-size:14px;min-height:40px;padding:0 12px;border:1px solid #ffffff38;border-radius:6px;cursor:pointer}
+.live input{width:18px;height:18px;accent-color:#FFD60A}
+.read{flex:1 1 100%;font:500 13px 'JetBrains Mono',monospace;color:#c8d0d8;font-variant-numeric:tabular-nums}
+.read b{color:#fff}
+main{max-width:1240px;margin:auto;padding:0 max(16px,2vw) 48px}
+h2{font:800 26px/1.1 Inter,sans-serif;margin:30px 0 12px;text-shadow:0 1px 3px #000c}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+figure{margin:0;display:grid;gap:8px}
+figure svg{width:100%;display:block;overflow:visible}
+.grid svg{max-width:330px;margin:auto}
+figcaption{background:#080b0fcc;padding:9px 12px;border-radius:6px;font-size:13.5px;color:#c8d0d8}
+figcaption b{color:#fff;display:block;font-size:15px}
+.tapes{display:grid;gap:28px}
+svg .m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+svg .i{font-family:Inter,sans-serif;font-variant-numeric:tabular-nums}
+svg .b{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+svg .h{paint-order:stroke;stroke:#000;stroke-opacity:.62;stroke-width:3px;stroke-linejoin:round}
+</style>
+</head>
+<body data-bg="sun">
+<div class="scene"><i></i></div>
+<header>
+<h1>Heading HUD study</h1>
+<p>Nine heading instruments driven by the same sailing maths. Each shows where you can't sail (no-go), where to point for the best upwind and downwind speed (VMG targets), and your current point of sail. Drag the sliders or let Live sail tack and gybe the boat.</p>
+</header>
+<div class="bar"><div>
+<label class="s">Heading <output id="oh"></output><input id="hdg" type="range" min="0" max="359" value="312"></label>
+<label class="s">True wind from <output id="ow"></output><input id="twd" type="range" min="0" max="359" value="0"></label>
+<label class="s">True wind speed <output id="os"></output><input id="tws" type="range" min="4" max="30" step="0.5" value="14"></label>
+<label class="s">Boat speed <output id="ob"></output><input id="bsp" type="range" min="0" max="25" step="0.1" value="11"></label>
+<label class="live"><input id="live" type="checkbox" checked> Live sail</label>
+<div class="seg"><span>Zones follow</span><input type="radio" name="ref" id="ref-awa" value="awa" checked><label for="ref-awa">Apparent</label><input type="radio" name="ref" id="ref-twa" value="twa"><label for="ref-twa">True</label></div>
+<div class="seg"><span>Light</span><input type="radio" name="bg" id="bg-sun" value="sun" checked><label for="bg-sun">Sunlit</label><input type="radio" name="bg" id="bg-grey" value="grey"><label for="bg-grey">Overcast</label><input type="radio" name="bg" id="bg-gold" value="gold"><label for="bg-gold">Golden hour</label><input type="radio" name="bg" id="bg-lab" value="lab"><label for="bg-lab">Dark lab</label></div>
+<div class="read" id="read"></div>
+</div></div>
+<main>
+<h2>Radial compasses</h2>
+<div class="grid" id="radial"></div>
+<h2>Horizontal heading tapes</h2>
+<div class="tapes" id="tapes"></div>
+</main>
+<script>
+{
+const D=Math.PI/180,W=a=>((a%360)+540)%360-180,N=v=>Math.round(v*10)/10;
+const P=(cx,cy,r,a)=>[N(cx+r*Math.sin(a*D)),N(cy-r*Math.cos(a*D))];
+const arc=(cx,cy,r,a0,a1)=>{const[x0,y0]=P(cx,cy,r,a0),[x1,y1]=P(cx,cy,r,a1);return`M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`};
+const sec=(cx,cy,r0,r1,a0,a1)=>{const l=a1-a0>180?1:0,[a,b]=P(cx,cy,r1,a0),[c,d]=P(cx,cy,r1,a1),[e,f]=P(cx,cy,r0,a1),[g,h]=P(cx,cy,r0,a0);return`M${a} ${b}A${r1} ${r1} 0 ${l} 1 ${c} ${d}L${e} ${f}A${r0} ${r0} 0 ${l} 0 ${g} ${h}Z`};
+const wedge=(cx,cy,r,a0,a1)=>{const[a,b]=P(cx,cy,r,a0),[c,d]=P(cx,cy,r,a1);return`M${cx} ${cy}L${a} ${b}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${c} ${d}Z`};
+const rad=(cx,cy,r0,r1,a)=>{const[a1,b1]=P(cx,cy,r0,a),[a2,b2]=P(cx,cy,r1,a);return`M${a1} ${b1}L${a2} ${b2}`};
+const halo=(d,c,w,x='')=>`<path d="${d}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="${w+2.4}" stroke-linejoin="round" stroke-linecap="round" ${x}/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${x}/>`;
+const T=(x,y,s,cls,a='')=>`<text x="${N(x)}" y="${N(y)}" class="${cls}" ${a}>${s}</text>`;
+const poly=(p,fill,a='')=>`<path d="M${p.map(q=>q.join(' ')).join('L')}Z" fill="${fill}" ${a}/>`;
+const tri=(cx,cy,a,rt,rb,hw)=>{const[tx,ty]=P(cx,cy,rt,a),[bx,by]=P(cx,cy,rb,a),c=Math.cos(a*D)*hw,s=Math.sin(a*D)*hw;return[[tx,ty],[N(bx+c),N(by+s)],[N(bx-c),N(by-s)]]};
+const hdg3=h=>String(Math.round(((h%360)+360)%360)%360).padStart(3,'0');
+const ang=a=>{const r=Math.round(a),m=Math.abs(r);return m+'°'+(m===0||m===180?'':r>0?'S':'P')};
+const card={0:'N',90:'E',180:'S',270:'W'};
+const norm=h=>((Math.round(h)%360)+360)%360;
+
+/* sailing maths: polar is a fast beach-cat shape, VMG targets found numerically */
+const pol=a=>{a=Math.abs(a);if(a<28)return 0;if(a<100)return Math.sqrt(Math.sin((a-28)/72*Math.PI/2));return 1-0.4*((a-100)/80)**1.5};
+const vmax=t=>22*(1-Math.exp(-t/11));
+const spd=(a,t)=>pol(a)*vmax(t);
+const apparent=(twa,tws,bsp)=>{const x=tws*Math.sin(twa*D),y=tws*Math.cos(twa*D)+bsp;return{awa:Math.atan2(x,y)/D,aws:Math.hypot(x,y)}};
+let UP=45,DN=160;{let bu=0,bd=0;for(let a=30;a<=180;a+=.5){const v=pol(a)*Math.cos(a*D);if(a<=90&&v>bu){bu=v;UP=a}if(a>=90&&-v>bd){bd=-v;DN=a}}}
+const zoneOf=t=>{t=Math.abs(t);return t<40?'ng':t<58?'ch':t<150?'rc':'rn'};
+const posName=t=>{t=Math.abs(t);return t<40?'IN IRONS':t<58?'CLOSE HAULED':t<80?'CLOSE REACH':t<105?'BEAM REACH':t<150?'BROAD REACH':'RUNNING'};
+const zAt=(off,E)=>off<E.ng?'ng':off<E.ch?'ch':off<E.run?'rc':'rn';
+const bands=(ref,E)=>[{z:'ng',a0:ref-E.ng,a1:ref+E.ng},{z:'ch',a0:ref+E.ng,a1:ref+E.ch},{z:'ch',a0:ref-E.ch,a1:ref-E.ng},{z:'rc',a0:ref+E.ch,a1:ref+E.run},{z:'rc',a0:ref-E.run,a1:ref-E.ch},{z:'rn',a0:ref+E.run,a1:ref+360-E.run}];
+const targets=(ref,E)=>[ref-E.up,ref+E.up,ref-E.dn,ref+E.dn].map(W);
+
+const boat=(cx,cy,s,col)=>halo(`M${cx-9*s} ${cy-24*s}c${4*s} ${10*s} ${4*s} ${34*s} ${2*s} ${46*s}h${-4*s}c${-2*s} ${-12*s} ${-2*s} ${-36*s} ${2*s} ${-46*s}ZM${cx+9*s} ${cy-24*s}c${4*s} ${10*s} ${4*s} ${34*s} ${2*s} ${46*s}h${-4*s}c${-2*s} ${-12*s} ${-2*s} ${-36*s} ${2*s} ${-46*s}ZM${cx-7*s} ${cy-4*s}h${14*s}M${cx-7*s} ${cy+14*s}h${14*s}`,col,1.3);
+
+/* 1 Broadcast telemetry: open arc, hatched no-go, VMG chevrons, solid/hollow bugs */
+function broadcast(S){const c=160,y=150,G=150,ZC={ng:'url(#h1)',ch:'#FFD60A',rc:'#19D3C5',rn:'#F2F2F2'},ZR={ng:[119,139],ch:[123,135],rc:[127,131],rn:[128,130]};
+ let o=`<defs><pattern id="h1" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#D7263D" fill-opacity=".3"/><rect width="2" height="5" fill="#FF3B4E"/></pattern></defs>`;
+ const clip=(a0,a1,f)=>{for(const k of[-360,0,360]){const b0=Math.max(a0+k,-G),b1=Math.min(a1+k,G);if(b1-b0>.3)f(b0,b1)}};
+ o+=halo(arc(c,y,112,-G,G),'#fff',1.4);
+ for(let h=Math.ceil((S.H-G)/5)*5;h<=S.H+G;h+=5){const b=h-S.H,m=h%30===0,t=h%10===0;o+=halo(rad(c,y,112,m?100:t?105:108,b),'#fff',m?2:1);
+  if(m){const[x,yy]=P(c,y,89,b),hh=norm(h);o+=T(x,yy+4,card[hh]??hh/10,'m h',`font-size="12" font-weight="700" fill="#fff" text-anchor="middle"`)}}
+ for(const b of bands(S.ref,S.E))clip(b.a0,b.a1,(a0,a1)=>{o+=`<path d="${sec(c,y,ZR[b.z][0],ZR[b.z][1],a0,a1)}" fill="${ZC[b.z]}" ${b.z==='ng'?'stroke="#FF3B4E"':'stroke="#000" stroke-opacity=".5"'} stroke-width=".9"/>`});
+ const chev=a=>{const p1=P(c,y,151,a-3.4),p2=P(c,y,142,a),p3=P(c,y,151,a+3.4);return`M${p1.join(' ')}L${p2.join(' ')}L${p3.join(' ')}`};
+ for(const a of targets(S.ref,S.E))if(Math.abs(a)<G)o+=halo(chev(a),'#FFD60A',2.4);
+ o+=halo(rad(c,y,96,141,0),'#fff',1.6);
+ const ab=tri(c,y,S.AWA,141,157,7);
+ o+=poly(tri(c,y,S.TWA,141,157,7),'#fff','stroke="#000" stroke-width="1.2"')+poly(ab,'none','stroke="#000" stroke-opacity=".55" stroke-width="4.4"')+poly(ab,'none','stroke="#fff" stroke-width="2"');
+ o+=boat(c,y-2,.85,'#fff');
+ const zc={ng:'#FF5A6A',ch:'#FFD60A',rc:'#3FE6D8',rn:'#fff'}[S.z];
+ o+=T(c,y+54,S.pos,'b h',`font-size="16" font-weight="700" fill="${zc}" text-anchor="middle" letter-spacing=".6"`);
+ o+=T(c,y+150,hdg3(S.H)+'°','m h',`font-size="34" font-weight="700" fill="#fff" text-anchor="middle"`);
+ o+=T(c,y+168,`T ${ang(S.TWA)}  A ${ang(S.AWA)}`,'m h',`font-size="11.5" fill="#fff" text-anchor="middle"`);
+ return o}
+
+/* 2 Marine avionics: boat-fixed wind instrument, port/stbd sector arcs, perimeter needle */
+function marine(S){const c=160,y=160,E=S.Ea;
+ let o=`<defs><pattern id="h2" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#262C33"/><circle cx="1" cy="1" r=".8" fill="#5C6670"/></pattern></defs>`;
+ o+=`<circle cx="${c}" cy="${y}" r="150" fill="#0A0D10"/><circle cx="${c}" cy="${y}" r="146" fill="#161A1F" stroke="#2E353E" stroke-width="2"/>`;
+ o+=`<path d="${sec(c,y,127,140,-E.ng,E.ng)}" fill="url(#h2)"/><path d="${sec(c,y,127,140,E.ng,E.ch)}" fill="#2DBE6C"/><path d="${sec(c,y,127,140,-E.ch,-E.ng)}" fill="#E2353A"/>`;
+ o+=`<path d="${sec(c,y,131,137,E.run,180)}" fill="#2DBE6C" fill-opacity=".8"/><path d="${sec(c,y,131,137,-180,-E.run)}" fill="#E2353A" fill-opacity=".8"/>`;
+ for(let a=-175;a<=180;a+=5){const t=a%10===0,m=a%30===0;o+=`<path d="${rad(c,y,145,m?125:t?132:137,a)}" stroke="${m?'#F2F4F5':'#9AA3AD'}" stroke-width="${m?2.2:1.1}"/>`;
+  if(m&&a!==0){const[x,yy]=P(c,y,112,a);o+=T(x,yy+5,Math.abs(a),'i',`font-size="13" font-weight="600" fill="#C9D0D7" text-anchor="middle"`)}}
+ o+=T(c,y-107,'NO GO','i',`font-size="9" font-weight="600" fill="#7E8892" text-anchor="middle" letter-spacing="1"`);
+ o+=T(c,y-52,`HDG ${hdg3(S.H)}°`,'i',`font-size="12" font-weight="600" fill="#8A949E" text-anchor="middle"`);
+ o+=T(c,y-30,'APP WIND','i',`font-size="10" font-weight="600" fill="#8A949E" text-anchor="middle" letter-spacing="1"`);
+ o+=T(c,y+22,Math.abs(Math.round(S.AWA))+'°','i',`font-size="54" font-weight="800" fill="#F4F6F8" text-anchor="middle"`);
+ const side=Math.round(S.AWA)===0?'':S.AWA>0?'STBD':'PORT';
+ o+=T(c,y+42,side,'i',`font-size="12" font-weight="800" fill="${S.AWA>0?'#3DDC84':'#FF4B50'}" text-anchor="middle" letter-spacing="1.5"`);
+ o+=T(c,y+64,`AWS ${S.AWS.toFixed(1)} kn`,'i',`font-size="13" font-weight="600" fill="#C9D0D7" text-anchor="middle"`);
+ o+=T(c,y+82,`TWA ${ang(S.TWA)}  TWS ${S.TWS.toFixed(0)}`,'i',`font-size="10.5" fill="#8A949E" text-anchor="middle"`);
+ o+=poly(tri(c,y,S.TWA,147,159,6),'none','stroke="#000" stroke-width="4" stroke-opacity=".6"')+poly(tri(c,y,S.TWA,147,159,6),'none','stroke="#FFC400" stroke-width="2"');
+ const a=S.AWA,pt=(r,w)=>{const[x,yy]=P(c,y,r,a),cc=Math.cos(a*D)*w,s=Math.sin(a*D)*w;return[[N(x+cc),N(yy+s)],[N(x-cc),N(yy-s)]]};
+ const[s1,s2]=pt(110,7.5),[q1,q2]=pt(92,2.5);
+ o+=poly([P(c,y,146,a),s1,q1,q2,s2],'#F4F6F8','stroke="#000" stroke-width="1.2"');
+ return o}
+
+/* 3 Collimated HUD: wireframe only, line style encodes zones */
+function hud(S){const c=160,y=160,C='#B8FF5A',E=S.E,ref=S.ref;let o='';
+ for(let h=Math.ceil((S.H-180)/10)*10;h<S.H+180;h+=10){const b=W(h-S.H),m=h%30===0;o+=halo(rad(c,y,m?128:134,140,b),C,m?1.6:1.1);
+  if(m&&Math.abs(b)<=100){const[x,yy]=P(c,y,117,b);o+=T(x,yy+4,String(norm(h)/10).padStart(2,'0'),'m h',`font-size="11" fill="${C}" text-anchor="middle"`)}}
+ o+=halo(arc(c,y,104,ref-E.ng,ref+E.ng),C,1.5,'stroke-dasharray="5 4"');
+ for(const s of[-1,1]){const a=ref+s*E.ng,i=-s*5;o+=halo(`M${P(c,y,113,a+i).join(' ')}L${P(c,y,113,a).join(' ')}L${P(c,y,95,a).join(' ')}L${P(c,y,95,a+i).join(' ')}`,C,1.8);
+  o+=halo(arc(c,y,102,Math.min(ref+s*E.ng,ref+s*E.ch),Math.max(ref+s*E.ng,ref+s*E.ch)),C,1.3)+halo(arc(c,y,106,Math.min(ref+s*E.ng,ref+s*E.ch),Math.max(ref+s*E.ng,ref+s*E.ch)),C,1.3);
+  o+=halo(arc(c,y,104,Math.min(ref+s*E.ch,ref+s*E.run),Math.max(ref+s*E.ch,ref+s*E.run)),C,1.1)}
+ o+=halo(arc(c,y,104,ref+E.run,ref+360-E.run),C,1.6,'stroke-dasharray="0.1 5"');
+ for(const a of targets(ref,E)){const[x,yy]=P(c,y,121,a);o+=halo(`M${x} ${yy-4.5}L${x+4.5} ${yy}L${x} ${yy+4.5}L${x-4.5} ${yy}Z`,C,1.4)}
+ o+=halo(`M${P(c,y,158,ref-3.5).join(' ')}L${P(c,y,147,ref).join(' ')}L${P(c,y,158,ref+3.5).join(' ')}`,C,2)+halo(rad(c,y,143,150,0),C,1.6);
+ o+=halo(`M${c-7} ${y}a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M${c-20} ${y}h13M${c+7} ${y}h13M${c} ${y-7}v-8`,C,1.6);
+ const box=(x,yy,w,s,anchor)=>halo(`M${x} ${yy}h${w}v22h${-w}Z`,C,1.2)+T(x+w/2,yy+16,s,'m h',`font-size="14" font-weight="700" fill="${C}" text-anchor="middle"`);
+ o+=box(4,2,62,hdg3(S.H))+T(4,40,'HDG','m h',`font-size="10" fill="${C}"`);
+ o+=T(316,16,`AWA ${ang(S.AWA)}`,'m h',`font-size="12" fill="${C}" text-anchor="end"`)+T(316,32,`TWA ${ang(S.TWA)}`,'m h',`font-size="12" fill="${C}" text-anchor="end"`);
+ o+=T(4,300,`TWS ${S.TWS.toFixed(1)}`,'m h',`font-size="12" fill="${C}"`)+T(4,316,`AWS ${S.AWS.toFixed(1)}`,'m h',`font-size="12" fill="${C}"`);
+ o+=T(316,316,`BSP ${S.BSP.toFixed(1)}`,'m h',`font-size="12" fill="${C}" text-anchor="end"`);
+ o+=T(c,y+42,S.pos,'m h',`font-size="11" fill="${C}" text-anchor="middle"`);
+ return o}
+
+/* 4 Live polar envelope: the boat's speed curve around the true wind */
+function polar(S){const c=160,y=160,vm=vmax(S.TWS),k=128/(vm*1.02),E=S.Et,ref=S.TWA;let o='';
+ o+=`<path d="${wedge(c,y,142,ref-E.ng,ref+E.ng)}" fill="#D7263D" fill-opacity=".16"/>`;
+ for(let v=5;v<vm*1.02;v+=5)o+=`<circle cx="${c}" cy="${y}" r="${N(v*k)}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/>`;
+ o+=halo(`M${P(c,y,142,ref).join(' ')}L${P(c,y,142,ref+180).join(' ')}`,'#fff',.8,'stroke-dasharray="4 4" stroke-opacity=".7"');
+ for(const s of[-1,1])o+=halo(rad(c,y,0,142,ref+s*E.ng),'#FF4B5C',1.3);
+ let d='';for(let b=-180;b<=180;b+=2){const r=spd(W(ref-b),S.TWS)*k,[x,yy]=P(c,y,r,b);d+=(d?'L':'M')+x+' '+yy}
+ o+=`<path d="${d}Z" fill="#8FD3FF" fill-opacity=".2"/>`+halo(d+'Z','#8FD3FF',2);
+ for(const a of targets(ref,E)){const r=spd(W(ref-a),S.TWS)*k,[x,yy]=P(c,y,r,a);o+=halo(rad(c,y,0,r,a),'#FFD60A',1.2,'stroke-dasharray="3 3"')+`<circle cx="${x}" cy="${yy}" r="3.6" fill="#FFD60A" stroke="#000"/>`}
+ o+=poly(tri(c,y,ref,141,155,6),'#fff','stroke="#000"')+T(...P(c,y,147,ref+12),'TWD','i h',`font-size="9" font-weight="600" fill="#fff" text-anchor="middle"`);
+ const tg=spd(S.TWA,S.TWS),[gx,gy]=P(c,y,tg*k,0),bl=Math.min(S.BSP*k,148);
+ o+=halo(`M${c} ${y}V${N(y-bl)}`,'#fff',2.6)+poly([[c,N(y-bl-8)],[c-5,N(y-bl+1)],[c+5,N(y-bl+1)]],'#fff','stroke="#000"');
+ o+=`<circle cx="${gx}" cy="${gy}" r="5.5" fill="none" stroke="#000" stroke-width="4" stroke-opacity=".5"/><circle cx="${gx}" cy="${gy}" r="5.5" fill="none" stroke="#8FD3FF" stroke-width="2"/>`;
+ const pct=tg>.3?Math.round(S.BSP/tg*100):0;
+ o+=T(4,16,`TWS ${S.TWS.toFixed(0)} kn`,'i h',`font-size="12" font-weight="600" fill="#fff"`)+T(4,32,`TWA ${ang(S.TWA)}`,'i h',`font-size="12" font-weight="600" fill="#fff"`);
+ o+=T(4,300,`BSP ${S.BSP.toFixed(1)}`,'i h',`font-size="13" font-weight="800" fill="#fff"`)+T(4,316,`TARGET ${tg.toFixed(1)}`,'i h',`font-size="11" font-weight="600" fill="#8FD3FF"`);
+ o+=T(316,316,pct+'%','i h',`font-size="24" font-weight="800" fill="${pct>=95?'#FFD60A':'#fff'}" text-anchor="end"`)+T(316,290,'OF POLAR','i h',`font-size="9" font-weight="600" fill="#fff" text-anchor="end" letter-spacing="1"`);
+ return o}
+
+/* 5 Tactile chronometer: matte dial, dead ticks + orange bezel segment for no-go */
+function chrono(S){const c=160,y=160,ref=S.ref,E=S.E,IV='#EFE8D8',OR='#FF4F00';
+ let o=`<defs><radialGradient id="d5" cx=".5" cy=".4" r=".62"><stop offset="0" stop-color="#363B41"/><stop offset="1" stop-color="#1B1E22"/></radialGradient><filter id="s5" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity=".5"/></filter><filter id="s5b" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="1" dy="2" stdDeviation="1.2" flood-opacity=".65"/></filter></defs>`;
+ o+=`<circle cx="${c}" cy="${y}" r="154" fill="#0E1012" filter="url(#s5)"/><circle cx="${c}" cy="${y}" r="152" fill="none" stroke="#3B4046" stroke-width="1"/><circle cx="${c}" cy="${y}" r="144" fill="url(#d5)"/>`;
+ o+=`<circle cx="${c}" cy="${y}" r="122" fill="none" stroke="#15171A" stroke-width="28"/><circle cx="${c}" cy="${y}" r="135" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="2"/><circle cx="${c}" cy="${y}" r="108.5" fill="none" stroke="#fff" stroke-opacity=".07"/>`;
+ for(let h=0;h<360;h+=5){const b=W(h-S.H);if(Math.abs(W(ref-b))<E.ng)continue;const m=h%30===0,t=h%10===0;
+  o+=`<path d="${rad(c,y,m?112:t?122:128,134,b)}" stroke="${IV}" stroke-opacity="${t?1:.6}" stroke-width="${m?3.2:t?1.6:1}"/>`;
+  if(m&&h){const[x,yy]=P(c,y,96,b);o+=T(x,yy+4.5,String(h/10).padStart(2,'0'),'i',`font-size="13" font-weight="600" fill="${IV}" text-anchor="middle"`)}}
+ o+=poly(tri(c,y,W(-S.H),110,96,5.5),OR);
+ o+=`<path d="${arc(c,y,104,ref-E.ng,ref+E.ng)}" fill="none" stroke="${OR}" stroke-width="4"/>`;
+ for(const s of[-1,1]){const[x,yy]=P(c,y,104,ref+s*E.ch);o+=`<circle cx="${x}" cy="${yy}" r="2.4" fill="${OR}"/>`}
+ for(const a of targets(ref,E))o+=poly(tri(c,y,a,107,98,3.6),IV);
+ o+=`<rect x="194" y="150" width="44" height="20" rx="2" fill="#0A0B0C" stroke="#000"/>`+T(216,165,hdg3(S.H),'m',`font-size="13" font-weight="700" fill="${IV}" text-anchor="middle"`);
+ o+=`<rect x="82" y="150" width="44" height="20" rx="2" fill="#0A0B0C" stroke="#000"/>`+T(104,165,ang(S.AWA),'m',`font-size="11" font-weight="700" fill="${OR}" text-anchor="middle"`);
+ const sx=160,sy=216;o+=`<circle cx="${sx}" cy="${sy}" r="25" fill="#17191C" stroke="#3A3F45"/>`;
+ for(let v=0;v<=25;v+=5)o+=`<path d="${rad(sx,sy,19,23,-135+v/25*270)}" stroke="${IV}" stroke-width="1.2"/>`;
+ o+=`<path d="${rad(sx,sy,-4,20,-135+Math.min(S.BSP,25)/25*270)}" stroke="${IV}" stroke-width="1.6"/><circle cx="${sx}" cy="${sy}" r="2" fill="${IV}"/>`+T(sx,sy+15,'KN','i',`font-size="7" fill="${IV}" fill-opacity=".6" text-anchor="middle" letter-spacing="1"`);
+ const pt=(r,w)=>{const[x,yy]=P(c,y,r,ref),cc=Math.cos(ref*D)*w,s=Math.sin(ref*D)*w;return[[N(x+cc),N(yy+s)],[N(x-cc),N(yy-s)]]};
+ const[s1,s2]=pt(80,5.5),[b1,b2]=pt(-20,2.6);
+ o+=`<g filter="url(#s5b)">${poly([P(c,y,103,ref),s1,b1,b2,s2],OR)}<circle cx="${P(c,y,-24,ref)[0]}" cy="${P(c,y,-24,ref)[1]}" r="5" fill="${IV}"/><circle cx="${c}" cy="${y}" r="7" fill="#0E1012" stroke="#4A5057"/></g><circle cx="${c}" cy="${y}" r="2.4" fill="${OR}"/>`;
+ o+=poly(tri(c,y,0,137,153,6.5),IV,'stroke="#000" stroke-width=".8"');
+ return o}
+
+/* 6 Floating avionics tape: frameless, hatched no-go barrier, VMG brackets */
+function avionics(S){const cx=500,k=7,X=b=>cx+b*k,E=S.E,ref=S.ref;
+ let o=`<defs><pattern id="h6" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="9" height="9" fill="#FF2D45" fill-opacity=".15"/><rect width="3" height="9" fill="#FF2D45" fill-opacity=".8"/></pattern></defs>`;
+ for(const s of[-360,0,360]){const a=X(ref-E.ng+s),b=X(ref+E.ng+s);if(b<0||a>1000)continue;
+  o+=`<rect x="${N(a)}" y="30" width="${N(b-a)}" height="52" fill="url(#h6)"/>`+halo(`M${N(a)} 28V84M${N(b)} 28V84`,'#FF2D45',2.2)+T((a+b)/2,78,'NO GO','i h',`font-size="11" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="1"`)}
+ for(let h=Math.ceil((S.H-75)/5)*5;h<=S.H+75;h+=5){const x=X(h-S.H),t=h%10===0;o+=halo(`M${N(x)} ${t?44:49}V58`,'#fff',t?2:1.3);
+  if(t&&Math.abs(h-S.H)>5){const hh=norm(h);o+=T(x,39,card[hh]??hdg3(hh),'m h',`font-size="${card[hh]?17:14}" font-weight="700" fill="#fff" text-anchor="middle"`)}}
+ for(const a of targets(ref,E)){const x=N(X(a));if(x<10||x>990)continue;o+=halo(`M${x-6} 32h-5v42h5M${x+6} 32h5v42h-5`,'#2EE6FF',2.2)+T(x,26,'VMG','i h',`font-size="9" font-weight="800" fill="#2EE6FF" text-anchor="middle"`)}
+ const bug=(x,fill)=>`<path d="M${N(x-10)} 100V88H${N(x-4)}L${N(x)} 94L${N(x+4)} 88H${N(x+10)}V100Z" fill="${fill}" stroke="${fill==='none'?'#2EE6FF':'#000'}" stroke-width="${fill==='none'?2:1}"/>`;
+ const cl=x=>Math.max(12,Math.min(988,x));
+ o+=bug(cl(X(S.TWA)),'#2EE6FF')+`<path d="M${N(cl(X(S.AWA))-10)} 100V88H${N(cl(X(S.AWA))-4)}L${N(cl(X(S.AWA)))} 94L${N(cl(X(S.AWA))+4)} 88H${N(cl(X(S.AWA))+10)}V100Z" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="4.4"/>`+bug(cl(X(S.AWA)),'none');
+ o+=`<rect x="462" y="0" width="76" height="24" rx="2" fill="#000" fill-opacity=".78" stroke="#fff" stroke-width="1.3"/>`+T(cx,18,hdg3(S.H)+'°','m',`font-size="17" font-weight="700" fill="#fff" text-anchor="middle"`)+poly([[494,24],[506,24],[500,32]],'#fff','stroke="#000"');
+ o+=T(12,120,`TWA ${ang(S.TWA)}  ▮`,'m h',`font-size="13" font-weight="700" fill="#fff"`)+T(cx,120,S.pos,'i h',`font-size="13" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="1"`)+T(988,120,`▯ AWA ${ang(S.AWA)}  AWS ${S.AWS.toFixed(1)}`,'m h',`font-size="13" font-weight="700" fill="#fff" text-anchor="end"`);
+ return o}
+
+/* 7 Cylindrical drum: cosine-foreshortened card, open rails, lubber wire */
+function drum(S){const cx=500,R=468,K=1.55,MX=80,top=28,bot=124,E=S.E,ref=S.ref,X=p=>cx+R*Math.sin(p*D),IV='#ECE6D6';
+ let st='',sh='';for(let i=0;i<=20;i++){const u=i/20,p=(u*2-1)*MX,cs=Math.cos(p*D);st+=`<stop offset="${u}" stop-color="#000" stop-opacity="${N(Math.min(.92,(1-cs)**.9*1.05))}"/>`;sh+=`<stop offset="${u}" stop-color="#fff" stop-opacity="${N(.08*cs**6)}"/>`}
+ const fade=`<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".1" stop-color="#fff"/><stop offset=".9" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>`;
+ let o=`<defs><linearGradient id="sh7" x1="${N(X(-MX))}" x2="${N(X(MX))}" gradientUnits="userSpaceOnUse">${st}</linearGradient><linearGradient id="gl7" x1="${N(X(-MX))}" x2="${N(X(MX))}" gradientUnits="userSpaceOnUse">${sh}</linearGradient>
+ <linearGradient id="rl7" x1="0" x2="1"><stop offset="0" stop-color="#2A3139" stop-opacity="0"/><stop offset=".14" stop-color="#2A3139"/><stop offset=".86" stop-color="#2A3139"/><stop offset="1" stop-color="#2A3139" stop-opacity="0"/></linearGradient>
+ <linearGradient id="rh7" x1="0" x2="1"><stop offset="0" stop-color="#8D99A6" stop-opacity="0"/><stop offset=".14" stop-color="#8D99A6"/><stop offset=".86" stop-color="#8D99A6"/><stop offset="1" stop-color="#8D99A6" stop-opacity="0"/></linearGradient>
+ <linearGradient id="fm7" x1="${N(X(-MX))}" x2="${N(X(MX))}" gradientUnits="userSpaceOnUse">${fade}</linearGradient>
+ <mask id="m7"><rect x="0" y="0" width="1000" height="170" fill="url(#fm7)"/></mask></defs><g mask="url(#m7)">`;
+ o+=`<rect x="${N(X(-MX))}" y="${top}" width="${N(X(MX)-X(-MX))}" height="${bot-top}" fill="#323A43"/>`;
+ const ZC={ch:'#E3A21A',rc:'#2F9E86',rn:'#D9C49A'};
+ for(let p=-MX;p<MX;p+=1.6){const d=(p+.8)/K,z=zAt(Math.abs(W(ref-d)),E),col=z==='ng'?(Math.floor((d+3600)/2.4)%2?'#9E1626':'#E0364A'):ZC[z];
+  o+=`<rect x="${N(X(p))}" y="96" width="${N(X(p+1.6)-X(p)+.7)}" height="15" fill="${col}"/>`}
+ o+=`<path d="M${N(X(-MX))} 96H${N(X(MX))}M${N(X(-MX))} 111H${N(X(MX))}" stroke="#000" stroke-opacity=".45"/>`;
+ for(let h=Math.ceil((S.H-MX/K)/5)*5;h<=S.H+MX/K;h+=5){const p=(h-S.H)*K,cs=Math.cos(p*D),x=N(X(p)),m=h%30===0,t=h%10===0;
+  o+=`<path d="M${x} ${top+2}V${top+(m?26:t?19:11)}" stroke="${IV}" stroke-width="${N((m?3:t?2:1.2)*cs)}"/>`;
+  if(t){const hh=norm(h);o+=`<text transform="translate(${x} 86) scale(${N(cs*100)/100} 1)" class="b" font-size="27" font-weight="${card[hh]?700:600}" fill="${card[hh]?'#FF7A3D':IV}" text-anchor="middle">${card[hh]??hh/10}</text>`}}
+ for(const a of[ref,...targets(ref,E)]){const p=a*K;if(Math.abs(p)>MX-2)continue;const cs=Math.cos(p*D),x=X(p),w=(a===ref?7:4.5)*cs;
+  o+=poly([[N(x),112],[N(x-w),122],[N(x+w),122]],a===ref?'#fff':'#ECE6D6','stroke="#000" stroke-width=".8"')}
+ o+=`<rect x="${N(X(-MX))}" y="${top}" width="${N(X(MX)-X(-MX))}" height="${bot-top}" fill="url(#gl7)"/><rect x="${N(X(-MX))}" y="${top}" width="${N(X(MX)-X(-MX))}" height="${bot-top}" fill="url(#sh7)"/></g>`;
+ for(const[y0,y1]of[[16,28],[124,136]])o+=`<rect x="0" y="${y0}" width="1000" height="${y1-y0}" fill="url(#rl7)"/><rect x="0" y="${y0}" width="1000" height="1" fill="url(#rh7)" opacity=".7"/>`;
+ o+=halo(`M500 6V146`,'#FF5A1F',1.6)+poly([[492,6],[508,6],[500,17]],'#FF5A1F','stroke="#000" stroke-width=".8"')+poly([[492,146],[508,146],[500,135]],'#FF5A1F','stroke="#000" stroke-width=".8"');
+ const zc={ng:'#FF6B78',ch:'#FFC23D',rc:'#56E0C0',rn:'#F0DDB0'}[S.z];
+ o+=T(cx,168,hdg3(S.H)+'°','m h',`font-size="22" font-weight="700" fill="#fff" text-anchor="middle"`)+T(cx-62,166,S.pos,'b h',`font-size="16" font-weight="700" fill="${zc}" text-anchor="end" letter-spacing=".6"`)+T(cx+62,166,`AWA ${ang(S.AWA)}`,'b h',`font-size="16" font-weight="600" fill="#fff"`);
+ return o}
+
+/* 8 Motorsport ribbon: razor-thin scale, segmented zone bar, centre pill, bugs */
+function ribbon(S){const cx=500,k=4.6,L=108,X=b=>cx+b*k,E=S.E,ref=S.ref,ZC={ng:'#E63946',ch:'#FFB000',rc:'#2EE6A8',rn:'#FFB000'};
+ let o=`<defs><linearGradient id="f8" x1="0" x2="1"><stop offset="0" stop-color="#061018" stop-opacity="0"/><stop offset=".14" stop-color="#061018" stop-opacity=".66"/><stop offset=".86" stop-color="#061018" stop-opacity=".66"/><stop offset="1" stop-color="#061018" stop-opacity="0"/></linearGradient></defs><rect x="0" y="0" width="1000" height="28" fill="url(#f8)"/>`;
+ for(let h=Math.ceil((S.H-L)/5)*5;h<=S.H+L;h+=5){const b=h-S.H,x=N(X(b)),t=h%10===0,op=N(1-Math.max(0,(Math.abs(b)-80)/28));o+=`<path d="M${x} ${t?18:22}V28" stroke="#fff" stroke-width="${t?1.4:1}" opacity="${op}"/>`;
+  if(h%30===0){const hh=norm(h);o+=T(x,13,card[hh]??hh,'i',`font-size="11" font-weight="${card[hh]?800:600}" fill="#fff" text-anchor="middle" opacity="${op}"`)}}
+ for(let d=-L;d<L;d+=3){const z=zAt(Math.abs(W(ref-(d+1.5))),E),op=N(1-Math.max(0,(Math.abs(d+1.5)-80)/28));o+=`<rect x="${N(X(d)+.7)}" y="31" width="${N(3*k-1.4)}" height="6" fill="${ZC[z]}" opacity="${op}"/>`}
+ o+=`<path d="M${N(X(-L))} 30.5H${N(X(L))}M${N(X(-L))} 37.5H${N(X(L))}" stroke="#000" stroke-opacity=".35"/>`;
+ for(const a of targets(ref,E))if(Math.abs(a)<L)o+=halo(`M${N(X(a))} 27V40`,'#fff',2);
+ o+=poly([[494,0],[506,0],[500,7]],'#fff')+`<path d="M500 0V40" stroke="#fff" stroke-width="1"/>`;
+ const tb=x=>[[N(x),40],[N(x-5.5),49],[N(x+5.5),49]],cl=x=>Math.max(8,Math.min(992,x));
+ o+=poly(tb(cl(X(S.TWA))),'#fff','stroke="#000" stroke-width="1"')+poly(tb(cl(X(S.AWA))),'none','stroke="#000" stroke-opacity=".55" stroke-width="4"')+poly(tb(cl(X(S.AWA))),'none','stroke="#fff" stroke-width="1.8"');
+ o+=`<rect x="388" y="53" width="224" height="25" rx="12.5" fill="#fff" stroke="#000" stroke-opacity=".3"/>`+T(436,71,hdg3(S.H)+'°','m',`font-size="15" font-weight="700" fill="#0B0F14" text-anchor="middle"`)+`<path d="M474 58V73" stroke="#0B0F14" stroke-opacity=".2"/><circle cx="487" cy="65.5" r="4.5" fill="${ZC[S.z]}" stroke="#0B0F14" stroke-opacity=".4"/>`+T(497,70.5,S.pos,'b',`font-size="14" font-weight="700" fill="#0B0F14" letter-spacing=".6"`);
+ return o}
+
+/* 9 Vernier slide rule: fixed heading scale over a sliding wind scale, magnifier reticle, notches */
+function vernier(S){const cx=500,k=6.2,X=b=>cx+b*k,E=S.E,ref=S.ref,INK='#121417',OR='#FF5A1F';
+ let o=`<defs><pattern id="h9" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 7L7 0M-1 1L1 -1M6 8L8 6M0 0L7 7M-1 6L1 8M6 -1L8 1" stroke="#B0182B" stroke-width="1.1"/></pattern><clipPath id="c9"><rect x="437" y="21" width="126" height="44"/></clipPath><filter id="s9" x="-2%" y="-30%" width="104%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity=".35"/></filter></defs>`;
+ o+=`<rect x="20" y="20" width="960" height="46" rx="2" fill="#ECEFF2" filter="url(#s9)"/><rect x="20" y="72" width="960" height="48" rx="2" fill="#D6DCE2" filter="url(#s9)"/>`;
+ for(let h=Math.ceil(S.H-77);h<=S.H+77;h++){const x=N(X(h-S.H)),t=h%10===0,f=h%5===0;o+=`<path d="M${x} ${t?44:f?52:58}V66" stroke="${INK}" stroke-width="${t?1.5:.9}"/>`;
+  if(t){const hh=norm(h);o+=T(x,40,card[hh]??hdg3(hh),'m',`font-size="13" font-weight="700" fill="${card[hh]?'#C8102E':INK}" text-anchor="middle"`)}}
+ for(const s of[-360,0,360]){const a=X(W(ref)-E.ng+s),b=X(W(ref)+E.ng+s);if(b<20||a>980)continue;const a2=Math.max(20,a),b2=Math.min(980,b);
+  o+=`<rect x="${N(a2)}" y="72" width="${N(b2-a2)}" height="48" fill="url(#h9)" fill-opacity=".9"/><path d="M${N(a)} 72V120M${N(b)} 72V120" stroke="#B0182B" stroke-width="1.6"/>`}
+ for(let t=-180;t<180;t+=5){const b=W(ref-t),x=X(b);if(x<24||x>976)continue;const m=t%15===0;o+=`<path d="M${N(x)} 72V${m?88:80}" stroke="${INK}" stroke-width="${m?1.4:.9}"/>`;
+  if(m)o+=T(x,103,Math.abs(t),'m',`font-size="11" font-weight="700" fill="${INK}" text-anchor="middle"`)}
+ o+=T(28,116,S.mode==='awa'?'APPARENT':'TRUE','i',`font-size="9" font-weight="800" fill="${INK}" fill-opacity=".6" letter-spacing="1"`);
+ const notch=(b,fill,lab)=>{const x=X(b);if(x<24||x>976)return'';return poly([[N(x),121],[N(x-6.5),133],[N(x+6.5),133]],fill,'stroke="#000" stroke-width=".8"')+T(x,146,lab,'i h',`font-size="10" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing=".5"`)};
+ for(const a of targets(ref,E))o+=notch(a,OR,'VMG');
+ o+=notch(W(2*ref),'#111',Math.abs(ref)<90?'TACK':'GYBE');
+ o+=`<g clip-path="url(#c9)"><rect x="437" y="21" width="126" height="44" fill="#FAFBFC"/>`;
+ for(let h=Math.floor(S.H-2)*2;h<=Math.ceil(S.H+2)*2;h++){const v=h/2,x=N(cx+(v-S.H)*40),t=Number.isInteger(v);o+=`<path d="M${x} ${t?47:56}V65" stroke="${INK}" stroke-width="${t?1.4:.9}"/>`;if(t)o+=T(x,42,hdg3(v),'m',`font-size="14" font-weight="700" fill="${INK}" text-anchor="middle"`)}
+ o+=`</g><rect x="436" y="14" width="128" height="112" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="4"/><rect x="436" y="14" width="128" height="112" fill="none" stroke="#0B0D10" stroke-width="2"/><path d="M500 8V132" stroke="#E0182F" stroke-width="1.3"/>`;
+ const tt=Math.sign(ref||1)*(Math.abs(ref)<90?E.up:E.dn),dl=W(ref-tt),steer=Math.abs(dl)<1?'ON VMG TARGET':`TURN ${Math.round(Math.abs(dl))}° TO ${dl>0?'STBD':'PORT'} FOR VMG`;
+ o+=T(20,176,`HDG ${(((S.H%360)+360)%360).toFixed(1).padStart(5,'0')}°`,'m h',`font-size="15" font-weight="700" fill="#fff"`)+T(cx,176,steer,'i h',`font-size="14" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing=".5"`)+T(980,176,`TWA ${ang(S.TWA)}  AWA ${ang(S.AWA)}`,'m h',`font-size="13" font-weight="700" fill="#fff" text-anchor="end"`);
+ return o}
+
+const R=[
+ {f:broadcast,n:'Broadcast telemetry',d:'Open arc in the SailGP manner. Crimson hatching marks no-go, yellow chevrons mark the VMG angles, and the solid bug is true wind while the hollow bug is apparent wind.'},
+ {f:marine,n:'Marine avionics',d:'A boat-fixed wind instrument. Red and green sectors show close-hauled port and starboard, the stippled grey band between them is no-go, and the white needle sweeps the rim.'},
+ {f:hud,n:'Collimated HUD',d:'Wireframe with no fills. No-go is a dashed arc inside brackets. Close-hauled is a double line, reach a single line, run dotted, and VMG angles are diamonds.'},
+ {f:polar,n:'Live polar envelope',d:'The boat\'s real speed curve laid around the true wind. The pinch is no-go, the arrow is your speed, the ring is target speed, and the yellow rays point to best VMG.'},
+ {f:chrono,n:'Tactile chronometer',d:'A matte dial. The ticks go missing inside no-go, which is also marked by an orange bezel segment. An orange sword hand shows the wind, and windows show heading, AWA and a speed register.'}];
+const Tp=[
+ {f:avionics,h:126,n:'Floating avionics tape',d:'Frameless. A red hatched barrier slides along the tape over no-go, cyan brackets mark the VMG headings, and G1000-style bugs show true (solid) and apparent (hollow) wind.'},
+ {f:drum,h:176,n:'Cylindrical drum, iterated',d:'Ticks and numbers foreshorten toward the drum edges. It sits on open slate rails with no box and has a hairline lubber wire. No-go hatching is printed on the card, so it compresses with it.'},
+ {f:ribbon,h:82,n:'Top ribbon',d:'A razor-thin strip for the very top of a 16:9 screen. The segmented zone bar runs under the degree scale, the centre pill shows heading and point of sail, and bugs mark the wind.'},
+ {f:vernier,h:184,n:'Vernier slide rule',d:'The heading scale sits over a sliding wind-angle scale. The reticle magnifies the exact heading, orange notches show where to steer for VMG, and a black notch marks where a tack or gybe lands.'}];
+const mk=(o,v,w)=>`<figure>${`<svg viewBox="0 0 ${w} ${v}" role="img" aria-label="${o.n}"></svg>`}<figcaption><b>${o.n}</b>${o.d}</figcaption></figure>`;
+document.getElementById('radial').innerHTML=R.map(o=>mk(o,320,320)).join('');
+document.getElementById('tapes').innerHTML=Tp.map(o=>mk(o,o.h,1000)).join('');
+const svgs=[...document.querySelectorAll('figure svg')],mods=[...R,...Tp];
+
+const $=i=>document.getElementById(i);
+const st={H:+$('hdg').value,TWD:+$('twd').value,TWS:+$('tws').value,BSP:+$('bsp').value};
+let dirty=true,last=performance.now(),sw=0;
+const KEYS=[48,48,75,110,160,160,-160,-160,-110,-75,-48,-48],DUR=2.4;
+const sweep=t=>{const i=Math.floor(t/DUR)%KEYS.length,f=(t/DUR)%1,s=f*f*(3-2*f),a=KEYS[i],b=KEYS[(i+1)%KEYS.length];return a+W(b-a)*s};
+const mode=()=>document.querySelector('input[name=ref]:checked').value;
+function derive(){const twa=W(st.TWD-st.H),ap=apparent(twa,st.TWS,st.BSP),cv=t=>apparent(t,st.TWS,spd(t,st.TWS)).awa;
+ const Et={ng:40,ch:58,run:150,up:UP,dn:DN},Ea={ng:24,ch:46,run:150,up:cv(UP),dn:cv(DN)},m=mode();
+ return{H:st.H,TWD:st.TWD,TWS:st.TWS,BSP:st.BSP,TWA:twa,AWA:ap.awa,AWS:ap.aws,Et,Ea,E:m==='awa'?Ea:Et,ref:m==='awa'?ap.awa:twa,mode:m,z:zoneOf(twa),pos:posName(twa)}}
+function render(){const S=derive();svgs.forEach((s,i)=>{s.innerHTML=mods[i].f(S)});
+ $('oh').textContent=hdg3(st.H)+'°';$('ow').textContent=hdg3(st.TWD)+'°';$('os').textContent=st.TWS.toFixed(1)+' kn';$('ob').textContent=st.BSP.toFixed(1)+' kn';
+ $('read').innerHTML=`TWA <b>${ang(S.TWA)}</b> · AWA <b>${ang(S.AWA)}</b> · AWS <b>${S.AWS.toFixed(1)} kn</b> · target <b>${spd(S.TWA,S.TWS).toFixed(1)} kn</b> · VMG angles <b>${UP}°</b> up / <b>${DN}°</b> down true · <b>${S.pos}</b>`}
+function frame(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000))||0;last=now;
+ if($('live').checked){sw+=dt;const twa=sweep(sw);st.H=((st.TWD-twa)%360+360)%360;st.BSP+=(spd(twa,st.TWS)-st.BSP)*(1-Math.exp(-dt/1.4));$('hdg').value=Math.round(st.H);$('bsp').value=st.BSP.toFixed(1);dirty=true}
+ if(dirty){render();dirty=false}requestAnimationFrame(frame)}
+for(const id of['hdg','twd','tws','bsp'])$(id).addEventListener('input',e=>{const v=+e.target.value;if(id==='hdg'){st.H=v;$('live').checked=false}if(id==='bsp'){st.BSP=v;$('live').checked=false}if(id==='twd')st.TWD=v;if(id==='tws')st.TWS=v;dirty=true});
+document.addEventListener('change',e=>{if(e.target.name==='bg')document.body.dataset.bg=e.target.value;if(e.target.id==='live'&&e.target.checked){const twa=W(st.TWD-st.H);let bi=0,bd=1e9;KEYS.forEach((k,i)=>{const d=Math.abs(W(k-twa));if(d<bd){bd=d;bi=i}});sw=bi*DUR}dirty=true});
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)$('live').checked=false;
+requestAnimationFrame(frame);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
