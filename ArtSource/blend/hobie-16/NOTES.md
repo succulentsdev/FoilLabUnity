@@ -122,3 +122,23 @@ Test export: 46,216 tris.
 - `BoatMaterialDetails.cs`: the trampoline keeps its own black mesh map; the
   hull livery map is no longer tinted to 0.66 on top of the shader's own cap;
   `Mat_Deck_NonSkid` is treated as smooth gelcoat (the grit read as dirt).
+
+## First-person polish (2026-12-21)
+
+Master edited in place by `polish_first_person_2026_12_21.py` (run from this folder on the
+pre-polish master); textures by `make_tramp_mesh_textures.py textures`.
+
+- Trampoline: new tileable PVC-coated plain-weave set `textures/tex_hobie-16_tramp_mesh_{basecolor,normal,orm}.png`
+  (512 px = 0.192 m tile, 4.8 mm pitch, open holes dark), sheen 0.2. Names keep `_tramp_` so Unity's
+  `BoatMaterialDetails` keeps the map instead of tinting.
+- Lacing: the flat white zig-zag ribbons are gone. New object `Trampoline_Lacing` (parented to `Hobie16`,
+  EXPORT_HULL): 4.8 mm black braided line, 5-sided tube, laced through the existing grommets (centre seam and
+  aft edge, grommets paired by nearest neighbour), dips into each grommet. Rope normal from `_pbr/standardrope`.
+- Hems: black vinyl tape (was 0.45 grey). Hiking straps: black webbing with the weave normal. Grommets: stainless.
+- Relinked three textures that pointed at a Windows temp folder (`Mat_Spar_Anodized` ORM, `Mat_Rigging_Wire`
+  normal + ORM) to `//../_pbr/`.
+- Export: `export hobie-16 --tri-budget 50000` (all 7 round-trip checks pass), 48,924 tris. The Linux bpy wheel
+  has no Draco bridge, so Draco was applied after export with `gltf-transform draco` (4.94 MB; was 3.76 MB, the
+  difference is the new tramp and rope maps). Not registered: pivots, nodes and material names are unchanged
+  apart from the added `Trampoline_Lacing` node.
+- Not compiled or checked in Unity.
